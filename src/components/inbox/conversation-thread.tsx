@@ -19,6 +19,10 @@ import { AudioTexto } from "@/components/inbox/audio-texto";
 import { explicarError, lineaError } from "@/lib/envios/explicacion";
 import { Pastilla } from "@/components/premium/pastilla";
 import { ReabrirConPlantilla } from "@/components/chat/reabrir-con-plantilla";
+import { SaludoEnElChat } from "@/components/chat/saludo-en-el-chat";
+import { firmaDelEnvio, intentoPara, type Intento } from "@/lib/chat/envio-unico";
+import { leerQuienSigue, type QuienSigue } from "@/lib/chat/quien-sigue";
+import { sinPanel, type PanelDelChat } from "@/lib/chats/direccion";
 import "@/app/chats-campanas.css";
 
 /** Día legible en hora argentina para el separador del hilo (formato fijo: igual en servidor y navegador). */
@@ -83,6 +87,10 @@ const DELIVERY_LABEL: Record<string, string> = {
   fallido: "No entregado",
 };
 
+const QUIEN_ATIENDE = { asistente: "Atiende el asistente", persona: "Atendés vos" };
+/** Debajo de una plantilla enviada desde el panel (`messages.metadata.quien_sigue`). */
+const QUIEN_SIGUE: Record<QuienSigue, string> = { persona: "Elegiste: seguís vos", asistente: "Elegiste: sigue el asistente" };
+
 export function ConversationThread({
   conversationId,
   aiEnabled,
@@ -90,7 +98,10 @@ export function ConversationThread({
   initialMessages,
   ficha,
   entroPor = null,
+  panelInicial = null,
 }: {
+  /** 25/12: `?panel=` de la dirección. Con cualquiera de los dos, la ficha se abre al entrar. */
+  panelInicial?: PanelDelChat | null;
   /** 17/11: por dónde entró el chat: «WhatsApp oficial (Meta) · CIVIL» o «WhatsApp por QR (Wasender) · …». */
   entroPor?: string | null;
   conversationId: string;
@@ -101,6 +112,8 @@ export function ConversationThread({
   ficha?: React.ReactNode;
 }) {
   const router = useRouter();
+  // 25/12 (rubros separados): el negocio viaja en cada pedido y sale del chat, no del último usado.
+  const perfil = perfilDeArea(contact.area);
   const historialInicial = useRef(new Set(initialMessages.map((m) => m.id)));
   const [messages, setMessages] = useState<ThreadMessage[]>(initialMessages as ThreadMessage[]);
   const [aiOn, setAiOn] = useState(aiEnabled);
@@ -141,6 +154,21 @@ export function ConversationThread({
       window.removeEventListener("keydown", alTeclear);
     };
   }, [fichaAbierta]);
+  // 25/12: en el celular la lista desaparece al abrir un chat; el foco pasa a su título. Va antes que abrir la ficha:
+  // al cerrarla, vuelve acá. (Volver a la fila lo hace la lista: `use-lugar.ts`.)
+  const tituloRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (window.matchMedia("(max-width: 767px)").matches) tituloRef.current?.focus({ preventScroll: true });
+  }, [conversationId]);
+  useEffect(() => {
+    if (!panelInicial) return;
+    // Desde 1280 px ya está a la vista, al lado del chat.
+    if (!window.matchMedia("(min-width: 1280px)").matches) setFichaAbierta(true);
+    // Se usa una vez, para que recargar o copiar la dirección no la abra de nuevo. «derivar» lo saca quien lo usa: la
+    // ficha puede tardar en llegar y se perdería (plano 04 · 3.2).
+    const { pathname, search, hash } = window.location;
+    if (panelInicial === "ficha") window.history.replaceState(null, "", sinPanel(`${pathname}${search}${hash}`));
+  }, [panelInicial]);
   const [ahoraMs, setAhoraMs] = useState<number | null>(null);
   useEffect(() => {
     setAhoraMs(Date.now());
@@ -166,15 +194,20 @@ export function ConversationThread({
   // La duda es del texto que se mandó: si se borra o se escribe otro, el aviso se va.
   const [dudoso, setDudoso] = useState<string | null>(null);
   const avisoDuda = !sending && !sendError && sigueEnDuda(dudoso, draft);
+  // 25/12: el intento sin confirmar. Mandar lo mismo repite su clave y el servidor no lo manda dos veces.
+  const intento = useRef<Intento | null>(null);
+  // El servidor no sabe si salió: se puede mandar de nuevo, a propósito, con otra clave.
+  const [sinConfirmar, setSinConfirmar] = useState(false);
   useEffect(() => {
     const b = leerBorrador(conversationId);
     if (!b) return;
+    intento.current = b.intento ?? null;
     setDraft(b.texto);
     setDudoso(b.dudoso);
   }, [conversationId]);
   function anotarBorrador(texto: string, mandado: string | null) {
     setDudoso(mandado);
-    guardarBorrador(conversationId, texto, mandado);
+    guardarBorrador(conversationId, texto, mandado, intento.current);
   }
   const fileRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -191,7 +224,7 @@ export function ConversationThread({
   const faltaLeerVentana = useRef<string | null>(null);
   const [veredicto, setVeredicto] = useState<VeredictoVentana | null>(null);
   const traerNuevos = useCallback(async () => {
-    const qs = new URLSearchParams();
+    const qs = new URLSearchParams({ perfil });
     if (lastAtRef.current) qs.set("after", lastAtRef.current);
     qs.set("bot", "1");
     const cambios = atencion.current.cambios;
@@ -221,7 +254,7 @@ export function ConversationThread({
       // sin conexión: se reintenta en el próximo ciclo
       return false;
     }
-  }, [conversationId, router]);
+  }, [conversationId, perfil, router]);
 
   // Con la pestaña oculta no consulta; al volver, se pone al día una vez (useSondeo).
   const despertarSondeo = useSondeo(traerNuevos, RITMO_HILO, { clave: conversationId });
@@ -248,11 +281,13 @@ export function ConversationThread({
     el.scrollTo({ top: destino, behavior: quieto ? "auto" : "smooth" });
   }, [messages.length]);
 
-  async function handleSend() {
+  /** `deNuevo`: ya miró el chat y lo quiere mandar otra vez, aunque el intento anterior haya quedado en duda. */
+  async function handleSend(deNuevo = false) {
     if ((!draft.trim() && !archivo) || sending || cambiandoIA || ventana.cerrada) return;
     setSending(true);
     setSendError(null);
     setSendAviso(null);
+    setSinConfirmar(false);
     try {
       // Foto, video o PDF (22/10; PDF 01/11): se sube primero al depósito privado.
       let adjunto: { path: string; nombre: string } | null = null;
@@ -264,7 +299,7 @@ export function ConversationThread({
           setSendError(esVideo ? "El video supera 16 MB (límite de WhatsApp)." : esPdf ? "El PDF supera 16 MB: comprimilo o dividilo." : "La foto supera 5 MB (límite de WhatsApp).");
           return;
         }
-        const r1 = await fetch(`/api/conversations/${conversationId}/subida`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nombre: archivo.name }) });
+        const r1 = await fetch(`/api/conversations/${conversationId}/subida`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nombre: archivo.name, perfil }) });
         const d1 = await r1.json().catch(() => ({}));
         if (!r1.ok) {
           setSendError(d1.error ?? "No se pudo preparar la subida.");
@@ -281,19 +316,23 @@ export function ConversationThread({
       }
       // Si se sale o se recarga antes de la respuesta, el borrador vuelve con el aviso.
       const dudaPrevia = dudoso;
+      const este = intentoPara(deNuevo ? null : intento.current, firmaDelEnvio(draft, archivo));
+      intento.current = este;
       anotarBorrador(draft, draft);
       const res = await fetch(`/api/conversations/${conversationId}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ body: draft, adjunto }),
+        body: JSON.stringify({ body: draft, adjunto, perfil, clave: este.clave }),
       });
       const data = await res.json().catch(() => ({}));
       // El mensaje salió por WhatsApp pero no se pudo guardar: se trata como enviado (no reintentar).
       const enviadoSinRegistro = data.code === "enviado_sin_registro";
       if (!res.ok && !enviadoSinRegistro) {
         setSendError(data.error ?? "No se pudo enviar. Revisá la conexión y probá de nuevo; si ya salió, no lo mandes dos veces.");
-        // Rechazado antes de enviar: seguro que no salió por este intento.
-        if (res.status < 500) anotarBorrador(draft, dudaPrevia);
+        const enDuda = data.code === "envio_dudoso";
+        setSinConfirmar(enDuda);
+        // Rechazado antes de enviar, o por WhatsApp: seguro que no salió por este intento.
+        if (data.code === "no_salio" || (res.status < 500 && !enDuda && data.code !== "en_curso")) anotarBorrador(draft, dudaPrevia);
         // 25/12: la ventana se cerró (o el reloj de esta computadora atrasa): queda solo reabrir con plantilla.
         if (data.code === "ventana_cerrada" || data.code === "linea_archivada") {
           setVeredicto({ clave: claveVentana, estado: { cerrada: true, horas: null, aviso: data.aviso ?? data.error, porLineaArchivada: data.code === "linea_archivada" } });
@@ -306,6 +345,7 @@ export function ConversationThread({
       if (aviso) setSendAviso(aviso);
       setDraft("");
       setDudoso(null);
+      intento.current = null;
       borrarBorrador(conversationId);
       setArchivo(null);
       if (fileRef.current) fileRef.current.value = "";
@@ -330,6 +370,14 @@ export function ConversationThread({
     return traerNuevos();
   }
 
+  /** Salió una plantilla. `null`: no se sabe si salió ni cómo quedó el chat, se lee el estado real. */
+  function trasLaPlantilla(quienSigue: QuienSigue | null) {
+    if (quienSigue) fijarAtencion(quienSigue === "asistente");
+    else faltaLeerAtencion.current = true;
+    void traerNuevos();
+    router.refresh();
+  }
+
   async function toggleAi() {
     if (cambiandoIA || sending) return;
     const next = !aiOn;
@@ -340,11 +388,11 @@ export function ConversationThread({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         // El perfil es el del chat: el último usado puede ser otro (otra pestaña, un enlace directo).
-        body: JSON.stringify({ ai_enabled: next, perfil: perfilDeArea(contact.area) }),
+        body: JSON.stringify({ ai_enabled: next, perfil }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setSendError(data.error ?? "No se pudo cambiar el agente. Probá de nuevo.");
+        setSendError(data.error ?? "No se pudo cambiar quién atiende. Probá de nuevo.");
         if (res.status >= 500) await leerEstadoBot();
         return;
       }
@@ -353,7 +401,7 @@ export function ConversationThread({
       router.refresh();
     } catch {
       // Se cortó la conexión: no se sabe si el servidor llegó a cambiarlo. Se lee el estado real del bot.
-      setSendError("No se pudo confirmar el cambio del agente. Revisá la conexión y probá de nuevo.");
+      setSendError("No se pudo confirmar quién atiende. Revisá la conexión y probá de nuevo.");
       await leerEstadoBot();
     } finally {
       setCambiandoIA(false);
@@ -383,27 +431,29 @@ export function ConversationThread({
     // el alto; la ficha va al lado recién desde 1280 px y, en pantallas más chicas, se abre con «Ver ficha».
     <div ref={raizRef} className="cc cc-marco-chat relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden xl:flex-row">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="chat-cabecera cc-cabecera-chat flex flex-wrap items-center justify-between gap-2 border-b border-[var(--e-borde)] bg-[var(--e-superficie)] px-4 py-3 sm:px-5">
-          <div className="min-w-0">
-            <h2 className="text-lg font-semibold text-[var(--e-texto)] [overflow-wrap:anywhere]">
-              {contact.full_name ?? "Sin nombre"}
-            </h2>
-            <p className="text-sm text-[var(--e-texto-2)] [overflow-wrap:anywhere]">{contact.phone ?? contact.email ?? "—"}</p>
-            {/* En pantallas chicas la cabecera va compacta para dejarle el alto al hilo (lo demás está en la ficha). */}
-            {entroPor ? <p className="hidden text-xs font-medium text-[var(--e-texto-2)] [overflow-wrap:anywhere] xl:block">Entró por {entroPor}</p> : null}
+        {/* 25/12: en el celular, dos renglones: el alto es para el hilo (lo demás está en la ficha). */}
+        <div className="chat-cabecera cc-cabecera-chat flex items-center justify-between gap-3 border-b border-[var(--e-borde)] bg-[var(--e-superficie)] px-4 py-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h2 ref={tituloRef} tabIndex={-1} className="min-w-0 rounded text-lg font-semibold text-[var(--e-texto)] [overflow-wrap:anywhere] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[var(--e-foco)]">
+                {contact.full_name ?? "Sin nombre"}
+              </h2>
+              <span className="hidden xl:contents">
+                <AreaBadge area={contact.area} />
+                <PenalBadge etiqueta={etiquetaPenal(contact.qualification_data, contact.area)} />
+                <StatusBadge status={contact.status as any} />
+                <SourceBadge source={contact.source} />
+              </span>
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--e-texto-2)]">
+              <Pastilla estado={aiOn ? "ok" : "atencion"}>{aiOn ? QUIEN_ATIENDE.asistente : QUIEN_ATIENDE.persona}</Pastilla>
+              <span className="min-w-0 normal-nums [overflow-wrap:anywhere]">{contact.phone ?? contact.email ?? "—"}</span>
+              {entroPor ? <span className="hidden min-w-0 text-xs font-medium [overflow-wrap:anywhere] xl:inline">Entró por {entroPor}</span> : null}
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="hidden xl:contents">
-              <AreaBadge area={contact.area} />
-              <PenalBadge etiqueta={etiquetaPenal(contact.qualification_data, contact.area)} />
-              <StatusBadge status={contact.status as any} />
-              <SourceBadge source={contact.source} />
-            </span>
-            <Pastilla estado={aiOn ? "ok" : "atencion"}>{aiOn ? "Atiende el agente IA" : "Responde una persona"}</Pastilla>
-            <button type="button" onClick={() => setFichaAbierta(true)} aria-haspopup="dialog" aria-expanded={fichaAbierta} aria-controls="cc-panel-ficha" className={`cc-ver-ficha ${clasesBoton("secundario", "sm")}`}>
-              Ver ficha
-            </button>
-          </div>
+          <button type="button" onClick={() => setFichaAbierta(true)} aria-haspopup="dialog" aria-expanded={fichaAbierta} aria-controls="cc-panel-ficha" className={`cc-ver-ficha shrink-0 ${clasesBoton("secundario", "sm")}`}>
+            Ver ficha
+          </button>
         </div>
 
         {/* 15/11 (accesibilidad): los mensajes nuevos se anuncian a los lectores de pantalla. */}
@@ -416,6 +466,7 @@ export function ConversationThread({
             const dia = diaDe(m.created_at);
             const nuevoDia = !previo || diaDe(previo.created_at) !== dia;
             const primeroDeTanda = nuevoDia || previo!.direction !== m.direction || previo!.sender_type !== m.sender_type;
+            const quienSigue = m.direction === "saliente" ? leerQuienSigue((m.metadata as Record<string, unknown> | null)?.quien_sigue) : null;
             return (
             <Fragment key={m.id}>
             {nuevoDia && (
@@ -467,12 +518,13 @@ export function ConversationThread({
                 <p
                   className="cc-burbuja__hora mt-1 text-xs tabular-nums"
                 >
-                  {m.sender_type === "agente_ia" ? "Agente IA · " : m.sender_type === "admin" ? "Admin · " : ""}
+                  {m.sender_type === "agente_ia" ? "Asistente · " : m.sender_type === "admin" ? "Admin · " : ""}
                   {new Date(m.created_at).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })}
                   {m.direction === "saliente" && m.delivery_status
                     ? ` · ${DELIVERY_LABEL[m.delivery_status] ?? m.delivery_status}`
                     : ""}
                 </p>
+                {quienSigue && <p className="mt-1 text-xs font-medium text-[var(--e-texto-2)]">{QUIEN_SIGUE[quienSigue]}</p>}
                 {m.direction === "saliente" && m.delivery_status === "fallido" && (
                   <p className="mt-2 rounded-lg border border-[var(--e-error)] bg-[var(--e-superficie)] px-3 py-2 text-xs text-[var(--e-texto)]">
                     <strong className="font-semibold text-[var(--e-error)]">{lineaError(m.delivery_error)}.</strong> {explicarError(m.delivery_error).porque}
@@ -500,83 +552,82 @@ export function ConversationThread({
             <label className="tactil flex cursor-pointer items-center gap-2">
               {/* `aria-disabled` y no `disabled`: mientras se guarda no se puede cambiar (lo frena `toggleAi`), pero quien usa el teclado no pierde el foco. */}
               <input type="checkbox" checked={aiOn} onChange={toggleAi} aria-disabled={cambiandoIA || sending} className="h-5 w-5 accent-[var(--e-oro)] aria-disabled:cursor-wait aria-disabled:opacity-60" />
-              Agente IA activo en esta conversación
+              {QUIEN_ATIENDE.asistente}
             </label>
             <span role="status" className="text-sm font-medium text-[var(--e-texto)]">{cambiandoIA ? "Guardando…" : ""}</span>
-            <span id="cc-ayuda-atencion" className="hidden text-xs text-[var(--e-texto-2)] xl:inline">{aiOn ? "Al enviar un mensaje, tomás el chat y el agente se apaga." : "Responde una persona; el agente no escribe."}</span>
             {/* 19/12: borrador editable en Jarvis; lo revisás y lo mandás vos (con la ventana cerrada, primero la plantilla). */}
-            {!ventana.cerrada && visibles.length > 0 ? <AyudaChat perfil={perfilDeArea(contact.area)} id={conversationId} accion="responder" /> : null}
+            {!ventana.cerrada && visibles.length > 0 ? <AyudaChat perfil={perfil} id={conversationId} accion="responder" /> : null}
+            {ventana.cerrada ? null : <span id="cc-ayuda-atencion" className="hidden basis-full text-xs text-[var(--e-texto-2)] xl:block">{aiOn ? "Al enviar un mensaje, tomás el chat y el asistente se pausa." : "Atendés vos: el asistente no escribe."}</span>}
           </div>
-          {archivo && (
-            <p className="cc-adjunto mb-2 flex flex-wrap break-all items-center gap-2 text-sm text-[var(--e-texto-2)]">
-              Adjunto: {archivo.name}
-              <button type="button" onClick={() => { setArchivo(null); if (fileRef.current) fileRef.current.value = ""; }} disabled={sending} className={clasesBoton("fantasma", "sm")}>Quitar</button>
+          {sendError && <p role="alert" className="mb-2 text-sm font-medium text-[var(--e-error)]">{sendError}</p>}
+          {sinConfirmar && !ventana.cerrada && (
+            <p className="mb-2">
+              <Boton tamano="sm" onClick={() => handleSend(true)}>Mandar de nuevo</Boton>
             </p>
           )}
-          {ventana.aviso && (
-            // 05/12 (plan 27/11, A8): con la ventana cerrada, la acción principal es reabrir con una plantilla aprobada
-            // del rubro, desde el mismo chat. El aviso queda en una línea que se abre (en el celular ocupaba medio compositor).
-            <div className="rp-franja cc-aviso-ventana">
-              <details className="rp-franja__texto">
-                {/* 06/12: en pantallas angostas se ve «Ventana de 24 h cerrada» y el resto queda para el lector de pantalla
-                    (la franja va en una sola línea con el botón). */}
-                <summary id="cc-motivo-ventana">
-                  {ventana.porLineaArchivada ? (
-                    // 10/12 (orden 18): escribió a la línea de Penal en Meta (sin uso): solo plantilla desde Civil.
-                    <>Escribió a la línea de Penal<span className="rp-franja__resto">: el texto libre no le llega</span></>
-                  ) : ventana.sinHora ? (
-                    <>Ventana sin comprobar<span className="rp-franja__resto">: el texto puede no llegar</span></>
-                  ) : (
-                    <>Ventana de 24 h cerrada<span className="rp-franja__resto">: solo sale una plantilla aprobada</span></>
-                  )}
-                </summary>
-                <p className="mt-1">{ventana.aviso}</p>
-              </details>
-              <ReabrirConPlantilla
-                conversationId={conversationId}
-                onEnviado={(_texto, info) => {
-                  // Si salió, el chat ya está tomado. Si se cortó la conexión o el servidor falló después de tomar el
-                  // chat, no se sabe: se lee el estado real del bot (10/12, revisión) y se trae lo real del chat.
-                  if (!info?.incierto) fijarAtencion(false);
-                  else faltaLeerAtencion.current = true;
-                  void traerNuevos();
-                  router.refresh();
-                }}
-              />
-            </div>
-          )}
-          {sendError && <p role="alert" className="mb-2 text-sm font-medium text-[var(--e-error)]">{sendError}</p>}
           {sendAviso && <p role="status" className="mb-2 text-sm font-medium text-[var(--e-aviso)]">{sendAviso}</p>}
-          {avisoDuda && <p role="status" className="mb-2 text-sm font-medium text-[var(--e-aviso)]">Este texto quedó de un envío sin confirmar. Fijate en el chat si ya salió antes de mandarlo.</p>}
-          {ventana.cerrada && draft.trim() && <p role="status" className="mb-2 text-sm text-[var(--e-texto-2)]">Lo que escribiste queda acá: lo mandás cuando la persona conteste.</p>}
-          <div className="cc-redactar flex min-w-0 flex-wrap gap-2">
-            <input
-              value={draft}
-              onChange={(e) => {
-                setDraft(e.target.value);
-                anotarBorrador(e.target.value, dudoso);
-              }}
-              // Mientras sale un mensaje no se escribe (al salir, el campo se vacía) y con la ventana cerrada tampoco.
-              readOnly={sending || ventana.cerrada}
-              // Enter mientras el teclado compone una letra (acentos, otros idiomas) confirma la letra: no manda.
-              // El 229 es de Safari, que avisa el fin de la composición antes que la tecla.
-              onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229 && handleSend()}
-              placeholder={ventana.cerrada ? "Solo sale una plantilla" : aiOn ? "Al enviar, tomás el chat" : "Escribí un mensaje"}
-              aria-describedby={ventana.cerrada ? "cc-motivo-ventana" : "cc-ayuda-atencion"}
-              aria-label="Mensaje"
-              className={`cc-campo ${ventana.cerrada ? "cc-campo--cerrado" : ""} min-w-0 grow basis-40 px-3 py-2 text-base`}
-            />
-            <label className="cc-adjuntar pm-boton pm-boton--icono" title="Adjuntar foto, video o PDF">
-              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-                <path d="m20.5 11.5-8.1 8.1a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" />
-              </svg>
-              <span className="sr-only">Adjuntar foto, video o PDF</span>
-              <input ref={fileRef} type="file" disabled={sending || ventana.cerrada} accept="image/jpeg,image/png,image/webp,video/mp4,video/3gpp,video/quicktime,application/pdf,.pdf" className="sr-only" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />
-            </label>
-            <Boton variante={ventana.aviso ? "secundario" : "primario"} onClick={handleSend} deshabilitado={cambiandoIA || ventana.cerrada || (!draft.trim() && !archivo)} cargando={sending}>
-              {sending ? "Enviando…" : "Enviar"}
-            </Boton>
-          </div>
+          {ventana.cerrada ? (
+            <>
+              {/* 25/12 (plano 04 · 3.5): con la ventana cerrada, en la línea oficial no hay editor: solo sale una plantilla. */}
+              <SaludoEnElChat conversationId={conversationId} perfil={perfil} alEnviar={({ quienSigue, incierto }) => trasLaPlantilla(incierto ? null : quienSigue)} />
+              {draft.trim() && (
+                <details className="mt-2 text-sm text-[var(--e-texto-2)]">
+                  <summary className="tactil flex cursor-pointer items-center rounded font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--e-foco)]">Tenés un texto guardado para cuando conteste</summary>
+                  <p className="whitespace-pre-wrap rounded-lg border border-[var(--e-borde)] bg-[var(--e-superficie-2)] px-3 py-2 text-[var(--e-texto)] [overflow-wrap:anywhere]">{draft}</p>
+                </details>
+              )}
+            </>
+          ) : (
+            <>
+              {archivo && (
+                <p className="cc-adjunto mb-2 flex flex-wrap break-all items-center gap-2 text-sm text-[var(--e-texto-2)]">
+                  Adjunto: {archivo.name}
+                  <button type="button" onClick={() => { setArchivo(null); if (fileRef.current) fileRef.current.value = ""; }} disabled={sending} className={clasesBoton("fantasma", "sm")}>Quitar</button>
+                </p>
+              )}
+              {ventana.aviso && (
+                // No se pudo comprobar cuándo escribió: se puede escribir, con el aviso y la salida segura a mano.
+                <div className="rp-franja cc-aviso-ventana">
+                  <details className="rp-franja__texto">
+                    <summary>Ventana sin comprobar<span className="rp-franja__resto">: el texto puede no llegar</span></summary>
+                    <p className="mt-1">{ventana.aviso}</p>
+                  </details>
+                  <ReabrirConPlantilla conversationId={conversationId} onEnviado={(_texto, info) => trasLaPlantilla(info?.incierto ? null : "persona")} />
+                </div>
+              )}
+              {avisoDuda && <p role="status" className="mb-2 text-sm font-medium text-[var(--e-aviso)]">Este texto quedó de un envío sin confirmar. Fijate en el chat si ya salió antes de mandarlo.</p>}
+              <div className="cc-redactar flex min-w-0 flex-wrap gap-2">
+                <input
+                  value={draft}
+                  onChange={(e) => {
+                    setDraft(e.target.value);
+                    setSinConfirmar(false);
+                    anotarBorrador(e.target.value, dudoso);
+                  }}
+                  // Mientras sale un mensaje no se escribe: al salir, el campo se vacía.
+                  readOnly={sending}
+                  // Enter mientras el teclado compone una letra (acentos, otros idiomas) confirma la letra: no manda.
+                  // El 229 es de Safari, que avisa el fin de la composición antes que la tecla.
+                  onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229 && handleSend()}
+                  placeholder={aiOn ? "Al enviar, tomás el chat" : "Escribí un mensaje"}
+                  aria-describedby="cc-ayuda-atencion"
+                  aria-label="Mensaje"
+                  enterKeyHint="send"
+                  className="cc-campo min-w-0 grow basis-40 px-3 py-2 text-base"
+                />
+                <label className="cc-adjuntar pm-boton pm-boton--icono" title="Adjuntar foto, video o PDF">
+                  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+                    <path d="m20.5 11.5-8.1 8.1a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" />
+                  </svg>
+                  <span className="sr-only">Adjuntar foto, video o PDF</span>
+                  <input ref={fileRef} type="file" disabled={sending} accept="image/jpeg,image/png,image/webp,video/mp4,video/3gpp,video/quicktime,application/pdf,.pdf" className="sr-only" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />
+                </label>
+                <Boton variante={ventana.aviso ? "secundario" : "primario"} onClick={() => handleSend()} deshabilitado={cambiandoIA || (!draft.trim() && !archivo)} cargando={sending}>
+                  {sending ? "Enviando…" : "Enviar"}
+                </Boton>
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -598,7 +649,7 @@ export function ConversationThread({
         {/* 05/12: el rótulo decía «por la IA», pero acá también entran datos de la base al importar. Las columnas del
             Excel completas están arriba, en la ficha («Datos del Excel»). */}
         <h3 className="mb-1 text-lg font-semibold text-[var(--e-texto)]">Datos anotados del prospecto</h3>
-        <p className="mb-3 text-xs text-[var(--e-texto-2)]">Los anota el bot en la charla; algunos vinieron de la base al importar.</p>
+        <p className="mb-3 text-xs text-[var(--e-texto-2)]">Los anota el asistente en la charla; algunos vinieron de la base al importar.</p>
         {Object.keys(contact.qualification_data ?? {}).length === 0 ? (
           <p className="text-sm text-[var(--e-texto-2)]">Todavía no hay datos recopilados.</p>
         ) : (

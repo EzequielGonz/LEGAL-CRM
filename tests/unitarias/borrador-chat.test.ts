@@ -56,6 +56,17 @@ test("borrador: un texto nuevo escrito encima del dudoso se guarda sin la duda",
   assert.deepEqual(leerBorrador("a"), { texto: "Mañana a las 10 te llamamos.", dudoso: null });
 });
 
+test("borrador: el intento se guarda con el texto y sigue aunque se vacíe el cuadro (pudo ser solo un adjunto)", () => {
+  const intento = { clave: "clave-de-prueba-0001", firma: '["Hola"]' };
+  guardarBorrador("a", "Hola", "Hola", intento);
+  assert.deepEqual(leerBorrador("a"), { texto: "Hola", dudoso: "Hola", intento });
+  guardarBorrador("a", "", null, intento);
+  assert.deepEqual(leerBorrador("a"), { texto: "", dudoso: null, intento });
+  const [clave] = [...datos.keys()];
+  datos.set(clave, '{"texto":"Hola","dudoso":null,"intento":{"clave":5}}');
+  assert.deepEqual(leerBorrador("a"), { texto: "Hola", dudoso: null }, "un intento roto se ignora, el texto no");
+});
+
 test("borrador: un dato roto o ajeno se ignora", () => {
   guardarBorrador("a", "Hola", null);
   const [clave] = [...datos.keys()];
@@ -79,7 +90,7 @@ test("borrador: si el navegador no deja guardar, no rompe nada", () => {
 test("chat: marca la duda antes de mandar, borra al salir bien y no toca el pedido de envío", () => {
   const hilo = readFileSync("src/components/inbox/conversation-thread.tsx", "utf8");
   const envio = hilo.slice(hilo.indexOf("async function handleSend"), hilo.indexOf("/** Estado real del bot"));
-  assert.match(envio, /JSON\.stringify\(\{ body: draft, adjunto \}\)/);
+  assert.match(envio, /JSON\.stringify\(\{ body: draft, adjunto, perfil, clave: este\.clave \}\)/);
   const marca = envio.indexOf("anotarBorrador(draft, draft)");
   const pedido = envio.indexOf("/messages`");
   const borrado = envio.indexOf("borrarBorrador(conversationId)");
@@ -87,7 +98,8 @@ test("chat: marca la duda antes de mandar, borra al salir bien y no toca el pedi
   assert.ok(borrado > envio.indexOf("setSendError(data.error"), "solo se borra pasado el control de error");
   assert.ok(Math.abs(borrado - envio.indexOf('setDraft("")')) < 80, "se borra junto con el cuadro (también en «enviado sin registro»)");
   // Un rechazo claro del pedido (4xx) no salió: vuelve a la duda que tenía antes.
-  assert.match(envio, /if \(res\.status < 500\) anotarBorrador\(draft, dudaPrevia\)/);
+  assert.match(envio, /if \(data\.code === "no_salio" \|\| \(res\.status < 500 && !enDuda && data\.code !== "en_curso"\)\) anotarBorrador\(draft, dudaPrevia\)/);
+  assert.ok(envio.indexOf("intento.current = este") < marca, "la clave se guarda con la duda, antes del pedido");
 });
 
 test("chat: el aviso de duda sale de comparar con el texto mandado y no toca el de «enviado sin registro»", () => {

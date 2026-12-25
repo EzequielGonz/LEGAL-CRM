@@ -44,7 +44,19 @@ interface Red {
   esperaEnvio?: Promise<void>;
 }
 
-async function abrir(t: TestContext, { mensajes = RECIENTE, entroPor = META, red = {} }: { mensajes?: typeof VIEJO; entroPor?: string | null; red?: Red } = {}) {
+/** Pone la dirección de la página. Devuelve las direcciones por las que se fue cambiando. */
+function conDireccion(t: TestContext, direccion: string): string[] {
+  const { pathname, search } = new URL(direccion, "https://panel.invalid");
+  const w = window as unknown as { location: unknown; history?: unknown };
+  const antes = w.location;
+  const cambios: string[] = [];
+  w.location = { pathname, search, hash: "" };
+  w.history = { replaceState: (_e: unknown, _t: string, url: string) => void cambios.push(url) };
+  t.after(() => { w.location = antes; });
+  return cambios;
+}
+
+async function abrir(t: TestContext, { mensajes = RECIENTE, entroPor = META, panelInicial = null, red = {} }: { mensajes?: typeof VIEJO; entroPor?: string | null; panelInicial?: "ficha" | "derivar" | null; red?: Red } = {}) {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: AHORA });
   sessionStorage.clear();
   const pedidos: string[] = [];
@@ -53,6 +65,7 @@ async function abrir(t: TestContext, { mensajes = RECIENTE, entroPor = META, red
     pedidos.push(`${init?.method ?? "GET"} ${url}`);
     if (init?.body) cuerpos.push(`${url} ${init.body}`);
     if (red.corte) throw new TypeError("sin conexión");
+    if (url.includes("/plantilla")) return Response.json({ error: "Sin plantillas en esta prueba." }, { status: 500 });
     if (url.endsWith("/toggle-ai")) {
       await red.esperaIA;
       return Response.json(red.cambioIA?.cuerpo ?? { ok: true }, { status: red.cambioIA?.estado ?? 200 });
@@ -74,7 +87,7 @@ async function abrir(t: TestContext, { mensajes = RECIENTE, entroPor = META, red
   /** Lo que manda la página: al refrescarse llega la misma lista leída otra vez. */
   const pintar = (aiEnabled: boolean) =>
     React.act(async () => {
-      const hilo = React.createElement(ConversationThread, { conversationId: "chat", aiEnabled, contact: contacto, initialMessages: [...mensajes] as never, entroPor });
+      const hilo = React.createElement(ConversationThread, { conversationId: "chat", aiEnabled, contact: contacto, initialMessages: [...mensajes] as never, entroPor, panelInicial });
       raiz.render(React.createElement(AppRouterContext.Provider, { value: router }, hilo));
     });
   await pintar(true);
@@ -91,6 +104,13 @@ async function abrir(t: TestContext, { mensajes = RECIENTE, entroPor = META, red
     refrescos: () => refrescos,
     campo,
     texto: () => caja.textContent as string,
+    /** La pastilla de la cabecera. */
+    quien: () => uno(".pm-pastilla").textContent as string,
+    /** Lo que reemplaza al editor con la ventana cerrada (lo arma `SaludoEnElChat`). */
+    saludo: () => uno(".rp-saludo"),
+    /** El texto sin enviar que quedó plegado. */
+    guardado: () => caja.querySelectorAll("details").find((d: { textContent: string }) => d.textContent.includes("Tenés un texto guardado para cuando conteste"))?.textContent as string | undefined,
+    pedidos,
     casilla: () => uno('input[type="checkbox"]'),
     boton: (nombre: string) => caja.querySelectorAll("button").find((b: { textContent: string }) => b.textContent.trim() === nombre),
     escribir: (texto: string) => React.act(async () => { campo().value = texto; disparar(campo(), "input"); }),
@@ -101,8 +121,9 @@ async function abrir(t: TestContext, { mensajes = RECIENTE, entroPor = META, red
     cuantos: (parte: string) => pedidos.filter((p) => p.includes(parte)).length,
     /** ¿Se puede escribir y adjuntar? Los dos controles van siempre juntos. */
     seEscribe() {
-      const libre = !campo().hasAttribute("readonly");
-      assert.equal(!uno('input[type="file"]').hasAttribute("disabled"), libre, "escribir y adjuntar van juntos");
+      const adjuntar = uno('input[type="file"]');
+      const libre = !!campo() && !campo().hasAttribute("readonly");
+      assert.equal(!!adjuntar && !adjuntar.hasAttribute("disabled"), libre, "escribir y adjuntar van juntos");
       return libre;
     },
   };
@@ -114,14 +135,13 @@ const ENVIO = "POST /api/conversations/chat/messages";
 
 // ------------------------------------------------------------------ ventana de 24 h
 
-test("línea oficial con la ventana cerrada: no se escribe, no se adjunta, no se manda y queda reabrir (aunque el servidor no conteste)", async (t) => {
+test("línea oficial con la ventana cerrada: no se escribe, no se adjunta, no se manda y en su lugar está la plantilla (aunque el servidor no conteste)", async (t) => {
   const h = await abrir(t, { mensajes: VIEJO, red: { corte: true } });
   assert.equal(h.seEscribe(), false);
-  assert.match(h.texto(), /Ventana de 24 h cerrada/);
-  assert.ok(h.boton("Reabrir con plantilla"));
-  assert.ok(h.boton("Enviar").hasAttribute("disabled"));
-  await h.escribir("Hola");
-  await h.tecla("Enter");
+  assert.ok(h.saludo());
+  assert.equal(h.campo(), null);
+  assert.equal(h.boton("Enviar"), undefined);
+  assert.equal(h.guardado(), undefined, "sin borrador no se habla de borrador");
   assert.equal(h.cuantos(ENVIO), 0);
 });
 
@@ -129,7 +149,7 @@ test("línea oficial con la ventana abierta: se escribe y no hace falta pregunta
   const h = await abrir(t);
   assert.equal(h.seEscribe(), true);
   assert.equal(h.cuantos("ventana=1"), 0);
-  assert.equal(h.boton("Reabrir con plantilla"), undefined);
+  assert.equal(h.saludo(), null);
 });
 
 for (const [nombre, entroPor] of [["sin saber por dónde entró (ficha de Marketing)", null], ["entró por QR, pero su última respuesta llegó por Meta", QR]] as const) {
@@ -137,8 +157,7 @@ for (const [nombre, entroPor] of [["sin saber por dónde entró (ficha de Market
     const h = await abrir(t, { mensajes: VIEJO, entroPor, red: { ventana: CERRADA } });
     assert.equal(h.cuantos("ventana=1"), 1);
     assert.equal(h.seEscribe(), false);
-    assert.match(h.texto(), /Ventana de 24 h cerrada/);
-    assert.ok(h.boton("Reabrir con plantilla"));
+    assert.ok(h.saludo());
   });
 }
 
@@ -147,6 +166,7 @@ test("QR, Instagram y Facebook: con mensajes viejos se sigue escribiendo, sin av
     await t.test(`${entroPor ?? "otro canal"} · ${JSON.stringify(red)}`, async (t2) => {
       const h = await abrir(t2, { mensajes: VIEJO, entroPor, red });
       assert.equal(h.seEscribe(), true);
+      assert.equal(h.saludo(), null);
       assert.equal(h.boton("Reabrir con plantilla"), undefined);
       await h.escribir("Hola");
       await h.tecla("Enter");
@@ -171,16 +191,16 @@ for (const [nombre, falla] of [["se corta la conexión", { corte: true }], ["el 
   });
 }
 
-test("el servidor frena el envío (409): el texto queda, no se puede seguir escribiendo y aparece reabrir", async (t) => {
+test("el servidor frena el envío (409): el texto queda guardado, no se puede seguir escribiendo y aparece la plantilla", async (t) => {
   for (const entroPor of [META, null]) {
     await t.test(entroPor ?? "sin saber por dónde entró", async (t2) => {
       const h = await abrir(t2, { entroPor, red: { envio: { estado: 409, cuerpo: { code: "ventana_cerrada", error: `No se mandó. ${CERRADA.aviso}`, aviso: CERRADA.aviso } } } });
       await h.escribir("Texto importante");
       await h.tecla("Enter");
-      assert.equal(h.campo().value, "Texto importante");
+      assert.match(h.guardado() ?? "", /Texto importante/);
       assert.equal(h.seEscribe(), false);
       assert.match(h.texto(), /No se mandó\./);
-      assert.ok(h.boton("Reabrir con plantilla"));
+      assert.ok(h.saludo());
     });
   }
 });
@@ -191,20 +211,19 @@ test("si la ventana se vence mientras se escribe, el texto queda y se deja de es
   assert.equal(h.seEscribe(), true);
   await h.pasar(60_000);
   assert.equal(h.seEscribe(), false);
-  assert.equal(h.campo().value, "A medio escribir");
-  assert.match(h.texto(), /Lo que escribiste queda acá/);
+  assert.match(h.guardado() ?? "", /A medio escribir/);
 });
 
 // ------------------------------------------------------------------ envío y teclado
 
 test("Enter manda una sola vez, vacía el campo y el chat queda tomado", async (t) => {
   const h = await abrir(t);
-  assert.match(h.texto(), /Atiende el agente IA/);
+  assert.match(h.quien(), /Atiende el asistente/);
   await h.escribir("Hola");
   await h.tecla("Enter");
   assert.equal(h.cuantos(ENVIO), 1);
   assert.equal(h.campo().value, "");
-  assert.match(h.texto(), /Responde una persona/);
+  assert.match(h.quien(), /Atendés vos/);
   assert.equal(h.refrescos(), 1, "la ficha y la lista se enteran");
 });
 
@@ -242,7 +261,7 @@ for (const [nombre, envio] of [["se corta", "corte"], ["falla en el servidor", {
     await h.tecla("Enter");
     assert.equal(h.campo().value, "No te pierdas");
     assert.ok(h.cuantos("bot=1") >= 1);
-    assert.match(h.texto(), /Responde una persona/);
+    assert.match(h.quien(), /Atendés vos/);
     assert.equal(h.casilla().checked, false);
   });
 }
@@ -252,12 +271,12 @@ for (const [nombre, envio] of [["se corta", "corte"], ["falla en el servidor", {
 test("si el bot deriva o lo toma otra persona, la cabecera se entera sola y la página se refresca una vez", async (t) => {
   const h = await abrir(t, { red: { bot: true } });
   await h.pasar(6000);
-  assert.match(h.texto(), /Atiende el agente IA/);
+  assert.match(h.quien(), /Atiende el asistente/);
   assert.equal(h.refrescos(), 0, "si no cambió nada no se refresca");
   h.red.bot = false;
   await h.pasar(6000);
   await h.pasar(6000);
-  assert.match(h.texto(), /Responde una persona/);
+  assert.match(h.quien(), /Atendés vos/);
   assert.equal(h.casilla().checked, false);
   assert.equal(h.refrescos(), 1);
 });
@@ -268,9 +287,9 @@ test("una lectura que salió antes de cambiar el agente no pisa el cambio", asyn
   h.red.esperaLectura = new Promise((r) => (llegar = r));
   await h.pasar(6000);
   await h.clic(h.casilla());
-  assert.match(h.texto(), /Responde una persona/);
+  assert.match(h.quien(), /Atendés vos/);
   await React.act(async () => llegar());
-  assert.match(h.texto(), /Responde una persona/);
+  assert.match(h.quien(), /Atendés vos/);
 });
 
 test("el cambio del agente manda el perfil del chat y, si se rechaza, dice por qué", async (t) => {
@@ -278,7 +297,7 @@ test("el cambio del agente manda el perfil del chat y, si se rechaza, dice por q
   await h.clic(h.casilla());
   assert.ok(h.cuerpos.some((c) => c.includes("toggle-ai") && c.includes('"perfil":"marketing"')));
   assert.match(h.texto(), /Ese chat no existe en este perfil/);
-  assert.match(h.texto(), /Atiende el agente IA/);
+  assert.match(h.quien(), /Atiende el asistente/);
 });
 
 test("mientras se guarda el cambio del agente no se cambia otra vez ni se manda", async (t) => {
@@ -293,7 +312,7 @@ test("mientras se guarda el cambio del agente no se cambia otra vez ni se manda"
   assert.equal(h.cuantos(ENVIO), 0);
   await React.act(async () => guardar());
   assert.doesNotMatch(h.texto(), /Guardando…/);
-  assert.match(h.texto(), /Responde una persona/);
+  assert.match(h.quien(), /Atendés vos/);
   assert.equal(h.refrescos(), 1, "la ficha y la lista se enteran");
   assert.equal(h.campo().value, "Hola");
 });
@@ -301,10 +320,10 @@ test("mientras se guarda el cambio del agente no se cambia otra vez ni se manda"
 test("si el chat se toma o se devuelve desde la ficha, el hilo sigue a la página", async (t) => {
   const h = await abrir(t);
   await h.pintar(false);
-  assert.match(h.texto(), /Responde una persona/);
+  assert.match(h.quien(), /Atendés vos/);
   assert.equal(h.casilla().checked, false);
   await h.pintar(true);
-  assert.match(h.texto(), /Atiende el agente IA/);
+  assert.match(h.quien(), /Atiende el asistente/);
 });
 
 // ------------------------------------------------------------------ ficha
@@ -339,4 +358,126 @@ test("la ficha deja de ser un diálogo si la pantalla se ensancha o si se abre J
   await React.act(async () => void disparar(ancha, "change"));
   assert.equal(rol(), "region");
   assert.equal(h.uno(".cc-hilo").closest("[inert]"), null);
+});
+
+test("?panel=ficha abre la ficha encima del chat, se saca de la dirección y lo demás queda", async (t) => {
+  const direcciones = conDireccion(t, "/panel/marketing/chats/chat?grupo=captados&q=ana&panel=ficha&pagina=2");
+  const h = await abrir(t, { panelInicial: "ficha" });
+  assert.equal(h.uno("#cc-panel-ficha").getAttribute("role"), "dialog");
+  assert.deepEqual(direcciones, ["/panel/marketing/chats/chat?grupo=captados&q=ana&pagina=2"]);
+});
+
+test("?panel=derivar abre la ficha y deja la dirección: la saca el panel de derivar cuando abre", async (t) => {
+  const direcciones = conDireccion(t, "/panel/marketing/chats/chat?panel=derivar");
+  const h = await abrir(t, { panelInicial: "derivar" });
+  assert.equal(h.uno("#cc-panel-ficha").getAttribute("role"), "dialog");
+  assert.deepEqual(direcciones, []);
+});
+
+test("?panel=ficha en computadora: la ficha ya está al lado, no se abre como diálogo", async (t) => {
+  t.mock.method(window, "matchMedia", (consulta: string) => Object.assign(documento.createElement("div"), { matches: consulta === "(min-width: 1280px)" }));
+  const direcciones = conDireccion(t, "/inbox/chat?panel=ficha");
+  const h = await abrir(t, { panelInicial: "ficha" });
+  assert.equal(h.uno("#cc-panel-ficha").getAttribute("role"), "region");
+  assert.deepEqual(direcciones, ["/inbox/chat"]);
+});
+
+test("en celular, abrir un chat lleva el foco a su título; en computadora no lo mueve", async (t) => {
+  for (const angosta of [true, false]) {
+    await t.test(angosta ? "celular" : "computadora", async (t2) => {
+      t2.mock.method(window, "matchMedia", (consulta: string) => ({ matches: angosta && consulta === "(max-width: 767px)" }));
+      (documento.activeElement as { blur(): void }).blur();
+      const h = await abrir(t2);
+      assert.equal(documento.activeElement, angosta ? h.uno("h2") : documento.body);
+    });
+  }
+});
+
+// ------------------------------------------------------------------ plantilla y quién sigue
+
+test("debajo de la plantilla enviada se lee quién se eligió que siga, y solo ahí", async (t) => {
+  const con = (id: string, direction: string, quien_sigue?: string) => ({ ...mensaje(id, direction, 1), metadata: quien_sigue ? { quien_sigue } : null }) as unknown as (typeof VIEJO)[number];
+  const h = await abrir(t, { mensajes: [con("1", "saliente", "persona"), con("2", "saliente", "asistente"), con("3", "saliente"), con("4", "saliente", "cualquiera"), con("5", "entrante", "persona")] });
+  assert.equal(h.texto().match(/Elegiste: seguís vos/g)?.length, 1);
+  assert.equal(h.texto().match(/Elegiste: sigue el asistente/g)?.length, 1);
+});
+
+// ------------------------------------------------------------------ que no salga dos veces
+
+/** Los envíos hechos, con su clave. */
+const envios = (h: { cuerpos: string[] }) =>
+  h.cuerpos.filter((c) => c.startsWith("/api/conversations/chat/messages ")).map((c) => JSON.parse(c.slice(c.indexOf("{"))) as { body: string; clave: string; perfil: string });
+
+test("cada pedido del hilo dice de qué negocio es el chat", async (t) => {
+  const h = await abrir(t);
+  await h.escribir("Hola");
+  await h.tecla("Enter");
+  assert.equal(envios(h)[0].perfil, "marketing");
+  const lecturas = h.pedidos.filter((p) => p.startsWith("GET /api/conversations/chat/messages"));
+  assert.ok(lecturas.length > 0);
+  for (const l of lecturas) assert.match(l, /[?&]perfil=marketing(&|$)/);
+});
+
+test("reintentar lo mismo usa la misma clave, también después de recargar; cambiar el texto usa otra", async (t) => {
+  const h = await abrir(t, { red: { envio: "corte" } });
+  await h.escribir("Te paso el presupuesto");
+  await h.tecla("Enter");
+  await h.tecla("Enter");
+  // Lo que encuentra la página al recargar: el intento está guardado con el borrador.
+  const guardado = JSON.parse(sessionStorage.getItem("crm:chat:borrador:chat")!);
+  await h.escribir("Te paso el presupuesto nuevo");
+  await h.tecla("Enter");
+  const [uno, dos, tres] = envios(h);
+  assert.match(uno.clave, /^[\w-]{16,80}$/);
+  assert.equal(dos.clave, uno.clave);
+  assert.equal(guardado.intento.clave, uno.clave);
+  assert.notEqual(tres.clave, uno.clave);
+});
+
+test("después de un envío que salió, escribir lo mismo es otro mensaje", async (t) => {
+  const h = await abrir(t);
+  for (let i = 0; i < 2; i++) {
+    await h.escribir("Hola");
+    await h.tecla("Enter");
+  }
+  const [uno, dos] = envios(h);
+  assert.notEqual(uno.clave, dos.clave);
+  assert.equal(sessionStorage.getItem("crm:chat:borrador:chat"), null);
+});
+
+test("si el servidor no sabe si salió, «Enviar» repite la clave y «Mandar de nuevo» crea otra", async (t) => {
+  const h = await abrir(t, { red: { envio: { estado: 409, cuerpo: { code: "envio_dudoso", error: "No sabemos si salió. Mirá el chat antes de mandarlo de nuevo." } } } });
+  await h.escribir("Hola");
+  assert.equal(h.boton("Mandar de nuevo"), undefined);
+  await h.tecla("Enter");
+  assert.match(h.texto(), /No sabemos si salió/);
+  assert.equal(h.campo().value, "Hola");
+  await h.clic(h.boton("Enviar"));
+  h.red.envio = undefined;
+  await h.clic(h.boton("Mandar de nuevo"));
+  const [uno, dos, tres] = envios(h);
+  assert.equal(dos.clave, uno.clave);
+  assert.notEqual(tres.clave, uno.clave);
+  assert.equal(h.campo().value, "");
+  assert.equal(h.boton("Mandar de nuevo"), undefined);
+});
+
+test("si el entorno lo frena, lo dice, el texto sigue en el editor y no queda en duda", async (t) => {
+  const error = "No salió: estás en la preview.";
+  const h = await abrir(t, { red: { envio: { estado: 502, cuerpo: { code: "no_salio", error } } } });
+  await h.escribir("Hola");
+  await h.tecla("Enter");
+  assert.ok(h.texto().includes(error));
+  assert.equal(h.campo().value, "Hola");
+  assert.equal(h.boton("Mandar de nuevo"), undefined);
+  assert.equal(JSON.parse(sessionStorage.getItem("crm:chat:borrador:chat")!).dudoso, null);
+});
+
+test("si ya había salido, el editor se limpia y lo dice", async (t) => {
+  const aviso = "Ese mensaje ya había salido: no se mandó otra vez.";
+  const h = await abrir(t, { red: { envio: { estado: 200, cuerpo: { ok: true, code: "ya_enviado", aviso } } } });
+  await h.escribir("Hola");
+  await h.tecla("Enter");
+  assert.equal(h.campo().value, "");
+  assert.ok(h.texto().includes(aviso));
 });

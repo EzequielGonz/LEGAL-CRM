@@ -109,7 +109,10 @@ test("pantallas: el botón está en el chat y en la ficha, y la ficha muestra el
 
 test("diálogo: avisa si se corta la conexión y el aviso de ventana cerrada solo con plantilla · hilo", () => {
   const hilo = readFileSync("src/components/inbox/conversation-thread.tsx", "utf8");
-  assert.match(hilo, /if \(!info\?\.incierto\) fijarAtencion\(false\)/);
+  // 25/12: el chat quedó como se eligió; si no se sabe si salió, se lee del servidor.
+  assert.match(hilo, /trasLaPlantilla\(incierto \? null : quienSigue\)/);
+  assert.match(hilo, /trasLaPlantilla\(info\?\.incierto \? null : "persona"\)/);
+  assert.match(hilo, /if \(quienSigue\) fijarAtencion\(quienSigue === "asistente"\);\s*else faltaLeerAtencion\.current = true;/);
 });
 
 test("ruta manual: con la ventana cerrada responde 409 claro y no toma el chat ni llama a Meta", async (t) => {
@@ -128,7 +131,7 @@ test("ruta manual: con la ventana abierta o sin poder leer la hora, el envío si
       const pedidos = simular(t2, caso);
       const r = await POST(await pedir("/api/conversations/chat/messages", { body: "Hola" }), params);
       assert.notEqual(r.status, 409);
-      assert.ok(pedidos.some((p) => p.startsWith("rpc/")), `llega a tomar el chat: ${pedidos.join(", ")}`);
+      assert.ok(pedidos.includes("rpc/claim_manual_send"), `llega a tomar el chat: ${pedidos.join(", ")}`);
     });
   }
 });
