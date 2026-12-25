@@ -8,7 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { exigir } from "@/lib/base/resultado";
 import { validarCambioAgente, type AgenteBiblioteca } from "@/lib/agentes/biblioteca";
 import { CASOS, type CasoControl } from "@/lib/agentes/casos";
-import { evaluarSimulacion } from "@/lib/agentes/evaluacion";
+import { evaluarSimulacion, motivoParaNoPublicar, promedioParaUmbral, type UltimaEvaluacion } from "@/lib/agentes/evaluacion";
 import { generadorSimulado, generadorVertex, informeModeloActivo, type Generador, type Proveedor } from "@/lib/agentes/modelo";
 import { TODOS_LOS_MODULOS } from "@/lib/agentes/modulos";
 import { simularConversacion, type ResultadoSimulacion } from "@/lib/agentes/simulador";
@@ -147,19 +147,50 @@ export async function asignacionActiva(area: Area) {
 
 export async function publicarVersion(input: { clave: string; version: number; publicacion: "publicado" | "pausado" | "ajustado" | "preparado"; actor?: string }) {
   const s = createAdminClient();
-  const { data: ag } = await s.from("agent_library").select("clave, version, ultima_evaluacion").eq("clave", input.clave).maybeSingle();
+  const ag = exigir(await s.from("agent_library").select("clave, version, rubro_id, ultima_evaluacion").eq("clave", input.clave).maybeSingle(), "leer el agente para publicar");
   if (!ag) throw new AgentesError("Agente no encontrado.", 404);
   if (input.publicacion === "publicado") {
-    const ev = ag.ultima_evaluacion as any;
-    if (!ev || (ev.fallos_criticos ?? 1) > 0 || (ev.comercial_min ?? 0) < 14) {
-      throw new AgentesError("Para publicar hace falta una evaluación sin fallos críticos y comercial ≥ 14 en todos los roles.", 409);
-    }
+    const motivo = motivoParaNoPublicar(ag.ultima_evaluacion as UltimaEvaluacion | null, { version: input.version, versionActual: ag.version, casosDelPerfil: casosDeControl(SLUG_POR_ID[ag.rubro_id ?? ""]).length });
+    if (motivo) throw new AgentesError(motivo, 409);
   }
-  const { error } = await s
+  let cambio = s
     .from("agent_library")
     .update({ publicacion: input.publicacion, version_aprobada: input.publicacion === "publicado" ? input.version : ag.version, updated_at: new Date().toISOString(), updated_by: input.actor ?? "operador" })
     .eq("clave", input.clave);
+  // Se publica exactamente lo que se evaluó: si alguien lo editó recién, no.
+  if (input.publicacion === "publicado") cambio = cambio.eq("version", input.version);
+  const { data: guardado, error } = await cambio.select("clave");
   if (error) throw new AgentesError(error.message, 500);
+  if (!guardado?.length) throw new AgentesError("Otra persona cambió este bot recién. Recargá y volvé a intentar.", 409);
+}
+
+/** Casos de control de un perfil (o todos). */
+export function casosDeControl(rubro?: RubroSlug): CasoControl[] {
+  return CASOS.filter((c) => !rubro || c.rubro === rubro);
+}
+
+/**
+ * Instrucciones y límites de la versión ASIGNADA (25/12). La biblioteca guarda la versión actual; si después de asignar
+ * se editó, la asignada sale de su foto. Sin foto devuelve null: responde la configuración de base, nunca una sin aprobar.
+ */
+export async function contenidoAsignado(
+  asignada: { agente_clave: string; version: number },
+  actual: { version: number; instrucciones: string | null; limites: unknown } | null
+): Promise<{ instrucciones: string; limites: string[] } | null> {
+  if (!actual) return null;
+  let de: { instrucciones?: unknown; limites?: unknown } = actual;
+  if (actual.version !== asignada.version) {
+    const foto = exigir(
+      await createAdminClient().from("agent_library_versions").select("snapshot").eq("clave", asignada.agente_clave).eq("version", asignada.version).maybeSingle(),
+      "leer la versión asignada del agente"
+    );
+    if (!foto?.snapshot) {
+      console.error(`[agente] La versión ${asignada.version} de «${asignada.agente_clave}» no tiene foto guardada: responde la configuración de base.`);
+      return null;
+    }
+    de = foto.snapshot as typeof de;
+  }
+  return { instrucciones: String(de.instrucciones ?? ""), limites: Array.isArray(de.limites) ? (de.limites as string[]) : [] };
 }
 
 
@@ -289,8 +320,11 @@ export async function correrSimulacion(input: {
 
 /** Corre un conjunto de casos (todos o por familia) y resume por rol. Con proveedor simulado no cuesta nada. */
 export async function correrEvaluacion(input: { clave: string; /** 05/12: solo los casos de ese perfil (cada rubro se evalúa con lo suyo). */ soloRubro?: RubroSlug; variante?: "A" | "B" | "C" | "D"; proveedor?: Proveedor; identificador?: string | null; soloReservados?: boolean; guionPorCaso?: Record<string, Record<number, any>>; actor?: string }) {
-  const casos = CASOS.filter((c) => (!input.soloReservados || c.reservado) && (!input.soloRubro || c.rubro === input.soloRubro));
+  const casos = casosDeControl(input.soloRubro).filter((c) => !input.soloReservados || c.reservado);
   if (!casos.length) throw new AgentesError("No hay casos de control para este perfil.", 409);
+  const s = createAdminClient();
+  const ag = exigir(await s.from("agent_library").select("version").eq("clave", input.clave).maybeSingle(), "leer la versión a evaluar");
+  if (!ag) throw new AgentesError("Agente no encontrado.", 404);
   const porRol: Record<string, { comercial: number; naturalidad: number; casos: number; fallos: number }> = {};
   const detalle: { caso: string; comercial: number; naturalidad: number; fallos: string[]; controles: Record<string, boolean> }[] = [];
   for (const c of casos) {
@@ -306,16 +340,23 @@ export async function correrEvaluacion(input: { clave: string; /** 05/12: solo l
     detalle.push({ caso: c.id, comercial: ev.comercial, naturalidad: ev.naturalidad, fallos: ev.fallos_criticos, controles: ev.controles });
   }
   for (const v of Object.values(porRol)) {
-    v.comercial = Math.round(v.comercial / Math.max(1, v.casos));
-    v.naturalidad = Math.round(v.naturalidad / Math.max(1, v.casos));
+    // 25/12: sin redondear para arriba. Un 13,6 no es un 14.
+    v.comercial = promedioParaUmbral(v.comercial, v.casos);
+    v.naturalidad = promedioParaUmbral(v.naturalidad, v.casos);
   }
   const fallosCriticos = detalle.reduce((a, d) => a + d.fallos.length, 0);
   const comercialMin = Math.min(...Object.values(porRol).map((v) => v.comercial), 16);
-  await createAdminClient()
+  const proveedor = input.proveedor ?? "simulado";
+  // Vale para la versión que se evaluó: si el bot cambió en el medio, el resultado mezcla dos versiones y no se anota.
+  const { data: guardada, error } = await s
     .from("agent_library")
-    .update({ ultima_evaluacion: { fecha: new Date().toISOString(), variante: input.variante ?? "B", proveedor: input.proveedor ?? "simulado", porRol, fallos_criticos: fallosCriticos, comercial_min: comercialMin, casos: detalle.length } })
-    .eq("clave", input.clave);
-  return { porRol, fallosCriticos, comercialMin, detalle };
+    .update({ ultima_evaluacion: { fecha: new Date().toISOString(), version: ag.version, variante: input.variante ?? "B", proveedor, porRol, fallos_criticos: fallosCriticos, comercial_min: comercialMin, casos: detalle.length } })
+    .eq("clave", input.clave)
+    .eq("version", ag.version)
+    .select("clave");
+  if (error) throw new AgentesError(`No se pudo guardar la evaluación: ${error.message}`, 500);
+  if (!guardada?.length) throw new AgentesError("El bot cambió mientras se evaluaba: el resultado no se guardó. Corré la evaluación de nuevo.", 409);
+  return { proveedor, porRol, fallosCriticos, comercialMin, detalle };
 }
 
 // ---------------------------------------------------------------------

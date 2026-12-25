@@ -17,6 +17,11 @@ import { exigir } from "@/lib/base/resultado";
 
 export const AUTO_CAMPAIGN_NAME = "Prospección automática Marketing";
 
+/** Cuántos negocios se suman por vuelta, de a cuántos se leen y hasta dónde se busca. */
+const TANDA_PROSPECCION = 100;
+const PAGINA_LEADS = 200;
+const MAX_LEADS_REVISADOS = 5_000;
+
 export type MarketingPick =
   | {
       kind: "ready";
@@ -173,32 +178,45 @@ export async function enqueueQualifiedLeads(): Promise<number> {
   if ((await getAutomationPause()).outboundPaused) return 0;
   const supabase = createAdminClient();
 
-  const { data: campaign } = await supabase
-    .from("campaigns")
-    .select("id")
-    .eq("area", "marketing")
-    .eq("name", AUTO_CAMPAIGN_NAME)
-    .eq("status", "en_curso")
-    .maybeSingle();
+  const campaign = exigir(
+    await supabase
+      .from("campaigns")
+      .select("id")
+      .eq("area", "marketing")
+      .eq("name", AUTO_CAMPAIGN_NAME)
+      .eq("status", "en_curso")
+      .maybeSingle(),
+    "leer la campaña de prospección automática"
+  );
   if (!campaign) return 0;
 
-  const { data: leads } = await supabase
-    .from("marketing_leads")
-    .select("contact_id, priority, lead_score")
-    .eq("analysis_status", "listo")
-    .eq("source_kind", "scraper")
-    .eq("outreach_status", "sin_contactar")
-    .in("priority", ["alta", "media"])
-    .order("lead_score", { ascending: false })
-    .limit(200);
-
-  if (!leads || leads.length === 0) return 0;
-
-  const ids = leads.map((l) => l.contact_id);
-  const { data: already } = await supabase.from("campaign_contacts").select("contact_id").in("contact_id", ids);
-  const alreadySet = new Set((already ?? []).map((a) => a.contact_id));
-
-  const fresh = leads.filter((l) => !alreadySet.has(l.contact_id)).slice(0, 100);
+  // 25/12: los que ya están en una campaña siguen «sin contactar» hasta que les toca. Mirando solo los primeros 200,
+  // cuando esos ya estaban cargados no entraba nadie más: se sigue de página hasta juntar la tanda.
+  const fresh: { contact_id: string; priority: string | null }[] = [];
+  for (let desde = 0; desde < MAX_LEADS_REVISADOS && fresh.length < TANDA_PROSPECCION; desde += PAGINA_LEADS) {
+    const leads =
+      exigir(
+        await supabase
+          .from("marketing_leads")
+          .select("contact_id, priority, lead_score")
+          .eq("analysis_status", "listo")
+          .eq("source_kind", "scraper")
+          .eq("outreach_status", "sin_contactar")
+          .in("priority", ["alta", "media"])
+          .order("lead_score", { ascending: false })
+          .order("id", { ascending: true })
+          .range(desde, desde + PAGINA_LEADS - 1),
+        "leer los negocios para sumar a la prospección"
+      ) ?? [];
+    if (leads.length === 0) break;
+    const ya = exigir(
+      await supabase.from("campaign_contacts").select("contact_id").in("contact_id", leads.map((l) => l.contact_id)),
+      "leer quiénes ya están en una campaña"
+    );
+    const yaCargados = new Set((ya ?? []).map((a) => a.contact_id));
+    fresh.push(...leads.filter((l) => !yaCargados.has(l.contact_id)).slice(0, TANDA_PROSPECCION - fresh.length));
+    if (leads.length < PAGINA_LEADS) break;
+  }
   if (fresh.length === 0) return 0;
 
   const { error } = await supabase.from("campaign_contacts").insert(
@@ -209,9 +227,6 @@ export async function enqueueQualifiedLeads(): Promise<number> {
       priority: l.priority === "alta" ? 0 : 1,
     }))
   );
-  if (error) {
-    console.error("[marketing] No se pudieron sumar leads a la prospección automática:", error.message);
-    return 0;
-  }
+  if (error) throw new Error(`No se pudieron sumar negocios a la prospección automática: ${error.message}`);
   return fresh.length;
 }

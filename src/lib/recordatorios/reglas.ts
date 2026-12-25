@@ -49,6 +49,19 @@ export function finDelDiaAR(ahora: Date): Date {
 const DIAS = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
 const DIAS_TEXTO = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const NUMEROS: Record<string, number> = { un: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, quince: 15 };
+
+/** 25/12: lo que no se entiende con seguridad se pide de nuevo; antes se guardaba para otro día sin avisar. */
+export const TEXTO_FECHA_DUDOSA = "No se entiende para qué día. Escribí la fecha así: «15/1 10 h».";
+const NO_EXISTE = "Esa fecha no existe. Revisá el día y el mes.";
+/** Un número que no es la hora («10 h», «10:30») ni parte de una fecha con barras. */
+const NUMERO_SUELTO = "(\\d{1,2})\\b(?!\\s?(?:h|hs|horas|hrs|am|pm)\\b|[:./-]\\d)";
+/** Partes de una frase que hablan de un día y nadie resolvió. */
+const FECHA_SIN_RESOLVER = new RegExp(
+  `\\b\\d{1,2} de (?:${MESES.join("|")}|setiembre)\\b|\\b(?:semana|mes|quincena|ano)s? (?:que viene|proxim[oa]|entrante|siguiente)\\b|\\b(?:proxim[oa]|est[ea]|otr[oa]|fin de|fines de|principios de|mediados de) (?:semana|mes|quincena|ano|${MESES.join("|")}|setiembre)\\b|\\b(?:en|dentro de) \\S+ (?:semana|mes|quincena|ano)(?:s|es)?\\b`
+);
+
 /** Minúsculas sin tildes, para comparar. */
 function plano(s: string): string {
   return s.toLocaleLowerCase("es").normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -75,6 +88,7 @@ export function interpretarRecordatorio(frase: string, ahora: Date): Interpretac
   const quitar = (re: RegExp) => {
     t = t.replace(re, " ");
   };
+  const noSeEntiende = (error = TEXTO_FECHA_DUDOSA): Interpretacion => ({ texto: limpiarTexto(original), vence: null, error });
   // Muletillas del comienzo.
   quitar(/^\s*(recordame|recordarme|recorda|acordate de|acordarme de|recordatorio:?|avisame)\s+(que\s+|de\s+)?/);
 
@@ -85,29 +99,36 @@ export function interpretarRecordatorio(frase: string, ahora: Date): Interpretac
   let relativo: number | null = null;
 
   // «en 2 horas», «dentro de 30 minutos», «en 3 dias». 06/12: «dentro de» se leía como una hora («las 2:00»).
-  const rel = /\b(?:dentro de|en) (\d{1,3}|una|un) (hora|horas|minuto|minutos|min|dia|dias)\b/.exec(t);
+  const rel = /\b(?:dentro de|en) (\d{1,3}|una|un|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|quince) (hora|horas|minuto|minutos|min|dia|dias|semana|semanas|mes|meses)\b/.exec(t);
+  // 25/12: con días, semanas o meses también se puede decir la hora («en 3 días a las 10»).
+  let diaRelativo: { anio: number; mes: number; dia: number } | null = null;
   if (rel) {
-    const n = /^\d/.test(rel[1]) ? Number(rel[1]) : 1;
-    const unidad = rel[2].startsWith("hora") ? 3_600_000 : rel[2].startsWith("min") ? 60_000 : DIA_MS;
-    relativo = n * unidad;
+    const n = /^\d/.test(rel[1]) ? Number(rel[1]) : NUMEROS[rel[1]];
+    if (rel[2].startsWith("hora")) relativo = n * 3_600_000;
+    else if (rel[2].startsWith("min")) relativo = n * 60_000;
+    else if (rel[2].startsWith("mes")) {
+      const ultimo = new Date(Date.UTC(hoy.anio, hoy.mes + n + 1, 0)).getUTCDate();
+      diaRelativo = { anio: hoy.anio, mes: hoy.mes + n, dia: Math.min(hoy.dia, ultimo) };
+    } else diaRelativo = { anio: hoy.anio, mes: hoy.mes, dia: hoy.dia + n * (rel[2].startsWith("semana") ? 7 : 1) };
     quitar(rel[0] ? new RegExp(rel[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) : /$^/);
   }
 
-  // Fecha explícita: «12/12», «12-12», «12/12/2026».
-  const fecha = /\b(?:el )?(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?\b/.exec(t);
+  // Fecha explícita: «12/12», «12-12», «12/12/2026», con el día de la semana adelante o no.
+  const fecha = /\b(?:(?:el |este )?(domingo|lunes|martes|miercoles|jueves|viernes|sabado) )?(?:el )?(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?\b/.exec(t);
   if (fecha) {
-    const d = Number(fecha[1]);
-    const m = Number(fecha[2]) - 1;
-    let a = fecha[3] ? Number(fecha[3]) : hoy.anio;
+    const d = Number(fecha[2]);
+    const m = Number(fecha[3]) - 1;
+    let a = fecha[4] ? Number(fecha[4]) : hoy.anio;
     if (a < 100) a += 2000;
     if (d >= 1 && d <= 31 && m >= 0 && m <= 11) {
       // Sin año y ya pasó: el año que viene.
-      if (!fecha[3] && instanteAR(a, m, d, 23, 59).getTime() < ahora.getTime()) a += 1;
+      if (!fecha[4] && instanteAR(a, m, d, 23, 59).getTime() < ahora.getTime()) a += 1;
       // 06/12 (revisión): «31/02» no existe. Antes la fecha se desbordaba en silencio (al 3/3).
-      if (!fechaExiste(a, m, d)) return { texto: limpiarTexto(original), vence: null, error: "Esa fecha no existe. Revisá el día y el mes." };
+      if (!fechaExiste(a, m, d)) return noSeEntiende(NO_EXISTE);
+      if (fecha[1] && diaDeSemana(a, m, d) !== DIAS.indexOf(fecha[1])) return noSeEntiende(noCae(`El ${d}/${m + 1}`, fecha[1]));
       dia = { anio: a, mes: m, dia: d };
     } else {
-      return { texto: limpiarTexto(original), vence: null, error: "Esa fecha no existe. Revisá el día y el mes." };
+      return noSeEntiende(NO_EXISTE);
     }
     quitar(new RegExp(fecha[0].replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")));
   }
@@ -119,6 +140,9 @@ export function interpretarRecordatorio(frase: string, ahora: Date): Interpretac
     horaFranja = franja[1] === "tarde" ? 15 : franja[1] === "noche" ? 20 : franja[1] === "manana" ? 9 : 12;
     quitar(new RegExp(franja[0]));
   }
+
+  // «mañana 10 llamar»: ese número puede ser la hora o no; «mañana 2 llamadas» es una cantidad.
+  if (!dia && new RegExp(`\\b(?:manana|hoy) ${NUMERO_SUELTO}(?! \\S+s\\b)`).test(t)) return noSeEntiende();
 
   // «pasado mañana», «mañana», «hoy».
   if (!dia && /\bpasado manana\b/.test(t)) {
@@ -134,17 +158,58 @@ export function interpretarRecordatorio(frase: string, ahora: Date): Interpretac
     quitar(/\bhoy\b/);
   }
 
+  // «15 de enero», «el viernes 15 de enero de 2027» (25/12).
+  if (!dia) {
+    const fm = new RegExp(`\\b(?:(?:el |este )?(${DIAS.join("|")}) )?(?:el )?(\\d{1,2}) de (${MESES.join("|")}|setiembre)(?: (?:de|del) (\\d{4}))?\\b`).exec(t);
+    if (fm) {
+      const d = Number(fm[2]);
+      const m = fm[3] === "setiembre" ? 8 : MESES.indexOf(fm[3]);
+      let a = fm[4] ? Number(fm[4]) : hoy.anio;
+      if (!fm[4] && instanteAR(a, m, d, 23, 59).getTime() < ahora.getTime()) a += 1;
+      if (!fechaExiste(a, m, d)) return noSeEntiende(NO_EXISTE);
+      if (fm[1] && diaDeSemana(a, m, d) !== DIAS.indexOf(fm[1])) return noSeEntiende(noCae(`El ${d}/${m + 1}`, fm[1]));
+      dia = { anio: a, mes: m, dia: d };
+      quitar(new RegExp(fm[0]));
+    }
+  }
+
+  // «la semana que viene», sola (siete días) o con el día («el martes de la semana que viene») (25/12).
+  let semanaQueViene = false;
+  const sem = /\b(?:de |en )?la (?:semana que viene|proxima semana|semana proxima|semana entrante)\b/.exec(t);
+  if (!dia && sem) {
+    semanaQueViene = true;
+    quitar(new RegExp(sem[0]));
+  }
+
   // Día de la semana: «el martes», «este jueves», «el proximo lunes».
   let diaSemana: number | null = null;
   let proximo = false;
   if (!dia) {
     const ds = /\b(?:el |este |esta |(proximo|que viene) )?(domingo|lunes|martes|miercoles|jueves|viernes|sabado)( que viene| proximo)?\b/.exec(t);
-    if (ds) {
+    // «el lunes 11»: el número es el día del mes (25/12).
+    const conNumero = ds ? new RegExp(`${ds[0]} (?:el )?${NUMERO_SUELTO}( \\S+s\\b)?`).exec(t) : null;
+    if (ds && conNumero) {
+      const f = proximoDiaDelMes(Number(conNumero[1]), hoy);
+      if (f && diaDeSemana(f.anio, f.mes, f.dia) === DIAS.indexOf(ds[2])) {
+        dia = f;
+        quitar(new RegExp(`${ds[0]} (?:el )?${conNumero[1]}\\b`));
+      } else if (!conNumero[2]) return noSeEntiende(noCae(`El ${conNumero[1]}`, ds[2]));
+    }
+    if (ds && !dia) {
       diaSemana = DIAS.indexOf(ds[2]);
       proximo = !!(ds[1] || ds[3]);
       quitar(new RegExp(ds[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
     }
   }
+
+  // «el 15»: el próximo 15 (25/12).
+  const suelto = !dia && diaSemana === null && !diaRelativo && relativo === null ? new RegExp(`\\bel (?:dia )?${NUMERO_SUELTO}`).exec(t) : null;
+  if (suelto) {
+    dia = proximoDiaDelMes(Number(suelto[1]), hoy);
+    if (!dia) return noSeEntiende(NO_EXISTE);
+    quitar(new RegExp(suelto[0]));
+  }
+  if (FECHA_SIN_RESOLVER.test(t)) return noSeEntiende();
 
   // Hora: «10 h», «10hs», «a las 10», «10:30», «10.30», «15 horas», «9 am», «7 pm».
   const hm = /\b(?:a las |a la |las )?(\d{1,2})(?:[:.](\d{2}))? ?(h|hs|horas|hrs|am|pm)\b/.exec(t) ?? /\b(?:a las |a la )(\d{1,2})(?:[:.](\d{2}))?\b()/.exec(t) ?? /\b(\d{1,2})[:.](\d{2})\b()/.exec(t);
@@ -170,8 +235,15 @@ export function interpretarRecordatorio(frase: string, ahora: Date): Interpretac
 
   let vence: Date | null = null;
   if (relativo !== null) vence = new Date(ahora.getTime() + relativo);
+  // Sin hora, «en 3 días» conserva la de ahora.
+  else if (diaRelativo) vence = instanteAR(diaRelativo.anio, diaRelativo.mes, diaRelativo.dia, hora ?? hoy.hora, hora === null ? hoy.minuto : minuto);
   else if (dia) vence = instanteAR(dia.anio, dia.mes, dia.dia, hora ?? HORA_POR_DEFECTO, hora === null ? 0 : minuto);
-  else if (diaSemana !== null) {
+  else if (semanaQueViene) {
+    // La semana empieza el lunes. Sin día, el mismo de hoy.
+    const aLunes = 7 - ((hoy.semana + 6) % 7);
+    const suma = diaSemana === null ? 7 : aLunes + ((diaSemana + 6) % 7);
+    vence = instanteAR(hoy.anio, hoy.mes, hoy.dia + suma, hora ?? HORA_POR_DEFECTO, hora === null ? 0 : minuto);
+  } else if (diaSemana !== null) {
     let suma = (diaSemana - hoy.semana + 7) % 7;
     const h = hora ?? HORA_POR_DEFECTO;
     const mi = hora === null ? 0 : minuto;
@@ -190,6 +262,15 @@ export function interpretarRecordatorio(frase: string, ahora: Date): Interpretac
   if (!vence) return { texto, vence: null, error: "Decí cuándo, por ejemplo: «el martes 10 h», «mañana», «en 2 horas»." };
   if (vence.getTime() < ahora.getTime() - 60_000) return { texto, vence, error: "Esa fecha ya pasó. Elegí otra." };
   return { texto: texto || "Volver a contactar", vence, error: null };
+}
+
+const diaDeSemana = (anio: number, mes: number, dia: number) => new Date(Date.UTC(anio, mes, dia)).getUTCDay();
+const noCae = (fecha: string, dia: string) => `${fecha} no cae ${DIAS_TEXTO[DIAS.indexOf(dia)].toLocaleLowerCase("es")}. Revisá la fecha o escribila así: «15/1 10 h».`;
+
+/** El próximo día N del mes, contando hoy; null si ese mes no lo tiene. */
+function proximoDiaDelMes(n: number, hoy: { anio: number; mes: number; dia: number }): { anio: number; mes: number; dia: number } | null {
+  const f = { anio: hoy.mes === 11 && n < hoy.dia ? hoy.anio + 1 : hoy.anio, mes: n < hoy.dia ? (hoy.mes + 1) % 12 : hoy.mes, dia: n };
+  return n >= 1 && fechaExiste(f.anio, f.mes, f.dia) ? f : null;
 }
 
 /** ¿Existe ese día en ese mes? (29/02 solo en años bisiestos). */

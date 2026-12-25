@@ -24,7 +24,7 @@ export default async function ConversationPage(
   const [{ data: conversation }, messages, via] = await Promise.all([
     supabase
       .from("conversations")
-      .select("id, ai_enabled, contacts(id, full_name, phone, email, area, status, source, qualification_data)")
+      .select("id, ai_enabled, channels(type), contacts(id, full_name, phone, email, area, status, source, qualification_data)")
       .eq("id", params.id)
       .single(),
     ultimosMensajes(supabase, params.id),
@@ -57,6 +57,7 @@ export default async function ConversationPage(
     <ConversationThread
       conversationId={conversation.id}
       entroPor={via}
+      canal={(conversation.channels as { type?: string } | null)?.type ?? null}
       aiEnabled={conversation.ai_enabled}
       contact={{
         id: contact.id,

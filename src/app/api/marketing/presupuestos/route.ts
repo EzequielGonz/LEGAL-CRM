@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { confirmPin } from "@/lib/acceso/confirmar-pin";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { urlSubidaSaliente } from "@/lib/adjuntos/salientes";
+import { TEXTO_FORMATO_META, admitidoPorMeta, urlSubidaSaliente } from "@/lib/adjuntos/salientes";
 import { aprobarPresupuesto, cargarYEnviarPresupuesto, crearPresupuestoManual, PresupuestoError, reprogramarPresupuesto, urlSubidaPresupuesto } from "@/lib/marketing/presupuestos";
 import { mensajeVisible } from "@/lib/error-publico";
 import { exigir } from "@/lib/base/resultado";
@@ -41,6 +41,8 @@ export async function POST(request: Request) {
       return NextResponse.json(await urlSubidaPresupuesto(budgetId, String(body?.nombre ?? "presupuesto.pdf")));
     }
     if (body.accion === "subida_extra") {
+      // El presupuesto sale siempre por la línea oficial.
+      if (!admitidoPorMeta(String(body?.nombre ?? ""))) return NextResponse.json({ error: TEXTO_FORMATO_META }, { status: 400 });
       return NextResponse.json(await urlSubidaSaliente(`presupuesto-${budgetId}`, String(body?.nombre ?? "")));
     }
     if (body.accion === "enviar") {

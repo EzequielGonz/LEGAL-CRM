@@ -44,6 +44,7 @@ import {
   type Franja,
   type KindLlamada,
 } from "@/lib/citas/llamada-reglas";
+import { sinVerificar } from "@/lib/citas/reglas";
 import type { Area } from "@/lib/supabase/database.types";
 
 const ABIERTAS = ["pendiente", "confirmada"];
@@ -292,7 +293,14 @@ export type Cerrar = (status: string, reason: string | null, extra?: Record<stri
 
 export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrar: Cerrar): Promise<{ action: "enviada" | "cancelada" | "a_revisar" | "reprogramada"; detail: string }> {
   const s = createAdminClient();
-  const { data: cita } = await (s.from("appointments") as any).select("*").eq("id", t.appointment_id).maybeSingle();
+  // 25/12: una lectura que falló no es «no hay»: el mensaje queda programado y se intenta en el próximo latido.
+  const reintentar = async (que: string) => {
+    console.error(`[citas] Tarea ${t.id}: no se pudo leer ${que}; se reintenta`);
+    await cerrar("programada", `No se pudo leer ${que}: se reintenta`, { claim_token: null });
+    return { action: "reprogramada" as const, detail: "sin_leer" };
+  };
+  const { data: cita, error: errorCita } = await (s.from("appointments") as any).select("*").eq("id", t.appointment_id).maybeSingle();
+  if (errorCita) return reintentar("la llamada");
   if (!cita || cita.kind !== "llamada" || !ABIERTAS.includes(cita.status)) {
     await cerrar("cancelada", "La llamada ya no está abierta");
     return { action: "cancelada", detail: "sin_llamada" };
@@ -314,24 +322,24 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrar: Ce
   // 25/12: si ya no está captado (por ejemplo, se cerró como perdido), nadie lo va a llamar.
   if (cita.opportunity_id) {
     const { data: opp, error: errorOpp } = await s.from("opportunities").select("capture_state").eq("id", cita.opportunity_id).maybeSingle();
-    if (errorOpp) {
-      await cerrar("programada", "No se pudo leer el estado de la persona: se reintenta", { claim_token: null });
-      return { action: "reprogramada", detail: "sin_leer" };
-    }
+    if (errorOpp) return reintentar("el estado de la persona");
     if (opp?.capture_state !== "captado") {
       await cerrar("cancelada", "La persona ya no está captada");
       return { action: "cancelada", detail: "no_captado" };
     }
   }
-  const { data: conv } = await (s.from("conversations") as any)
+  const { data: conv, error: errorConv } = await (s.from("conversations") as any)
     .select("id, contact_id, line_id, contacts(full_name, phone), channels(type), profile_lines(credential_key, active)")
     .eq("id", t.conversation_id ?? cita.conversation_id)
     .maybeSingle();
+  if (errorConv) return reintentar("la conversación");
   if (!conv) {
     await cerrar("cancelada", "Sin conversación");
     return { action: "cancelada", detail: "sin_conversacion" };
   }
-  if (await contactBlockReason(conv.contact_id)) {
+  const bloqueo = await contactBlockReason(conv.contact_id);
+  if (sinVerificar(bloqueo)) return reintentar("si el contacto está detenido");
+  if (bloqueo) {
     await cerrar("cancelada", "Contacto detenido");
     return { action: "cancelada", detail: "detenido" };
   }
@@ -356,7 +364,7 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrar: Ce
         ? textoRecordatorioDiaAntes(area, nombre, inicio)
         : textoRecordatorioUnaHora(area, nombre);
 
-  const { data: ultimo } = await s
+  const { data: ultimo, error: errorUltimo } = await s
     .from("messages")
     .select("created_at")
     .eq("conversation_id", conv.id)
@@ -364,6 +372,7 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrar: Ce
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (errorUltimo) return reintentar("los mensajes de la persona");
   const ventana = channelWindow(ultimo?.created_at ? new Date(ultimo.created_at) : null, ahora).open;
   const salida = await salidaDeConversacion(conv.id);
 
@@ -387,13 +396,14 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrar: Ce
       return { action: "reprogramada", detail: "pausa_general" };
     }
     const nombrePlantilla = PLANTILLA_RECORDATORIO[t.kind as "recordatorio_dia_antes" | "recordatorio_1h"];
-    const { data: tpl } = await (s.from("whatsapp_templates") as any)
+    const { data: tpl, error: errorTpl } = await (s.from("whatsapp_templates") as any)
       .select("name, language")
       .eq("name", nombrePlantilla)
       .eq("status", "APPROVED")
       .is("missing_since", null)
       .limit(1)
       .maybeSingle();
+    if (errorTpl) return reintentar("las plantillas");
     if (!tpl) {
       await cerrar("a_revisar", `Ventana cerrada y la plantilla «${nombrePlantilla}» todavía no está aprobada en Meta`);
       return { action: "a_revisar", detail: "sin_plantilla" };

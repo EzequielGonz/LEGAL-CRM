@@ -7,7 +7,7 @@ import { exigir } from "@/lib/base/resultado";
 import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
 import { perfilDeArea } from "@/lib/navegacion";
 import { AutomaticSendBlockedError, sendOutboundMessage } from "@/lib/messaging";
-import { getAvailableSlots, createAppointment, horarioOfrecido } from "@/lib/agenda";
+import { getAvailableSlots, createAppointment, horarioOfrecido, ocupaTurno } from "@/lib/agenda";
 import { notifyAdminOfClosedAppointment, notifyAdminOfQualifiedIntake } from "@/lib/notify";
 import { notifyMarketingHandoff } from "@/lib/notify-marketing";
 import { toolsForArea } from "./tools";
@@ -42,7 +42,7 @@ import { contactBlockReason, type DetentionMotive } from "@/lib/detention";
 import { instruccionReparacion, validarTextoSalida } from "@/lib/agentes/contrato";
 import { cierreDeReserva, esCierreValido, instruccionCierre, pedidoDeCierre } from "@/lib/agentes/cierre-captacion";
 import { armarContexto, armarResumen } from "@/lib/agentes/contexto";
-import { asignacionActiva } from "@/lib/agentes/servicio";
+import { asignacionActiva, contenidoAsignado } from "@/lib/agentes/servicio";
 import { identificadorModelo } from "@/lib/agentes/modelo";
 import { textoDeEvidencia, type MensajeParaEvidencia } from "@/lib/captacion/evidencia";
 import { buscarPruebaEnHistorial, notaSinPrueba, validarPruebaDeCaptacion, type PruebaDeCaptacion } from "@/lib/captacion/prueba";
@@ -406,16 +406,19 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente): Pr
   try {
     const asignacion = await asignacionActiva(area);
     if (asignacion) {
-      const { data: ag } = await supabase.from("agent_library").select("instrucciones, limites").eq("clave", asignacion.agente_clave).maybeSingle();
-      const { data: principal } = await supabase.from("agent_library").select("instrucciones").eq("clave", "principal").maybeSingle();
+      const ag = exigir(await supabase.from("agent_library").select("version, instrucciones, limites").eq("clave", asignacion.agente_clave).maybeSingle(), "leer el agente asignado");
+      // 25/12: responde la versión asignada, aunque después se haya editado.
+      const asignado = await contenidoAsignado(asignacion, ag);
+      if (!asignado) throw new Error(`sin contenido para ${asignacion.agente_clave} v${asignacion.version}`);
+      const principal = exigir(await supabase.from("agent_library").select("instrucciones").eq("clave", "principal").maybeSingle(), "leer las instrucciones del principal");
       const ultimo = ordenados.filter((m: any) => m.direction === "entrante").slice(-1)[0]?.body ?? "";
       const slug = rubroSlugDe({ rubro_id: contact.rubro_id ?? null, area });
       const ctx = armarContexto({
         rubro: slug,
         modo: isFirstReplyToCampaign ? "frio" : "consulta_actual",
         identidad: identity,
-        instruccionesAgente: [principal?.instrucciones ?? "", ag?.instrucciones ?? ""].filter(Boolean).join("\n\n"),
-        limites: (ag?.limites as string[]) ?? [],
+        instruccionesAgente: [principal?.instrucciones ?? "", asignado.instrucciones].filter(Boolean).join("\n\n"),
+        limites: asignado.limites,
         resumen: armarResumen({ rubro: slug, qualificationData: contact.qualification_data ?? {} }),
         ultimoMensaje: ultimo,
         primerTurno: isFirstReplyToCampaign,
@@ -1060,7 +1063,7 @@ async function executeTool(
         .lt("starts_at", libre.ends_at)
         .gt("ends_at", libre.starts_at)
         .neq("id", appointment.id);
-      const otraPrimero = ((choques ?? []) as any[]).some((c) => c.kind !== "ia" && Date.parse(c.created_at) <= Date.parse((appointment as any).created_at ?? new Date().toISOString()));
+      const otraPrimero = ((choques ?? []) as any[]).some((c) => ocupaTurno(c.kind) && Date.parse(c.created_at) <= Date.parse((appointment as any).created_at ?? new Date().toISOString()));
       if (otraPrimero) {
         // 19/12 (tanda T3): si no se pudo cancelar la cita duplicada, se lanza: no se le dice al bot que el
         // horario se ocupó con la cita todavía activa.

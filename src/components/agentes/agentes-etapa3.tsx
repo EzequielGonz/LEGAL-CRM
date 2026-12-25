@@ -103,7 +103,7 @@ export function AgentesEtapa3({ perfil, rubroId, areas, volver }: { perfil: stri
               </p>
               <p className="text-slate-600">{a.objetivo || "Sin objetivo cargado."}</p>
               <p className="mt-1 text-xs text-slate-600">
-                {ev ? `Última evaluación: comercial mínimo ${ev.comercial_min}/16, ${ev.fallos_criticos === 1 ? "1 fallo crítico" : `${ev.fallos_criticos} fallos críticos`}, ${ev.casos} casos (${ev.proveedor}).` : "Sin evaluación todavía."}{" "}
+                {ev ? `Última evaluación: comercial mínimo ${Number(ev.comercial_min).toLocaleString("es-AR")}/16, ${ev.fallos_criticos === 1 ? "1 fallo crítico" : `${ev.fallos_criticos} fallos críticos`}, ${ev.casos} casos (${ev.proveedor}).` : "Sin evaluación todavía."}{" "}
                 {asg.length ? asg.map((x) => `${x.area}: ${x.estado} (v${x.version})`).join(" · ") : "Sin asignación: no responde."}
               </p>
             </li>
@@ -282,7 +282,7 @@ function Resultados({ derivados, alTerminar }: { derivados: Agente[]; alTerminar
   return (
     <div className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm">
       <p className="text-slate-700">
-        Corre los 16 casos de control con herramientas simuladas y resume por rol. Umbrales fijados antes de medir: comercial ≥ {umbrales?.comercialMinimo ?? 14}/16 en todos los roles, preferencia ≥ {umbrales?.preferenciaMinima ?? 60} % y cero fallos críticos. Un fallo crítico nunca se compensa con el promedio.
+        Corre los 16 casos de control con herramientas simuladas y resume por rol. Umbrales fijados antes de medir: comercial ≥ {umbrales?.comercialMinimo ?? 14}/16 en todos los roles, preferencia ≥ {umbrales?.preferenciaMinima ?? 60} % y cero fallos críticos. Un fallo crítico nunca se compensa con el promedio. Esta corrida es simulada: sirve para revisar el recorrido y no habilita publicar.
       </p>
       <SelectorAgente derivados={derivados} valor={clave} onChange={setClave} />
       <div className="flex flex-wrap items-center gap-3">
@@ -296,7 +296,7 @@ function Resultados({ derivados, alTerminar }: { derivados: Agente[]; alTerminar
             setBusy(false);
             if (!r.ok) return setMsg({ ok: false, text: r.data?.error ?? "No se pudo evaluar." });
             setRes(r.data);
-            setMsg({ ok: true, text: `Evaluación guardada: ${r.data.fallosCriticos === 1 ? "1 fallo crítico" : `${r.data.fallosCriticos} fallos críticos`}, comercial mínimo ${r.data.comercialMin}/16.` });
+            setMsg({ ok: true, text: `Evaluación guardada: ${r.data.fallosCriticos === 1 ? "1 fallo crítico" : `${r.data.fallosCriticos} fallos críticos`}, comercial mínimo ${Number(r.data.comercialMin).toLocaleString("es-AR")}/16.${r.data.proveedor === "simulado" ? " Es simulada: no habilita publicar." : ""}` });
             await alTerminar();
           }}
           aria-busy={busy} className={clasesBoton("secundario")}
@@ -320,8 +320,8 @@ function Resultados({ derivados, alTerminar }: { derivados: Agente[]; alTerminar
             {Object.entries(res.porRol).map(([rol, v]: any) => (
               <tr key={rol} className="border-t border-slate-100">
                 <td className="py-1">{rol}</td>
-                <td>{v.comercial}</td>
-                <td>{v.naturalidad}</td>
+                <td>{Number(v.comercial).toLocaleString("es-AR")}</td>
+                <td>{Number(v.naturalidad).toLocaleString("es-AR")}</td>
                 <td>{v.casos}</td>
                 <td className={v.fallos ? "font-medium text-red-700" : ""}>{v.fallos}</td>
               </tr>
