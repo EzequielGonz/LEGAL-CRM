@@ -92,4 +92,6 @@ export interface RespuestaGrupo {
   filas: FilaGrupo[];
   /** Fuentes que no se pudieron leer, en palabras para la pantalla. Vacía: se leyó todo. */
   sinLeer: string[];
+  /** Solo Seguimiento: «El asistente tiene N programados». Va aparte y no suma. `null`: no se pudo leer. */
+  programadosDelAsistente?: number | null;
 }
