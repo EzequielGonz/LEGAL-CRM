@@ -126,8 +126,9 @@ test("las rutas nuevas de la API piden sesión, validan el perfil y están lista
   assert.match(mensaje, /!perfilCoincideConRuta\(/); // cada rubro separado
   assert.match(readFileSync(join(__dirname, "../../src/lib/jarvis/alcance.ts"), "utf8"), /esSlugPerfil/);
   assert.match(mensaje, /await chequearTopeGemini\(/); // tope de gasto de IA
-  // El tope vive dentro de controlesGemini: además hay que llamarla antes de ir a Gemini.
-  assert.match(mensaje, /if \(!conClaude\) \{\s*const corte = await controlesGemini\(\);\s*if \(corte\) return corte;/);
+  // 25/12: el tope vive en descarteDeGemini, y el turno lo recibe para mirarlo antes de cada intento con Gemini.
+  assert.match(mensaje, /const descarteDeGemini = async[\s\S]{0,220}?if \(\(await chequearTopeGemini\([^;]*\)\)\.bloquea\) return "tope";/);
+  assert.match(mensaje, /await correrTurno\(turno, \{[\s\S]{0,120}?\bdescarteDeGemini,/);
 });
 
 test("el gasto de Jarvis se registra como el resto de la IA del panel y el texto de la persona no va al sistema", () => {

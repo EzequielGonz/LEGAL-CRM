@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { basesUtilizables, COLUMNAS_PARA_CAMPANA } from "@/lib/bases/utilizable";
 import { NewCampaignForm } from "@/components/campanas/new-campaign-form";
 import { DeleteCampaignButton } from "@/components/campanas/delete-campaign-button";
 import { ArchivedToggle } from "@/components/ui/archived-toggle";
@@ -198,7 +199,9 @@ export async function CampanasListView({
       .eq("use_for_campaigns", true)
       .order("created_at"),
     // 24/10: al preparar la campaña se elige una base ya cargada y el rol del bot.
-    supabase.from("imported_bases").select("id, name, file_name, total_rows, created_rows, created_at").in("area", areas).is("archived_at", null).order("created_at", { ascending: false }).limit(60),
+    // 25/12 (B1): una base a medias o que se está importando no se ofrece.
+    supabase.from("imported_bases").select(COLUMNAS_PARA_CAMPANA).in("area", areas).is("archived_at", null).order("created_at", { ascending: false }).limit(60)
+      .then(async (r) => ({ data: await basesUtilizables(supabase, (r.data ?? []) as any[]) })),
     supabase.from("agent_roles" as any).select("id, nombre").eq("rubro_id", rubroId).is("archived_at", null).order("updated_at", { ascending: false }),
   ]);
   // 10/11: líneas y plantillas de Wasender (tablas sin permisos públicos: se leen en el servidor).

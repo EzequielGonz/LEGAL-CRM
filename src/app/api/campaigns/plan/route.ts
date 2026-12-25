@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { baseContacts, contactPriorities, SeleccionInvalida, planRecipients, planSummary } from "@/lib/campaign-recipients";
+import { baseContacts, comprobarBaseDeSeleccion, contactPriorities, SeleccionInvalida, planRecipients, planSummary } from "@/lib/campaign-recipients";
 import { getCampaignInfo } from "@/lib/campaign-metrics";
+import { leerSolapesDeContactos } from "@/lib/campanas/previa-servidor";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { esFallaDeBase } from "@/lib/base/resultado";
+import { noSeLeyoLaBase } from "@/lib/bases/no-se-leyo";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -14,7 +17,7 @@ export const maxDuration = 60;
  * por detención, por contacto anterior o porque ya están en la campaña.
  * Se muestra antes de confirmar; no agrega ni envía.
  *
- * Body: { base_id? | contact_ids?, campaign_id?, include_previously_contacted? }
+ * Body: { base_id? | (contact_ids, origen_base_id), campaign_id?, include_previously_contacted? }
  */
 export async function POST(request: Request) {
   const auth = await requireSession(request);
@@ -41,11 +44,12 @@ export async function POST(request: Request) {
     let filasSinContacto = 0;
     let base: { id: string; name: string; area: string; total_rows: number } | null = null;
     if (base_id) {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("imported_bases")
         .select("id, name, area, total_rows")
         .eq("id", base_id)
         .maybeSingle();
+      if (error) return noSeLeyoLaBase("campaigns/plan", error);
       if (!data) return NextResponse.json({ error: "Base no encontrada" }, { status: 404 });
       base = data as any;
       if (campaign && campaign.area !== data.area) {
@@ -59,6 +63,7 @@ export async function POST(request: Request) {
       priority = bc.priority;
       filasSinContacto = bc.filasSinContacto;
     } else {
+      await comprobarBaseDeSeleccion(body.origen_base_id);
       ids = contact_ids as string[];
       let area = campaign?.area;
       if (!area && body.channel_id) {
@@ -75,9 +80,17 @@ export async function POST(request: Request) {
       priority,
       filasSinContacto,
     });
-    return NextResponse.json({ campaign, base, plan: planSummary(plan) });
+    // 25/12 (CAMP-4): al sumar a una campaña, cuántos frenaría el tope y cuántos esperan en otra. null = no se sabe.
+    const solapes = campaign
+      ? await leerSolapesDeContactos(plan.elegibles, { area: campaign.area, campaignId: campaign.id }).catch((e) => {
+          console.error("[campaigns/plan] sin calcular tope y otras campañas:", e?.message ?? e);
+          return { frenados_por_tope: null, en_otra_campana: null };
+        })
+      : {};
+    return NextResponse.json({ campaign, base, plan: { ...planSummary(plan), ...solapes } });
   } catch (err: any) {
     if (err instanceof SeleccionInvalida) return NextResponse.json({ error: err.message }, { status: 400 });
+    if (esFallaDeBase(err) && err.contexto.includes("base")) return noSeLeyoLaBase("campaigns/plan", err);
     return respuestaErrorInterno(err, "campaigns/plan", 500);
   }
 }

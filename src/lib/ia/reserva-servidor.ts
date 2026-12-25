@@ -53,7 +53,8 @@ const DEPS: DepsReserva = {
       p_tope_usd: f.topeUsd,
       p_desde_mes: f.desdeMes,
     });
-    if (!error) return data === true;
+    // Solo un sí o un no es una decisión de la base; con cualquier otra respuesta decide la reserva de esta instancia.
+    if (!error) return typeof data === "boolean" ? data : null;
     if (!esFuncionFaltante(error) && !esTablaFaltante(error)) console.error("[ia/reserva] No se pudo reservar en la base; sigue la reserva de esta instancia:", error.message);
     return null;
   },

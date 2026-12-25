@@ -13,6 +13,7 @@ import { ImportSummaryCard } from "@/components/bases/import-flow";
 import { Pager, pageFromParam } from "@/components/ui/pager";
 import { getBaseQuality } from "@/lib/bases/quality";
 import { repescaIncompleta, textoRepescaIncompleta } from "@/lib/seguimiento/repesca-base";
+import { motivoDeLaBase } from "@/lib/bases/utilizable";
 import { MATCH_KIND_LABEL, type MatchKind } from "@/lib/bases/import";
 import { DETENTION_LABEL, type DetentionMotive } from "@/lib/detention";
 import { AREA_TO_RUBRO_ID, slugDeRubro } from "@/lib/rubros";
@@ -191,6 +192,8 @@ export async function BaseDetailView({
   const incompleta = rawSummary?.incompleta === true || (!rawSummary && (savedRows ?? 0) < base.total_rows);
   const summary = rawSummary && !rawSummary.incompleta ? rawSummary : null;
   const detailPath = `${basesPath}/${baseId}`;
+  // 25/12 (B1): la misma regla que aplica el servidor; si no se puede usar, la ficha no ofrece preparar campaña.
+  const motivoSinCampana = await motivoDeLaBase(supabase, base).catch(() => "No se pudo comprobar la base. Recargá la página.");
 
   return (
     <div>
@@ -275,6 +278,7 @@ export async function BaseDetailView({
         gridView={<BaseRawGrid rows={rawRows} />}
         contactsView={
           <BaseRowsTable
+            motivoSinCampana={motivoSinCampana}
             perfil={rubroId ? slugDeRubro(rubroId) : undefined}
             rows={items}
             baseId={base.id}

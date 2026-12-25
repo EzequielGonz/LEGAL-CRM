@@ -16,6 +16,7 @@ export const CUBIERTAS: string[] = [
   "campaigns/[id]/archivo",
   "campaigns/[id]/launch",
   "campaigns/[id]/pause",
+  "campaigns/[id]/previa",
   "campaigns/[id]/reintentar-limitados",
   "plantillas/opciones",
   "plantillas/por-uso",
