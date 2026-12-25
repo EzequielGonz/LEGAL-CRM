@@ -10,6 +10,7 @@ actualizado: 2026-12-25
 - **Ojo con Supabase:** desde el 21/12 tiene main enlazada a la base real, y con cada subida a main intenta aplicar las migraciones solo. Hoy se frenó porque los historiales no coinciden; no aplicó nada (última migración: 20/12, comprobado en la base). **No emparejar esos historiales ni subir migraciones a main** hasta que el dueño apague ese enlace en Supabase.
 - **Jarvis en la bandeja jurídica (Codex, 0C-01): integrado en la rama.** Huella igual a la de Codex, 2.742 unitarias en verde y tipos en cero.
 - **Seguimiento (prueba de Codex): la falla es real.** Si se genera dos veces a la vez la base para campaña manual, la misma persona queda en dos bases. No manda mensajes sola. Se arregla cuando el taller entregue el motor; la prueba se suma en ese mismo momento.
+- **Plano de la bandeja: listo e integrado.** Diseño sigue con derivación (05) e inicio (03). El saludo corto lo manda a aprobar el dueño en Plantillas cuando exista el botón.
 - **Errores confirmados:** sesión especialista propia, rama `claude/errores-confirmados-2512`, migraciones 0725 a 0729 reservadas (sin aplicar). El detalle es privado.
 - **Gasto medido al abrir esta sesión:** 268.000 tokens contra 378.000 de antes (29 % menos). Lo que queda parece venir sobre todo de los conectores de claude.ai (listas e instrucciones que se cargan al abrir), que el ajuste de plugins no apaga; falta comprobarlo apagando algunos. Un agente liviano sigue en 12.000.
 

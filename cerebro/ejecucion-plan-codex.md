@@ -66,7 +66,7 @@ Plan: `cerebro/plan-codex-2026-12-23.md`. Contraste con el código: `cerebro/con
 
 | Etapa | Estado |
 |---|---|
-| 4 Bandeja de cinco grupos, plantilla y «quién sigue» | Plano por hacer |
+| 4 Bandeja de cinco grupos, plantilla y «quién sigue» | Plano listo y revisado (25/12): `docs/ejecucion-plan-2512/planos/04-bandeja.md`. Sin implementar. Se construye después de integrar el taller y los errores confirmados, porque tocan los mismos archivos del chat |
 | 4 Derivación a mano con comprador e importe, cobro por cierre | Plano por hacer |
 | 5 Cuatro identidades y dos modos | Plano por hacer. Muestra de «Hoy»: https://claude.ai/artifact/NTq9YdTWqQKf2Rj3Dhiffw |
 | 6 Oficina, Edificio, ciudad y Cerebro con datos reales | Plano por hacer |
