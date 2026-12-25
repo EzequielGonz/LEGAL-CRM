@@ -13,6 +13,7 @@ import * as campana from "@/app/api/campaigns/[id]/route";
 import * as campanaArchivo from "@/app/api/campaigns/[id]/archivo/route";
 import * as campanaLanzar from "@/app/api/campaigns/[id]/launch/route";
 import * as campanaPausar from "@/app/api/campaigns/[id]/pause/route";
+import * as campanaPrevia from "@/app/api/campaigns/[id]/previa/route";
 import * as campanaReintentar from "@/app/api/campaigns/[id]/reintentar-limitados/route";
 import * as opciones from "@/app/api/plantillas/opciones/route";
 import * as porUso from "@/app/api/plantillas/por-uso/route";
@@ -149,6 +150,18 @@ const CASOS: Record<string, (t: TestContext) => Promise<void>> = {
       await ningunOtroPuede(c, dueno, campanaPausar.POST, pedido);
       pasa(await c.pedir(campanaPausar.POST, { ...pedido, perfil: dueno }), "pausar su campaña");
       assert.equal(fila(c, "campaigns", id).status, "pausada");
+    }
+  },
+
+  "campaigns/[id]/previa": async (t) => {
+    const c = await montar(t);
+    for (const { dueno, id } of CAMPANAS) {
+      // Las cantidades, y la lista con nombres de un motivo.
+      for (const lista of ["", "&motivo=sale"]) {
+        const pedido = { ...sobreCampana(id, `/previa?x=1${lista}`), metodo: "GET" };
+        await ningunOtroPuede(c, dueno, campanaPrevia.GET, pedido);
+        pasa(await c.pedir(campanaPrevia.GET, { ...pedido, perfil: dueno }), "ver qué saldría de su campaña");
+      }
     }
   },
 

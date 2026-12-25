@@ -6,6 +6,7 @@ import {
   baseContacts,
   CAMPAIGN_STATES_ACCEPTING_RECIPIENTS,
   planRecipients,
+  SeleccionInvalida,
 } from "@/lib/campaign-recipients";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
@@ -111,6 +112,8 @@ export async function POST(request: Request) {
       yaEnCampana: plan.ya_en_campana,
     });
   } catch (err: any) {
+    // La base que se reutiliza puede estar a medias o todavía importándose: se dice el motivo.
+    if (err instanceof SeleccionInvalida) return NextResponse.json({ error: err.message }, { status: 400 });
     return respuestaErrorInterno(err, "campaigns/import", 500);
   }
 }
