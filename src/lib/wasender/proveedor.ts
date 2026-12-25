@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { reemplazoDeConversacion } from "@/lib/wasender/equivalencias";
+import { esFallaDeBase, FallaDeBase } from "@/lib/base/resultado";
 
 /**
  * Por dónde sale un mensaje de WhatsApp de una conversación (10/11).
@@ -38,32 +39,41 @@ export function decidirSalida(ultimoEntrante: FilaSalida | null, ultimoSaliente:
 }
 
 /**
- * Consulta la conversación y decide. Si la consulta falla, sigue como siempre
- * (Meta): lo de Meta nunca queda frenado por Wasender.
+ * Consulta la conversación y decide. 25/12: si no se pudo leer (con un reintento), lanza `FallaDeBase`. Antes seguía por
+ * Meta y a quien había escrito a una línea por QR le contestaba otro número. Quien llama no envía y lo deja para reintentar.
  */
 export async function salidaDeConversacion(conversationId: string, supabase = createAdminClient()): Promise<Salida> {
   try {
-    const ultimo = async (direction: "entrante" | "saliente") => {
-      const { data, error } = await supabase
-        .from("messages")
-        .select("direction, metadata")
-        .eq("conversation_id", conversationId)
-        .eq("direction", direction)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (error) throw error;
-      return (data as FilaSalida | null) ?? null;
-    };
-    const entrante = await ultimo("entrante");
-    const decision = entrante ? decidirSalida(entrante, null) : decidirSalida(null, await ultimo("saliente"));
-    if (decision.proveedor === "wasender") return decision;
-    // Bloque 2: si la línea de Meta de este chat se pasó a Wasender (equivalencia
-    // marcada por la responsable), sale por la línea de Wasender que la reemplaza.
-    const reemplazo = await reemplazoDeConversacion(conversationId, supabase);
-    return reemplazo ? { proveedor: "wasender", lineaId: reemplazo } : decision;
-  } catch (err) {
-    console.error("[wasender] No se pudo decidir por dónde sale el mensaje; sale como siempre:", err);
-    return { proveedor: "meta" };
+    return await leerSalida(conversationId, supabase);
+  } catch {
+    try {
+      return await leerSalida(conversationId, supabase);
+    } catch (err) {
+      console.error(`[wasender] No se pudo leer por qué línea habla la conversación ${conversationId}; no se envía:`, (err as { message?: string })?.message ?? err);
+      if (esFallaDeBase(err)) throw err;
+      throw new FallaDeBase("leer por qué línea habla la conversación", err as { message?: string; code?: string });
+    }
   }
+}
+
+async function leerSalida(conversationId: string, supabase: ReturnType<typeof createAdminClient>): Promise<Salida> {
+  const ultimo = async (direction: "entrante" | "saliente") => {
+    const { data, error } = await supabase
+      .from("messages")
+      .select("direction, metadata")
+      .eq("conversation_id", conversationId)
+      .eq("direction", direction)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw error;
+    return (data as FilaSalida | null) ?? null;
+  };
+  const entrante = await ultimo("entrante");
+  const decision = entrante ? decidirSalida(entrante, null) : decidirSalida(null, await ultimo("saliente"));
+  if (decision.proveedor === "wasender") return decision;
+  // Bloque 2: si la línea de Meta de este chat se pasó a Wasender (equivalencia
+  // marcada por la responsable), sale por la línea de Wasender que la reemplaza.
+  const reemplazo = await reemplazoDeConversacion(conversationId, supabase);
+  return reemplazo ? { proveedor: "wasender", lineaId: reemplazo } : decision;
 }

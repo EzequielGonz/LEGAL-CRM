@@ -20,9 +20,13 @@ import { RUBRO_IDS } from "@/lib/rubros";
 import { sendWhatsAppMedia, sendWhatsAppTemplate, whatsappCredentials } from "@/lib/whatsapp/client";
 import { enlaceFirmado, tipoMedio } from "@/lib/adjuntos/salientes";
 import { insertMessageRow } from "@/lib/messaging";
-import { manualContactCheck } from "@/lib/detention";
+import { contactBlockReason, detencionSinVerificar, manualContactCheck } from "@/lib/detention";
 import { getLeadByContact, logMarketingEvent } from "./leads";
-import { anotar, exigir, type ErrorBase } from "@/lib/base/resultado";
+import { anotar, esFallaDeBase, exigir, FallaDeBase, type ErrorBase } from "@/lib/base/resultado";
+import { salidaDeConversacion, type Salida } from "@/lib/wasender/proveedor";
+import { enviarPorWasender } from "@/lib/wasender/envio";
+import { notifyMarketingHandoff } from "@/lib/notify-marketing";
+import { sumarAlPedido } from "./pedido-ampliado";
 import { derivarPorPresupuesto } from "./derivar-presupuesto";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
@@ -140,6 +144,16 @@ export async function marcarAceptacion(contactId: string): Promise<boolean> {
   return true;
 }
 
+interface PresupuestoAbierto {
+  id: string;
+  estado: "pedido" | "listo";
+  detalle_pedido: string | null;
+  servicios: string[] | null;
+  presupuesto_mencionado: string | null;
+  urgencia: string | null;
+  notas: string | null;
+}
+
 /** Pedido de presupuesto desde la conversación (herramienta del agente). */
 export async function pedirPresupuesto(input: {
   contactId: string;
@@ -149,21 +163,41 @@ export async function pedirPresupuesto(input: {
   servicios?: string[];
   presupuestoMencionado?: string | null;
   urgencia?: string | null;
+  /** Lo carga una persona del equipo: no hace falta avisarle al equipo. */
+  desdeElEquipo?: boolean;
 }) {
   const s = createAdminClient();
   const lead = await getLeadByContact(input.contactId);
-  // 19/12 (tanda T5): con la base caída, «no hay pedido abierto» duplicaría el pedido. Se lanza antes de escribir.
-  const abierto = exigir(
-    await s
-      .from("marketing_budgets")
-      .select("id")
-      .eq("contact_id", input.contactId)
-      .in("estado", ["pedido", "listo"])
-      .limit(1)
-      .maybeSingle(),
-    "buscar pedido abierto"
-  );
-  if (abierto) return { id: (abierto as any).id as string, nuevo: false };
+  for (let intento = 0; intento < 2; intento++) {
+    // 19/12 (tanda T5): con la base caída, «no hay pedido abierto» duplicaría el pedido. Se lanza antes de escribir.
+    const abierto = exigir(
+      await s
+        .from("marketing_budgets")
+        .select("id, estado, detalle_pedido, servicios, presupuesto_mencionado, urgencia, notas")
+        .eq("contact_id", input.contactId)
+        .in("estado", ["pedido", "listo"])
+        .limit(1)
+        .maybeSingle(),
+      "buscar pedido abierto"
+    ) as PresupuestoAbierto | null;
+    if (!abierto) break;
+    // 25/12: lo que suma después se guarda en el pedido abierto y se le avisa al equipo. Antes se perdía y el bot lo confirmaba igual.
+    const cambios = sumarAlPedido(abierto, input);
+    if (!cambios) return { id: abierto.id, nuevo: false };
+    const guardado = exigir(
+      await s.from("marketing_budgets").update({ ...cambios, updated_at: ahora() }).eq("id", abierto.id).eq("estado", abierto.estado).select("id").maybeSingle(),
+      "sumar lo nuevo al pedido abierto"
+    );
+    if (!guardado) continue; // salió o cambió de estado en el medio: se vuelve a mirar
+    if (!input.desdeElEquipo) {
+      await notifyMarketingHandoff(
+        input.contactId,
+        `🧾 SUMÓ ALGO AL PRESUPUESTO${abierto.estado === "listo" ? " que ya está cargado: revisalo antes de que salga" : " que estás por preparar"}. Lo que pidió ahora: ${input.detalle.slice(0, 500)}`,
+        "atender"
+      ).catch((err) => console.error(`[presupuesto] No se pudo avisar que cambió el pedido ${abierto.id}:`, (err as Error)?.message ?? err));
+    }
+    return { id: abierto.id, nuevo: false };
+  }
   const { data, error } = await s
     .from("marketing_budgets")
     .insert({
@@ -350,26 +384,84 @@ async function reservarEnvio(s: Db, budget: any): Promise<string> {
 }
 
 /**
+ * ¿Se le puede mandar? 25/12: lo que sale solo (programado, reserva cortada, al recibir un mensaje) se frena con
+ * cualquier detención; lo que manda una persona, con las reglas del envío manual. Si no se pudo leer, no sale y se
+ * vuelve a intentar (`FallaDeBase`).
+ */
+async function exigirContactoHabilitado(contactId: string, conversationId: string, quien: "sistema" | "equipo"): Promise<void> {
+  const b = await contactBlockReason(contactId);
+  if (!b) return;
+  if (detencionSinVerificar(b)) {
+    if (quien === "sistema") throw new FallaDeBase("comprobar la detención del contacto", { message: "no se pudo leer" });
+    throw new PresupuestoError("No se pudo comprobar si el contacto está detenido: no se le mandó nada. Probá de nuevo en un momento.", 503);
+  }
+  if (quien === "sistema") throw new PresupuestoError(`Contacto detenido (${b.label}): no se le mandó`, 409);
+  const check = await manualContactCheck(contactId, conversationId);
+  if (!check.allowed) throw new PresupuestoError(check.reason ?? "Contacto detenido.", 409);
+}
+
+/** La línea por la que habla el chat; si no se pudo leer, el panel recibe un motivo claro y el latido reintenta. */
+async function lineaDeSalida(conversationId: string, quien: "sistema" | "equipo"): Promise<Salida> {
+  try {
+    return await salidaDeConversacion(conversationId);
+  } catch (err) {
+    if (quien === "sistema" || !esFallaDeBase(err)) throw err;
+    throw new PresupuestoError("No se pudo comprobar por qué línea habla este chat: no se mandó nada. Probá de nuevo en un momento.", 503);
+  }
+}
+
+/** Manda un archivo por la línea del chat (QR o Meta). Devuelve cómo queda registrado el mensaje. */
+async function enviarArchivo(
+  salida: Salida,
+  to: string,
+  media: { kind: "image" | "video" | "document"; link: string; filename?: string },
+  texto: string,
+  credentialKey: string | null
+): Promise<{ externalId: string | null; metadata: Record<string, unknown> }> {
+  if (salida.proveedor === "wasender") {
+    const r = await enviarPorWasender({ lineaId: salida.lineaId, to, body: texto, media });
+    return { externalId: r.externalId, metadata: r.metadata };
+  }
+  const r: any =
+    media.kind === "document"
+      ? await sendWhatsAppDocument(to, media.link, media.filename ?? "presupuesto.pdf", texto, credentialKey)
+      : await sendWhatsAppMedia("marketing", to, { kind: media.kind, link: media.link }, { credentialKey });
+  return { externalId: r?.messages?.[0]?.id ?? null, metadata: {} };
+}
+
+/** Resultado del envío: si quedó guardado como enviado y cuántas fotos o videos no se confirmaron. */
+interface EnvioDocumento {
+  guardado: boolean;
+  extras: number;
+  extrasFallidos: number;
+}
+
+/** Qué decirle al equipo si falló algún adjunto. Vacío si salieron todos. Pura. */
+export function avisoDeAdjuntos({ extras, extrasFallidos }: { extras: number; extrasFallidos: number }): string {
+  if (!extrasFallidos) return "";
+  return ` Ojo: no se confirmó ${extrasFallidos === extras ? (extras === 1 ? "la foto o el video" : `ninguno de los ${extras} adjuntos`) : `el envío de ${extrasFallidos} de ${extras} adjuntos`}. Mirá el chat y mandá lo que falte desde ahí.`;
+}
+
+/**
  * Manda el documento del presupuesto. Devuelve si el estado «enviado» quedó guardado.
  *
  * Antes de mandar se reserva el envío (`reservarEnvio`), así una segunda entrega (otro mensaje, el latido o el
  * botón) no lo reenvía. Si el envío falla, la reserva se suelta. Después de enviar nada lanza: primero se
  * guarda el estado «enviado» (se reintenta una vez), después el mensaje en la conversación y los adjuntos.
  */
-async function enviarDocumento(budget: any, conv: any): Promise<boolean> {
+async function enviarDocumento(budget: any, conv: any, quien: "sistema" | "equipo", salida: Salida): Promise<EnvioDocumento> {
   const s = createAdminClient();
   const to = conv.contacts?.phone;
   if (!to) throw new PresupuestoError("El contacto no tiene teléfono.");
-  const check = await manualContactCheck(conv.contact_id, conv.id);
-  if (!check.allowed) throw new PresupuestoError(check.reason ?? "Contacto detenido.", 409);
+  await exigirContactoHabilitado(conv.contact_id, conv.id, quien);
   const { data: firmado, error } = await s.storage.from(BUCKET_PRESUPUESTOS).createSignedUrl(budget.archivo_path, 3600);
   if (error || !firmado?.signedUrl) throw new PresupuestoError("No se pudo abrir el archivo guardado.", 500);
   const caption = textoEnvioPresupuesto({ nombre: conv.contacts?.full_name, monto: budget.monto != null ? Number(budget.monto) : null, moneda: budget.moneda, plazo: budget.plazo_entrega });
   const credentialKey = conv.profile_lines?.active ? conv.profile_lines.credential_key : null;
   const reservaAt = await reservarEnvio(s, budget);
-  let r: any;
+  let r: Awaited<ReturnType<typeof enviarArchivo>>;
   try {
-    r = await sendWhatsAppDocument(to, firmado.signedUrl, budget.archivo_nombre ?? "presupuesto.pdf", caption, credentialKey);
+    r = await enviarArchivo(salida, to, { kind: "document", link: firmado.signedUrl, filename: budget.archivo_nombre ?? "presupuesto.pdf" }, caption, credentialKey);
   } catch (err) {
     await anotar(
       s.from("marketing_budgets").update({ envio_reservado_at: null, updated_at: ahora() }).eq("id", budget.id).is("enviado_at", null).eq("envio_reservado_at", reservaAt),
@@ -394,8 +486,8 @@ async function enviarDocumento(budget: any, conv: any): Promise<boolean> {
     sender_type: "admin",
     direction: "saliente",
     body: cuerpoMensajePresupuesto(budget.archivo_nombre, caption),
-    metadata: { budget_id: String(budget.id) },
-    external_message_id: r?.messages?.[0]?.id ?? null,
+    metadata: { ...r.metadata, budget_id: String(budget.id) },
+    external_message_id: r.externalId,
     delivery_status: "enviado",
     delivery_status_at: sentAt,
     origin: "atencion_humana",
@@ -409,26 +501,33 @@ async function enviarDocumento(budget: any, conv: any): Promise<boolean> {
     );
   }
   // Fotos o videos que acompañan al presupuesto (22/10), después del archivo.
+  let extras = 0;
+  let extrasFallidos = 0;
   for (const a of (Array.isArray(budget.adjuntos) ? budget.adjuntos : []) as { path: string; nombre?: string }[]) {
     const kind = tipoMedio(a.path);
     if (!kind) continue;
+    extras++;
+    let rm: Awaited<ReturnType<typeof enviarArchivo>> | null = null;
     try {
-      const rm: any = await sendWhatsAppMedia("marketing", to, { kind, link: await enlaceFirmado(a.path) }, { credentialKey });
-      await insertMessageRow(s, {
-        conversation_id: conv.id,
-        sender_type: "admin",
-        direction: "saliente",
-        body: `[${kind === "image" ? "Foto" : "Video"} del presupuesto${a.nombre ? `: ${a.nombre}` : ""}]`,
-        message_type: kind,
-        metadata: { saliente_path: a.path, saliente_bucket: "chat-salientes" },
-        external_message_id: rm?.messages?.[0]?.id ?? null,
-        delivery_status: "enviado",
-        delivery_status_at: ahora(),
-        origin: "atencion_humana",
-      });
+      rm = await enviarArchivo(salida, to, { kind, link: await enlaceFirmado(a.path) }, "", credentialKey);
     } catch (err) {
-      console.error("[presupuesto] No se pudo enviar un adjunto:", err);
+      extrasFallidos++;
+      console.error("[presupuesto] No se pudo enviar un adjunto:", (err as Error)?.message ?? err);
     }
+    // 25/12: el que no salió queda en el chat como «no enviado» (y lo cuenta Salud). Antes no quedaba en ningún lado.
+    const guardadoExtra = await insertMessageRow(s, {
+      conversation_id: conv.id,
+      sender_type: "admin",
+      direction: "saliente",
+      body: `[${kind === "image" ? "Foto" : "Video"} del presupuesto${a.nombre ? `: ${a.nombre}` : ""}]`,
+      message_type: kind,
+      metadata: { ...(rm?.metadata ?? {}), saliente_path: a.path, saliente_bucket: "chat-salientes" },
+      external_message_id: rm?.externalId ?? null,
+      delivery_status: rm ? "enviado" : "fallido",
+      delivery_status_at: ahora(),
+      origin: "atencion_humana",
+    }).catch((err) => ({ data: null, error: err }));
+    if (guardadoExtra?.error) console.error(`[presupuesto] No se guardó en el chat un adjunto del presupuesto ${budget.id}:`, guardadoExtra.error?.message ?? guardadoExtra.error);
   }
   // La IA retoma para cerrar.
   await anotar(
@@ -440,22 +539,29 @@ async function enviarDocumento(budget: any, conv: any): Promise<boolean> {
   );
   // 24/10: con el presupuesto enviado, deja de figurar como «captado para derivar».
   await derivarPorPresupuesto(conv.contact_id, sentAt);
-  return guardado;
+  return { guardado, extras, extrasFallidos };
 }
 
 async function conversacionDe(budget: any) {
   const s = createAdminClient();
   let convId = budget.conversation_id as string | null;
   if (!convId) {
-    const { data } = await s.from("conversations").select("id").eq("contact_id", budget.contact_id).eq("area", "marketing").order("last_message_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
+    const data = exigir(
+      await s.from("conversations").select("id").eq("contact_id", budget.contact_id).eq("area", "marketing").order("last_message_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
+      "buscar la conversación del presupuesto"
+    );
     convId = (data as any)?.id ?? null;
   }
   if (!convId) throw new PresupuestoError("No hay conversación de WhatsApp con este contacto.", 409);
-  const { data: conv } = await s
-    .from("conversations")
-    .select("id, contact_id, area, line_id, contacts(full_name, phone, qualification_data), profile_lines(credential_key, active)")
-    .eq("id", convId)
-    .single();
+  const conv = exigir(
+    await s
+      .from("conversations")
+      .select("id, contact_id, area, line_id, contacts(full_name, phone, qualification_data), profile_lines(credential_key, active)")
+      .eq("id", convId)
+      .maybeSingle(),
+    "leer la conversación del presupuesto"
+  );
+  if (!conv) throw new PresupuestoError("No hay conversación de WhatsApp con este contacto.", 409);
   // Decide si sale el documento (ventana abierta) o la plantilla: una falla no se toma como «sin mensajes».
   const ultimo = exigir(
     await s.from("messages").select("created_at").eq("conversation_id", convId).eq("direction", "entrante").order("created_at", { ascending: false }).limit(1).maybeSingle(),
@@ -552,30 +658,38 @@ export async function cargarYEnviarPresupuesto(input: {
     );
     return { estado: "programado", detalle: `Presupuesto guardado. Sale solo el ${describirProgramacion(programado)} (hora de Buenos Aires).` };
   }
-  await s.from("marketing_budgets").update({ envio_programado_at: null, updated_at: ahora() }).eq("id", input.budgetId);
-  return despacharPresupuesto(input.budgetId);
+  // Vuelve a decidir el equipo: se limpia lo que haya quedado de un envío programado que falló o se retuvo.
+  await s.from("marketing_budgets").update({ envio_programado_at: null, programado_procesado_at: null, programado_error: null, updated_at: ahora() }).eq("id", input.budgetId);
+  return despacharPresupuesto(input.budgetId, "equipo");
 }
 
 /**
  * Manda un presupuesto «listo» con su archivo: con la ventana de 24 h abierta
  * sale el documento; si no, la plantilla de aviso y el archivo queda para
- * cuando la persona responda.
+ * cuando la persona responda. 25/12: por QR no hay ventana, sale el documento.
  */
-async function despacharPresupuesto(budgetId: string): Promise<{ estado: "enviado" | "aviso_enviado" | "listo"; detalle: string }> {
+async function despacharPresupuesto(budgetId: string, quien: "sistema" | "equipo"): Promise<{ estado: "enviado" | "aviso_enviado" | "listo"; detalle: string }> {
   const s = createAdminClient();
   const input = { budgetId };
-  const { data: listo } = await s.from("marketing_budgets").select("*").eq("id", budgetId).single();
+  const listo = exigir(await s.from("marketing_budgets").select("*").eq("id", budgetId).maybeSingle(), "leer el presupuesto a enviar");
   if (!listo || (listo as any).estado !== "listo" || !(listo as any).archivo_path) throw new PresupuestoError("El presupuesto no tiene archivo cargado o ya no está listo.", 409);
   const { conv, ultimoEntrante } = await conversacionDe(listo);
-  if (ventanaAbierta(ultimoEntrante)) {
-    const guardado = await enviarDocumento(listo, conv);
-    if (!guardado) {
-      return { estado: "enviado", detalle: "El presupuesto se envió, pero no se pudo guardar su estado en la base: no lo vuelvas a mandar y revisalo en la lista." };
+  // 25/12: antes de elegir por dónde sale. La plantilla de aviso también es escribirle a la persona.
+  await exigirContactoHabilitado((conv as any).contact_id, (conv as any).id, quien);
+  const salida = await lineaDeSalida((conv as any).id, quien);
+  const porQr = salida.proveedor === "wasender";
+  if (porQr || ventanaAbierta(ultimoEntrante)) {
+    const envio = await enviarDocumento(listo, conv, quien, salida);
+    if (!envio.guardado) {
+      return { estado: "enviado", detalle: `El presupuesto se envió, pero no se pudo guardar su estado en la base: no lo vuelvas a mandar y revisalo en la lista.${avisoDeAdjuntos(envio)}` };
     }
-    return { estado: "enviado", detalle: "La ventana de 24 h estaba abierta: el presupuesto se envió y la IA retoma la conversación para cerrar." };
+    return { estado: "enviado", detalle: `${porQr ? "El presupuesto se envió por la línea del chat" : "La ventana de 24 h estaba abierta: el presupuesto se envió"} y la IA retoma la conversación para cerrar.${avisoDeAdjuntos(envio)}` };
   }
   // Fuera de la ventana: plantilla aprobada de aviso.
-  const { data: tpl } = await s.from("whatsapp_templates").select("name, language, status").eq("name", PLANTILLA_PRESUPUESTO).eq("status", "APPROVED").limit(1).maybeSingle();
+  const tpl = exigir(
+    await s.from("whatsapp_templates").select("name, language, status").eq("name", PLANTILLA_PRESUPUESTO).eq("status", "APPROVED").limit(1).maybeSingle(),
+    "leer la plantilla de aviso del presupuesto"
+  );
   if (!tpl) {
     await s.from("marketing_budgets").update({ plantilla_pendiente: true, updated_at: ahora() }).eq("id", input.budgetId);
     return { estado: "listo", detalle: `La ventana de 24 h está cerrada y la plantilla ${PLANTILLA_PRESUPUESTO} todavía no figura aprobada en el catálogo. El archivo quedó listo y se envía apenas la persona escriba.` };
@@ -606,11 +720,14 @@ async function despacharPresupuesto(budgetId: string): Promise<{ estado: "enviad
  */
 export async function entregarPresupuestoPendiente(conversationId: string): Promise<boolean> {
   const s = createAdminClient();
-  const { data: conv } = await s
-    .from("conversations")
-    .select("id, contact_id, area, line_id, contacts(full_name, phone, qualification_data), profile_lines(credential_key, active)")
-    .eq("id", conversationId)
-    .maybeSingle();
+  const conv = exigir(
+    await s
+      .from("conversations")
+      .select("id, contact_id, area, line_id, contacts(full_name, phone, qualification_data), profile_lines(credential_key, active)")
+      .eq("id", conversationId)
+      .maybeSingle(),
+    "leer la conversación del presupuesto pendiente"
+  );
   if (!conv || (conv as any).area !== "marketing") return false;
   const b = exigir(
     await s
@@ -627,7 +744,8 @@ export async function entregarPresupuestoPendiente(conversationId: string): Prom
     .maybeSingle(),
     "leer el presupuesto pendiente"
   ) as any;
-  if (!b) return false;
+  // 25/12: si antes contestó que no, lo decide una persona aunque después escriba otra cosa.
+  if (!b || retenidoPorRechazo(b)) return false;
   const programadoPendiente = !!(b as any).envio_programado_at && !(b as any).programado_procesado_at;
   if (programadoPendiente) {
     // Se toma el programado para que el latido no lo mande otra vez.
@@ -642,7 +760,7 @@ export async function entregarPresupuestoPendiente(conversationId: string): Prom
     if (!tomado) return false; // el latido lo está mandando en este momento
   }
   try {
-    await enviarDocumento(b, conv);
+    await enviarDocumento(b, conv, "sistema", await salidaDeConversacion(conversationId));
   } catch (err) {
     // Si falla, el programado vuelve a quedar para su hora.
     if (programadoPendiente) {
@@ -653,6 +771,40 @@ export async function entregarPresupuestoPendiente(conversationId: string): Prom
     }
     throw err;
   }
+  return true;
+}
+
+const RETENIDO_POR_RECHAZO = "la persona contestó que no";
+
+/** ¿Quedó retenido porque la persona contestó que no? Se suelta cuando el equipo lo reprograma, lo recarga o lo manda. Pura. */
+export function retenidoPorRechazo(b: { programado_error?: string | null }): boolean {
+  return !!b.programado_error?.startsWith(RETENIDO_POR_RECHAZO);
+}
+
+/**
+ * 25/12: la persona contestó que no (o que no le escriban) con un presupuesto listo esperando. No se le manda ni ahora ni a
+ * la hora programada: queda «listo» con el motivo a la vista y se le avisa una vez al equipo, que decide.
+ */
+export async function retenerPresupuestoPorRechazo(contactId: string, motivo: string): Promise<boolean> {
+  const s = createAdminClient();
+  const listos = (exigir(await s.from("marketing_budgets").select("id, programado_error").eq("contact_id", contactId).eq("estado", "listo").is("enviado_at", null), "buscar presupuestos listos") ?? []) as { id: string; programado_error: string | null }[];
+  const ids = listos.filter((b) => !retenidoPorRechazo(b)).map((b) => b.id);
+  if (!ids.length) return false;
+  const marca = ahora();
+  const retenidos = exigir(
+    await s
+      .from("marketing_budgets")
+      .update({ programado_procesado_at: marca, programado_error: `${RETENIDO_POR_RECHAZO} («${motivo}»)`, updated_at: marca })
+      .in("id", ids)
+      .eq("estado", "listo")
+      .is("enviado_at", null)
+      .select("id"),
+    "retener el presupuesto de quien contestó que no"
+  ) as { id: string }[] | null;
+  if (!retenidos?.length) return false;
+  await notifyMarketingHandoff(contactId, `Tenía un presupuesto listo y contestó que no («${motivo}»). No se le mandó: decidí si se lo mandás igual o lo anulás en «Pide presupuesto».`, "atender").catch((err) =>
+    console.error(`[presupuesto] No se pudo avisar el rechazo del contacto ${contactId}:`, (err as Error)?.message ?? err)
+  );
   return true;
 }
 
@@ -711,8 +863,9 @@ async function recuperarReservasVencidas(s: Db, ids: string[], hastaMs: number):
       // Si el equipo lo programó para más tarde, sale a su hora por el lazo de programados: acá solo se suelta.
       const programadoMasTarde = programadoParaMasTarde(b);
       const { conv, ultimoEntrante } = programadoMasTarde ? { conv: null, ultimoEntrante: null } : await conversacionDe(b);
-      if (!programadoMasTarde && ventanaAbierta(ultimoEntrante)) {
-        await enviarDocumento(b, conv);
+      const salida: Salida | null = conv ? await salidaDeConversacion((conv as any).id) : null;
+      if (salida && !retenidoPorRechazo(b) && (salida.proveedor === "wasender" || ventanaAbierta(ultimoEntrante))) {
+        await enviarDocumento(b, conv, "sistema", salida);
         recuperados++;
         continue;
       }
@@ -798,7 +951,7 @@ export async function enviarPresupuestosProgramados(
       .maybeSingle();
     if (!tomado) continue; // otro latido ya lo tomó
     try {
-      const r = await despacharPresupuesto(v.id);
+      const r = await despacharPresupuesto(v.id, "sistema");
       if (r.estado !== "listo") enviados++;
       else pendientes.push(r.detalle);
     } catch (err: any) {
@@ -808,6 +961,11 @@ export async function enviarPresupuestosProgramados(
         continue;
       }
       const detalle = String(err?.message ?? err).slice(0, 500);
+      // 25/12: una lectura que falló es de antes del envío: vuelve a su hora y se intenta en el próximo latido.
+      if (esFallaDeBase(err) && (await anotar(s.from("marketing_budgets").update({ programado_procesado_at: null, updated_at: ahora() }).eq("id", v.id).is("enviado_at", null), `devolver a su hora el presupuesto programado ${v.id}`))) {
+        pendientes.push(`Presupuesto ${v.id}: no se pudo leer la base, se reintenta en el próximo latido.`);
+        continue;
+      }
       await anotar(
         s.from("marketing_budgets").update({ programado_error: detalle, updated_at: ahora() }).eq("id", v.id),
         `guardar el error del presupuesto programado ${v.id}`
@@ -832,7 +990,7 @@ export async function reprogramarPresupuesto(budgetId: string, cuando: string): 
   if ((b as any).estado !== "listo" || !(b as any).archivo_path) throw new PresupuestoError("Solo se puede reprogramar un presupuesto con archivo que todavía no salió.", 409);
   if (cuando === "ahora") {
     await s.from("marketing_budgets").update({ envio_programado_at: null, programado_procesado_at: null, programado_error: null, updated_at: ahora() }).eq("id", budgetId);
-    return despacharPresupuesto(budgetId);
+    return despacharPresupuesto(budgetId, "equipo");
   }
   const { calendar } = await loadContactCalendar();
   const v = validarProgramacion(cuando, new Date(), calendar);
@@ -862,6 +1020,7 @@ export async function crearPresupuestoManual(input: { conversationId: string; de
     opportunityId: (opp as any)?.id ?? null,
     conversationId: (conv as any).id,
     detalle: input.detalle.trim() || "Presupuesto cargado por el equipo",
+    desdeElEquipo: true,
   });
 }
 

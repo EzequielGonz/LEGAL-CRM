@@ -146,7 +146,7 @@ export function contenidoDeMensaje(message: any, messageBody?: unknown): Conteni
       legible: false,
       esBoton: false,
       archivo: { campo, contenido: { [campo]: media }, mimeType: str(media.mimetype), nombre },
-      extra: { requiere_revision: true, mime_type: str(media.mimetype), filename: nombre },
+      extra: { requiere_revision: true, mime_type: str(media.mimetype), filename: nombre, ...(caption ? { epigrafe: caption } : {}) },
     };
   }
 

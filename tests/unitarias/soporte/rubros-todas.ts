@@ -147,7 +147,6 @@ export const RUTAS_CONOCIDAS: string[] = [
   "oficina/empresa/interruptores",
   "oficina/empresa/deshacer",
   // Pantalla de los dueños, con los cuatro negocios juntos: cada cambio nombra su rubro y pide el código.
-  "oficina/empresa/interruptores",
   "oficina/empresa/latido",
   "oficina/empresa/resultados",
   "oficina/gemini-tanda",

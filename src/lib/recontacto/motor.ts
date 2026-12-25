@@ -15,7 +15,7 @@
 import { sumarMetadataMensaje } from "@/lib/mensajes-metadata";
 import { GoogleGenAI, type Content } from "@google/genai";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { AutomaticSendBlockedError, sendOutboundMessage } from "@/lib/messaging";
+import { AutomaticSendBlockedError, bloqueoReintentable, sendOutboundMessage } from "@/lib/messaging";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { contactBlockReason, detencionSinVerificar } from "@/lib/detention";
 import { frenaPorTopeVerificado } from "@/lib/contacto/tope";
@@ -229,8 +229,15 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
     let plan = planRecontacto(datosPlan, ahora, calendar);
     // 12/11: si lo único que lo frena es la ventana de 24 h de Meta y el chat sale por
     // Wasender, se vuelve a planificar sin ventana. Los chats de Meta siguen igual.
-    if (plan.accion === "nada" && plan.motivo === "ventana_cerrada" && (await salidaDeConversacion(c.id, s)).proveedor === "wasender") {
-      plan = planRecontacto(datosPlan, ahora, calendar, { sinVentana: true });
+    if (plan.accion === "nada" && plan.motivo === "ventana_cerrada") {
+      try {
+        if ((await salidaDeConversacion(c.id, s)).proveedor === "wasender") plan = planRecontacto(datosPlan, ahora, calendar, { sinVentana: true });
+      } catch (err) {
+        if (!esFallaDeBase(err)) throw err;
+        r.esperando++;
+        r.detalle.push({ conversacion: c.id, perfil, accion: "esperar", motivo: DETALLE_SIN_LEER });
+        continue;
+      }
     }
     if (plan.accion === "nada") continue;
     if (plan.accion === "esperar") {
@@ -443,8 +450,10 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
       const intentos = Number(ultimo.metadata?.recontacto_intentos ?? 0);
       // 19/12: una falla de la base antes del modelo (agente, campaña) también es pasajera: se libera el turno
       // con el mismo tope de intentos, en vez de marcarlo «error» para siempre con la ventana de 24 h abierta.
-      const pasajera = fase === "modelo" ? esFallaTransitoria(err) : fase === "antes" && esFallaDeBase(err);
-      if ((fase === "modelo" || fase === "antes") && destinoTrasFallaDelModelo(pasajera, intentos) === "liberar") {
+      // 25/12: el envío frenado porque la base no respondió seguro no salió: también se libera con ese tope.
+      const sinVerificar = fase === "envio" && bloqueoReintentable(err);
+      const pasajera = sinVerificar || (fase === "modelo" ? esFallaTransitoria(err) : fase === "antes" && esFallaDeBase(err));
+      if ((fase === "modelo" || fase === "antes" || sinVerificar) && destinoTrasFallaDelModelo(pasajera, intentos) === "liberar") {
         // 19/12: no se lanza (cortaría el lazo). Se reintenta una vez; si sigue fallando, el turno queda
         // «en_curso» (no se reintenta solo) y queda el id en el registro del servidor.
         const liberar = () =>

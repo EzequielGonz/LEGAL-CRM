@@ -8,7 +8,8 @@ import { findOrCreateContact, findOrCreateConversation } from "@/lib/contacts";
 import { runAgentTurn } from "@/lib/ai-agent/agent";
 import { errorDeBase, leerAntesDeGuardar, turnoTrasGuardar } from "@/lib/webhooks/recepcion";
 import { onMarketingInbound } from "@/lib/marketing/leads";
-import { entregarPresupuestoPendiente } from "@/lib/marketing/presupuestos";
+import { entregarPresupuestoPendiente, retenerPresupuestoPorRechazo } from "@/lib/marketing/presupuestos";
+import { descarteDe } from "@/lib/hoy/descartes";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { contactBlockReason } from "@/lib/detention";
 import { ensureOpportunity, setOpportunityState } from "@/lib/opportunities";
@@ -183,8 +184,10 @@ export async function handleInboundMessage({
   // antes de decidir nada. Con el texto, el mensaje vale como uno escrito para
   // todo lo que sigue (no contacto, baja, reclamo, respuesta del agente). Si
   // no se pudo (apagado, largo, no se entiende, error), sigue como siempre.
-  let legible = aiReadable;
-  let dicho = body;
+  // 25/12: con el texto que acompaña a una foto, un video o un documento pasa lo mismo: es lo que escribió la persona.
+  const epigrafe = typeof metadata.epigrafe === "string" ? metadata.epigrafe.trim() : "";
+  let legible = aiReadable || !!epigrafe;
+  let dicho = epigrafe || body;
   if (inserted?.id && messageType === "audio") {
     const traer = audio ?? (attachmentIds[0] ? () => audioDeAdjunto(supabase, attachmentIds[0]) : null);
     if (traer) {
@@ -414,20 +417,10 @@ async function afterInboundSaved({
     return result;
   }
 
-  // Marketing (16/10): «Pide presupuesto» capta, pero la venta sigue con la IA
-  // hasta el cierre. Si hay un presupuesto listo esperando (avisado con la
-  // plantilla o programado para más tarde), se envía ahora que la ventana
-  // está abierta y la IA retoma la venta en esta misma respuesta (21/10).
-  if (area === "marketing") {
-    try {
-      if (await entregarPresupuestoPendiente(conversation.id)) (conversation as any).ai_enabled = true;
-    } catch (err) {
-      console.error("[presupuesto] No se pudo enviar el presupuesto pendiente:", err);
-    }
-    if (captado) {
-      const { data: ml } = await supabase.from("marketing_leads").select("sale_stage").eq("contact_id", contact.id).maybeSingle();
-      if (["presupuesto_pedido", "presupuesto_enviado"].includes((ml as any)?.sale_stage)) captado = false;
-    }
+  // Marketing (16/10): «Pide presupuesto» capta, pero la venta sigue con la IA hasta el cierre.
+  if (area === "marketing" && captado) {
+    const { data: ml } = await supabase.from("marketing_leads").select("sale_stage").eq("contact_id", contact.id).maybeSingle();
+    if (["presupuesto_pedido", "presupuesto_enviado"].includes((ml as any)?.sale_stage)) captado = false;
   }
 
   // 2 bis) Reclamo serio (13/11): una amenaza legal o denuncia contra nosotros, o
@@ -447,6 +440,19 @@ async function afterInboundSaved({
     }
     result.respuesta = { responder: false, motivo: "reclamo_serio" };
     return result;
+  }
+
+  // Marketing: si hay un presupuesto listo esperando (avisado con la plantilla o programado para más tarde), se envía
+  // ahora que la ventana está abierta y la IA retoma la venta en esta misma respuesta (21/10). 25/12: va después del
+  // pedido de datos y del reclamo, y no sale si está detenida, si escribió enojada o si contestó que no.
+  if (area === "marketing" && !block) {
+    try {
+      const rechazo = descarteDe(body)?.etiqueta ?? (esEnojoConNosotros(body) ? "Está enojada con el contacto" : null);
+      if (rechazo) await retenerPresupuestoPorRechazo(contact.id, rechazo);
+      else if (await entregarPresupuestoPendiente(conversation.id)) (conversation as any).ai_enabled = true;
+    } catch (err) {
+      console.error("[presupuesto] No se pudo resolver el presupuesto pendiente:", err);
+    }
   }
 
   // 3) Un captado que vuelve a escribir: su mensaje queda guardado y pasa a

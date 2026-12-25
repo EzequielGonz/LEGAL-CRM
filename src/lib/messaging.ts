@@ -1,17 +1,18 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendWhatsAppText, sendWhatsAppMedia } from "@/lib/whatsapp/client";
 import { sendMetaMessage } from "@/lib/meta/client";
-import { assertAutomaticContactAllowed, contactBlockReason, ContactDetainedError, manualContactCheck } from "@/lib/detention";
+import { contactBlockReason, detencionSinVerificar, manualContactCheck } from "@/lib/detention";
 import type { Area, ChannelType, MessageSenderType } from "@/lib/supabase/database.types";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
 import { isContactAllowed } from "@/lib/contacto/reglas";
 import { politicaPorOrigen, type OrigenTarea } from "@/lib/contacto/origen";
-import { salidaDeConversacion } from "@/lib/wasender/proveedor";
+import { salidaDeConversacion, type Salida } from "@/lib/wasender/proveedor";
 import { enviarPorWasender, LineaWasenderNoDisponible } from "@/lib/wasender/envio";
 import { exigirSalida, frenarSalida } from "@/lib/entorno/salidas";
 import { reaplicarEstadosGuardados } from "@/lib/delivery-status";
-import { frenaPorTope, ORIGENES_CON_TOPE } from "@/lib/contacto/tope";
+import { frenaPorTopeVerificado, ORIGENES_CON_TOPE } from "@/lib/contacto/tope";
+import { esFallaDeBase } from "@/lib/base/resultado";
 
 /**
  * Una salida automática no se hizo porque, al revalidar inmediatamente antes
@@ -26,6 +27,14 @@ export class CanalSinEnvioError extends Error {
   constructor() {
     super("Esta conversación llegó por el formulario de la web y no tiene WhatsApp: el mensaje no se envió. Escribile desde su chat de WhatsApp o derivala.");
     this.name = "CanalSinEnvioError";
+  }
+}
+
+/** Una foto o un archivo en un canal que no es WhatsApp. 25/12: se avisa antes de tomar el chat. */
+export class AdjuntoSinCanalError extends Error {
+  constructor() {
+    super("Por ahora las fotos y los videos se mandan solo por WhatsApp.");
+    this.name = "AdjuntoSinCanalError";
   }
 }
 
@@ -54,6 +63,17 @@ export function puedeEnviarElCanal(tipo: string | null | undefined): boolean {
   return tipo === "whatsapp" || tipo === "instagram" || tipo === "facebook";
 }
 
+/**
+ * 25/12: motivo propio para cuando falló una lectura de la base (detención, tope, línea). No dice nada de la persona:
+ * quien llama no lo toma como «detenida» ni «tope» y lo deja para reintentar.
+ */
+export const BLOQUEO_SIN_VERIFICAR = "sin_verificar";
+
+/** ¿El envío automático se frenó porque la base no respondió (y no porque no correspondía)? Seguro no salió. Pura. */
+export function bloqueoReintentable(err: unknown): boolean {
+  return err instanceof AutomaticSendBlockedError && [BLOQUEO_SIN_VERIFICAR, "error_compuerta"].includes(err.reason);
+}
+
 export class AutomaticSendBlockedError extends Error {
   reason: string;
   constructor(reason: string, detail?: string) {
@@ -72,6 +92,8 @@ export class AutomaticSendBlockedError extends Error {
         ? "La persona ya recibió 3 mensajes automáticos sin contestar: no se envió."
         : reason === "entorno_de_prueba"
         ? detail ?? "No salió: este entorno es de prueba."
+        : reason === BLOQUEO_SIN_VERIFICAR
+        ? `No se pudo comprobar si correspondía enviar${detail ? ` (${detail})` : ""}: no se envió y se puede reintentar.`
         : reason === "acuse_no_autorizado"
         ? "El acuse final no tiene un permiso vigente: no se envió."
         : `Salida automática bloqueada (${reason})${detail ? `: ${detail}` : ""}.`
@@ -189,13 +211,29 @@ export async function sendOutboundMessage({
   const contact = (conversation as any).contacts;
   const contactId = (conversation as any).contact_id as string;
 
+  // 25/12: lo que se puede saber antes va antes de tomar el chat o gastar el permiso del acuse: que el canal lleve el
+  // adjunto y por qué línea sale. Si no se pudo leer la línea no se envía por otra.
+  if (senderType === "admin") {
+    // 4/12 · auditoría: si el canal no puede enviar (formulario de la web, base importada), se avisa acá. Antes el
+    // mensaje quedaba guardado como saliente y la pantalla decía «enviado».
+    if (!puedeEnviarElCanal(channelType)) throw new CanalSinEnvioError();
+  }
+  if (media && channelType !== "whatsapp") throw new AdjuntoSinCanalError();
+  let salida: Salida | null = null;
+  if (channelType === "whatsapp") {
+    try {
+      salida = await salidaDeConversacion(conversationId);
+    } catch (err) {
+      if (!esFallaDeBase(err)) throw err;
+      if (senderType !== "admin") throw new AutomaticSendBlockedError(BLOQUEO_SIN_VERIFICAR, "la línea del chat");
+      throw new Error("No se pudo comprobar por qué línea habla este chat: el mensaje no se envió. Probá de nuevo en un momento.");
+    }
+  }
+
   // Detención persistente: nada automático a un contacto detenido; a mano,
   // todo salvo un pedido de no contacto o el número de una menor (en esos
   // casos solo si la persona volvió a escribir).
   if (senderType === "admin") {
-    // 4/12 · auditoría: si el canal no puede enviar (formulario de la web, base importada), se avisa antes
-    // de tomar el chat. Antes el mensaje quedaba guardado como saliente y la pantalla decía «enviado».
-    if (!puedeEnviarElCanal(channelType)) throw new CanalSinEnvioError();
     // La persona toma el chat antes de enviar (y se anula cualquier acuse
     // pendiente de la IA).
     const { error: takeoverError } = await supabase.rpc("claim_manual_send", { p_conversation: conversationId });
@@ -209,21 +247,17 @@ export async function sendOutboundMessage({
     // 24/10: la respuesta a un mensaje de la persona sí sale aunque esté
     // detenida (la detención frena lo que inicia la empresa), salvo el
     // número de una menor o si no se pudo verificar la detención.
-    if (origen === "respuesta_entrante") {
-      const b = await contactBlockReason(contactId);
-      if (b && (b.minorReported || !b.detentionId)) throw new AutomaticSendBlockedError("contacto_detenido", b.label);
-    } else {
+    if (origen !== "respuesta_entrante" && (ORIGENES_CON_TOPE as readonly string[]).includes(origen)) {
       // 15/11: tope único de 3 automáticos sin respuesta por persona.
-      if ((ORIGENES_CON_TOPE as readonly string[]).includes(origen) && (await frenaPorTope(contactId, supabase))) {
-        throw new AutomaticSendBlockedError("tope_por_contacto");
-      }
-      try {
-        await assertAutomaticContactAllowed(contactId);
-      } catch (err) {
-        if (err instanceof ContactDetainedError) throw new AutomaticSendBlockedError("contacto_detenido", err.message);
+      const frena = await frenaPorTopeVerificado(contactId, supabase).catch((err) => {
+        if (esFallaDeBase(err)) throw new AutomaticSendBlockedError(BLOQUEO_SIN_VERIFICAR, "los mensajes sin respuesta");
         throw err;
-      }
+      });
+      if (frena) throw new AutomaticSendBlockedError("tope_por_contacto");
     }
+    const b = await contactBlockReason(contactId);
+    if (detencionSinVerificar(b)) throw new AutomaticSendBlockedError(BLOQUEO_SIN_VERIFICAR, "si el contacto está detenido");
+    if (b && (b.minorReported || origen !== "respuesta_entrante")) throw new AutomaticSendBlockedError("contacto_detenido", b.label);
     // Revalidación atómica inmediatamente antes de enviar. El recordatorio de la
     // llamada (05/12) sale aunque el chat quedó en pausa al captar: esa pausa es
     // para la gestión comercial de la IA, no para avisarle el día del llamado.
@@ -245,7 +279,6 @@ export async function sendOutboundMessage({
   // Wasender (10/11): si la persona escribió por última vez por una línea de
   // Wasender, se responde por esa línea. Si no, sigue exactamente igual que
   // siempre, por Meta (bloque siguiente, sin cambios).
-  const salida = channelType === "whatsapp" ? await salidaDeConversacion(conversationId) : null;
   let metadataWasender: Record<string, unknown> | null = null;
   if (salida?.proveedor === "wasender") {
     const to = contact?.phone ?? identity?.external_user_id;
@@ -269,8 +302,6 @@ export async function sendOutboundMessage({
       ? await sendWhatsAppMedia(area, to, { kind: media.kind, link: media.link, caption: body || undefined, filename: media.filename }, { credentialKey })
       : await sendWhatsAppText(area, to, body, { credentialKey });
     externalId = result?.messages?.[0]?.id ?? null;
-  } else if (media) {
-    throw new Error("Por ahora las fotos y los videos se mandan solo por WhatsApp.");
   } else if (channelType === "instagram" || channelType === "facebook") {
     if (!identity) throw new Error(`El contacto no tiene identidad de ${channelType}.`);
     const result: any = await sendMetaMessage(area, channelType, identity.external_user_id, body);
