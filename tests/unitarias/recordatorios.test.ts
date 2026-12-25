@@ -182,7 +182,7 @@ test("recordatorios: la fecha con el mes en palabras, el día del mes, semanas y
 });
 
 test("recordatorios: si el día no se entiende, no se guarda para otro: se pide de nuevo", () => {
-  for (const frase of ["llamar el mes que viene", "llamar a fin de mes", "mañana 10 llamar", "el fin de semana llamar", "llamar el lunes 11", "llamar el lunes 11 de diciembre", "el 32 llamar", "el 31 de febrero llamar"]) {
+  for (const frase of ["llamar el mes que viene", "llamar a fin de mes", "mañana 10 llamar", "el fin de semana llamar", "llamar el lunes 11", "llamar el lunes 11 de diciembre", "el 32 llamar", "el 31 de febrero llamar", "llamar a Juan el 2 piso", "mandar el 1 presupuesto"]) {
     const r = interpretarRecordatorio(frase, AHORA);
     assert.equal(r.vence, null, frase);
     assert.match(r.error ?? "", /15\/1 10 h|no existe/, frase);
@@ -192,5 +192,7 @@ test("recordatorios: si el día no se entiende, no se guarda para otro: se pide 
 test("recordatorios: un número que es una cantidad no se toma como fecha", () => {
   assert.equal(enAR(interpretarRecordatorio("mañana 2 llamadas", AHORA).vence), "2026-12-05T09:00");
   assert.equal(enAR(interpretarRecordatorio("el martes 3 presupuestos por mandar", AHORA).vence), "2026-12-08T09:00");
+  assert.equal(enAR(interpretarRecordatorio("llamar el jueves 3 de la tarde", AHORA).vence), "2026-12-10T15:00", "es la hora, no el día del mes");
+  assert.equal(enAR(interpretarRecordatorio("mañana 8 de la noche llamar", AHORA).vence), "2026-12-05T20:00");
   assert.equal(interpretarRecordatorio("mañana ofrecer el plan de 3 meses", AHORA).error, null);
 });

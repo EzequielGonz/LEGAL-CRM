@@ -56,7 +56,7 @@ const NUMEROS: Record<string, number> = { un: 1, una: 1, dos: 2, tres: 3, cuatro
 export const TEXTO_FECHA_DUDOSA = "No se entiende para qué día. Escribí la fecha así: «15/1 10 h».";
 const NO_EXISTE = "Esa fecha no existe. Revisá el día y el mes.";
 /** Un número que no es la hora («10 h», «10:30») ni parte de una fecha con barras. */
-const NUMERO_SUELTO = "(\\d{1,2})\\b(?!\\s?(?:h|hs|horas|hrs|am|pm)\\b|[:./-]\\d)";
+const NUMERO_SUELTO = "(\\d{1,2})\\b(?!\\s?(?:h|hs|horas|hrs|am|pm|de la (?:manana|tarde|noche))\\b|[:./-]\\d)";
 /** Partes de una frase que hablan de un día y nadie resolvió. */
 const FECHA_SIN_RESOLVER = new RegExp(
   `\\b\\d{1,2} de (?:${MESES.join("|")}|setiembre)\\b|\\b(?:semana|mes|quincena|ano)s? (?:que viene|proxim[oa]|entrante|siguiente)\\b|\\b(?:proxim[oa]|est[ea]|otr[oa]|fin de|fines de|principios de|mediados de) (?:semana|mes|quincena|ano|${MESES.join("|")}|setiembre)\\b|\\b(?:en|dentro de) \\S+ (?:semana|mes|quincena|ano)(?:s|es)?\\b`
@@ -91,6 +91,9 @@ export function interpretarRecordatorio(frase: string, ahora: Date): Interpretac
   const noSeEntiende = (error = TEXTO_FECHA_DUDOSA): Interpretacion => ({ texto: limpiarTexto(original), vence: null, error });
   // Muletillas del comienzo.
   quitar(/^\s*(recordame|recordarme|recorda|acordate de|acordarme de|recordatorio:?|avisame)\s+(que\s+|de\s+)?/);
+
+  // «3 de la tarde» es «a las 3 a la tarde» (25/12).
+  t = t.replace(/\b(?:a las? )?(\d{1,2}(?:[:.]\d{2})?) de la (manana|tarde|noche)\b/, "a las $1 a la $2");
 
   const hoy = partesAR(ahora);
   let dia: { anio: number; mes: number; dia: number } | null = null;
@@ -205,6 +208,10 @@ export function interpretarRecordatorio(frase: string, ahora: Date): Interpretac
   // «el 15»: el próximo 15 (25/12).
   const suelto = !dia && diaSemana === null && !diaRelativo && relativo === null ? new RegExp(`\\bel (?:dia )?${NUMERO_SUELTO}`).exec(t) : null;
   if (suelto) {
+    // «el 2 piso», «el 1 presupuesto»: puede no ser una fecha. Vale al principio, al final o seguido de la hora.
+    const despues = t.slice(suelto.index + suelto[0].length).trim();
+    const esFecha = !despues || !t.slice(0, suelto.index).trim() || /^(?:a la|por la|al mediodia|\d{1,2}(?:[:.]\d{2})? ?(?:h|hs|horas|hrs|am|pm)?\b)/.test(despues);
+    if (!esFecha) return noSeEntiende();
     dia = proximoDiaDelMes(Number(suelto[1]), hoy);
     if (!dia) return noSeEntiende(NO_EXISTE);
     quitar(new RegExp(suelto[0]));

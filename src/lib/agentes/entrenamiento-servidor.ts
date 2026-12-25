@@ -385,7 +385,8 @@ export async function aprobarPropuesta(perfil: RubroSlug, id: string, actor: str
       `guardar foto de la versión ${nueva}`,
       { clave: (ag as any).clave, version: nueva }
     );
-    exigir(await s.from("agent_assignments").update({ version: nueva, updated_at: new Date().toISOString() }).eq("rubro_id", rubroIdDe(perfil)).eq("area", areaPrincipal(perfil)), "activar versión aprobada");
+    // 25/12: en todas las áreas donde responde ese bot (en Jurídico, también Penal): cada una responde su versión asignada.
+    exigir(await s.from("agent_assignments").update({ version: nueva, updated_at: new Date().toISOString() }).eq("rubro_id", rubroIdDe(perfil)).eq("agente_clave", (ag as any).clave), "activar versión aprobada");
     donde = `versión ${nueva} de «${(ag as any).nombre}»`;
   } else {
     const bot = (await botsDeBase(perfil)).find((b) => b.area === areaPrincipal(perfil));

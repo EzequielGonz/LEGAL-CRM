@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 
 import { RedSimulada, SIN_PAUSA, crearContacto, crearConversacion, db, esperarApi, fijarPausa, pedido, prepararSesionDePrueba, sql } from "./soporte/entorno";
 import { crearCitaIa, ejecutarCitaTareasVencidas } from "@/lib/citas";
+import { cambiarLlamada } from "@/lib/citas/llamada";
 import { leerFallas } from "@/lib/salud/fallas";
 import { ensureOpportunity } from "@/lib/opportunities";
 import { registrarCaptacion } from "@/lib/captacion";
@@ -208,4 +209,13 @@ test("presupuesto aprobado: solo el elegido a mano, o el que recibió; repetirlo
   await aprobarPresupuesto({ contactId: bot.id, evidencia: "dale" });
   await aprobarPresupuesto({ contactId: bot.id, evidencia: "sí, dale" });
   assert.deepEqual([estado(bot.a), estado(bot.b)], ["aprobado", "pedido"]);
+});
+
+test("llamado: al coordinar el día, la pregunta que esperaba a una persona deja de figurar", async () => {
+  const a = await chat();
+  await accion(a.opp, { accion: "captar", nota: "Sí, llamame" });
+  const cita = sql(`select id from public.appointments where opportunity_id = '${a.opp}' and kind = 'llamada'`);
+  sql(`update public.cita_tareas set status = 'a_revisar', status_reason = 'Ventana del canal cerrada' where appointment_id = '${cita}' and kind = 'llamada_pregunta'`);
+  assert.ok(await cambiarLlamada({ citaId: cita, dia: 4, franja: "tarde", actor: "operador", motivo: "prueba" }));
+  assert.equal(sql(`select status from public.cita_tareas where appointment_id = '${cita}' and kind = 'llamada_pregunta'`), "cancelada");
 });

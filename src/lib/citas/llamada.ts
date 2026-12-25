@@ -13,7 +13,7 @@
  * justo antes de mandar. Nada de esto toca la gestión comercial del bot.
  */
 import { createAdminClient } from "@/lib/supabase/admin";
-import { exigir } from "@/lib/base/resultado";
+import { anotar, exigir } from "@/lib/base/resultado";
 import { contactBlockReason } from "@/lib/detention";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
@@ -211,6 +211,15 @@ export async function cambiarLlamada(input: {
     })
     .eq("id", cita.id);
   if (error) throw new Error(`No se pudo cambiar la llamada: ${error.message}`);
+  // Con el día elegido, la pregunta que quedó para una persona ya no hace falta: deja de figurar en Salud y en la agenda.
+  await anotar(
+    (s.from("cita_tareas") as any)
+      .update({ status: "cancelada", status_reason: "El día ya quedó coordinado", updated_at: now.toISOString() })
+      .eq("appointment_id", cita.id)
+      .eq("kind", "llamada_pregunta")
+      .in("status", ["programada", "a_revisar"]),
+    "cerrar la pregunta del día de la llamada"
+  );
   await programarTareasLlamada(cita.id, { now });
   if (cita.opportunity_id) {
     await logOpportunityEvent({
