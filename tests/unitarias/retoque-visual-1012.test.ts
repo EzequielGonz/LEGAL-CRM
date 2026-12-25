@@ -169,7 +169,7 @@ test("ingreso: el formulario plano respalda a Lit Room y la entrada anterior que
   const ingreso = readFileSync("src/components/acceso/ingreso-pin.tsx", "utf8");
   const perfiles = readFileSync("src/app/perfiles/page.tsx", "utf8");
   assert.match(login, /<IngresoPin /);
-  assert.match(ingreso, /<EntradaIngreso>\s*<PinLoginForm /);
+  assert.match(ingreso, /<EntradaIngreso enEscena=\{enEscena\}>\s*<PinLoginForm /);
   assert.match(ingreso, /import\("@\/components\/inicio\/escena"\)/);
   assert.doesNotMatch(perfiles, /<EntradaInicio /);
   assert.match(login, /SCRIPT_ENTRADA/);
