@@ -801,7 +801,8 @@ test("cerebro/pendientes: un pendiente de un rubro solo se delega a ese rubro", 
 // Asistente, Jarvis y laboratorio
 // ---------------------------------------------------------------------------
 
-const pregunta = [{ rol: "usuario", texto: "¿Cómo venimos con las campañas de este perfil?" }];
+// Pide las dos cosas: desde el 25/12 Jarvis solo propone lo que la persona pidió.
+const pregunta = [{ rol: "usuario", texto: "Pausá la campaña en curso de este perfil y contame cómo venimos." }];
 /** El modelo de mentira pide las cifras del perfil y después pide pausar la campaña en curso. */
 const conHerramientas = () => ({
   entorno: { GEMINI_API_KEY: "valor-de-prueba" },

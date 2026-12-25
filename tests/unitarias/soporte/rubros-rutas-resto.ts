@@ -176,6 +176,9 @@ export const FUNCIONES: NonNullable<OpcionesMemoria["funciones"]> = {
   access_try_attempt: () => ({ permitido: true, hasta: null, general: false }),
   access_attempt_ok: () => null,
   gasto_gemini_resumen: () => [],
+  // Reserva y conciliación del gasto de IA del turno (25/12).
+  ia_reservar_gasto: () => true,
+  ia_conciliar_gasto: () => null,
   gasto_claude_resumen: () => 0,
   profile_metrics: () => ({
     captacion: { captado: 0, en_conversacion: 0, en_seguimiento: 0, perdido: 0 },

@@ -144,6 +144,7 @@ export const RUTAS_CONOCIDAS: string[] = [
   "oficina/[id]/video",
   "oficina/arrancar",
   "oficina/empresa",
+  "oficina/empresa/interruptores",
   "oficina/empresa/deshacer",
   "oficina/empresa/latido",
   "oficina/empresa/resultados",
