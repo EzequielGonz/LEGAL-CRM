@@ -3,7 +3,7 @@ import { normalizeTargetHours, FOLLOWUP_RANGE } from "@/lib/contacto/reglas";
 import { logOpportunityEvent } from "@/lib/opportunities";
 import { FallaDeBase, anotar, exigir } from "@/lib/base/resultado";
 import { enTandas, leerTodasLasPaginas } from "@/lib/cifras/paginar";
-import { ORIGEN_REPESCA, repescaCortada, repescaIncompleta } from "@/lib/seguimiento/repesca-base";
+import { MOTIVO_REPESCA, ORIGEN_REPESCA, repescaCortada, repescaIncompleta } from "@/lib/seguimiento/repesca-base";
 import type { Area } from "@/lib/supabase/database.types";
 
 /**
@@ -325,7 +325,7 @@ async function armarRepesca(rubro: { id: string; name: string }, area: Area): Pr
     if (!lectura.completa) throw new Error("son demasiadas personas para una sola base");
     personas = lectura.filas;
     if (!personas.length) {
-      await soltarRepesca({ id: base.id, import_summary: resumen }, "Otro pedido generó la base con estas personas al mismo tiempo.");
+      await soltarRepesca({ id: base.id, import_summary: resumen }, MOTIVO_REPESCA.otroPedido);
       return null;
     }
     const filas = personas.map((o, i) => ({
@@ -360,7 +360,7 @@ async function armarRepesca(rubro: { id: string; name: string }, area: Area): Pr
     let queHacer = "No quedó nadie tomado: probá de nuevo.";
     try {
       // Si la base se activó igual y solo se perdió la respuesta, está completa: se sigue.
-      terminada = !(await soltarRepesca({ id: base.id, import_summary: resumen }, "Hubo un error mientras se armaba.", detalle));
+      terminada = !(await soltarRepesca({ id: base.id, import_summary: resumen }, MOTIVO_REPESCA.error, detalle));
     } catch (err2) {
       console.error("[seguimiento] No se pudo soltar a las personas de una base a medio armar:", (err2 as Error)?.message ?? err2);
       queHacer = "En unos minutos sus contactos vuelven a figurar «Sin base todavía»: ahí generala de nuevo.";
@@ -392,20 +392,24 @@ export async function generateRepescaBase(rubroId: string, ahora = new Date()) {
   if (!rubro) throw new FollowupError("Perfil no encontrado", 404);
 
   // Si un pedido anterior se cortó, sus personas siguen tomadas por una base que no se usa: primero se sueltan.
+  // También se cierra la que se cortó sin haber llegado a tomar a nadie: si no, diría «se está armando» para siempre.
   const aMedias = exigir(
     await supabase
       .from("imported_bases")
-      .select("id, created_at, import_summary, opportunities!opportunities_repesca_base_id_fkey!inner(id)")
+      .select("id, created_at, import_summary, opportunities!opportunities_repesca_base_id_fkey(id)")
       .eq("import_summary->>origen", ORIGEN_REPESCA)
       .eq("import_summary->>perfil", rubroId)
       .eq("import_summary->>incompleta", "true")
-      .limit(1, { referencedTable: "opportunities" }),
+      .limit(1, { referencedTable: "opportunities" })
+      .order("created_at", { ascending: false })
+      .limit(200),
     "buscar bases a medio armar"
   );
   let otroPedido = false;
   for (const base of (aMedias ?? []) as any[]) {
-    if (repescaCortada(base, ahora)) await soltarRepesca(base, "El pedido que la armaba se cortó.");
-    else otroPedido = true;
+    if (!repescaCortada(base, ahora)) otroPedido = true;
+    // Una ya cerrada y sin nadie tomado no necesita nada.
+    else if (!base.import_summary.error || base.opportunities.length) await soltarRepesca(base, base.import_summary.error ?? MOTIVO_REPESCA.cortado);
   }
 
   const { filas } = await leerTodasLasPaginas<{ area: Area }>(
