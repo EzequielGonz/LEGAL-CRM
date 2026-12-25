@@ -180,6 +180,26 @@ export function motivoParaNoPublicar(ev: UltimaEvaluacion | null | undefined, d:
 /** Promedio para comparar con un umbral: se corta en un decimal, nunca se redondea para arriba. Pura. */
 export const promedioParaUmbral = (suma: number, casos: number): number => Math.floor((suma / Math.max(1, casos)) * 10 + 1e-9) / 10;
 
+/** Resume los casos corridos por rol. Pura: la usan la evaluación simulada y la real por tandas. */
+export function resumirEvaluacion(casos: { rol: string; comercial: number; naturalidad: number; fallos: number }[]) {
+  const porRol: Record<string, { comercial: number; naturalidad: number; casos: number; fallos: number }> = {};
+  for (const c of casos) {
+    const acc = (porRol[c.rol] ??= { comercial: 0, naturalidad: 0, casos: 0, fallos: 0 });
+    acc.comercial += c.comercial;
+    acc.naturalidad += c.naturalidad;
+    acc.casos += 1;
+    acc.fallos += c.fallos;
+  }
+  for (const v of Object.values(porRol)) {
+    // 25/12: sin redondear para arriba. Un 13,6 no es un 14.
+    v.comercial = promedioParaUmbral(v.comercial, v.casos);
+    v.naturalidad = promedioParaUmbral(v.naturalidad, v.casos);
+  }
+  const fallosCriticos = casos.reduce((a, c) => a + c.fallos, 0);
+  const comercialMin = Math.min(...Object.values(porRol).map((v) => v.comercial), 16);
+  return { porRol, fallosCriticos, comercialMin };
+}
+
 export interface ResumenVariante {
   variante: "A" | "B" | "C" | "D";
   porRol: Record<string, { comercial: number; naturalidad: number; casos: number; fallos: number }>;
