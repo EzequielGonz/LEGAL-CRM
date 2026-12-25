@@ -14,7 +14,7 @@ import { chequearTopeGemini, leerConfigPresupuesto } from "@/lib/presupuesto/ser
 import { costoEstimadoUsd } from "@/lib/presupuesto/reglas";
 import { esFaltaDeCreditoIA, AVISO_SIN_CREDITO_IA } from "@/lib/ia/credito";
 import { leerAprendido } from "@/lib/cerebro/conocimiento-servidor";
-import { NOMBRE_TIPO } from "@/lib/cerebro/conocimiento";
+import { pieDeConocimiento, rotuloDeConocimiento } from "@/lib/cerebro/conocimiento";
 import { seccionesDelCerebro } from "@/lib/jarvis/cerebro-memoria-servidor";
 import {
   elegirFragmentos,
@@ -22,6 +22,7 @@ import {
   etiquetaFuente,
   leerRespuestaIA,
   promptRespuesta,
+  recortarConPie,
   respuestaSinIA,
   type Fragmento,
   type FragmentoElegido,
@@ -68,20 +69,24 @@ export async function leerInformes(limite = 8): Promise<{ disponible: boolean; i
 // --------------------------------------------------------------------------
 // Preguntale con IA
 
-/** Toda la memoria como fragmentos: los .md, lo enseñado y los informes semanales. */
-export async function fragmentosDeLaMemoria(): Promise<Fragmento[]> {
-  const [aprendido, informes] = await Promise.all([leerAprendido(300), leerInformes(12)]);
+/**
+ * Toda la memoria como fragmentos: los .md, lo enseñado y los informes semanales. Trae los cuatro negocios:
+ * `elegirFragmentos` los separa antes de responder. `fallo`: no se pudo leer lo enseñado (no es «no hay nada»).
+ */
+export async function fragmentosDeLaMemoria(): Promise<{ fragmentos: Fragmento[]; fallo: boolean }> {
+  const [aprendido, informes] = await Promise.all([leerAprendido(300, { todosLosNegocios: true, conRecomendaciones: true }), leerInformes(12)]);
   const archivos: Fragmento[] = seccionesDelCerebro().map((s) => ({ origen: "archivo", archivo: s.archivo, titulo: s.titulo, texto: s.texto }));
   const ensenado: Fragmento[] = aprendido.items.map((c) => ({
     origen: "aprendido",
-    archivo: `Aprendido · ${NOMBRE_TIPO[c.tipo] ?? c.tipo}`,
+    archivo: rotuloDeConocimiento(c),
     titulo: c.titulo,
-    texto: c.fuente ? `${c.contenido}\nFuente: ${c.fuente}` : c.contenido,
+    texto: c.contenido,
+    pie: pieDeConocimiento(c),
     fecha: c.created_at,
     rubroId: c.rubro_id,
   }));
   const semanales: Fragmento[] = informes.items.map((i) => ({ origen: "informe", archivo: "Informe semanal", titulo: i.titulo, texto: i.texto, fecha: i.created_at, rubroId: null }));
-  return [...ensenado, ...semanales, ...archivos];
+  return { fragmentos: [...ensenado, ...semanales, ...archivos], fallo: aprendido.motivo === "no_se_pudo_leer" };
 }
 
 export interface FuenteRespuesta {
@@ -141,12 +146,13 @@ function aFuentes(elegidos: readonly FragmentoElegido[], citas: readonly number[
   return orden
     .map((n) => elegidos.find((f) => f.n === n))
     .filter((f): f is FragmentoElegido => !!f)
-    .map((f) => ({ n: f.n, origen: f.origen, etiqueta: etiquetaFuente(f), titulo: f.titulo, texto: f.texto.length > 600 ? `${f.texto.slice(0, 599)}…` : f.texto, href: enlaceFuente(f) }));
+    .map((f) => ({ n: f.n, origen: f.origen, etiqueta: etiquetaFuente(f), titulo: f.titulo, texto: recortarConPie(f.texto, f.pie, 600), href: enlaceFuente(f) }));
 }
 
 /** Pregunta con IA sobre toda la memoria. Sin clave, con tope o sin crédito, devuelve los fragmentos con su fuente. */
 export async function preguntarConIA(pregunta: string, rubroId: string | null): Promise<RespuestaCerebro> {
-  const elegidos = elegirFragmentos(await fragmentosDeLaMemoria(), pregunta, { max: 6, rubroId });
+  const { fragmentos, fallo } = await fragmentosDeLaMemoria();
+  const elegidos = elegirFragmentos(fragmentos, pregunta, { max: 6, rubroId });
   const sinIA = (aviso: string | null): RespuestaCerebro => {
     const r = respuestaSinIA(elegidos);
     return { respuesta: r.texto, fuentes: aFuentes(elegidos, r.citas), conIA: false, aviso };
@@ -185,6 +191,8 @@ export async function preguntarConIA(pregunta: string, rubroId: string | null): 
       }
     }
   }
+
+  if (fallo) resultado.aviso = ["No pude leer lo que le enseñaste al Cerebro: la respuesta puede estar incompleta.", resultado.aviso].filter(Boolean).join(" ");
 
   // Registro de la pregunta (para ver qué se pregunta). Si falta la 0690, no se guarda y no pasa nada.
   try {

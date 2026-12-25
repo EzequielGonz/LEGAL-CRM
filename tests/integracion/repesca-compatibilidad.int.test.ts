@@ -1,7 +1,7 @@
 // Verificación independiente: ejecutar exclusivamente en la base desechable de integración.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { RedSimulada, SUPABASE_URL, crearContacto, db, esperarApi, pedido, prepararSesionDePrueba, sql } from "./soporte/entorno";
+import { RedSimulada, SUPABASE_URL, crearContacto, db, esperarApi, pedido, prepararSesionDePrueba, sql, sqlAparte } from "./soporte/entorno";
 import { followupOverview } from "@/lib/seguimiento/panel";
 import { MOTIVO_REPESCA } from "@/lib/seguimiento/repesca-base";
 import { POST as archivoDeBase } from "@/app/api/bases/[id]/archivo/route";
@@ -225,11 +225,13 @@ test("Repesca: compatibilidad histórica, marca obligatoria, aislamiento y doble
 
     await t.test("dos pedidos a la vez con más personas que una tanda: todas en una sola base y con las cuentas bien", async () => {
       const N = 620;
+      // Un número distinto en cada corrida: así se puede repetir sobre la misma base.
+      const serie = `549${1000 + Math.floor(Math.random() * 9000)}`;
       const personas = await ok(
-        db().from("contacts").insert(Array.from({ length: N }, (_, i) => ({ area: "marketing", rubro_id: MARKETING, full_name: "Persona De Prueba", phone: `549000${1_000_000 + i}`, source: "base_de_datos" })) as any).select("id")
+        db().from("contacts").insert(Array.from({ length: N }, (_, i) => ({ area: "marketing", rubro_id: MARKETING, full_name: "Persona De Prueba", phone: `${serie}${100_000 + i}`, source: "base_de_datos" })) as any).select("id")
       );
       assert.equal(personas?.length, N);
-      const deEllas = "contact_id in (select id from public.contacts where phone like '5490001%' and length(phone) = 13)";
+      const deEllas = `contact_id in (select id from public.contacts where phone like '${serie}%' and length(phone) = 13)`;
       sql(`update public.opportunities set followup_state = 'caido', followup_exhausted_at = '${MARCA}' where ${deEllas}`);
       const respuestas = await Promise.all([generar(), generar()]);
       assert.deepEqual(respuestas.map((r) => r.status).sort(), [200, 409]);
@@ -242,6 +244,26 @@ test("Repesca: compatibilidad histórica, marca obligatoria, aislamiento y doble
       const s = base!.import_summary as Record<string, number>;
       assert.deepEqual([base!.total_rows, base!.duplicate_rows, base!.archived_at, base!.archived_note], [N, N, null, null]);
       assert.deepEqual([s.total, s.creados + s.duplicados + s.invalidos, s.incompleta], [N, N, undefined], "el detalle de la base tiene que cerrar las cuentas");
+    });
+    await t.test("si se cruza con otro proceso y la base corta la reserva, se vuelve a pedir y no queda nadie afuera", async () => {
+      const [uno, medio, otro] = [await caso("caido", MARCA, AUTOS), await caso("caido", MARCA, AUTOS), await caso("caido", MARCA, AUTOS)];
+      // El otro proceso toma a la del medio y, cuando la reserva ya la está esperando, pide a las otras dos: ninguno puede seguir.
+      const cruce = sqlAparte(`set deadlock_timeout = '20s'; do $$ begin
+        perform 1 from public.opportunities where id = '${medio.id}' for update;
+        for i in 1..400 loop
+          perform pg_stat_clear_snapshot();
+          exit when exists (select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like '%repesca_base_id%' and pid <> pg_backend_pid());
+          perform pg_sleep(0.02);
+        end loop;
+        perform 1 from public.opportunities where id in ('${uno.id}', '${otro.id}') for update;
+      end $$;`);
+      for (let i = 0; i < 100 && sql(`select count(*) from (select 1 from public.opportunities where id = '${medio.id}' for update skip locked) libre`) === "1"; i++) await new Promise((r) => setTimeout(r, 20));
+      const respuesta = await generar(AUTOS);
+      await cruce;
+      const cuerpo = await respuesta.json();
+      assert.equal(respuesta.status, 200, cuerpo.error);
+      assert.equal(cuerpo.bases.length, 1);
+      for (const p of [uno, medio, otro]) assert.equal(await reserva(p.id), cuerpo.bases[0].baseId);
     });
     assert.equal(red.envios.length, 0, "ninguna generación de base emite mensajes");
   } finally {

@@ -190,4 +190,8 @@ test("la mano del bot pasa por el permiso y el arnés, no puede cambiar la versi
   assert.match(src, /proponerAlDueno\(/);
   assert.doesNotMatch(src, /\.delete\(/);
   assert.doesNotMatch(src, /empresa_arnes_rubro"\)\.(update|upsert|insert)/, "nunca prende interruptores");
+  // También con `(… .from("x" as any) as any).update(` o partido en varias líneas, como se escribe acá.
+  assert.doesNotMatch(src, /from\("empresa_arnes_rubro"[^;]*?\.(update|upsert|insert|delete)\(/, "nunca prende interruptores");
+  // La mano del bot no toca esa tabla: ni siquiera la nombra (así no se escapa una escritura en dos pasos).
+  assert.doesNotMatch(src, /empresa_arnes_rubro/);
 });

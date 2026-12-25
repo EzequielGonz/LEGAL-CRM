@@ -163,8 +163,10 @@ export async function rescatarConversacion(conversationId: string, ahora: Date, 
     calendar
   );
   if (!decision.responder) return null;
-  // Con cualquiera de los dos valores no salió nada: no cuenta como rescatado.
-  const quedo = await runAgentTurn(conversationId, { desdeRescate: true, sinAviso: opts.sinAviso });
-  if (quedo === "sin_lectura") await liberar();
-  return quedo ? null : conversationId;
+  const quedo = await runAgentTurn(conversationId, { desdeRescate: true, sinAviso: opts.sinAviso }).catch(async (err) => {
+    if (err?.sinDerivar) await liberar();
+    throw err;
+  });
+  if (quedo === "sin_salir") await liberar();
+  return quedo === "enviado" ? conversationId : null;
 }

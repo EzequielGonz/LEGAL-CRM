@@ -12,7 +12,7 @@
  */
 import { clasesBoton } from "@/components/premium/boton";
 import { useDialogo } from "@/components/ui/use-dialogo";
-import { tomarBorrador } from "@/lib/cerebro/traspaso";
+import { acusarBorrador, tomarBorrador } from "@/lib/cerebro/traspaso";
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ESFUERZOS, NOMBRE_ESFUERZO, type Esfuerzo } from "@/lib/claude/modelos";
 import { usdCorto } from "@/lib/claude/precios";
@@ -273,6 +273,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
     setVista("chat");
     setPerfil(borrador.perfil);
     setTexto(borrador.texto);
+    acusarBorrador(borrador);
     window.setTimeout(() => entrada.current?.focus(), 60);
   }, []);
   const [pestanas, setPestanas] = useState<PestanaGuardada[]>([]);

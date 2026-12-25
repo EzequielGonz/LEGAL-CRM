@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { entornoDe, leerConsultaCentral, type FuenteCentral, type LecturaCentral } from "@/lib/cerebro/central";
 import { pareceSecreto } from "@/lib/cerebro/conocimiento";
-import { preguntarAlCerebro } from "@/lib/cerebro/conocimiento-servidor";
+import { ARCHIVO_AVISO, preguntarAlCerebro } from "@/lib/cerebro/conocimiento-servidor";
 import { destinoDeEntrada, NOMBRE_TIPO_ENTRADA } from "@/lib/cerebro/mapa";
 import { ETIQUETA_PIEZA, limpiarTexto } from "@/lib/cerebro/nucleo/bitacora";
 import { leerBitacora } from "@/lib/cerebro/nucleo/bitacora-servidor";
@@ -44,6 +44,10 @@ export async function POST(request: Request) {
 
   const resultados: FuenteCentral[] = [];
   for (const n of notas ?? []) {
+    if (n.archivo === ARCHIVO_AVISO) {
+      avisos.push(`${n.titulo}: los resultados pueden estar incompletos.`);
+      continue;
+    }
     // Las charlas guardadas y lo que parezca una clave no se muestran nunca.
     if (/^(?:cerebro\/)?(?:chats|conversaciones)\//.test(n.archivo) || pareceSecreto(n.titulo) || pareceSecreto(n.texto)) continue;
     const aprendido = n.archivo.startsWith("Aprendido");

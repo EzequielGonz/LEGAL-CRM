@@ -27,12 +27,10 @@ test("un pedido largo llega entero, con el «no ejecutes nada» del final", () =
   assert.equal(leer(urlAsistente(largo)), largo);
 });
 
-test("si no entra en la dirección, avisa que sigue y conserva el cierre", () => {
-  const enorme = `${"🚗".repeat(3000)} ${CIERRE_CONFIRMAR}`;
-  const llega = leer(urlAsistente(enorme));
-  assert.ok(llega.length <= 4000);
-  assert.match(llega, /El pedido es más largo/);
-  assert.ok(llega.endsWith(CIERRE_CONFIRMAR));
+test("si no entra en la dirección no viaja una parte: abre Jarvis con el aviso", () => {
+  const url = urlAsistente(`${"Revisá la campaña. ".repeat(300)}${CIERRE_CONFIRMAR}`);
+  assert.equal(url, "/asistente?pedido_largo=1");
+  assert.equal(leer(url), "");
 });
 
 test("el total pendiente es null si falta un dato", () => {

@@ -28,16 +28,45 @@ const REGLAS: { clave: Descarte["clave"]; etiqueta: string; patron: RegExp }[] =
   { clave: "numero_equivocado", etiqueta: "Número equivocado", patron: /\b(numero equivocado|se equivoco de (numero|persona)|te equivocaste|no soy (esa persona|yo|el|ella)|equivocad[oa])\b/ },
   { clave: "ya_tiene_profesional", etiqueta: "Ya tiene quien lo atienda", patron: /\b(ya )?(tengo|tenemos|estoy con|contrate) (un |una |mi |otro |otra )?(abogad[oa]s?|estudio|asesor[a]?|gestor[a]?|agencia|concesionari[ao]|prepaga|obra social|cobertura)\b/ },
   { clave: "ya_resuelto", etiqueta: "Ya lo resolvió", patron: /\b(ya (esta|fue|quedo) (resuelto|solucionado|cerrado|arreglado)|ya (lo|la) (resolvi|solucione|cerre|arregle|cobre)|caso (ya )?(esta )?(resuelto|cerrado)|ya cobre|ya me pagaron|ya (lo )?compre)\b/ },
-  { clave: "no_interesa", etiqueta: "No le interesa", patron: /^(no gracias|no muchas gracias|no,? ?gracias.*|no me interesa.*|no estoy interesad[oa].*|no,? ?no me interesa.*|por ahora no gracias|no quiero|no)$|\bno me interesa\b|\bno estoy interesad[oa]\b/ },
+  { clave: "no_interesa", etiqueta: "No le interesa", patron: /^(no gracias|no muchas gracias|no,? ?(?:muchas )?gracias.*|no me interesa.*|no estoy interesad[oa].*|no,? ?no me interesa.*|por ahora no gracias|no quiero|no)$|\bno me interesa\b|\bno estoy interesad[oa]\b/ },
 ];
+
+/**
+ * 25/12: la frase de cierre tiene que ser el mensaje, no una parte. «Ya compré el auto y me salió fallado, qué hago» o
+ * «tengo obra social y me niegan la cirugía» traen un «ya compré» o un «tengo obra social», pero son consultas: antes se
+ * cerraban solas como perdidas. Se saca la frase de cierre y la cortesía, y se mira lo que queda.
+ */
+const FRASES_DE_CIERRE = new RegExp(
+  [...REGLAS.filter((r) => r.clave !== "no_interesa").map((r) => r.patron.source), "\\bno (?:me interesan?|estoy interesad[oa]|quiero)\\b", "\\bpor ahora no\\b"].join("|"),
+  "g"
+);
+const RECHAZO_DE_ENTRADA = /^(?:hola |buenas? |buen dia |dias |tardes |noches )*no,? ?(?:muchas )?(?:gracias|me interesa|estoy interesad)/;
+const CORTESIA =
+  /\bno (?:muchas )?gracias\b|\b(?:hola|buen[oa]?s?|dias?|tardes?|noches?|muchas|muy|mil|gracias|igualmente|saludos?|disculp[ae]n?|perdon|por favor|amables?|bueno|ok|dale|listo|perfecto)\b|\bpor (?:escribir(?:me|nos)?|avisar|contactar(?:me|te|se|nos)?|comunicar(?:te|se)|preguntar|todo|(?:el|tu|su) (?:mensaje|contacto|tiempo))\b|\b(?:el|mi|ese|este|todo el) (?:problema|tema|caso|asunto|inconveniente|reclamo)\b/g;
+/** La charla sigue: pide algo, cuenta un problema o dice cómo prefiere que le hablen. */
+const SIGUE =
+  /\bno\b|\bque hago\b|\b(?:ayud|necesit|quier|quis|busc|cambi|consult|asesor|dud|inform|preci|cotiz|fall|estaf|engan|nieg|neg[oa]|rechaz|reclam|demand|juici|denunci|culp|choc|choq|accident|despid|echar|cirug|adeud|anticip|cuot|parte|mitad|resto|falta|todavia|audio|desapar|aument|abandon|perdi|problem|sigo|sigu|descont|descuent|correspond|indemniz)\w*|\b(?:mal|menos|(?:muy|re|tan) poc[oa])\b|\b(?:me|nos) (?!atiend|llev|represent|asesor|ayud|resolv|solucion|pag|sirv|manej)\w+|\bdeb(?:e|en|ia|ian|ieron)\b|\bcobr(?:an|aron|aban)\b|\b(?:escrib|mand|llam|habl)(?:i|a|e|an|en|ame|ime|eme|anme|enme|emos|amos)\b/;
+const SIN_PESO = new Set("el la los las un una uno unos unas de del en a al y e o u que con por para mi mis me te se lo le les nos ya hace es esta este eso esto ese esa su sus mas si aca aqui ahi hoy ayer".split(" "));
+
+/** «Baja» también es la médica, la del trabajo o la de la obra social: solo vale sola o si habla de los mensajes. */
+const DE_LOS_MENSAJES = new Set("baja lista listado base grupo mensaje mensajes whatsapp publicidad promociones numero telefono contacto".split(" "));
+
+/** ¿El mensaje es solo el cierre? Ante la duda, no: lo ve una persona. Pura. */
+function soloCierra(t: string): boolean {
+  const resto = t.replace(FRASES_DE_CIERRE, " ").replace(CORTESIA, " ").replace(/^\s*no\b/, " ").replace(/\s+/g, " ").trim();
+  if (SIGUE.test(resto)) return false;
+  const palabras = resto.split(" ").filter((p) => p && !SIN_PESO.has(p));
+  if (/\bbaja\b/.test(t)) return palabras.every((p) => DE_LOS_MENSAJES.has(p));
+  return RECHAZO_DE_ENTRADA.test(t) || palabras.length <= 3;
+}
 
 /** Motivo de descarte del último mensaje de la persona, o null si no es un descarte claro. */
 export function descarteDe(texto: string | null | undefined): Descarte | null {
   const t = sinAcentos(texto ?? "");
-  if (!t || t.length > 160) return null;
+  if (!t || t.length > 160 || /\?/.test(texto ?? "")) return null;
   // Una pregunta o un «pero» indican que la charla sigue: no es descarte.
   if (/\b(pero|aunque|igual|cuanto|como seria|quisiera|me interesa saber)\b/.test(t) && !/\bno me (escriban|interesa)\b/.test(t)) return null;
-  for (const r of REGLAS) if (r.patron.test(t)) return { clave: r.clave, etiqueta: r.etiqueta };
+  for (const r of REGLAS) if (r.patron.test(t)) return soloCierra(t) ? { clave: r.clave, etiqueta: r.etiqueta } : null;
   return null;
 }
 

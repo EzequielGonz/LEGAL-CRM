@@ -3,14 +3,16 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import type { DecisionTomada } from "@/lib/decisiones/memoria";
 import { NOMBRE_PERFIL, type Decision, type SlugDecision, type TarjetaDecision } from "@/lib/decisiones/reglas";
+import { YaDecidido } from "./ya-decidido";
 
 /**
  * Columna «Depende de vos» (Ola 1, pista B, 20/12): una tarjeta por asunto con tilde y cruz.
  * Al tocar uno, se guarda (POST /api/decisiones), la tarjeta se va y el panel vuelve a comprobar todo en la
  * próxima carga. Nunca pide ni muestra claves. Una propuesta aprobada no aplica nada sola (orden 32).
  */
-export function ListaDecisiones({ tarjetas, vista }: { tarjetas: TarjetaDecision[]; vista: SlugDecision | null }) {
+export function ListaDecisiones({ tarjetas, decididas = [], vista }: { tarjetas: TarjetaDecision[]; decididas?: DecisionTomada[]; vista: SlugDecision | null }) {
   const router = useRouter();
   const idTitulo = useId();
   const [hechas, setHechas] = useState<Set<string>>(() => new Set());
@@ -144,6 +146,7 @@ export function ListaDecisiones({ tarjetas, vista }: { tarjetas: TarjetaDecision
           })}
         </ul>
       )}
+      <YaDecidido decididas={decididas} vista={vista} />
     </aside>
   );
 }

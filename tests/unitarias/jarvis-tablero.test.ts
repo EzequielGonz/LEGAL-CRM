@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { soloCodigo } from "./soporte/codigo";
 import {
   caminoArea,
   diaCorto,
@@ -189,7 +190,7 @@ test("Jarvis devuelve tarjetas armadas con lo que leyeron sus herramientas, sin 
   // 05/12: cada tarjeta con lo que leyó su perfil (en «Los cuatro perfiles» nunca se mezclan).
   assert.match(motor, /tarjetasDeResultados\(propios, slug\)/);
   const ruta = readFileSync(join(__dirname, "../../src/app/api/jarvis/tablero/route.ts"), "utf8");
-  assert.match(ruta, /requireSession/);
+  assert.match(soloCodigo(ruta), /await requireSession\(request\)/);
   assert.doesNotMatch(ruta, /export async function (POST|PATCH|PUT|DELETE)/, "el tablero solo lee");
 });
 

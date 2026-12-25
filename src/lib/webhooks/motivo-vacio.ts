@@ -17,6 +17,11 @@ export function errorRespuestaVacia(motivo: string | null | undefined): Error {
   return new Error(motivo ? `${ERROR_RESPUESTA_VACIA} Motivo del proveedor: ${motivo}.` : ERROR_RESPUESTA_VACIA);
 }
 
+/** ¿El modelo terminó bien y no escribió nada? Un corte por largo o por seguridad no es una decisión de callar. */
+export function calloPorDecision(motivo: string | null | undefined): boolean {
+  return motivo === "fin: STOP" || motivo === "fin: end_turn";
+}
+
 export function esRespuestaVacia(e: unknown): e is Error {
   return e instanceof Error && e.message.startsWith(ERROR_RESPUESTA_VACIA);
 }

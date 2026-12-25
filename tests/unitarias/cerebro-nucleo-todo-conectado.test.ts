@@ -15,6 +15,9 @@ import { PIEZAS_BITACORA } from "@/lib/cerebro/nucleo/bitacora";
 
 const leer = (ruta: string) => readFileSync(join(process.cwd(), ruta), "utf8");
 
+/** El código sin imports ni comentarios: nombrar o importar una función no es llamarla. */
+const sinImports = (ruta: string) => leer(ruta).replace(/^import [\s\S]*?;$|^\s*(\/\/|\/\*|\*).*$/gm, "");
+
 /**
  * Por cada pieza: dónde arma su contexto (`lee`, vacío si esa pieza no lee —el panel solo
  * anota decisiones tomadas con un botón—) y dónde anota (`anota`). Sumar una pieza nueva a
@@ -67,14 +70,14 @@ test("Núcleo: toda pieza de PIEZAS_BITACORA está mapeada acá, y nada de acá 
 test("Núcleo: cada pieza que lee arma su contexto con contextoDelCerebro o nucleoDelCerebro", () => {
   for (const [pieza, { lee }] of Object.entries(CONEXIONES)) {
     if (lee.length === 0) continue; // esta pieza no lee (ver comentario en CONEXIONES)
-    const alguna = lee.some((ruta) => /contextoDelCerebro|nucleoDelCerebro/.test(leer(ruta)));
+    const alguna = lee.some((ruta) => /\b(contextoDelCerebro|nucleoDelCerebro)\(/.test(sinImports(ruta)));
     assert.ok(alguna, `"${pieza}" no arma su contexto en ninguno de: ${lee.join(", ")}`);
   }
 });
 
 test("Núcleo: cada pieza anota en la bitácora común con anotarAlTerminar o anotarEnCerebro", () => {
   for (const [pieza, { anota }] of Object.entries(CONEXIONES)) {
-    const alguna = anota.some((ruta) => /anotarAlTerminar|anotarEnCerebro/.test(leer(ruta)));
+    const alguna = anota.some((ruta) => /\b(anotarAlTerminar|anotarEnCerebro)\(/.test(sinImports(ruta)));
     assert.ok(alguna, `"${pieza}" no anota en la bitácora en ninguno de: ${anota.join(", ")}`);
   }
 });

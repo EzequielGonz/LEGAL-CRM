@@ -31,8 +31,7 @@ function preparar(t: TestContext) {
   ], { externo: () => new Response("{}", { status: 500 }) }).pedidos;
 }
 const registro = (pedidos: ReturnType<typeof preparar>) => JSON.stringify(pedidos.filter((p) => p.tabla === "agent_turn_logs" && p.metodo === "POST").map((p) => p.cuerpo));
-// Se apaga pidiendo el permiso del aviso final: la misma función de la base pausa el chat (ver bot-falla-y-rescate.int.test.ts).
-const apagoElBot = (pedidos: ReturnType<typeof preparar>) => pedidos.some((p) => p.url.pathname.endsWith("/rpc/grant_ai_final_ack") && (p.cuerpo as any)?.p_status === "requiere_atencion_humana");
+const apagoElBot = (pedidos: ReturnType<typeof preparar>) => pedidos.some((p) => p.tabla === "conversations" && p.metodo === "PATCH" && (p.cuerpo as any)?.ai_enabled === false);
 
 test("RESC-2: la primera falla deja el motivo del proveedor en el registro y no deriva", async (t) => {
   const pedidos = preparar(t);
