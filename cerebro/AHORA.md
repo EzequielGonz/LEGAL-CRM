@@ -5,6 +5,15 @@ actualizado: 2026-12-25
 
 # Ahora: cada frente
 
+**25/12 03:00 AR — el plan de Codex se ejecuta entero, sin Codex y sin preguntar (orden 37). Nada publicado.**
+- **Orden del dueño:** «ejecuta el plan de codex aunque no esté activo lee todo», «hace todo automático termina y ejecuta», «Usa todo al maximo», «cargas mil subagentes tuyos». Claude dirige; Codex no se lanza (gasta créditos hasta el 26/12). Main queda estable; todo va a la rama `claude/epic-mendel-0i3lia`.
+- **Tablero de la ejecución:** `cerebro/ejecucion-plan-codex.md` (cada punto del plan con su estado y su prueba). Planos de las etapas 2 a 7: `docs/ejecucion-plan-2512/planos/`.
+- **Ola 1 en curso (lanzada 02:30 AR):** once equipos, cada uno con revisor y corrector: recepción, campañas (qué saldría antes de lanzar y motor), velocidad, candado de la preview, laboratorio, recorridos en navegador, núcleo de Jarvis, controles de la Oficina, memoria del Cerebro e ingreso con los dos destinos. En paralelo, ocho arquitectos con su crítico escriben los planos de las etapas 2 a 7, y otro equipo pone al día las 20 pruebas de integración que ya fallaban en main.
+- **OpenCode ya abre desde el disco E** (02:36 AR, con vuelta atrás). El corredor de revisiones sigue: 77 de 633, esperando cupo gratis.
+- **Copia en la nube:** GitHub no dejó crear el repositorio privado desde la sesión; el dueño lo crea con un toque en el formulario. El paquete de 1,9 GB sigue listo en E.
+- **Hallazgo:** hay una segunda base de datos vacía en la cuenta (creada el 21/12 desde Vercel, variables `CONNECT_PROYECT_…`). Puede estar sumando costo. Se va a usar como base de ensayo de la preview.
+- **Seguimientos en conflicto:** 15 (12 de Jurídico, 3 de Marketing), todos por horario; quedan para revisar uno por uno.
+
 **25/12 01:00 AR — a la par con Codex y OpenCode (órdenes 35 y 36). Nada publicado.**
 - **El plan de Codex arrancó** (24/12, el dueño: «arranca el plan»). Autoriza a trabajar, no a publicar. Codex dirige e integra; Claude coorquesta y revisa aparte. Van por la etapa 0 (recuperar lo disperso y armar la preview aislada).
 - **Decisiones del dueño para el plan** (hilo de Codex, 24/12): identidad distinta por negocio dentro del panel, con dos modos (Productividad e Inmersivo); una versión estable y una sola preview; Bandeja en este orden: Captados, Prioritarios, Seguimiento, Todas, Incidencias (sin «Sin responder» como sección); después del PIN, dos botones: Panel y Empresa; derivación a mano con comprador e importe, se cobra solo por cierre; Oficina que no dependa de Claude. Para después: Evolution, circuito automático, compradores y Empresa autónoma.
