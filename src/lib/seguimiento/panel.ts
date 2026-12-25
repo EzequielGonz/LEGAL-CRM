@@ -247,6 +247,45 @@ export async function reviewFollowupTask(taskId: string, action: ReviewAction, o
   return after;
 }
 
+// Las personas se reservan de a pocas porque los ids viajan en la dirección del pedido, que tiene un largo máximo.
+const RESERVAS_POR_TANDA = 100;
+const FILAS_POR_TANDA = 500;
+
+/** Marca para esta base solo a quienes siguen agotados y sin base; devuelve los que quedaron reservados. */
+async function reservarParaRepesca(baseId: string, list: any[]): Promise<any[]> {
+  const supabase = createAdminClient();
+  const tomadas = new Set<string>();
+  for (let i = 0; i < list.length; i += RESERVAS_POR_TANDA) {
+    const filas = exigir(
+      await supabase
+        .from("opportunities")
+        .update({ repesca_base_id: baseId })
+        .in("id", list.slice(i, i + RESERVAS_POR_TANDA).map((o) => o.id))
+        .in("followup_state", ESTADOS_AGOTADO)
+        .not("followup_exhausted_at", "is", null)
+        .is("repesca_base_id", null)
+        .select("id"),
+      "reservar a las personas para la base"
+    );
+    for (const f of filas ?? []) tomadas.add((f as any).id);
+  }
+  return list.filter((o) => tomadas.has(o.id));
+}
+
+async function archivarBaseRepesca(baseId: string, motivo: string) {
+  await anotar(
+    createAdminClient().from("imported_bases").update({ archived_at: new Date().toISOString(), archived_note: motivo.slice(0, 300) }).eq("id", baseId),
+    `archivar la base de repesca ${baseId}`
+  );
+}
+
+async function soltarRepesca(baseId: string) {
+  await anotar(
+    createAdminClient().from("opportunities").update({ repesca_base_id: null }).eq("repesca_base_id", baseId),
+    `soltar a las personas de la base de repesca ${baseId}`
+  );
+}
+
 /**
  * Base para campaña manual con quienes llegaron al tercer contacto sin
  * avanzar (y todavía no están en una base de repesca). Generarla no envía
@@ -283,35 +322,49 @@ export async function generateRepescaBase(rubroId: string) {
         area,
         name: `Repesca manual · ${rubro.name} · ${day}`,
         source_label: "Seguimiento agotado (llegaron al tercer contacto sin avanzar)",
-        total_rows: list.length,
+        total_rows: 0,
         created_rows: 0,
-        duplicate_rows: list.length,
+        duplicate_rows: 0,
         invalid_rows: 0,
         import_summary: { origen: "repesca_manual", perfil: rubroId, generada: new Date().toISOString() },
       })
       .select("id")
       .single();
     if (baseErr || !base) throw new FollowupError(`No se pudo crear la base: ${baseErr?.message}`, 500);
-    const rows = list.map((o, i) => ({
-      base_id: base.id,
-      row_number: i + 1,
-      raw_data: { nombre: o.contacts?.full_name ?? null, telefono: o.contacts?.phone ?? null, origen: "repesca_manual", motivo: o.followup_reason },
-      status: "duplicado",
-      contact_id: o.contact_id,
-      match_kind: "contacto_existente",
-      previously_contacted: true,
-    }));
-    const { error: rowsErr } = await supabase.from("imported_base_rows").insert(rows);
-    if (rowsErr) {
-      // La base no se borra: queda archivada con el motivo (no se usa para campañas).
-      await supabase
-        .from("imported_bases")
-        .update({ archived_at: new Date().toISOString(), archived_note: `No se pudieron guardar las filas: ${rowsErr.message}`.slice(0, 300) })
-        .eq("id", base.id);
-      throw new FollowupError(`No se pudieron guardar las filas: ${rowsErr.message}`, 500);
+    // Primero se reserva a cada persona y recién después se arma la lista: si dos pedidos corren a la vez,
+    // la base deja pasar a uno solo y el otro se queda sin esa persona.
+    let reservadas: any[] = [];
+    try {
+      reservadas = await reservarParaRepesca(base.id, list);
+      if (!reservadas.length) {
+        await archivarBaseRepesca(base.id, "Otro pedido generó la base con estas personas al mismo tiempo: quedó vacía.");
+        continue;
+      }
+      for (let i = 0; i < reservadas.length; i += FILAS_POR_TANDA) {
+        const rows = reservadas.slice(i, i + FILAS_POR_TANDA).map((o, j) => ({
+          base_id: base.id,
+          row_number: i + j + 1,
+          raw_data: { nombre: o.contacts?.full_name ?? null, telefono: o.contacts?.phone ?? null, origen: "repesca_manual", motivo: o.followup_reason },
+          status: "duplicado" as const,
+          contact_id: o.contact_id,
+          match_kind: "contacto_existente",
+          previously_contacted: true,
+        }));
+        exigir(await supabase.from("imported_base_rows").insert(rows), "guardar las filas de la base");
+      }
+      exigir(
+        await supabase.from("imported_bases").update({ total_rows: reservadas.length, duplicate_rows: reservadas.length }).eq("id", base.id),
+        "guardar el total de la base"
+      );
+    } catch (err) {
+      // La base no se borra: queda archivada con el motivo (no se usa para campañas). Después se sueltan
+      // las personas, para que un nuevo pedido las pueda tomar.
+      const motivo = err instanceof Error ? err.message : "error de la base";
+      await archivarBaseRepesca(base.id, `No se pudo armar: ${motivo}`);
+      await soltarRepesca(base.id);
+      throw new FollowupError(`No se pudo armar la base: ${motivo}`, 500);
     }
-    await supabase.from("opportunities").update({ repesca_base_id: base.id }).in("id", list.map((o) => o.id));
-    for (const o of list) {
+    for (const o of reservadas) {
       await logOpportunityEvent({
         opportunityId: o.id,
         actor: "operador",
@@ -321,8 +374,9 @@ export async function generateRepescaBase(rubroId: string) {
         detail: { base: base.id },
       });
     }
-    created.push({ baseId: base.id, area, filas: list.length });
+    created.push({ baseId: base.id, area, filas: reservadas.length });
   }
+  if (!created.length) throw new FollowupError("Otro pedido ya generó la base con estos contactos: actualizá la pantalla.", 409);
   await anotar(
     supabase.from("ops_change_log").insert({
       actor: "panel",
