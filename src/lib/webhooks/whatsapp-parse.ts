@@ -95,6 +95,8 @@ export function parseWhatsAppMessage(message: any): ParsedInbound {
           mime_type: media?.mime_type ?? null,
           sha256: media?.sha256 ?? null,
           filename,
+          // 25/12: lo que escribió con el archivo, aparte: `handleInboundMessage` lo lee como cualquier texto.
+          ...(caption ? { epigrafe: caption } : {}),
           requiere_revision: true,
         },
       };
