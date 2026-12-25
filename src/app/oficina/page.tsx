@@ -11,6 +11,7 @@ import { InterruptorClaude } from "@/components/ia/interruptor-claude";
 import { Clasico } from "@/components/premium";
 import { leerOficina } from "@/lib/oficina/servidor";
 import { esSector } from "@/lib/oficina/sectores";
+import { busquedaDeMesa } from "@/lib/oficina/torre";
 import { estadoEmpresa } from "@/lib/oficina/empresa/servidor";
 
 export const metadata = { title: "Oficina de agentes" };
@@ -25,7 +26,7 @@ const FUENTES_OFICINA = { ["--cz-f" as string]: "var(--font-sans)", ["--cz-mono"
  * El tablero de la empresa (con la bitácora del Director) vive en el cajón lateral del edificio.
  * Lo único que escribe: dejar una tarea, «Arrancar ahora» y aprobar o descartar entregas.
  */
-export default async function OficinaPage({ searchParams }: { searchParams: Promise<{ sector?: string | string[] }> }) {
+export default async function OficinaPage({ searchParams }: { searchParams: Promise<{ sector?: string | string[]; mesa?: string | string[] }> }) {
   const sesion = await requirePageSession();
   if (!sesion.ok) return sesion.fallback;
   const sp = await searchParams;
@@ -67,7 +68,7 @@ export default async function OficinaPage({ searchParams }: { searchParams: Prom
               <div className="of3-claude">
                 <InterruptorClaude ambito="oficina" ayuda="Con esto prendido, Claude ordena las tareas nuevas y corre la arena cuando tocás «Que lo haga Gemini» (con su tope de USD 120, aparte del de Gemini)." />
               </div>
-              {oficina ? <Oficina inicial={oficina.tareas} arranqueInicial={oficina.arranque} sector={sector} disparoInicial={oficina.disparo} geminiInicial={oficina.gemini} empresa={empresa} /> : <p role="alert" className="cz-muted">No pude leer la oficina ahora. Probá recargar en un rato. <Link href={sector ? `/oficina?sector=${encodeURIComponent(sector)}` : "/oficina"} prefetch={false}>Reintentar</Link></p>}
+              {oficina ? <Oficina inicial={oficina.tareas} arranqueInicial={oficina.arranque} sector={sector} buscar={busquedaDeMesa(sp.mesa)} disparoInicial={oficina.disparo} geminiInicial={oficina.gemini} empresa={empresa} /> : <p role="alert" className="cz-muted">No pude leer la oficina ahora. Probá recargar en un rato. <Link href={sector ? `/oficina?sector=${encodeURIComponent(sector)}` : "/oficina"} prefetch={false}>Reintentar</Link></p>}
             </div>
           </section>
         </main>

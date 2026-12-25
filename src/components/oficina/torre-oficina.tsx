@@ -87,6 +87,8 @@ const PESTANAS: { id: Cajon; texto: string }[] = [
 
 export interface TorreOficinaProps {
   sector: Area | null;
+  /** Si viene, la lista de puestos se abre sola con esto ya buscado. */
+  buscar?: string;
   tareas: TareaOficina[];
   gasto: GastoEmpresa | null;
   motor: EstadoMotor | null;
@@ -568,6 +570,8 @@ interface PlanoProps {
   actual: PisoTorreId;
   alAbrir: (a: AgenteTorre) => void;
   alIr: ((p: PisoTorreId) => void) | null;
+  /** Lo que ya viene buscado al abrir. */
+  inicial?: string;
 }
 
 /** Un puesto de la lista. `lugar`: dónde está, cuando no lo dice el encabezado del piso. */
@@ -585,8 +589,8 @@ function FilaPuesto({ a, leida, lugar, alAbrir }: { a: AgenteTorre; leida: boole
   );
 }
 
-export function TorrePlano({ agentes, actividadComprobada, actual, alAbrir, alIr }: PlanoProps) {
-  const [busqueda, setBusqueda] = useState("");
+export function TorrePlano({ agentes, actividadComprobada, actual, alAbrir, alIr, inicial = "" }: PlanoProps) {
+  const [busqueda, setBusqueda] = useState(inicial);
   const [filtro, setFiltro] = useState<FiltroPuestos>("todos");
   // Cada número cuenta dentro de lo buscado: es lo que se ve al tocar ese filtro.
   const buscados = buscarPuestos(agentes, busqueda);
@@ -719,7 +723,7 @@ function AvisoCerca({ cerca, piso, agentes, tactil, alInteractuar }: { cerca: Ce
 
 // --- Componente principal -------------------------------------------------------------------------
 
-export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, renderAprobar, renderFormulario, alMandarAAgente, resumen, tablero, empresa, resultados }: TorreOficinaProps) {
+export function TorreOficina({ sector, buscar = "", tareas, gasto, motor, renderEnMarcha, renderAprobar, renderFormulario, alMandarAAgente, resumen, tablero, empresa, resultados }: TorreOficinaProps) {
   const contenedor = useRef<HTMLElement | null>(null);
   const joystick = useRef<Joystick>({ x: 0, y: 0 });
   const [piso, setPiso] = useState<PisoTorreId>(() => pisoDeSector(sector));
@@ -736,7 +740,9 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
   const [agenteAbierto, setAgenteAbierto] = useState<string | null>(null);
   const [ultimoAgente, setUltimoAgente] = useState<string | null>(null);
   const [ascensor, setAscensor] = useState(false);
-  const [puestos, setPuestos] = useState(false);
+  const [puestos, setPuestos] = useState(() => buscar !== "");
+  // Lo buscado desde el Cerebro vale para la primera vez: después la lista se abre entera.
+  const [buscado, setBuscado] = useState(buscar);
   const [cajon, setCajon] = useState<Cajon | null>(null);
   const [pestana, setPestana] = useState<Cajon>("ok");
   const [fundido, setFundido] = useState(false);
@@ -1125,7 +1131,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
           </div>
           <div className="tr-acciones" role="group" aria-label="Acciones del edificio">
             {en3D && (
-              <button type="button" className="tr-btn tr-btn-sec" aria-haspopup="dialog" onClick={() => setPuestos(true)}>
+              <button type="button" className="tr-btn tr-btn-sec" aria-haspopup="dialog" onClick={() => (setBuscado(""), setPuestos(true))}>
                 <Senal tipo="buscar" />
                 Puestos
               </button>
@@ -1207,7 +1213,7 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
         )}
         {sinWebGL && <p role="status" className="tr-nota">Este navegador muestra el plano de los dos edificios con los mismos agentes.</p>}
         {fallo && modo === "plano" && <p role="status" className="tr-nota">No se pudo cargar el recorrido. Podés consultar todos los puestos en el plano.</p>}
-        {modo === "plano" && <TorrePlano agentes={torre.agentes} actividadComprobada={leida} actual={piso} alAbrir={(a) => abrirAgente(a.id)} alIr={sinWebGL ? null : (p) => (setModo("3d"), irAPiso(p, "calle"))} />}
+        {modo === "plano" && <TorrePlano inicial={buscado} agentes={torre.agentes} actividadComprobada={leida} actual={piso} alAbrir={(a) => abrirAgente(a.id)} alIr={sinWebGL ? null : (p) => (setModo("3d"), irAPiso(p, "calle"))} />}
 
         {en3D && <div className="tr-fundido" data-on={fundido} aria-hidden="true" />}
 
@@ -1320,11 +1326,13 @@ export function TorreOficina({ sector, tareas, gasto, motor, renderEnMarcha, ren
         {anuncio}
       </p>
 
-      {puestos && (
+      {/* En el plano, la misma lista ya está en la página: no se repite encima. */}
+      {puestos && modo !== "plano" && (
         <Puestos
           agentes={torre.agentes}
           actividadComprobada={leida}
           actual={piso}
+          inicial={buscado}
           conFicha={!!agenteAbierto}
           alCerrar={() => setPuestos(false)}
           alAbrir={(a) => abrirAgente(a.id)}

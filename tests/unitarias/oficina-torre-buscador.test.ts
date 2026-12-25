@@ -13,6 +13,7 @@ import { estadoEmpresaSinBase } from "../../src/lib/oficina/empresa/tipos";
 import { cajonInforme } from "../../src/lib/oficina/panel";
 import { PanelAgente, TorreOficina, TorrePlano } from "../../src/components/oficina/torre-oficina";
 import {
+  busquedaDeMesa,
   FILTROS_PUESTOS,
   actividadLeida,
   buscarPuestos,
@@ -245,4 +246,22 @@ test("pantalla: filtros accesibles, quién recibe pedidos y a dónde va el pedid
   assert.deepEqual(cajonInforme([propia], []).propias, [propia]);
   assert.match(src, /Va a la mesa de entrada de su sector\. El resultado vuelve para tu decisión\./);
   assert.doesNotMatch(src, /Antes de salir, lo vota el comité/);
+});
+
+test("desde el planeta de un rubro: la lista se abre sola y muestra solo la mesa de Captación de ese rubro", () => {
+  const abrir = (mesa: unknown) =>
+    renderToStaticMarkup(createElement(TorreOficina, { sector: "bots", buscar: busquedaDeMesa(mesa), tareas: [], gasto: null, motor: leido, renderEnMarcha: () => null, renderAprobar: () => null, renderFormulario: () => null, alMandarAAgente: async () => ({ ok: true, texto: "" }), resumen: null, tablero: null, empresa: null }));
+  for (const slug of ["juridico", "coberturas_medicas", "agencia_0km", "marketing"] as const) {
+    const mesa = quieta.filter((a) => a.piso === "captacion" && a.rubro === slug);
+    assert.deepEqual(ids(buscarPuestos(quieta, busquedaDeMesa(slug))), ids(mesa), slug);
+    const html = abrir(slug);
+    assert.match(html, /role="dialog"[^>]*aria-label="Puestos"/, slug);
+    assert.equal((html.match(/class="tr-agente"/g) ?? []).length, mesa.length, `${slug}: solo su mesa`);
+  }
+  // Un rubro que no existe, repetido o vacío no abre nada ni busca cualquier cosa.
+  for (const malo of ["otro", "", undefined, ["juridico", "marketing"], "__proto__"]) {
+    assert.equal(busquedaDeMesa(malo), "");
+    assert.doesNotMatch(abrir(malo), /aria-label="Puestos"/);
+  }
+  assert.match(readFileSync("src/components/cerebro/universo-cerebro.tsx", "utf8"), /\/oficina\?sector=bots&mesa=\$\{p\.id\}#oficina/);
 });

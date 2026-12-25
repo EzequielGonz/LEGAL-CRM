@@ -569,6 +569,9 @@ function PanelAstro({
             {p.estadoTexto}
           </p>
           {p.motivo ? <p className="uv-panel__det">{p.motivo}</p> : null}
+          <a className="uv-ir" href={`/oficina?sector=bots&mesa=${p.id}#oficina`}>
+            Ver los agentes de {p.nombre} en Captación <span aria-hidden="true">→</span>
+          </a>
           <p className="uv-panel__det">
             {p.salieron == null
               ? "Sin dato del arnés todavía."

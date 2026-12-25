@@ -374,6 +374,11 @@ function fichaDeBusqueda(a: AgenteTorre): string {
   return palabrasDe([nombreCompleto(a), a.rubro ? NOMBRE_RUBRO[a.rubro] : "", a.rol, pisoTorre(a.piso).nombre, sede].join(" ")).join(" ");
 }
 
+/** Lo que hay que buscar para ver solo la mesa de Captación de un rubro; vacío si el rubro no existe. Pura. */
+export function busquedaDeMesa(slug: unknown): string {
+  return typeof slug === "string" && (SLUGS_PERFIL as readonly string[]).includes(slug) ? `Captación ${NOMBRE_RUBRO[slug as SlugPerfil]}` : "";
+}
+
 /** Puestos que tienen todas las palabras (en el nombre, el rubro, el rol, el piso o la sede), primero los que trabajan. */
 export function buscarPuestos(agentes: AgenteTorre[], texto: string, filtro: FiltroPuestos = "todos"): AgenteTorre[] {
   const buscadas = palabrasDe(texto);

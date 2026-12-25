@@ -66,6 +66,7 @@ export function Oficina({
   inicial,
   arranqueInicial,
   sector = null,
+  buscar = "",
   disparoInicial = null,
   geminiInicial = null,
   empresa = null,
@@ -73,6 +74,8 @@ export function Oficina({
   inicial: TareaOficina[];
   arranqueInicial: ArranqueVista | null;
   sector?: Area | null;
+  /** Texto con el que se abre la lista de puestos (25/12: se llega desde el planeta de un rubro). */
+  buscar?: string;
   disparoInicial?: { conectado: boolean } | null;
   geminiInicial?: GeminiVista | null;
   /** Estado del motor de la empresa, para que el edificio muestre a sus agentes. */
@@ -313,6 +316,7 @@ export function Oficina({
     <div className="cz-of">
       <TorreOficina
         sector={sector}
+        buscar={buscar}
         tareas={tareas}
         gasto={gastoEdificio}
         motor={empresa}
