@@ -17,7 +17,7 @@ import { RUBRO_IDS } from "@/lib/rubros";
 import { FOLLOWUP_TASK_STATUS_LABEL } from "@/lib/seguimiento/circuito";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { armarDireccion } from "./direccion";
-import type { LecturaDeGrupo } from "./servidor-tipos";
+import { esPenal, type LecturaDeGrupo } from "./servidor-tipos";
 import type { FilaGrupo, GrupoChats } from "./tipos";
 
 /** En el orden en que se muestran. */
@@ -57,8 +57,8 @@ export async function leerFuente<T extends { id: string | number }>(nombre: stri
 }
 
 interface ConChat {
-  contacts: { full_name: string | null; area?: string | null } | null;
-  conversations: { ai_enabled: boolean } | null;
+  contacts: { full_name: string | null; area?: string | null; qualification_data: Record<string, unknown> | null } | null;
+  conversations: { ai_enabled: boolean; area: string | null } | null;
 }
 
 export interface CitaAbierta extends ConChat {
@@ -112,7 +112,7 @@ function filaDeRecordatorio(r: RecordatorioPendiente, ahora: Date): FilaGrupo {
     vence: r.vence_at,
     responsable: "vos",
     atiende: atiendeChat(r.ia),
-    penal: r.area === "penal",
+    penal: r.penal,
     cantidad: null,
     accion: null,
     recordatorioId: r.id,
@@ -136,7 +136,7 @@ function filaDeCita(perfil: SlugPerfil, c: CitaAbierta, ahora: Date): FilaGrupo 
     vence: c.starts_at,
     responsable: c.kind === "ia" ? "asistente" : "profesional",
     atiende: atiendeChat(c.conversations?.ai_enabled),
-    penal: c.area === "penal",
+    penal: esPenal(c),
     cantidad: null,
     // Sin chat, la fila ya abre la ficha.
     accion: c.conversation_id ? { texto: "Abrir la ficha", href: conVueltaAlGrupo(fichaDe(c.contact_id, c.area), perfil, "seguimiento") } : null,
@@ -160,7 +160,7 @@ function filaDeTarea(perfil: SlugPerfil, t: TareaParaResolver, ahora: Date): Fil
     vence: null,
     responsable: "vos",
     atiende: atiendeChat(t.conversations?.ai_enabled),
-    penal: t.contacts?.area === "penal",
+    penal: esPenal({ ...t, area: t.contacts?.area ?? null }),
     cantidad: null,
     accion: { texto: "Resolver", href: conVueltaAlGrupo(rutaDePerfil(perfil, "seguimiento"), perfil, "seguimiento") },
     recordatorioId: null,
@@ -198,7 +198,7 @@ export async function leerSeguimiento(perfil: SlugPerfil, ahora: Date = new Date
     recordatoriosPendientesDelPerfil(rubroId),
     leerFuente<CitaAbierta>("Citas y llamadas", (desde, hasta) =>
       (s.from("appointments") as any)
-        .select("id, contact_id, conversation_id, opportunity_id, area, kind, status, llamada_estado, consultation_type, starts_at, ends_at, contacts(full_name), conversations(ai_enabled)")
+        .select("id, contact_id, conversation_id, opportunity_id, area, kind, status, llamada_estado, consultation_type, starts_at, ends_at, contacts(full_name, qualification_data), conversations(ai_enabled, area)")
         .in("area", AREAS_DE_PERFIL[perfil])
         .in("status", ["pendiente", "confirmada"])
         .gte("starts_at", citasDesde)
@@ -208,7 +208,7 @@ export async function leerSeguimiento(perfil: SlugPerfil, ahora: Date = new Date
     ),
     leerFuente<TareaParaResolver>("Seguimientos para resolver", (desde, hasta) =>
       (s.from("followup_tasks") as any)
-        .select("id, contact_id, conversation_id, opportunity_id, status, status_reason, scheduled_at, updated_at, contacts(full_name, area), conversations(ai_enabled)")
+        .select("id, contact_id, conversation_id, opportunity_id, status, status_reason, scheduled_at, updated_at, contacts(full_name, area, qualification_data), conversations(ai_enabled, area)")
         .eq("rubro_id", rubroId)
         .in("status", ["conflicto", "pendiente", "a_revisar", "fallida"])
         .is("resolved_at", null)

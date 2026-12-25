@@ -187,6 +187,24 @@ for (const [tabla, nombres] of [
   });
 }
 
+test("un contacto de Civil marcado penal sale como penal en cada fuente, y la marca no viaja", async (t) => {
+  const contacts = { full_name: "Ana Prueba", area: "civil", qualification_data: { rama: "penal" } };
+  const marcada = { contacts, conversations: { ai_enabled: true, area: "civil" } };
+  const conversations = { area: "civil", ai_enabled: true, contact_id: "c", contacts };
+  conBase(t, {
+    incidences: [reclamo("si", marcada), reclamo("no")],
+    webhook_quarantine: [retenido(1), retenido(2)],
+    message_attachments: [archivo("si", marcada), archivo("no")],
+    messages: [guardado(1, { conversations }), guardado(2), envio("si", { conversations }), envio("no")],
+    contact_detentions: [detencion("si", marcada), detencion("no")],
+  });
+  const { filas } = await leerIncidencias("juridico", AHORA);
+  const chats = await leerChatsDeLaCausa("juridico", "131042", AHORA);
+  assert.deepEqual(filas.filter((f) => f.penal).map((f) => f.clave), ["incidencia:si", "retenido:1", "archivo:si", "detencion:si"]);
+  assert.deepEqual(chats.filas.map((f) => [f.clave, f.penal]), [["chat:v-no", false], ["chat:v-si", true]]);
+  assert.doesNotMatch(JSON.stringify([filas, chats]), /qualification_data|rama/);
+});
+
 test("una lectura fallida es null, nunca cero", async (t) => {
   conBase(t, {}, ["agent_turn_logs", "messages", "wasender_eventos"]);
   assert.deepEqual(await leerFallasDelSistema("juridico", AHORA), { asistente: null, audios: null, porQr: null });

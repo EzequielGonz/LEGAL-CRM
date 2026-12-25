@@ -20,7 +20,7 @@ import { cantidad } from "@/lib/textos/pantalla";
 import { chatGuardado, idDeEntrada, type EntradaGuardada } from "@/lib/webhooks/chats-retenidos";
 import { armarDireccion } from "./direccion";
 import { atiendeChat, conVueltaAlGrupo, leerFuente, nombreDeFila, textoDeFila } from "./seguimiento";
-import type { LecturaDeGrupo } from "./servidor-tipos";
+import { esPenal, type LecturaDeGrupo } from "./servidor-tipos";
 import type { FilaGrupo } from "./tipos";
 
 /** Es un registro (gente a la que no se le escribe): va al final y no suma a la cifra del grupo. */
@@ -31,7 +31,7 @@ const TOPE_ENVIOS = 20_000;
 const HACE_24H = "en las últimas 24 horas";
 
 interface Persona {
-  contacts: { full_name: string | null; area?: string | null } | null;
+  contacts: { full_name: string | null; area?: string | null; qualification_data: Record<string, unknown> | null } | null;
 }
 
 export interface Reclamo extends Persona {
@@ -43,7 +43,7 @@ export interface Reclamo extends Persona {
   contact_id: string | null;
   conversation_id: string | null;
   opportunity_id: string | null;
-  conversations: { ai_enabled: boolean } | null;
+  conversations: { ai_enabled: boolean; area: string | null } | null;
 }
 
 export interface Retenido {
@@ -69,7 +69,7 @@ export interface ArchivoSinGuardar extends Persona {
   area: string;
   contact_id: string;
   conversation_id: string;
-  conversations: { ai_enabled: boolean } | null;
+  conversations: { ai_enabled: boolean; area: string | null } | null;
 }
 
 export interface EnvioFallido {
@@ -135,7 +135,7 @@ function filaDeReclamo(perfil: SlugPerfil, r: Reclamo): FilaGrupo {
     tramo: "Reclamos de personas",
     desde: r.created_at,
     atiende: atiendeChat(r.conversations?.ai_enabled),
-    penal: r.contacts?.area === "penal",
+    penal: esPenal({ ...r, area: r.contacts?.area ?? null }),
     accion: { texto: "Resolver", href: enIncidencias(perfil, "incidencias") },
   };
 }
@@ -159,7 +159,7 @@ function filaDeRetenido(perfil: SlugPerfil, q: Retenido, guardados: EntradaConPe
     tramo: "Mensajes retenidos",
     desde: q.received_at,
     atiende: atiendeChat(persona?.ai_enabled),
-    penal: persona?.area === "penal",
+    penal: !!persona && esPenal({ ...persona, conversations: null }),
     accion: { texto: "Ver la evidencia", href: enIncidencias(perfil, "retenidos") },
   };
 }
@@ -177,7 +177,7 @@ function filaDeArchivo(perfil: SlugPerfil, a: ArchivoSinGuardar): FilaGrupo {
     tramo: "Archivos sin guardar",
     desde: a.received_at,
     atiende: atiendeChat(a.conversations?.ai_enabled),
-    penal: a.area === "penal",
+    penal: esPenal(a),
     accion: { texto: "Ir a guardarlo", href: enIncidencias(perfil, "adjuntos") },
   };
 }
@@ -226,7 +226,7 @@ function filaDeDetencion(perfil: SlugPerfil, d: Detencion): FilaGrupo {
     motivo: `${rotulo(d.motive)}${d.minor_reported ? " · número de una menor" : ""}`,
     tramo: TRAMO_DETENCIONES,
     desde: d.created_at,
-    penal: d.contacts?.area === "penal",
+    penal: esPenal({ area: d.contacts?.area ?? null, contacts: d.contacts, conversations: null }),
     accion: { texto: "Ver el registro", href: enIncidencias(perfil, "detenciones") },
   };
 }
@@ -291,7 +291,7 @@ async function leerRetenidos(s: Admin, perfil: SlugPerfil): Promise<Pick<Fuentes
     enTandas([...new Set(ids)], 100).map(async (tanda) => {
       const { data, error } = await s
         .from("messages")
-        .select("external_message_id, conversation_id, linea:metadata->>phone_number_id, conversations!inner(area, ai_enabled, contact_id, contacts(full_name))")
+        .select("external_message_id, conversation_id, linea:metadata->>phone_number_id, conversations!inner(area, ai_enabled, contact_id, contacts(full_name, qualification_data))")
         .eq("direction", "entrante")
         .is("duplicate_of", null)
         .in("external_message_id", tanda);
@@ -307,7 +307,7 @@ export async function leerIncidencias(perfil: SlugPerfil, ahora: Date = new Date
   const [reclamos, { retenidos, guardados }, archivos, envios, fallas, detenciones] = await Promise.all([
     leerFuente<Reclamo>("Reclamos de personas", (desde, hasta) =>
       (s.from("incidences") as any)
-        .select("id, kind, detail, affected_count, created_at, contact_id, conversation_id, opportunity_id, contacts(full_name, area), conversations(ai_enabled)")
+        .select("id, kind, detail, affected_count, created_at, contact_id, conversation_id, opportunity_id, contacts(full_name, area, qualification_data), conversations(ai_enabled, area)")
         .eq("rubro_id", rubroId)
         .eq("status", "abierta")
         .order("created_at", { ascending: true })
@@ -317,7 +317,7 @@ export async function leerIncidencias(perfil: SlugPerfil, ahora: Date = new Date
     leerRetenidos(s, perfil),
     leerFuente<ArchivoSinGuardar>("Archivos sin guardar", (desde, hasta) =>
       (s.from("message_attachments") as any)
-        .select("id, kind, status, file_name, received_at, area, contact_id, conversation_id, contacts(full_name), conversations(ai_enabled)")
+        .select("id, kind, status, file_name, received_at, area, contact_id, conversation_id, contacts(full_name, qualification_data), conversations(ai_enabled, area)")
         .eq("rubro_id", rubroId)
         .in("status", ["pendiente", "error"])
         .order("received_at", { ascending: true })
@@ -330,7 +330,7 @@ export async function leerIncidencias(perfil: SlugPerfil, ahora: Date = new Date
       TRAMO_DETENCIONES,
       (desde, hasta) =>
         (s.from("contact_detentions") as any)
-          .select("id, motive, motives, minor_reported, created_at, contact_id, contacts(full_name, area)")
+          .select("id, motive, motives, minor_reported, created_at, contact_id, contacts(full_name, area, qualification_data)")
           .eq("rubro_id", rubroId)
           .eq("status", "vigente")
           .order("created_at", { ascending: true })
@@ -360,7 +360,7 @@ export function armarChatsDeLaCausa(envios: EnvioFallidoConChat[], causa: string
         tramo: TRAMO_CANAL,
         desde: ultimo.created_at,
         atiende: atiendeChat(ultimo.conversations?.ai_enabled),
-        penal: ultimo.conversations?.area === "penal",
+        penal: !!ultimo.conversations && esPenal({ ...ultimo.conversations, conversations: null }),
         cantidad: lista.length > 1 ? lista.length : null,
       };
     })
@@ -369,6 +369,6 @@ export function armarChatsDeLaCausa(envios: EnvioFallidoConChat[], causa: string
 
 /** Los chats de una causa de envío fallido (`?grupo=incidencias&causa=`), de las mismas 24 horas que la fila. */
 export async function leerChatsDeLaCausa(perfil: SlugPerfil, causa: string, ahora: Date = new Date()): Promise<LecturaDeGrupo> {
-  const envios = await leerEnviosFallidos<EnvioFallidoConChat>(createAdminClient(), perfil, ahora, "id, created_at, delivery_error, body, conversation_id, conversations!inner(area, ai_enabled, contact_id, contacts(full_name))");
+  const envios = await leerEnviosFallidos<EnvioFallidoConChat>(createAdminClient(), perfil, ahora, "id, created_at, delivery_error, body, conversation_id, conversations!inner(area, ai_enabled, contact_id, contacts(full_name, qualification_data))");
   return envios ? { filas: armarChatsDeLaCausa(envios, causa), sinLeer: [] } : { filas: [], sinLeer: ["Envíos que no salieron"] };
 }

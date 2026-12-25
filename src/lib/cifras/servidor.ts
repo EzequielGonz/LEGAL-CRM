@@ -92,7 +92,15 @@ async function leerSinMemoria(rubroId: string, areas: string[]): Promise<Quienes
 const memoria = crearMemoriaCorta<QuienesEsperan>(20_000, Date.now, { deCifras: true });
 
 /** Quiénes esperan una respuesta en un rubro (lista única + descartes + captados sin derivar). */
-export const leerQuienesEsperan = cache((rubroId: string, areas: string[]): Promise<QuienesEsperan> => memoria.leer(`${rubroId}|${areas.join(",")}`, () => leerSinMemoria(rubroId, areas)));
+export const leerQuienesEsperan = cache((rubroId: string, areas: string[]): Promise<QuienesEsperan> => {
+  const clave = `${rubroId}|${areas.join(",")}`;
+  return memoria.leer(clave, async () => {
+    const r = await leerSinMemoria(rubroId, areas);
+    // 25/12: una lectura fallida no se guarda; si no, «Reintentar» repetía el mismo error por 20 segundos.
+    if (!r.lista) memoria.olvidar(clave);
+    return r;
+  });
+});
 
 /**
  * Después de responder, derivar, tomar el chat o cerrar descartes, la próxima lectura vuelve a la base.

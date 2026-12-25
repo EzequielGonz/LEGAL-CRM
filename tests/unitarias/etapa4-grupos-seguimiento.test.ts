@@ -164,6 +164,15 @@ test("más de 1.000 recordatorios se leen enteros; caídos son null y no una lis
   assert.equal(await recordatoriosPendientesDelPerfil(VITA), null);
 });
 
+test("un contacto de Civil marcado penal sale como penal en las tres fuentes, y la marca no viaja", async (t) => {
+  const marcada = { contacts: { full_name: "Ana Prueba", area: "civil", qualification_data: { rama: "penal" } }, conversations: { ai_enabled: false, area: "civil" } };
+  conBase(t, { recordatorios: [recordatorio("si", marcada), recordatorio("no")], appointments: [cita("si", marcada), cita("no")], followup_tasks: [tarea("si", marcada), tarea("no")] });
+  const { filas } = await leerSeguimiento("juridico", AHORA);
+  assert.deepEqual(filas.filter((f) => f.penal).map((f) => f.clave).sort(), ["cita:si", "recordatorio:si", "seguimiento:si"]);
+  assert.equal(filas.length, 6);
+  assert.doesNotMatch(JSON.stringify(filas), /qualification_data|rama/);
+});
+
 test("en la fila no van teléfonos ni textos largos", () => {
   assert.equal(nombreDeFila("+54 9 11 5555-0000"), "Sin nombre");
   assert.equal(nombreDeFila("  "), "Sin nombre");

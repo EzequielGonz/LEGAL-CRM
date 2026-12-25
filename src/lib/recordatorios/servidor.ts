@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { esTablaFaltante } from "@/lib/base/falta-tabla";
+import { esPenal } from "@/lib/chats/servidor-tipos";
 import { leerTodasLasPaginas } from "@/lib/cifras/paginar";
 import { AREA_TO_RUBRO_ID, RUBRO_IDS } from "@/lib/rubros";
 import type { SlugPerfil } from "@/lib/marca";
@@ -98,18 +99,18 @@ export async function recordatoriosDeHoyDelPerfil(rubroId: string, ahora: Date =
   return ((data ?? []) as any[]).map((r) => ({ ...r, nombre: r.contacts?.full_name ?? null, contacts: undefined }));
 }
 
-export type RecordatorioPendiente = RecordatorioConNombre & { area: string | null; ia: boolean | null };
+export type RecordatorioPendiente = RecordatorioConNombre & { penal: boolean; ia: boolean | null };
 
 /**
  * Todos los pendientes del perfil, también los que vencen más adelante (25/12, grupo Seguimiento de Chats), con el
- * nombre y el área del contacto y si el chat lo atiende el asistente (`ia`; null = sin chat).
+ * nombre del contacto, si es una consulta penal y si el chat lo atiende el asistente (`ia`; null = sin chat).
  * null = no se pudo leer entera; SIN_TABLA = falta aplicar la 0680.
  */
 export async function recordatoriosPendientesDelPerfil(rubroId: string): Promise<RecordatorioPendiente[] | null | typeof SIN_TABLA> {
   try {
     const { filas, completa } = await leerTodasLasPaginas<any>((desde, hasta) =>
       tabla()
-        .select(`${CAMPOS}, contacts(full_name, area), conversations(ai_enabled)`)
+        .select(`${CAMPOS}, contacts(full_name, area, qualification_data), conversations(ai_enabled, area)`)
         .eq("rubro_id", rubroId)
         .eq("estado", "pendiente")
         .order("vence_at", { ascending: true })
@@ -117,7 +118,7 @@ export async function recordatoriosPendientesDelPerfil(rubroId: string): Promise
         .range(desde, hasta)
     );
     if (!completa) return null;
-    return filas.map(({ contacts, conversations, ...r }) => ({ ...r, nombre: contacts?.full_name ?? null, area: contacts?.area ?? null, ia: conversations?.ai_enabled ?? null }));
+    return filas.map(({ contacts, conversations, ...r }) => ({ ...r, nombre: contacts?.full_name ?? null, penal: esPenal({ area: contacts?.area ?? null, contacts, conversations }), ia: conversations?.ai_enabled ?? null }));
   } catch (error) {
     return esTablaFaltante(error as any) ? SIN_TABLA : null;
   }
