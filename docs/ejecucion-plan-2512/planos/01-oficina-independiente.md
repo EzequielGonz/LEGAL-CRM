@@ -20,7 +20,7 @@ Etapa 2 del plan de Codex (páginas 5, 17 a 21 y 29). Base revisada: commit `cb1
 | Rutas de API nuevas | Ninguna |
 | No se toca | Bots (orden 32: ni con permiso desde la Oficina), campañas, motor de envíos, topes de gasto, escena 3D |
 
-**Qué se retira de la vista:** las cinco colas técnicas, «Que lo haga Gemini», «Arrancar ahora», el interruptor «Usar Claude» de la Oficina y el recuadro de permisos de código y la pantalla aparte «Bandeja para Claude» (su dirección sigue funcionando). Quedan un tablero y un botón, «Seguir ahora».
+**Qué se retira de la vista:** las cinco colas técnicas, «Que lo haga Gemini», «Arrancar ahora», el interruptor «Usar Claude» de la Oficina, el recuadro de permisos de código y la pantalla aparte «Bandeja para Claude» (su dirección sigue funcionando). Quedan un tablero y un botón, «Seguir ahora».
 
 ## 1. Objetivo, en palabras del dueño
 
@@ -47,7 +47,7 @@ Etapa 2 del plan de Codex (páginas 5, 17 a 21 y 29). Base revisada: commit `cb1
 | Revisor y comité siempre con Claude | `empresa/servidor.ts:588-590` y `:874-883` | **Se reemplaza** por la elección única |
 | Revisor distinto del que produce, por cargo | `supabase/migrations/0705_oficina_empresa.sql` (`revisor_distinto`) | **Se conserva** y se suma que sea otro ejecutor |
 | Agente de código en una rama propia | `src/lib/claude-code/agente.ts:46-172`, `ejecutor.ts:32` | **Se conserva** las herramientas; **se separa** del proveedor |
-| Publicar en dos pasos, con respaldo de main | `src/app/api/claude-code/sesiones/[id]/publicar/route.ts:55-87` | **Se conserva** como único camino a main y **se refuerza**: hoy no pide PIN y fusiona la rama por su nombre (`:83`, `src/lib/github/repo.ts:192`), así que un commit posterior a la revisión saldría sin mirar |
+| Publicar en dos pasos, con respaldo de main | `src/app/api/claude-code/sesiones/[id]/publicar/route.ts:55-87` | **Se conserva** como único camino a main y **se refuerza** para los pedidos de la Oficina: PIN y versión exacta (3.8) |
 | Pruebas y preview de un commit | `src/lib/github/repo.ts:176-189` | **Se conserva** para la pantalla. No sirve como evidencia: si falla la lectura de los checks devuelve una lista vacía. Se suma una lectura estricta |
 | Las pruebas corren solo con pull request, en main o a mano; no con cambios solo de documentos | `.github/workflows/verificar.yml:7-22` | **Se conserva**. La Oficina abre el pull request con `abrirPullRequest` (`repo.ts:209`) |
 | Torre, Edificio y Cerebro cuentan con `colasDeTareas` | `src/components/oficina/torre-oficina.tsx:802`, `src/lib/oficina/torre.ts:519-522`, `edificio-datos.ts:263-264`, `src/lib/cerebro/tarjetas.ts:55-64` | **Se conserva** el nombre y pasa a calcularse desde las cuatro bandejas |
@@ -390,7 +390,7 @@ Si falla algo, responde 409 (428 si falta el PIN), dice qué falta y no fusiona.
 - La preview de la Oficina es **una** rama fija y dedicada, `panel/preview`. `moverPreview(sha)` la apunta al commit del pedido; no acepta otra rama ni toca main. Así se prueba el mismo SHA que se revisó.
 - **De a uno.** El pedido que la usa tiene `preview_hasta`, y un índice único impide que haya dos. Los demás dicen «Espera la preview: la usa “…”». Se libera al publicar, pedir cambios o descartar, y a las 24 horas si otro espera.
 - **Si Dirección la está usando,** se ve «Espera la preview: la usa Dirección». El nombre de la rama se guarda en `system_settings`, clave `oficina_preview`; sin ese dato, no se mueve nada.
-- **Despliegues por rama:** hoy `vercel.json` no los limita, así que cada rama puede crear el suyo. Se apagan para `claude-panel/*` con `git.deploymentEnabled`. Lo cambia Dirección con el OK del dueño, no la Oficina. Hasta entonces, el nivel medio sigue en «Preguntame».
+- **Despliegues por rama:** hoy `vercel.json` no los limita, así que cada rama puede crear el suyo. Se apagan para `claude-panel/*` con `git.deploymentEnabled`. Es la decisión de «una sola preview» ya tomada: lo cambia Dirección al publicar esta versión, no la Oficina. Hasta entonces, el nivel medio sigue en «Preguntame».
 - La preview comparte la base con producción: vale el candado de envíos de la ola 1.
 
 ### 3.10 Recuperar lo ya hecho
@@ -507,6 +507,8 @@ Todos empiezan con la ola 1 integrada. **Ningún archivo está en dos lotes de e
 | 1H | Pantalla: bandejas y ficha | 1-0 para empezar; 1E y 1G para cerrar | Grande |
 | 1I | Recorridos, ensayo y cierre | Todos | Mediano |
 
+El orden de todos los planos juntos está en `ORDEN.md`.
+
 **A la vez:** 1-0 → 1A, 1B y 1H (y 2-0 del plano 02) → 1D y 1G → 1C → 1E y 1F → cierre de 1H → 1I. 2-0 va antes de 1C y 1E porque separa `jarvis-tablero` y `jarvis-pedido-codigo`.
 
 ### 1-0 · Contrato
@@ -518,7 +520,15 @@ Todos empiezan con la ola 1 integrada. **Ningún archivo está en dos lotes de e
 - **Pruebas:** nuevas `oficina-pedido`, `oficina-fases`, `oficina-riesgo`, `oficina-bandejas` e `ia-elegir-ejecutor`; actualiza `oficina-alcance-gemini.test.ts` y `oficina-reglas.test.ts`. Incluye: cada pedido cae en una sola bandeja (todas las combinaciones); el autor nunca se elige; sin Claude siempre hay salida para un pedido de texto; `oficina-riesgo` recorre el árbol real y falla si un archivo que envía, autoriza, publica o define bots queda en medio, y si una operación `bot_*` del catálogo admite «Aplicar».
 
 ### 1A · Base
-- **Nuevos:** las tres migraciones, `src/lib/oficina/pedidos-servidor.ts`, `src/lib/ia/operaciones-servidor.ts`, `src/lib/oficina/gasto-servidor.ts`, `tests/integracion/oficina-relevo.int.test.ts` y `tests/unitarias/oficina-gasto.test.ts`.
+- **Nuevos:** las tres migraciones, `src/lib/oficina/pedidos-servidor.ts`, `src/lib/ia/operaciones-servidor.ts`, `src/lib/oficina/gasto-servidor.ts`, `src/lib/decisiones/proponer.ts` (solo si la ola 1 no trae una igual), `tests/integracion/oficina-relevo.int.test.ts` y `tests/unitarias/oficina-gasto.test.ts`.
+- **Una sola función para dejar una propuesta en la columna de decisiones.** La usan los pedidos de bots de este plano y los patrones del 08 (8C). Repetir la clave no hace nada y nunca pisa una decisión tomada:
+
+```ts
+// src/lib/decisiones/proponer.ts
+proponerDecision(p: { perfil: PerfilDecision; clave: string; titulo: string; detalle: string; origen: string; firma?: string }):
+  Promise<{ ok: true; nueva: boolean } | { ok: false; error: string }>
+```
+
 - **Cambia:** `src/app/api/oficina/route.ts` (crear con `clave`, listar con `?perfil=`).
 - **Gasto común,** para que 1C no dependa de 1F ni haya vuelta de imports:
 
@@ -572,11 +582,11 @@ leerGeminiFueraDeOficina(ahora: Date): Promise<number>
 - **Nuevos:** `src/components/oficina/{bandejas-oficina,tarjeta-pedido,ficha-pedido}.tsx`.
 - **Cambia:** `src/components/oficina/{tablero-tareas,tarea-oficina}.tsx`, `src/components/cerebro/oficina.tsx`, `src/app/oficina/page.tsx`, `src/app/oficina/oficina.css`, `src/app/bandeja/page.tsx`, `src/lib/oficina/{panel,arranque-cliente,torre,edificio-datos}.ts` y `src/lib/cerebro/tarjetas.ts`.
 - `src/components/bandeja/bandeja-claude.tsx` y `src/components/oficina/permisos-codigo.tsx` quedan en el repositorio sin uso, no se borran. `torre-oficina.tsx` no se toca acá: sus rótulos los cambia Codex (ver «Lo que se les pide a otros»).
-- «Publicar» en la ficha manda `ramaSha` y pide el código.
+- «Publicar» en la ficha manda `ramaSha` y pide el código. `/oficina?bandeja=trabajando|probar|decision|terminado` abre esa bandeja; un valor desconocido abre la de siempre.
 - **Pruebas:** `oficina-pantalla` y `oficina-una-cuenta` (con la misma lista, Oficina, Torre, Edificio y Cerebro dan las mismas cuatro cifras); actualiza `oficina-previas-pantalla`, `oficina-para-tu-ok`, `oficina-torre`, `oficina-edificio`, `oficina-edificio-datos` y `cerebro-tarjetas-1112`. `arreglos-jarvis-0612` queda en verde sin tocarla. `diseno-guardas` no puede empeorar.
 
 ### 1I · Cierre
-- **Nuevos:** `tests/laboratorio/recorridos/oficina.cjs`, `tests/laboratorio/ensayo-proveedores.ts`, `docs/ejecucion-plan-2512/etapa2/oficina/{ENTREGA,INFORME,MIGRACIONES}.md`.
+- **Nuevos:** `tests/laboratorio/recorridos/oficina.cjs`, `tests/laboratorio/ensayo-proveedores.ts` (con los 40 pedidos de la página 29; 2G usa este mismo conjunto y no arma otro), `docs/ejecucion-plan-2512/etapa2/oficina/{ENTREGA,INFORME,MIGRACIONES}.md`.
 - **Cambia:** `.claude/skills/oficina/SKILL.md` (tomar por las funciones de la base, no con `update` directo) con turno de 60 minutos renovable, y las pruebas `cerebro-nucleo-todo-conectado` y `arreglos-jarvis-0612`. Los demás lotes, también los del plano 02, las mantienen en verde; si una contradice este plano, lo avisan a 1I.
 
 ### Lo que este plano les da a otros
@@ -598,19 +608,17 @@ estadoEjecutores(ahora?: Date): Promise<{ ejecutores: Ejecutor[]; estados: Estad
 
 - `BandejaOficina` es `"trabajando" | "probar" | "decision" | "terminado"`. `PedidoVisto` es el del plano 02 (§3.9), que lo importa de acá. Su `para_probar` incluye todo resultado listo para mirar.
 - `elegirModelo` usa `elegirEjecutor` y reserva con `ia_reservar`; su `reservaId` es el del intento. Con `leePersonas: true` descarta a quien no puede leer chats.
-- Con el 08: `titulo` y `detalle` entran como `titulo` y `objetivo`, con origen `aprendizaje`.
+- Con el 08: «Preparar la prueba» (8C) llama a `crearPedido`, con el detalle en `objetivo`, origen `aprendizaje` y clave `patron:<huella>`.
 
 ### Lo que se les pide a otros
 
 | A quién | Qué | Mientras no esté |
 |---|---|---|
 | Plano 02 | Que `dejarPedidoDeCodigo` use `crearPedido`, con la clave del turno | Sigue entrando como hoy; la ficha lo lee |
-| Plano 08 | Dónde queda `revisarPropuestas()`. El vigía la llama cada 7 días (1D) | Corre con el informe, como dice el 08 |
 | Plano 02 | `prepararAccionDePedido(p: { pedidoId: string; ambito: Ambito }): Promise<{ accionId: string } \| { error: string }>`, para «Aplicar» una configuración. **Tiene que rechazar toda operación de bots**, con `tocaBots()` de `src/lib/oficina/riesgo.ts` | «Aplicar» lleva a Jarvis con el pedido cargado |
 | Plano 02 | `ficha.prueba` pasa de texto a `{ texto, chequeos }`. `aNuevoPedido` pone lo suyo en `texto` y deja `chequeos: []` | No compila: se avisa al integrar 1-0, antes de 2-0 |
-| Ola 1, cerebro-memoria | La función que anota una propuesta en la columna de decisiones, con el negocio | El pedido termina con «Propuesta para los bots: no se aplica desde acá» |
-| Dirección | Apagar los despliegues de `claude-panel/*` en `vercel.json` y dejar lista la rama de la preview | Medio en «Preguntame» y «Espera la preview» |
-| Lote 3D | Un renglón en «Depende de vos»: «N pedidos de la Oficina esperan tu decisión», con enlace a `/oficina?bandeja=decision`. Sin tilde: se decide en la ficha | Se ve solo en la Oficina |
+| Dirección | Al publicar esta versión: apagar los despliegues de `claude-panel/*` en `vercel.json` y dejar lista la rama de la preview | Medio en «Preguntame» y «Espera la preview» |
+| 2J (plano 02), en segunda pasada sobre 3D | Un renglón en «Depende de vos»: «N pedidos de la Oficina esperan tu decisión», con enlace a `/oficina?bandeja=decision`. Sin tilde: se decide en la ficha. 1H lee `?bandeja=` | Se ve solo en la Oficina |
 | Codex, por el PUENTE | En `src/components/oficina/torre-oficina.tsx` (802, 1041-1045 y 1072-1074), cambiar rótulos y cifras por `cuentaDeBandejas(tareas: TareaOficina[]): Record<BandejaOficina, number>`, de `src/lib/oficina/bandejas.ts`. Sin tocar la escena | La Torre sigue andando con el adaptador, pero conserva los rótulos viejos. El caso 28 no se da por cumplido hasta que entre |
 | Plano 07 | Que la escena abra `/oficina?pedido=ID` | Abre la tarjeta dentro del edificio |
 
@@ -669,7 +677,7 @@ Todo con datos inventados y proveedores simulados. Ninguna prueba llama a un mod
 9. `/bandeja` en los cuatro negocios: solo lo propio. `/oficina?sector=` y `?mesa=` siguen andando.
 10. Al final, el registro de salidas del laboratorio está vacío.
 
-**Ensayo de proveedores (página 29):** 40 pedidos sintéticos, diez por negocio, con lectura, ambigüedad, negación, adjuntos, caída, cambio de perfil y acciones con impacto. Se deja el corredor y se prueba con el simulado. **Correrlo con modelos reales gasta**: usa los topes vigentes y espera el OK del dueño. Queda excluido quien mezcle negocios, pierda una exclusión o repita una acción; entre los demás gana el más barato.
+**Ensayo de proveedores (página 29):** 40 pedidos sintéticos, diez por negocio, con lectura, ambigüedad, negación, adjuntos, caída, cambio de perfil y acciones con impacto. Se deja el corredor y se prueba con el simulado. Sirve también para Jarvis (2G). **Correrlo con modelos reales gasta**: usa los topes vigentes y espera el OK del dueño. Queda excluido quien mezcle negocios, pierda una exclusión o repita una acción; entre los demás gana el más barato.
 
 ## 6. Riesgos y vuelta atrás
 
@@ -698,13 +706,13 @@ Todo con datos inventados y proveedores simulados. Ninguna prueba llama a un mod
 | Un proveedor nuevo queda apagado hasta que el dueño cargue la clave y lo autorice | Orden 8: nada pago sin su autorización |
 | «Automático» reemplaza el interruptor «Usar Claude» de la orden 19 **solo en la Oficina** | Decisión del 24/12 |
 
-**Necesitan su palabra.** Ninguna frena la construcción.
+**Necesita su palabra una sola.** No frena la construcción.
 
 | Decisión | Recomendación | Si no contesta |
 |---|---|---|
-| ¿Se corre el ensayo con modelos reales? Gasta | Sí, dentro de los topes de hoy | No se corre; vale el simulado |
-| ¿Se aplican la 0730, la 0731 y la 0732? | Sí, antes de publicar esta versión | No se aplican y rige 3.13 |
-| ¿Se apagan los despliegues automáticos de las ramas de la Oficina? Queda una sola preview | Sí | Siguen como hoy y el nivel medio queda en «Preguntame» |
+| ¿Se corre el ensayo de los 40 pedidos con modelos reales? Gasta. Vale para la Oficina y para Jarvis | Sí, dentro de los topes de hoy | No se corre; vale el simulado |
+
+La 0730, la 0731 y la 0732 van en la lista común de migraciones que esperan su OK. Sin ellas rige 3.13.
 
 ## 8. Qué no entra
 

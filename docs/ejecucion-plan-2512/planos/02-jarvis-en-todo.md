@@ -414,7 +414,7 @@ El plano 01 ya tomó estas firmas. Jarvis las usa desde **dos** archivos, `model
 | 3E | Nada en sus archivos: Jarvis se monta en el diseño raíz (3.3). El botón de la barra lo conecta **2J** | — |
 | 3E y 3-0 | Que «Claude» siga en el menú, con la misma dirección `/claude` | — |
 | 8E | Nada. El formulario del Cerebro lo cambia **2J**, después de 8E | — |
-| 08 | Lecturas para Jarvis | La firma exacta de `leerQueFunciono` y `leerGustos`, con el negocio obligatorio |
+| 8A y 8B | Lecturas para Jarvis | `leerQueFunciono` y `leerGustos`, como están en el 08 (3.6). Las conecta **2J** |
 
 **`conversar`: una vuelta con cualquier proveedor** (1B: tipos en `src/lib/ia/conectores/tipos.ts`, función en `src/lib/ia/generar.ts`).
 
@@ -459,7 +459,7 @@ export class ErrorConversar extends Error {
 
 **La tarjeta del chat** (2-0 fija las propiedades, 2F la hace, 2H la conecta): `<AyudaChat perfil id accion="responder" estado={{ ventanaCerrada, ultimoMensajeId }} alUsarTexto={(t: string) => void} alIrAlMensaje={(id: string) => void} alVerSaludo={() => void} />`.
 
-**Lo que este plano les da al 01 y al 08** (lote 2B): `prepararAccionDePedido({ pedidoId, ambito }): Promise<{ accionId: string } | { error: string }>`, para «Aplicar» una configuración. Crea la tarjeta «¿Lo hago?» de siempre y solo si el resultado es una operación del catálogo; dos toques, la misma tarjeta. **Rechaza toda operación de bots** con `tocaBots()` (`src/lib/oficina/riesgo.ts`, 1-0). Y dos herramientas de solo lectura, `que_funciono` y `tus_gustos`, si las lecturas del 08 están.
+**Lo que este plano les da al 01 y al 08** (lote 2B): `prepararAccionDePedido({ pedidoId, ambito }): Promise<{ accionId: string } | { error: string }>`, para «Aplicar» una configuración. Crea la tarjeta «¿Lo hago?» de siempre y solo si el resultado es una operación del catálogo; dos toques, la misma tarjeta. **Rechaza toda operación de bots** con `tocaBots()` (`src/lib/oficina/riesgo.ts`, 1-0). Las dos herramientas de solo lectura sobre el 08, `que_funciono` y `tus_gustos`, las suma 2J.
 
 ```ts
 // src/lib/jarvis/contexto.ts
@@ -528,12 +528,12 @@ export function validarLectura(crudo: unknown, mensajes: { id: string; de: "pers
 | 2E1 Lugares | Costado en todo el panel, pantalla completa, celular y trabajo de código | 2A, 2B, 2C y 2D | Grande |
 | 2H Conexión del chat | La tarjeta funciona dentro del hilo | 2F, 2E1 y 4D | Chico |
 | 2E2 Retiro de lo viejo | Redirecciones y archivo de `/claude` | 2E1 en verde con la lista de 3.1; publicar, con la 0746 aplicada | Mediano |
-| 2G Recorridos | Navegador, PC y celular, y los 40 pedidos | 2E1, 2E2 y 2H | Mediano |
-| 2J Conexión de la barra y el Cerebro | Botón en la barra y una caja menos en el Cerebro | 2E1, 3E y 8E | Chico |
+| 2G Recorridos | Navegador, PC y celular, y los 40 pedidos | 1I, 2E1, 2E2 y 2H | Mediano |
+| 2J Conexiones finales | Barra, Cerebro, «Depende de vos», Resultados y dos lecturas del 08 | 2B, 2E1, 1H, 3D, 3E, 5D y 8E | Chico |
 
-**Orden:** 2-0 → 2C, 2D y 2F a la vez, y 2A y 2B apenas estén 1B y 1A → 2E1 → 2H y 2E2 a la vez → 2G. 2J va cuando estén 3E y 8E, **sin frenar a nadie**: hasta entonces andan la burbuja y Ctrl+J.
+**Orden:** 2-0 → 2C, 2D y 2F a la vez, y 2A y 2B apenas estén 1B y 1A → 2E1 → 2H y 2E2 a la vez → 2G. 2J va cuando estén los lotes que conecta, **sin frenar a los de este plano**: hasta entonces andan la burbuja y Ctrl+J. El orden de todos los planos juntos está en `ORDEN.md`.
 
-**Con los otros planos.** 2-0 va junto con 4-0 y 5-0, después de 1-0, y **antes** de 4B, 5A, 1C y 1E, porque separa pruebas y suma renglones al catálogo que después tocan ellos. Los demás pueden correr en paralelo con los planos 04 y 05. 4D puede ir antes o después de 2F: las propiedades nuevas son opcionales desde 2-0. Si el plano 06 toca `src/app/layout.tsx`, va después de 2E1.
+**Con los otros planos.** 2-0 va junto con 4-0 y 5-0, después de 1-0, y **antes** de 4B, 5A, 1C y 1E, porque separa pruebas y suma renglones al catálogo que después tocan ellos. Los demás pueden correr en paralelo con los planos 04 y 05. 4D puede ir antes o después de 2F: las propiedades nuevas son opcionales desde 2-0. El plano 06 no toca `src/app/layout.tsx`; sí toca carpetas de 2F, 2H, 2E1, 2E2 y 2J, y va después de ellos.
 
 `UT` es `tests/unitarias/` y todas las pruebas terminan en `.test.ts`.
 
@@ -597,16 +597,18 @@ export function validarLectura(crudo: unknown, mensajes: { id: string; de: "pers
 - **Hace:** pasa a `<AyudaChat>` las cuatro propiedades de 3.9 y saca la condición de `conversation-thread.tsx:488`, que hoy la muestra solo con la ventana abierta. `alUsarTexto` suma al borrador; `alIrAlMensaje` lleva al mensaje y lo marca; `alVerSaludo` abre la tarjeta del saludo de 4C.
 - **Prueba:** con ventana abierta, el texto llega al editor sin pisar lo escrito y no sale nada; con ventana cerrada aparece la tarjeta y lleva al saludo; una cita lleva a su mensaje; al cambiar de chat no queda la tarjeta del anterior.
 
-### 2J · Conexión de la barra y el Cerebro
+### 2J · Conexiones finales
 
-- **Archivos, en segunda pasada sobre 3E y 8E:** `src/components/navegacion/barra-superior.tsx`, `src/components/cerebro/cerebro-vista.tsx`, `src/components/jarvis/jarvis-global.tsx`, `UT/etapa2-jarvis-barra` (nueva).
-- **Hace:** el botón de la barra muestra el número (`useAvisosJarvis()`) y, donde está, la burbuja no se dibuja. En el Cerebro cambia `<HablarConClaude>` por `<BotonAsistente>`; `hablar-con-claude.tsx` queda en el repositorio, sin uso.
-- **Prueba:** un solo botón de Jarvis en cada pantalla, con y sin barra; el pedido escrito desde el Cerebro llega a Jarvis; `#aprendido` y `#herramientas` siguen abriendo su sección.
+Junta lo que los planos 01, 02 y 08 necesitan de archivos ajenos ya cerrados. Así ningún pedido entre planos queda sin dueño.
+
+- **Archivos, en segunda pasada:** `src/components/navegacion/barra-superior.tsx` (3E), `src/components/decisiones/columna-decisiones.tsx` (3D), `src/app/resultados/page.tsx` (5D), `src/components/cerebro/cerebro-vista.tsx` (8E), `src/lib/jarvis/herramientas.ts` (2B), `src/components/jarvis/jarvis-global.tsx` (2E1), `UT/etapa2-conexiones` (nueva).
+- **Hace:** el botón de la barra muestra el número (`useAvisosJarvis(): number`, que exporta `jarvis-global.tsx`) y, donde está, la burbuja no se dibuja. En el Cerebro cambia `<HablarConClaude>` por `<BotonAsistente>`; `hablar-con-claude.tsx` queda en el repositorio, sin uso. En «Depende de vos» suma un renglón, «N pedidos de la Oficina esperan tu decisión», con `leerPedidos({ perfil, bandeja: "decision" })` de 1A (esa columna se arma en el servidor) y enlace a `/oficina?bandeja=decision`; si no se pudo leer, no se muestra un cero. En Resultados, el bloque «De dónde vienen» aclara «Primera campaña que recibió». Y suma `que_funciono` y `tus_gustos`, solo lectura.
+- **Prueba:** un solo botón de Jarvis en cada pantalla, con y sin barra; el pedido escrito desde el Cerebro llega a Jarvis; `#aprendido` y `#herramientas` siguen abriendo su sección; el renglón de la Oficina da la misma cifra que su bandeja; las dos lecturas del 08 rechazan un pedido sin negocio.
 
 ### 2G · Recorridos
 
-- **Archivos:** `tests/laboratorio/recorridos/jarvis.cjs`, `tests/laboratorio/sembrar-jarvis.sql`, `tests/evals/jarvis/**`, `docs/ejecucion-plan-2512/etapa2/jarvis/{ENTREGA,INFORME,MIGRACIONES}.md` (nuevos).
-- **Hace:** los casos de la sección 5 en 1440 × 900, 1366 × 768 y 390 × 844, con proveedores simulados y datos inventados. Arma los **40 pedidos** de la página 29, diez por negocio. Corre dos veces: con las migraciones en la base de prueba y sin ninguna.
+- **Archivos:** `tests/laboratorio/recorridos/jarvis.cjs`, `tests/laboratorio/sembrar-jarvis.sql`, `docs/ejecucion-plan-2512/etapa2/jarvis/{ENTREGA,INFORME,MIGRACIONES}.md` (nuevos).
+- **Hace:** los casos de la sección 5 en 1440 × 900, 1366 × 768 y 390 × 844, con proveedores simulados y datos inventados. Pasa por Jarvis los **40 pedidos** de la página 29 que deja 1I (`tests/laboratorio/ensayo-proveedores.ts`): un solo conjunto para los dos planos. Corre dos veces: con las migraciones en la base de prueba y sin ninguna.
 
 ## 5. Pruebas de aceptación
 
@@ -657,7 +659,7 @@ export function validarLectura(crudo: unknown, mensajes: { id: string; de: "pers
 | Texto de un cliente que intenta dar órdenes | Va como dato; los pasos los fija el código y nada se ejecuta sin confirmar |
 | Gastar de más | Reserva antes, tope por proveedor, nada en segundo plano |
 | Que el plano 01 se demore | 2C, 2D y 2F avanzan. Mientras 2A y 2B esperan, siguen los dos proveedores y la Bandeja de hoy |
-| Que se demoren 3E u 8E | 2J espera; la burbuja y Ctrl+J andan igual |
+| Que se demoren 3D, 3E, 5D u 8E | 2J espera; la burbuja y Ctrl+J andan igual |
 | Achicar el contenido rompe una pantalla | Se prueba a tres anchos; si a una no le alcanza, hoja |
 | Estilos viejos y nuevos a la vez | 2D y 2E1 se publican juntos; 2E2 saca los viejos |
 
@@ -672,7 +674,8 @@ export function validarLectura(crudo: unknown, mensajes: { id: string; de: "pers
 | # | Decisión | Recomendación y valor por defecto |
 |---|---|---|
 | 1 | ¿Sumamos un proveedor nuevo, cuál y con qué tope? | Queda preparado y apagado. Se prende solo con tu clave y tu OK; sin leer chats de personas hasta que lo autorices aparte |
-| 2 | ¿Comparamos modelos reales con los 40 pedidos? | Cuando quieras: gasta crédito. Por defecto, solo simulado |
+
+La comparación con modelos reales se pregunta una sola vez, en el plano 01.
 
 La 0746 va en la lista común de migraciones que esperan tu OK, con las de los otros planos.
 
@@ -686,4 +689,4 @@ Las trece observaciones de la revisión eran ciertas y están corregidas arriba.
 
 - **Los tipos de `conversar` en 1-0.** Van en `src/lib/ia/conectores/tipos.ts`, de 1B, como ya quedó en el plano 01. 2A espera a 1B de todos modos y no hacen falta antes.
 - **Tocar `marco-perfil.tsx` y `marco-general.tsx` en el lote de conexión.** No hace falta: Jarvis se monta una vez en `src/app/layout.tsx`, donde ya vive `AyudaGlobal`, y cubre también las pantallas sin marco.
-- **Que 2G dependa de toda la conexión.** Depende de 2H, el chat, que sostiene los casos 12 a 14. La barra y el Cerebro quedaron en 2J porque esperan a 3E y 8E; frenar los recorridos por eso no cambia ningún caso.
+- **Que 2G dependa de toda la conexión.** Depende de 2H, el chat, que sostiene los casos 12 a 14. La barra y el Cerebro quedaron en 2J porque esperan a 3E y 8E; frenar los recorridos por eso no cambia ningún caso. En la revisión final 2J sumó otras tres conexiones que habían quedado sin dueño.

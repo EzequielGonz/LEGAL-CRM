@@ -130,7 +130,7 @@ Sin pieza conocida: 9 consultas, 1 captado                                 Ver p
 - Orden: captados, después consultas. No hay puntaje, corona ni «ganadora».
 - Con menos de 100 personas, la fila dice «Pocos datos todavía».
 - Tocar una fila abre el texto completo, la fuente, el período y cómo se atribuyó. **No** abre una lista de personas: para eso está Resultados.
-- **Dos cuentas distintas, dichas con palabras.** Resultados agrupa por la primera campaña (`src/lib/resultados.ts:164`, `src/app/resultados/page.tsx:144-149`). El detalle de cada fila aclara: «Acá cuenta la última campaña antes de responder; Resultados muestra la primera». A 5D se le pide el rótulo equivalente (sección 4).
+- **Dos cuentas distintas, dichas con palabras.** Resultados agrupa por la primera campaña (`src/lib/resultados.ts:164`, `src/app/resultados/page.tsx:144-149`). El detalle de cada fila aclara: «Acá cuenta la última campaña antes de responder; Resultados muestra la primera». El rótulo equivalente en Resultados lo pone 2J (sección 4).
 - En celular cada fila es una tarjeta con las cifras en renglones; sin desplazamiento horizontal.
 - El negocio siempre está elegido. No hay «todos juntos».
 
@@ -252,7 +252,7 @@ Si hay varios pares, va el de más personas. Uno ya aprobado no vuelve a competi
 
 Van a la columna de decisiones (orden 33), con máximo una abierta por negocio. Con menos datos no se propone nada: el bloque dice «Todavía no alcanza para comparar: faltan 38 personas».
 
-El texto evita prometer: «El texto A captó más que el B (7 de cada 100 contra 2, sobre 420 personas cada uno). Fueron envíos distintos, no una prueba pareja. ¿Lo probamos bien?». El tilde deja la idea «Para probar» y **no lanza nada**; la campaña la arma y la lanza el dueño. «Preparar la prueba» crea un pedido de la Oficina con las funciones del plano 01; hasta que existan, ese botón no se muestra.
+El texto evita prometer: «El texto A captó más que el B (7 de cada 100 contra 2, sobre 420 personas cada uno). Fueron envíos distintos, no una prueba pareja. ¿Lo probamos bien?». El tilde deja la idea «Para probar» y **no lanza nada**; la campaña la arma y la lanza el dueño. «Preparar la prueba» crea un pedido de la Oficina con `crearPedido` (plano 01, 1A). Si contesta `falta_activar`, el botón dice «Falta activar esta parte».
 
 **Resultado por cargo (EMP-9): solo la base.**
 
@@ -334,6 +334,16 @@ export interface Propuesta {
 }
 ```
 
+Lecturas del servidor, que también usa Jarvis (2J). Todas exigen el negocio:
+
+```ts
+// funciono-servidor.ts (8A) y gustos-servidor.ts (8B)
+leerQueFunciono(p: { perfil: SlugPerfil; dias: 30 | 90 }): Promise<QueFunciono>
+leerGustos(p: { perfil: SlugPerfil; retirados?: boolean }): Promise<Lectura<{ escritos: Gusto[]; guardados: Gusto[]; biblioteca: EntradaBiblioteca[] }>>
+// propuestas-servidor.ts (8C). Sin `perfil`, revisa los cuatro, cada uno por separado
+revisarPropuestas(p?: { perfil?: SlugPerfil }): Promise<{ nuevas: number; anotadas: number; errores: string[] }>
+```
+
 Funciones puras, en `reglas.ts`: `compararPar(a, b, pares)`, `elegirPatron(filas, previas)`, `huellaPar(a, b)`, `textoPropuesta(par)`, `enlacePublico(url)`, `textoGusto(gusto)`, `gustosDeTabla(md)`, `textoMedida(medida)`.
 
 ### 3.7 Página «Empresa autónoma · En preparación»
@@ -355,7 +365,7 @@ Las filas de esta tabla salen del código de hoy. «Frenos por negocio» y todo 
 | Frenos por negocio | Parcial | `0710_empresa_arnes.sql:30-38`; ola 1 los separa | A confirmar con la ola 1: que corten también lo que está en cola |
 | Líneas de WhatsApp | Falta | Usa las del panel: `manos/linea-servidor.ts:53` | Líneas propias |
 | Redes, marca y dominios | Falta | Usa los del panel: `manos/redes-servidor.ts:56` | Cuentas propias |
-| Contactos | Falta decidir | `manos/campanas-servidor.ts:97-115` | Cómo se reserva una persona para que no le escriban los dos |
+| Contactos | Falta definir | `manos/campanas-servidor.ts:97-115` | Cómo se reserva una persona para que no le escriban los dos |
 | Compradores, contratos y cobros | Falta | El plano 05 los hace para el panel | Los propios |
 | Director y suplente | Falta | No hay código | Servicio permanente y reemplazo |
 | Ensayo sin efectos reales | Falta | Toda orden aprobada se ejecuta: `orquestador-servidor.ts:469` | La semana ficticia (3.8) |
@@ -390,17 +400,17 @@ Ningún archivo está en dos lotes. Todos esperan la ola 1 integrada; los que no
 | 8-0 Reglas | Tipos y reglas puras | Ola 1 (`cerebro-memoria`) | — | Chico |
 | 8A Qué funcionó | Lectura, enlace, Contenido y fuente | 8-0 | 0745 | Mediano |
 | 8B Gustos | Memoria creativa, biblioteca y lugar en el núcleo | 8-0; ola 1 (`oficina-empresa`, `cerebro-memoria`) | 0744 | Mediano |
-| 8C Propuestas | Patrones y base del resultado por cargo | 8A; ola 1 (`oficina-empresa`) | — | Mediano |
+| 8C Propuestas | Patrones y base del resultado por cargo | 8A y 1A (plano 01); ola 1 (`oficina-empresa`) | — | Mediano |
 | 8D Empresa | Qué existe y qué falta | Ola 1 (`oficina-empresa`, `ingreso`) | — | Chico |
 | 8E Pantallas | Cerebro y Contenido | 8A, 8B y 8C | — | Mediano |
 | 8F Recorridos | Navegador y documentos | 8D y 8E | — | Chico |
 
-Orden: 8-0 y 8D a la vez → 8A y 8B a la vez → 8C → 8E → 8F. No hay esperas a los planos 03, 04 y 05: busqué estos archivos en sus lotes y no figuran. Si el 05 todavía no entró, los cierres salen igual de `opportunities`.
+Orden: 8-0 y 8D a la vez → 8A y 8B a la vez → 8C → 8E → 8F. 8C espera además a 1A, por `crearPedido` y `proponerDecision`. No hay esperas a los planos 03, 04 y 05: busqué estos archivos en sus lotes y no figuran. Si el 05 todavía no entró, los cierres salen igual de `opportunities`. El orden de todos los planos juntos está en `ORDEN.md`.
 
 ### 8-0 · Reglas
 
 - **Archivos:** `src/lib/cerebro/aprendizaje/tipos.ts` y `reglas.ts`; `tests/unitarias/etapa7-aprendizaje-reglas.test.ts`.
-- **Antes de escribir:** mira qué columnas trajo la 0723 y si la ola 1 ya hizo una función para insertar propuestas. Deja las dos respuestas escritas arriba de `tipos.ts`.
+- **Antes de escribir:** mira qué columnas trajo la 0723 y qué dejó escrito 1A sobre `proponerDecision`. Deja las dos respuestas escritas arriba de `tipos.ts`.
 - **Prueba:** las cinco condiciones de 3.5, cada una fallando sola; 200 envíos de ayer sumados a un lado no cambian el veredicto; 40 pares iguales inventados, con semilla fija, no generan propuesta; con un par ya aprobado se propone el siguiente; el intervalo coincide con valores de referencia de Newcombe; 0, nulo y error dan tres textos distintos; `enlacePublico` rechaza Metricool, `http` y dominios parecidos; `gustosDeTabla` lee el `DUENO.md` real y avisa si cambia la forma.
 
 ### 8A · Qué funcionó
@@ -417,9 +427,9 @@ Orden: 8-0 y 8D a la vez → 8A y 8B a la vez → 8C → 8E → 8F. No hay esper
 
 ### 8C · Propuestas
 
-- **Archivos:** `src/lib/cerebro/aprendizaje/propuestas-servidor.ts` y `por-cargo.ts`; `src/lib/decisiones/proponer.ts` (solo si la ola 1 no lo trae); `src/app/api/cerebro/aprendizaje/propuestas/route.ts`; `src/lib/cerebro/informe-servidor.ts`; `tests/unitarias/etapa7-propuestas.test.ts`; `tests/integracion/propuestas-aprendizaje.int.test.ts`.
+- **Archivos:** `src/lib/cerebro/aprendizaje/propuestas-servidor.ts` y `por-cargo.ts`; `src/app/api/cerebro/aprendizaje/propuestas/route.ts`; `src/lib/cerebro/informe-servidor.ts`; `tests/unitarias/etapa7-propuestas.test.ts`; `tests/integracion/propuestas-aprendizaje.int.test.ts`.
 - **En el informe** agrega una llamada al final, con su propio manejo de errores.
-- **Importa sin modificar** `atribuir`. No toca `guardarDecision` ni consulta grupos de control.
+- **Importa sin modificar** `atribuir` y `proponerDecision` (1A). No toca `guardarDecision` ni consulta grupos de control.
 - **Prueba:** casos 9 a 13; dos revisiones a la vez dejan una sola propuesta; ninguna función de envío, publicación ni versión de bot aparece entre las importaciones del lote.
 
 ### 8D · Empresa
@@ -446,10 +456,9 @@ Orden: 8-0 y 8D a la vez → 8A y 8B a la vez → 8C → 8E → 8F. No hay esper
 
 | A quién | Qué | Si no está |
 |---|---|---|
-| 1-0 (plano 01) | Función para crear un pedido desde una propuesta: `{ perfil, titulo, detalle, origen: "aprendizaje", clave }`. Repetir la clave devuelve el mismo pedido | «Preparar la prueba» no se muestra |
-| 5D (plano 05), dueño de Resultados | Rotular el bloque «De dónde vienen» con «Primera campaña que recibió» | La aclaración queda solo del lado de «Qué funcionó» |
-| 01, dueño del latido | Llamar `revisarPropuestas()` si pasaron 7 días de la última | Corre con el informe o a mano |
-| 02 (Jarvis) | Herramientas de solo lectura sobre `leerQueFunciono` y `leerGustos`, con el negocio obligatorio | Jarvis igual los encuentra al preguntar, y recibe los que entran en el núcleo |
+| 1A (plano 01) | `crearPedido`, con origen `aprendizaje` y clave `patron:<huella>`: repetirla devuelve el mismo pedido. Y `proponerDecision`, para la columna de decisiones | 8C espera |
+| 2J (plano 02), en segunda pasada sobre 5D | Rotular el bloque «De dónde vienen» de Resultados con «Primera campaña que recibió» | La aclaración queda solo del lado de «Qué funcionó» |
+| 2J (plano 02) | Herramientas de solo lectura sobre `leerQueFunciono` y `leerGustos` | Jarvis igual los encuentra al preguntar, y recibe los que entran en el núcleo |
 | 06 y 07 | Esperar a 8E para tocar `cerebro-vista.tsx` y `contenido/page.tsx`; sumar sus muestras aprobadas a la biblioteca | — |
 
 ## 5. Pruebas de aceptación
@@ -490,7 +499,7 @@ Con datos inventados, en el laboratorio. Condición de la etapa 7 (página 25): 
 | 25 | Todo al 200 % de zoom, textos largos y movimiento reducido | Sin acciones tapadas ni desplazamiento horizontal. La certeza se lee; no depende del color |
 | 26 | PIN → Empresa autónoma → volver al Panel | Dice que no existe todavía. No hay acción comercial |
 | 27 | Lectura de permisos caída en `/empresa` | «No se pudo leer» en cada uno, no «apagado» |
-| 28 | Abrir una fila de una campaña y después Resultados | Se leen los dos textos: «la última campaña antes de responder» y «Primera campaña que recibió». El segundo depende de 5D |
+| 28 | Abrir una fila de una campaña y después Resultados | Se leen los dos textos: «la última campaña antes de responder» y «Primera campaña que recibió». El segundo lo pone 2J |
 | 29 | Biblioteca en «Tus gustos» | Nombres en palabras, ninguna ruta. Cada enlace abre algo |
 
 **Frenan la salida:** un dato de otro negocio, una cifra inventada, un cambio en bots o campañas, o cualquier llamada hacia afuera. Después de publicar se revisa a los 15 minutos y tras la primera revisión semanal.
@@ -513,12 +522,10 @@ Volver atrás es publicar la versión anterior. Las columnas nuevas quedan vací
 
 ## 7. Decisiones del dueño
 
-Ninguna frena la construcción. Aplicar cada migración sí necesita su OK, como todas.
+**Ninguna ahora.** La 0744 y la 0745 van en la lista común de migraciones que esperan su OK.
 
-| # | Pregunta | Recomendación | Si no contestás |
-|---|---|---|---|
-| 1 | ¿El enlace de cada publicación lo pegás vos? | Sí, solo en las que te interese medir. Traerlo solo depende de Metricool y no comprobé si es gratis | Queda «pieza desconocida» donde falte |
-| 2 | La Empresa futura, ¿usa tu base o una cartera propia? `OBJETIVO.md` dice «la base del dueño» y el plan (página 23) la pone aparte | Tu base, con reserva por persona para que nunca le escriban los dos | La página lo muestra como «Falta decidir» |
+- **El enlace de una publicación** se puede pegar cuando se quiera medir esa pieza. Donde falte, queda «pieza desconocida». Traerlo solo depende de Metricool y no se comprobó si es gratis.
+- **Para la etapa 8, no para esta:** `OBJETIVO.md` dice que la Empresa futura usa «la base del dueño» y el plan del 23/12 dice que la cartera queda separada. Se resuelve cuando se planee la Empresa. Recomendación: la base del dueño, con reserva por persona para que nunca le escriban los dos.
 
 ## 8. Qué no entra ahora
 
