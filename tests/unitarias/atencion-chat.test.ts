@@ -27,6 +27,8 @@ test("Hoy · sin derivar: cuándo se captó y quién cerró, sin nombres de pers
 
 test("quién cerró: se lee del evento vigente del mismo rubro, nunca de la frase de la persona", () => {
   const lista = readFileSync("src/lib/captacion/lista.ts", "utf8");
+  // Con -1, `slice` deja la última letra del archivo y el largo de abajo da bien igual.
+  assert.ok(lista.includes("export async function responsablesDeCaptacion"), "está la función que se recorta");
   const cuerpo = lista.slice(lista.indexOf("export async function responsablesDeCaptacion"));
   assert.ok(cuerpo.length > 0, "existe responsablesDeCaptacion");
   // Solo el rol: ni la evidencia ni la cita de la llamada viajan a la ficha o a Hoy.
