@@ -9,10 +9,12 @@ export default function LandingPage() {
   const [area, setArea] = useState<"civil" | "penal">("civil");
   const [form, setForm] = useState({ full_name: "", phone: "", email: "", consulta: "" });
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [motivo, setMotivo] = useState("");
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setStatus("sending");
+    setMotivo("");
 
     try {
       const res = await fetch("/api/landing", {
@@ -20,7 +22,11 @@ export default function LandingPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...form, area }),
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) {
+        // Un dato para corregir (por ejemplo, el teléfono) se dice tal cual; lo demás, con el texto de siempre.
+        if (res.status === 400) setMotivo(String((await res.json().catch(() => null))?.error ?? ""));
+        throw new Error();
+      }
       setStatus("sent");
     } catch {
       setStatus("error");
@@ -143,7 +149,7 @@ export default function LandingPage() {
 
           {status === "error" && (
             <p role="alert" className="mt-3 text-center text-sm text-red-700">
-              Hubo un problema al enviar tu consulta. Probá de nuevo en unos minutos.
+              {motivo || "Hubo un problema al enviar tu consulta. Probá de nuevo en unos minutos."}
             </p>
           )}
 
