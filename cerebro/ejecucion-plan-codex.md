@@ -58,16 +58,16 @@ Plan: `cerebro/plan-codex-2026-12-23.md`. Contraste con el código: `cerebro/con
 | 3.2 Dos destinos después del PIN (Panel y Empresa autónoma) | Por relanzar |
 | 3.3 Empresa autónoma «En preparación» | Por relanzar |
 | 3.4 Alternativa ligera | Por relanzar |
-| 3.5 Inicio inteligente y editable | Plano hecho, en corrección (25/12): `docs/ejecucion-plan-2512/planos/03-inicio-y-navegacion.md`, con `REVISION.md`. Sin implementar |
-| 3.6 Barra superior, lateral, dock y celular | Plano hecho, en corrección (25/12): `docs/ejecucion-plan-2512/planos/03-inicio-y-navegacion.md`, con `REVISION.md`. Sin implementar |
+| 3.5 Inicio inteligente y editable | Plano hecho y corregido (25/12): `docs/ejecucion-plan-2512/planos/03-inicio-y-navegacion.md`, con `REVISION.md`. Sin implementar |
+| 3.6 Barra superior, lateral, dock y celular | Plano hecho y corregido (25/12): `docs/ejecucion-plan-2512/planos/03-inicio-y-navegacion.md`, con `REVISION.md`. Sin implementar |
 | 3.7 Separación por perfil comprobada en pantalla | Por relanzar (recorridos) |
 
 ## Etapas 4 a 8
 
 | Etapa | Estado |
 |---|---|
-| 4 Bandeja de cinco grupos, plantilla y «quién sigue» | Plano hecho, en corrección (25/12): `docs/ejecucion-plan-2512/planos/04-bandeja.md`, con `REVISION.md`. Sin implementar. Se construye después de integrar el taller y los errores confirmados, porque tocan los mismos archivos del chat |
-| 4 Derivación a mano con comprador e importe, cobro por cierre | Plano hecho, en corrección (25/12): `docs/ejecucion-plan-2512/planos/05-derivacion-y-cierre.md`, con `REVISION.md`. Sin implementar |
+| 4 Bandeja de cinco grupos, plantilla y «quién sigue» | Plano hecho y corregido (25/12): `docs/ejecucion-plan-2512/planos/04-bandeja.md`, con `REVISION.md`. Sin implementar. Se construye después de integrar el taller y los errores confirmados, porque tocan los mismos archivos del chat |
+| 4 Derivación a mano con comprador e importe, cobro por cierre | Plano hecho y corregido (25/12): `docs/ejecucion-plan-2512/planos/05-derivacion-y-cierre.md`, con `REVISION.md`. Sin implementar |
 | 5 Cuatro identidades y dos modos | Plano por hacer. Muestra de «Hoy»: https://claude.ai/artifact/NTq9YdTWqQKf2Rj3Dhiffw |
 | 6 Oficina, Edificio, ciudad y Cerebro con datos reales | Plano por hacer |
 | 7 Aprendizaje y motor de diseño | Plano por hacer (solo las bases baratas) |
