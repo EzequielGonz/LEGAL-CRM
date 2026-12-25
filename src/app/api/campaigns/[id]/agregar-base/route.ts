@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import {
   attachRecipients,
   baseContacts,
+  SeleccionInvalida,
   CAMPAIGN_STATES_ACCEPTING_RECIPIENTS,
   planRecipients,
   planSummary,
@@ -64,6 +65,7 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     const agregados = await attachRecipients(campaign.id, plan);
     return NextResponse.json({ ok: true, agregados, plan: planSummary(plan), campaign });
   } catch (err: any) {
+    if (err instanceof SeleccionInvalida) return NextResponse.json({ error: err.message }, { status: 400 });
     return respuestaErrorInterno(err, "campaigns/[id]/agregar-base", 500);
   }
 }

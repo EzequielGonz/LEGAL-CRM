@@ -17,7 +17,8 @@ import { GoogleGenAI, type Content } from "@google/genai";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AutomaticSendBlockedError, sendOutboundMessage } from "@/lib/messaging";
 import { getAutomationPause } from "@/lib/automation-pause";
-import { contactBlockReason } from "@/lib/detention";
+import { contactBlockReason, detencionSinVerificar } from "@/lib/detention";
+import { frenaPorTopeVerificado } from "@/lib/contacto/tope";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
 import { agentReadiness, getProfile, profileIdForArea } from "@/lib/profiles";
 import { identificadorModelo } from "@/lib/agentes/modelo";
@@ -35,7 +36,7 @@ import { perfilDeArea } from "@/lib/navegacion";
 import { buildSystemPrompt, criterioDelRubro } from "@/lib/ai-agent/prompt";
 import type { Area } from "@/lib/supabase/database.types";
 import { salidaDeConversacion } from "@/lib/wasender/proveedor";
-import { anotar, DETALLE_SIN_LEER, esFallaDeBase, exigir } from "@/lib/base/resultado";
+import { anotar, DETALLE_SIN_LEER, esFallaDeBase, exigir, FallaDeBase } from "@/lib/base/resultado";
 import {
   CLAVE_RECONTACTO,
   destinoTrasFallaDelModelo,
@@ -251,6 +252,12 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
     }
     // 24/10: a un contacto detenido no se le escribe por iniciativa propia.
     const bloqueo = await contactBlockReason(c.contact_id);
+    if (detencionSinVerificar(bloqueo)) {
+      // 25/12 (CAMP-11): no se pudo leer. El turno queda libre y se vuelve a mirar; antes quedaba descartado.
+      r.esperando++;
+      r.detalle.push({ conversacion: c.id, perfil, accion: "esperar", paso: plan.paso, motivo: DETALLE_SIN_LEER });
+      continue;
+    }
     if (bloqueo) {
       if (enviar) await marcar(s, ultimo, "descartado", `contacto detenido (${bloqueo.label})`);
       r.descartados++;
@@ -399,11 +406,22 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
         continue;
       }
       // Si la persona escribió mientras tanto, no sale (le responde el agente).
-      const { data: nuevo } = await s.from("messages").select("id").eq("conversation_id", c.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
+      // 25/12 (CAMP-11): si estas lecturas fallan, el turno se libera con el límite de siempre (fase «antes»): no se
+      // anota que la persona escribió, que está detenida o que llegó al tope sin haberlo comprobado.
+      fase = "antes";
+      const nuevo = exigir(
+        await s.from("messages").select("id").eq("conversation_id", c.id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+        "comprobar si la persona volvió a escribir"
+      );
       if ((nuevo as any)?.id !== ultimo.id) {
         await marcar(s, reservado, "cancelado", "la persona volvió a escribir");
         continue;
       }
+      if (detencionSinVerificar(await contactBlockReason(c.contact_id))) {
+        throw new FallaDeBase("comprobar la detención del contacto", { message: "no se pudo leer" });
+      }
+      // Con el tope alcanzado frena la compuerta del envío, como siempre; acá solo importa que se haya podido leer.
+      await frenaPorTopeVerificado(c.contact_id, s);
       fase = "envio";
       // Tiempo máximo del envío. Si se pasa, el turno queda en «error» y NO se reintenta (podría haber salido).
       const enviado = await conTiempoYReintento(

@@ -2,7 +2,7 @@ import { handleInboundMessage } from "@/lib/inbound";
 import type { Area } from "@/lib/supabase/database.types";
 import { NUEVAS_AREAS_WHATSAPP, envPrefixForArea } from "@/lib/rubros";
 import { AREA_JURIDICO, areaDeEntradaMeta } from "@/lib/juridico/linea-unica";
-import { quarantineWebhook } from "@/lib/webhooks/security";
+import { archivarRetenidoQueEntro, quarantineWebhook } from "@/lib/webhooks/security";
 import { rubroDeRetenidoPorArea } from "@/lib/definiciones/retenidos";
 import { parseWhatsAppMessage } from "@/lib/webhooks/whatsapp-parse";
 import { applyDeliveryStatus } from "@/lib/delivery-status";
@@ -85,8 +85,13 @@ export async function processWhatsAppPayload(recibido: any, opciones: OpcionesDe
         if (phoneNumberId) line = await findLineByPhoneNumberId(phoneNumberId);
       } catch (err) {
         // Sin saber de qué perfil es, no se adivina: se pide el reintento.
-        lote.pendiente(err);
-        continue;
+        if (esFallaDeBase(err)) {
+          lote.pendiente(err);
+          continue;
+        }
+        // Repetirlo no lo arregla (un permiso, una columna): pedirlo sin fin haría que Meta apague el aviso. Se sigue
+        // con las conexiones de siempre y, si no alcanzan, queda en retenidos a la vista.
+        console.error("Error leyendo las líneas de los perfiles:", (err as Error)?.message ?? err);
       }
       const areaLeida = line?.area ?? (phoneNumberId ? areaForPhoneNumberId(phoneNumberId) : null);
       const area = areaLeida ? areaDeEntradaMeta(areaLeida) : null;
@@ -128,7 +133,10 @@ export async function processWhatsAppPayload(recibido: any, opciones: OpcionesDe
             lineId: line?.id ?? null,
           });
           if (result.status === "duplicado") summary.duplicados++;
-          else summary.mensajes++;
+          else {
+            summary.mensajes++;
+            if (opciones.desdeMeta) await archivarRetenidoQueEntro(phoneNumberId ?? null, { entry: [{ changes: [{ value: { messages: [message] } }] }] });
+          }
         } catch (err: any) {
           console.error("Error procesando mensaje de WhatsApp:", err);
           await lote.retener({
@@ -239,7 +247,10 @@ export async function processMetaPayload(recibido: any, opciones: OpcionesDeProc
           aiReadable: described.aiReadable,
         });
         if (result.status === "duplicado") summary.duplicados++;
-        else summary.mensajes++;
+        else {
+          summary.mensajes++;
+          if (opciones.desdeMeta) await archivarRetenidoQueEntro(entry?.id ?? null, { entry: [{ messaging: [event] }] });
+        }
       } catch (err: any) {
         if (esRespuestaVacia(err)) {
           // El turno corre después de guardar: el mensaje está en su chat y el rescate se ocupa. No es un retenido.

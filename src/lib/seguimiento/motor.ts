@@ -24,7 +24,7 @@ import { clasificarFallaWasender, notaFallaWasender } from "@/lib/wasender/campa
 import { prepararEnvioWasender, textoDePlantilla } from "@/lib/seguimiento/wasender";
 import { consultarCriterio } from "@/lib/seguimiento/criterio-servidor";
 import { motivoNoInsistir } from "@/lib/seguimiento/criterio";
-import { frenaPorTope, TEXTO_TOPE } from "@/lib/contacto/tope";
+import { frenaPorTopeVerificado as frenaPorTope, TEXTO_TOPE } from "@/lib/contacto/tope";
 import { contactBlockReason } from "@/lib/detention";
 import { DETALLE_SIN_LEER, esFallaDeBase, exigir } from "@/lib/base/resultado";
 import { perfilDeArea } from "@/lib/navegacion";
@@ -407,6 +407,19 @@ function reintentoDelRecontacto(task: any, ahora: Date): { scheduled_at: string 
 }
 
 /**
+ * 25/12 (CAMP-11): no se pudo leer el tope de la persona. No sale nada, pero la tarea no se cancela ni la oportunidad
+ * pasa a «caído» por un motivo que nadie comprobó: queda pendiente y se vuelve a mirar. El límite es el plazo del
+ * contacto: cuando vence, la tarea sale sola de la cola como conflicto. Cualquier otro error sigue su curso.
+ */
+async function pendienteSinLeerTope(supabase: Db, task: any, err: unknown, token: string | null, reintento: { scheduled_at: string } | null = null): Promise<ExecResult> {
+  if (!esFallaDeBase(err)) throw err;
+  const motivo = `No se pudo comprobar el tope de mensajes de la persona: ${DETALLE_SIN_LEER}.`;
+  if (token) await release(supabase, task.id, token, "pendiente", motivo, reintento ? { at: new Date(reintento.scheduled_at), offsetHours: null } : null);
+  else await markPending(supabase, task, motivo, reintento ?? {});
+  return { taskId: task.id, action: "pendiente", detail: motivo };
+}
+
+/**
  * Aplica una decisión de horario que no es "enviar". Si la tarea está
  * reservada (`token`), la devuelve sin contar el intento.
  */
@@ -670,7 +683,11 @@ async function processTaskWasender(
   const frenada = await pasarCompuerta(supabase, task, token);
   if (frenada) return frenada;
   // Revisión 15/11: tope único de 3 automáticos sin respuesta por persona.
-  if (await frenaPorTope(task.contact_id, supabase)) return noInsistir(supabase, task, TEXTO_TOPE, token);
+  try {
+    if (await frenaPorTope(task.contact_id, supabase)) return noInsistir(supabase, task, TEXTO_TOPE, token);
+  } catch (err) {
+    return pendienteSinLeerTope(supabase, task, err, token);
+  }
 
   const atSend = clock();
   const third = decideAtExecution(timing, atSend, fresh.calendar);
@@ -744,11 +761,17 @@ async function processTask(supabase: Db, task: any, now: Date, calendar: Contact
   if (first.action !== "enviar") return applyTiming(supabase, task, first, null);
 
   // Datos para el envío.
-  const { data: conversation } = await supabase
+  const { data: conversation, error: errConversacion } = await supabase
     .from("conversations")
     .select("id, area, line_id, contact_id, contacts(id, full_name, phone)")
     .eq("id", task.conversation_id)
-    .single();
+    .maybeSingle();
+  if (errConversacion) {
+    // 25/12 (CAMP-11): antes una lectura fallida cerraba la tarea como «El contacto no tiene teléfono».
+    const motivo = `No se pudo leer la conversación: ${DETALLE_SIN_LEER}.`;
+    await markPending(supabase, task, motivo);
+    return { taskId: id, action: "pendiente", detail: motivo };
+  }
   const contact = (conversation as any)?.contacts;
   if (!conversation || !contact?.phone) {
     await updateTask(supabase, id, { status: "fallida", status_reason: "El contacto no tiene teléfono" });
@@ -884,7 +907,11 @@ async function processTask(supabase: Db, task: any, now: Date, calendar: Contact
   if (criterio && !criterio.escribir) return noInsistir(supabase, task, criterio.motivo);
 
   // 22/11: el tope de 3 automáticos sin respuesta se mira ANTES de reservar y de marcar el recontacto.
-  if (await frenaPorTope(task.contact_id, supabase)) return noInsistir(supabase, task, TEXTO_TOPE);
+  try {
+    if (await frenaPorTope(task.contact_id, supabase)) return noInsistir(supabase, task, TEXTO_TOPE);
+  } catch (err) {
+    return pendienteSinLeerTope(supabase, task, err, null, porRecontacto ? reintentoDelRecontacto(task, clock()) : null);
+  }
 
   // Hora y calendario de nuevo, después de las consultas y antes de reservar.
   const beforeClaim = clock();
@@ -921,7 +948,11 @@ async function processTask(supabase: Db, task: any, now: Date, calendar: Contact
   const frenada = await pasarCompuerta(supabase, task, token);
   if (frenada) return frenada;
   // Revisión 15/11: tope único de 3 automáticos sin respuesta por persona.
-  if (await frenaPorTope(task.contact_id, supabase)) return noInsistir(supabase, task, TEXTO_TOPE, token);
+  try {
+    if (await frenaPorTope(task.contact_id, supabase)) return noInsistir(supabase, task, TEXTO_TOPE, token);
+  } catch (err) {
+    return pendienteSinLeerTope(supabase, task, err, token, porRecontacto ? reintentoDelRecontacto(task, clock()) : null);
+  }
 
   // Última comprobación de hora, calendario y plazo, justo antes de llamar a Meta.
   const atSend = clock();

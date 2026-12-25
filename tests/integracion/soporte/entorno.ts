@@ -284,12 +284,12 @@ export class RedSimulada {
 // Datos inventados
 // ---------------------------------------------------------------------------
 
-let secuencia = 0;
+// Arranca en un número al azar: al repetir las pruebas sobre la misma base no se agotan los teléfonos libres.
+let secuencia = Math.floor(Math.random() * 1_000_000);
 /** Teléfono ficticio (54 9 11 00 + 6 cifras): distinto en cada llamada de esta ejecución. */
 export function telefonoFicticio(): string {
   secuencia++;
-  const proceso = String(process.pid % 100).padStart(2, "0");
-  return `5491100${proceso}${String(secuencia % 10000).padStart(4, "0")}`;
+  return `5491100${String(secuencia % 1_000_000).padStart(6, "0")}`;
 }
 
 export async function canalId(area: string, type = "whatsapp"): Promise<string> {

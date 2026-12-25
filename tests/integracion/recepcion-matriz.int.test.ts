@@ -13,6 +13,7 @@ import { POST as retenido } from "@/app/api/revision/retenidos/[id]/route";
 import { POST as interruptor } from "@/app/api/conversations/[id]/toggle-ai/route";
 import { sendOutboundMessage } from "@/lib/messaging";
 import { tickCampaign } from "@/lib/campaigns";
+import { applyDeliveryStatus } from "@/lib/delivery-status";
 import { FILTRO_POSIBLE_CLIENTE, esPosibleCliente, filtroRetenidosDelPerfil, retenidoEsDelPerfil, tipoDeRetenido } from "@/lib/definiciones/retenidos";
 import { RUBRO_IDS } from "@/lib/rubros";
 import type { SlugPerfil } from "@/lib/marca";
@@ -148,6 +149,38 @@ test("reprocesar: lo que ya está en un chat se frena, y lo que no está entra u
   assert.deepEqual(despues.map((x) => [x.id, x.reviewed_action]), [[o.id, "reprocesado"]], "no se retiene de nuevo");
 });
 
+test("lo que falló, quedó retenido y entró después en otra entrega deja de contarse como alguien esperando", async (t) => {
+  const [a, b] = [nuevoId(), nuevoId()];
+  const cuerpo = lote({ messages: [...texto(a, telefonoFicticio()).messages, ...texto(b, telefonoFicticio()).messages] });
+  // «a» no se guarda pero queda retenido; «b» no se puede ni guardar ni retener: Meta tiene que repetir el lote.
+  let retenidos = 0;
+  const codigo = await callado(t, () => conBaseCaida((tabla, metodo) => metodo === "POST" && (tabla === "messages" || (tabla === "webhook_quarantine" && ++retenidos > 1)), () => llega(cuerpo)));
+  assert.equal(codigo, 503);
+  assert.equal(((await retenidosCon(conMensaje(a))) as any[])[0].reviewed_at, null);
+  assert.equal(await llega(cuerpo), 200);
+  assert.deepEqual([(await mensajes(a))!.length, (await mensajes(b))!.length], [1, 1]);
+  const [r] = (await retenidosCon(conMensaje(a))) as any[];
+  assert.ok(r.reviewed_at);
+  assert.match(r.note, /entró en otra entrega/);
+  assert.equal(r.reviewed_action, null, "no lo decidió una persona");
+});
+
+test("si leer las líneas falla por algo que no se arregla repitiendo, el mensaje entra por la conexión de siempre", async (t) => {
+  const id = nuevoId();
+  const anterior = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    if (url.origin === SUPABASE_URL && url.pathname.endsWith("/profile_lines")) return new Response(JSON.stringify({ code: "42501", message: "permission denied" }), { status: 403, headers: { "content-type": "application/json" } });
+    return anterior(input, init);
+  };
+  try {
+    assert.equal(await callado(t, () => llega(lote(texto(id, telefonoFicticio())))), 200);
+  } finally {
+    globalThis.fetch = anterior;
+  }
+  assert.equal((await mensajes(id))!.length, 1);
+});
+
 test("un lote repetido de una línea sin asignar queda pendiente una sola vez; uno distinto, aparte", async () => {
   const linea = `9${Date.now()}`;
   const [a, b] = [nuevoId(), nuevoId()];
@@ -206,6 +239,35 @@ test("1.2 en una campaña: el acuse anticipado llega al mensaje y al destinatari
   }
 });
 
+test("un rechazo por la cuenta deja al destinatario a revisar; si después llega «leído», no se ofrece mandarlo otra vez", async () => {
+  await fijarPausa(SIN_PAUSA);
+  try {
+    const { campaignId, destinatarios } = await crearCampana("leído después de fallido", 1);
+    assert.equal((await tickCampaign(campaignId, { now: EN_HORARIO })).action, "sent");
+    const estado = async () => (await estadoDestinatarios(campaignId)).get(destinatarios[0].ccId);
+    const id = (await estado()).message_id;
+    assert.equal(await llega(lote(acuse(id, "failed", ahora(), { errors: [{ code: 131042, title: "Business eligibility payment issue" }] }))), 200);
+    assert.equal((await estado()).status, "revisar");
+    assert.equal(await llega(lote(acuse(id, "read", ahora(1)))), 200);
+    const final = await estado();
+    assert.deepEqual([final.status, final.review_reason, final.error, final.send_uncertain], ["leido", null, null, false]);
+  } finally {
+    await fijarPausa(CON_PAUSA);
+  }
+});
+
+test("acuse anticipado con la base cortada justo al guardar: se insiste y se aplica igual", async (t) => {
+  const c = await crearContacto({ area: "civil" });
+  const conv = await crearConversacion(c.id, { area: "civil" });
+  const id = nuevoId();
+  red.responder(c.phone, { status: 200, body: { messages: [{ id }] } });
+  assert.equal(await llega(lote(acuse(id, "failed", ahora(), { errors: [{ code: 131026, title: "Message undeliverable" }] }))), 200);
+  let cortes = 2;
+  await callado(t, () => conBaseCaida((tabla, metodo) => tabla === "message_status_events" && metodo === "GET" && cortes-- > 0, () => sendOutboundMessage({ conversationId: conv, senderType: "admin", body: "Hola." })));
+  assert.ok(cortes <= 0, "hubo cortes");
+  assert.equal(((await mensajes(id)) as any[])[0].delivery_status, "fallido");
+});
+
 async function saliente() {
   const c = await crearContacto({ area: "civil" });
   const conv = await crearConversacion(c.id, { area: "civil" });
@@ -221,6 +283,8 @@ test("1.3 el mismo acuse tres veces: un solo cambio y una sola anotación", asyn
   const cuerpo = lote(acuse(id, "delivered"));
   for (let i = 0; i < 3; i++) assert.equal(await llega(cuerpo), 200);
   assert.equal(await entregaDe(id), "entregado");
+  // La línea por QR manda el mismo aviso con otra hora: tampoco se anota de nuevo.
+  await applyDeliveryStatus(acuse(id, "delivered", ahora(30)).statuses[0]);
   assert.deepEqual((await eventos(id))!.map((e: any) => e.status), ["entregado"]);
 });
 
