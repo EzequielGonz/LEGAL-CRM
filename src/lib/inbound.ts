@@ -6,7 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { anotar, exigir } from "@/lib/base/resultado";
 import { findOrCreateContact, findOrCreateConversation } from "@/lib/contacts";
 import { runAgentTurn } from "@/lib/ai-agent/agent";
-import { leerAntesDeGuardar, turnoTrasGuardar } from "@/lib/webhooks/recepcion";
+import { errorDeBase, leerAntesDeGuardar, turnoTrasGuardar } from "@/lib/webhooks/recepcion";
 import { onMarketingInbound } from "@/lib/marketing/leads";
 import { entregarPresupuestoPendiente } from "@/lib/marketing/presupuestos";
 import { getAutomationPause } from "@/lib/automation-pause";
@@ -92,7 +92,8 @@ export async function handleInboundMessage({
       .is("duplicate_of", null)
       .limit(1)
       .maybeSingle(), channelType);
-    if (errorDuplicado && channelType === "whatsapp") throw new Error("No se pudo verificar si el mensaje ya estaba guardado");
+    // Sin esta respuesta no se sigue, en ningún canal: podría entrar dos veces.
+    if (errorDuplicado) throw errorDeBase("No se pudo verificar si el mensaje ya estaba guardado", errorDuplicado);
     if (existing) {
       return { status: "duplicado", messageId: existing.id, conversationId: existing.conversation_id };
     }
@@ -105,7 +106,8 @@ export async function handleInboundMessage({
     .eq("type", channelType)
     .single(), channelType);
 
-  if (errorCanal && channelType === "whatsapp") throw new Error("No se pudo consultar el canal de WhatsApp");
+  // PGRST116 = la consulta anduvo y no hay ninguna fila: ese canal no existe.
+  if (errorCanal && errorCanal.code !== "PGRST116") throw errorDeBase(`No se pudo consultar el canal ${channelType}`, errorCanal);
   if (!channel) throw new Error(`No existe el canal ${channelType} para el área ${area}`);
 
   const source: SourceType =
@@ -151,7 +153,7 @@ export async function handleInboundMessage({
     if ((insertError as any).code === "23505") {
       return { status: "duplicado", conversationId: conversation.id, contactId: contact.id };
     }
-    throw new Error(`No se pudo guardar el mensaje entrante: ${insertError.message}`);
+    throw errorDeBase("No se pudo guardar el mensaje entrante", insertError);
   }
 
   // Originales de audios, fotos, videos y documentos: se registran ahora y

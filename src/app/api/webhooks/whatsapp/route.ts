@@ -26,8 +26,9 @@ export async function GET(request: Request) {
 // ---------------------------------------------------------------------
 // Mensajes entrantes y estados de entrega. Referencia del formato:
 // https://developers.facebook.com/docs/whatsapp/cloud-api/webhooks
-// Siempre se responde 200 (si no, Meta reintenta y puede desactivar el
-// webhook). Sin firma válida no se procesa nada: el evento se conserva en
+// Se responde 200, salvo que un evento verificado no haya quedado guardado
+// en ningún lado (la base no respondió): ahí va 503 para que Meta lo mande
+// otra vez. Sin firma válida no se procesa nada: el evento se conserva en
 // "Mensajes retenidos" (Revisión) para que una persona decida.
 // ---------------------------------------------------------------------
 export async function POST(request: Request) {
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    await processWhatsAppPayload(payload);
+    await processWhatsAppPayload(payload, { desdeMeta: true });
   } catch (err) {
     console.error("Error procesando webhook de WhatsApp:", err);
     return NextResponse.json({ ok: false }, { status: 503 });

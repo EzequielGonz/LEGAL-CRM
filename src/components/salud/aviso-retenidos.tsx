@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { avisoDeRetenidos, filtroRetenidosDelPerfil } from "@/lib/definiciones/retenidos";
+import { avisoDeRetenidos, FILTRO_POSIBLE_CLIENTE, filtroRetenidosDelPerfil } from "@/lib/definiciones/retenidos";
 import type { SlugPerfil } from "@/lib/marca";
 
 /**
@@ -13,7 +13,7 @@ async function contarRetenidos(slug: SlugPerfil): Promise<{ cantidad: number; po
   const s = createAdminClient();
   const f = filtroRetenidosDelPerfil(slug);
   const consulta = () => {
-    const q = (s.from("webhook_quarantine") as any).select("id", { count: "exact", head: true }).is("reviewed_at", null);
+    const q = (s.from("webhook_quarantine") as any).select("id", { count: "exact", head: true }).is("reviewed_at", null).or(FILTRO_POSIBLE_CLIENTE);
     return f.tipo === "eq" ? q.eq("rubro_id", f.valor) : q.or(f.valor);
   };
   const [todos, falla] = await Promise.all([consulta(), consulta().eq("reason", "error_procesamiento")]);
