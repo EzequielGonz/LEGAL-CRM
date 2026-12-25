@@ -68,7 +68,11 @@ export class PresupuestoError extends Error {
 
 /** 409 de un presupuesto cuyo documento ya había salido (20/12). `marcado`: si quedó guardado como enviado. */
 export class PresupuestoYaSalio extends PresupuestoError {
-  constructor(public marcado: boolean) {
+  constructor(
+    public marcado: boolean,
+    /** Con quién quedó el chat (`retomarSalvoPersona`); null si no se llegó a decidir. */
+    public sigueElAsistente: boolean | null = null
+  ) {
     super(
       marcado
         ? "Este presupuesto ya había salido; quedó marcado como enviado."
@@ -80,6 +84,8 @@ export class PresupuestoYaSalio extends PresupuestoError {
 }
 
 const ahora = () => new Date().toISOString();
+/** En `messages.metadata`: el documento salió porque la persona escribió (`enviarDocumento`). La lee Prioritarios. */
+export const MARCA_PRESUPUESTO_AL_ESCRIBIR = "presupuesto_al_escribir";
 /** El presupuesto cambió mientras el equipo cargaba el archivo (se está enviando o ya salió). */
 const CAMBIO_EN_EL_MEDIO = "El presupuesto cambió mientras lo guardabas: se está enviando o ya salió. Recargá la lista antes de volver a cargarlo.";
 /** Esperas entre los intentos de guardar «enviado» después de que el documento salió (20/12). */
@@ -228,21 +234,22 @@ export async function urlSubidaPresupuesto(budgetId: string, nombreArchivo: stri
 }
 
 type Db = ReturnType<typeof createAdminClient>;
+type EnvioPrevio = { created_at: string; conversation_id?: string | null };
 
 /**
  * ¿El documento de este presupuesto figura en alguna conversación del contacto desde `desde`? Devuelve cuándo
- * salió. Solo cuentan los mensajes que deja el envío del equipo (`admin` / `atencion_humana`), nunca un texto
+ * salió y por cuál. Solo cuentan los mensajes que deja el envío del equipo (`admin` / `atencion_humana`), nunca un texto
  * de la IA que copie el formato. Desde el 20/12 el mensaje lleva el id del presupuesto en `metadata.budget_id`
  * y se busca por ese id (aunque el equipo haya cambiado el archivo o haya otro presupuesto del contacto); los
  * mensajes anteriores, sin id, se reconocen por el nombre del archivo.
  */
-async function buscarEnvioPrevio(s: Db, budget: any, desde: string): Promise<string | null> {
+async function buscarEnvioPrevio(s: Db, budget: any, desde: string): Promise<EnvioPrevio | null> {
   const buscar = async (filtro: (q: any) => any, contexto: string) =>
     (exigirParaElPanel(
       await filtro(
         s
           .from("messages")
-          .select("created_at, conversations!inner(contact_id)")
+          .select("created_at, conversation_id, conversations!inner(contact_id)")
           .eq("conversations.contact_id", budget.contact_id)
           .eq("direction", "saliente")
           .eq("sender_type", "admin")
@@ -254,7 +261,7 @@ async function buscarEnvioPrevio(s: Db, budget: any, desde: string): Promise<str
         .maybeSingle(),
       contexto,
       "No se pudo revisar si el presupuesto ya había salido. Probá de nuevo en un momento."
-    ) as { created_at: string } | null)?.created_at ?? null;
+    ) as EnvioPrevio | null);
   const porId = await buscar((q) => q.eq("metadata->>budget_id", String(budget.id)), "buscar si el presupuesto ya había salido");
   if (porId) return porId;
   return buscar(
@@ -263,8 +270,14 @@ async function buscarEnvioPrevio(s: Db, budget: any, desde: string): Promise<str
   );
 }
 
-/** El documento había salido antes de cortarse el servidor: se marca como enviado. Devuelve si quedó guardado. */
-async function marcarEnviadoTrasCorte(s: Db, budget: any, enviadoAt: string): Promise<boolean> {
+/**
+ * El documento había salido antes de cortarse el servidor: se marca como enviado y se hace lo que el corte dejó sin
+ * hacer, también devolver el chat al asistente si no lo tiene una persona (25/12). Devuelve si quedó guardado.
+ */
+async function marcarEnviadoTrasCorte(s: Db, budget: any, envio: EnvioPrevio): Promise<{ marcado: boolean; sigueElAsistente: boolean | null }> {
+  const enviadoAt = envio.created_at;
+  const conversationId = envio.conversation_id ?? (budget.conversation_id as string | null);
+  let sigueElAsistente: boolean | null = null;
   const marcado = await anotar(
     s
       .from("marketing_budgets")
@@ -274,12 +287,14 @@ async function marcarEnviadoTrasCorte(s: Db, budget: any, enviadoAt: string): Pr
     `marcar enviado el presupuesto ${budget.id} que había salido antes de cortarse el servidor`
   );
   if (marcado) {
+    // Sin la hora del envío: después de esa pudo escribir la persona y el chat bajaría en la lista.
+    if (conversationId) sigueElAsistente = await retomarSalvoPersona(s, conversationId, null);
     await registrarVenta(budget.contact_id, { etapa: "presupuesto_enviado" }).catch((err) =>
       console.error(`[presupuesto] No se pudo guardar la etapa de venta del presupuesto ${budget.id}:`, (err as Error)?.message ?? err)
     );
     await derivarPorPresupuesto(budget.contact_id, enviadoAt);
   }
-  return marcado;
+  return { marcado, sigueElAsistente };
 }
 
 /**
@@ -317,8 +332,11 @@ async function reservarEnvio(s: Db, budget: any): Promise<string> {
     if (estado === "en_curso") throw new PresupuestoError("Este presupuesto se está enviando en este momento.", 409);
     if (estado === "libre") continue; // otro proceso soltó la reserva entre las dos consultas: se prueba de nuevo
     // Reserva vencida: ¿el documento salió igual? Se busca su mensaje después de la reserva.
-    const salioA = await buscarEnvioPrevio(s, budget, fila.envio_reservado_at as string);
-    if (salioA) throw new PresupuestoYaSalio(await marcarEnviadoTrasCorte(s, budget, salioA));
+    const envio = await buscarEnvioPrevio(s, budget, fila.envio_reservado_at as string);
+    if (envio) {
+      const r = await marcarEnviadoTrasCorte(s, budget, envio);
+      throw new PresupuestoYaSalio(r.marcado, r.sigueElAsistente);
+    }
     const reservaAt2 = ahora();
     const retomada = exigirParaElPanel(
       await s
@@ -345,9 +363,11 @@ async function reservarEnvio(s: Db, budget: any): Promise<string> {
  * Con el presupuesto enviado, el asistente retoma la venta, salvo que el chat lo tenga una persona:
  * `ai_enabled = false` con `human_takeover_at` (25/12). La pausa de la captación no carga esa hora. La condición
  * viaja en la actualización y no en una lectura previa: así no pisa una toma hecha mientras salía el documento.
- * Nunca lanza. Devuelve si sigue el asistente, o null si la base no lo confirmó.
+ * `sentAt` es la hora del último mensaje del chat; con null no se toca. Nunca lanza. Devuelve si sigue el
+ * asistente, o null si la base no lo confirmó.
  */
-async function retomarSalvoPersona(s: Db, conversationId: string, sentAt: string): Promise<boolean | null> {
+async function retomarSalvoPersona(s: Db, conversationId: string, sentAt: string | null): Promise<boolean | null> {
+  const ultimoMensaje = sentAt ? { last_message_at: sentAt } : {};
   // Primero el chat que nadie tomó (hora vacía) y, si no era ese, el que tiene una hora vieja con el asistente
   // encendido. Van por separado: PostgREST rechaza (42703) un `or` en una actualización que devuelve solo `id`.
   for (const [columna, valor] of [["human_takeover_at", null], ["ai_enabled", true]] as const) {
@@ -355,7 +375,7 @@ async function retomarSalvoPersona(s: Db, conversationId: string, sentAt: string
     const confirmado = await anotar(
       s
         .from("conversations")
-        .update({ ai_enabled: true, status: "en_conversacion", last_message_at: sentAt })
+        .update({ ai_enabled: true, status: "en_conversacion", ...ultimoMensaje })
         .eq("id", conversationId)
         .is(columna, valor)
         .select("id")
@@ -369,14 +389,14 @@ async function retomarSalvoPersona(s: Db, conversationId: string, sentAt: string
     if (!confirmado) return null;
     if (sigue) return true;
   }
-  await anotar(s.from("conversations").update({ last_message_at: sentAt }).eq("id", conversationId), `anotar la salida del presupuesto en la conversación ${conversationId}`);
+  if (sentAt) await anotar(s.from("conversations").update(ultimoMensaje).eq("id", conversationId), `anotar la salida del presupuesto en la conversación ${conversationId}`);
   return false;
 }
 
 /** Con quién quedó el chat, para el aviso del botón de Presupuestos. */
 function textoQuienSigue(sigueElAsistente: boolean | null): string {
   if (sigueElAsistente === null) return "No se pudo confirmar quién sigue el chat: abrilo y fijate.";
-  return sigueElAsistente ? "El chat lo sigue el asistente para cerrar la venta." : "El chat sigue con vos: el asistente no contesta.";
+  return sigueElAsistente ? "El chat quedó en manos del asistente." : "El chat sigue con vos: el asistente no contesta.";
 }
 
 /**
@@ -386,8 +406,12 @@ function textoQuienSigue(sigueElAsistente: boolean | null): string {
  * Antes de mandar se reserva el envío (`reservarEnvio`), así una segunda entrega (otro mensaje, el latido o el
  * botón) no lo reenvía. Si el envío falla, la reserva se suelta. Después de enviar nada lanza: primero se
  * guarda el estado «enviado» (se reintenta una vez), después el mensaje en la conversación y los adjuntos.
+ *
+ * `alEscribir`: el documento sale porque la persona escribió, no porque lo mandaste vos. Queda como último mensaje
+ * del chat, pero no contesta lo que ella preguntó: la marca es para que Prioritarios no la dé por atendida. Va
+ * siempre, porque el mensaje se guarda antes de saber quién sigue; al leer solo cuenta con el asistente apagado.
  */
-async function enviarDocumento(budget: any, conv: any): Promise<{ guardado: boolean; sigueElAsistente: boolean | null }> {
+async function enviarDocumento(budget: any, conv: any, alEscribir = false): Promise<{ guardado: boolean; sigueElAsistente: boolean | null }> {
   const s = createAdminClient();
   const to = conv.contacts?.phone;
   if (!to) throw new PresupuestoError("El contacto no tiene teléfono.");
@@ -419,13 +443,14 @@ async function enviarDocumento(budget: any, conv: any): Promise<{ guardado: bool
     guardado = await anotar(marcarEnviado(), `marcar enviado el presupuesto ${budget.id}${intento ? ` (reintento ${intento})` : ""}`);
     if (guardado) break;
   }
+  const marca = { budget_id: String(budget.id), ...(alEscribir ? { [MARCA_PRESUPUESTO_AL_ESCRIBIR]: true } : {}) };
   // El mensaje en la conversación es también la prueba que busca la revisión de una reserva vencida.
   const mensajeDelDocumento = {
     conversation_id: conv.id,
     sender_type: "admin",
     direction: "saliente",
     body: cuerpoMensajePresupuesto(budget.archivo_nombre, caption),
-    metadata: { budget_id: String(budget.id) },
+    metadata: marca,
     external_message_id: r?.messages?.[0]?.id ?? null,
     delivery_status: "enviado",
     delivery_status_at: sentAt,
@@ -451,7 +476,7 @@ async function enviarDocumento(budget: any, conv: any): Promise<{ guardado: bool
         direction: "saliente",
         body: `[${kind === "image" ? "Foto" : "Video"} del presupuesto${a.nombre ? `: ${a.nombre}` : ""}]`,
         message_type: kind,
-        metadata: { saliente_path: a.path, saliente_bucket: "chat-salientes" },
+        metadata: { saliente_path: a.path, saliente_bucket: "chat-salientes", ...marca },
         external_message_id: rm?.messages?.[0]?.id ?? null,
         delivery_status: "enviado",
         delivery_status_at: ahora(),
@@ -634,7 +659,8 @@ async function despacharPresupuesto(budgetId: string): Promise<Despacho<"enviado
  * no haya llegado su hora: si la persona escribe, se aprovecha la conversación
  * (pedido de la responsable). El asistente retoma la venta solo si el chat no
  * lo tiene una persona; `sigueElAsistente` es null si no se entregó nada o si
- * la base no lo confirmó.
+ * la base no lo confirmó. `entregado` es si salió ahora: uno que ya había salido
+ * antes de un corte da false y puede dejar el chat en el asistente.
  */
 export async function entregarPresupuesto(conversationId: string): Promise<{ entregado: boolean; sigueElAsistente: boolean | null }> {
   const nada = { entregado: false, sigueElAsistente: null };
@@ -675,9 +701,11 @@ export async function entregarPresupuesto(conversationId: string): Promise<{ ent
     if (!tomado) return nada; // el latido lo está mandando en este momento
   }
   try {
-    const { sigueElAsistente } = await enviarDocumento(b, conv);
+    const { sigueElAsistente } = await enviarDocumento(b, conv, true);
     return { entregado: true, sigueElAsistente };
   } catch (err) {
+    // Había salido antes de un corte y recién ahora el chat volvió al asistente: que conteste este mensaje.
+    if (err instanceof PresupuestoYaSalio && err.sigueElAsistente) return { entregado: false, sigueElAsistente: true };
     // Si falla, el programado vuelve a quedar para su hora.
     if (programadoPendiente) {
       await anotar(
@@ -708,8 +736,8 @@ async function soltarReservaVencida(s: Db, budget: any): Promise<"marcado" | "sa
     `leer la reserva del presupuesto ${budget.id}`
   ) as { enviado_at: string | null; envio_reservado_at: string | null } | null;
   if (!fila || estadoReservaEnvio(fila, new Date()) !== "vencida") return "nada";
-  const salioA = await buscarEnvioPrevio(s, budget, fila.envio_reservado_at as string);
-  if (salioA) return (await marcarEnviadoTrasCorte(s, budget, salioA)) ? "marcado" : "salio_sin_marcar";
+  const envio = await buscarEnvioPrevio(s, budget, fila.envio_reservado_at as string);
+  if (envio) return (await marcarEnviadoTrasCorte(s, budget, envio)).marcado ? "marcado" : "salio_sin_marcar";
   const cambios: Record<string, unknown> = { envio_reservado_at: null, updated_at: ahora() };
   if (programadoParaMasTarde(budget)) cambios.programado_procesado_at = null;
   const soltada = exigir(
@@ -753,7 +781,8 @@ async function recuperarReservasVencidas(s: Db, ids: string[], hastaMs: number):
       const programadoMasTarde = programadoParaMasTarde(b);
       const { conv, ultimoEntrante } = programadoMasTarde ? { conv: null, ultimoEntrante: null } : await conversacionDe(b);
       if (!programadoMasTarde && ventanaAbierta(ultimoEntrante)) {
-        await enviarDocumento(b, conv);
+        // No se sabe si el envío cortado era del botón o de un mensaje de la persona: ante la duda, no la da por atendida.
+        await enviarDocumento(b, conv, true);
         recuperados++;
         continue;
       }

@@ -2,8 +2,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { TEXTO_SIN_RESPUESTA } from "@/lib/agentes/automaticos";
-import { calloAProposito, filasDeEsperan, filasPrioritarias, interesadoSinAtender, type FuentesDePrioritarios, type OportunidadPrioritaria } from "@/lib/chats/prioritarios";
+import { calloAProposito, deudaEnTuChat, filasDeEsperan, filasPrioritarias, interesadoSinAtender, leerPrioritarios, type DeudaTuya, type FuentesDePrioritarios, type MensajeDeChatTuyo, type OportunidadPrioritaria } from "@/lib/chats/prioritarios";
 import type { PersonaQueEspera } from "@/lib/cifras/esperan";
+import { olvidarCifras } from "@/lib/cifras/memoria";
+import { SLUGS_PERFIL } from "@/lib/marca";
+import { fetchFalso, type ReglaFetch } from "./soporte/base-falsa";
 
 const AHORA = new Date("2026-12-25T15:00:00Z");
 const hace = (horas: number) => new Date(AHORA.getTime() - horas * 3600_000).toISOString();
@@ -39,7 +42,7 @@ const vos = { ai_enabled: false, area: "civil" };
 
 function armar(e: Partial<Omit<FuentesDePrioritarios, "oportunidades">> & { oportunidades?: OportunidadPrioritaria[] }) {
   return filasPrioritarias(
-    { lista: [], turnos: new Map(), posibles: [], interesados: [], sinContestar: [], ultimos: new Map(), ...e, oportunidades: new Map((e.oportunidades ?? []).map((o) => [o.id, o])) },
+    { lista: [], turnos: new Map(), deudas: [], posibles: [], interesados: [], sinContestar: [], ultimos: new Map(), ...e, oportunidades: new Map((e.oportunidades ?? []).map((o) => [o.id, o])) },
     AHORA
   );
 }
@@ -137,4 +140,74 @@ test("«esperan» es la lista única entera, por quien más esperó y con quiene
     ["b", null, "Pidió hablar con una persona", false, null],
     ["a", "v-a", "Te escribió", true, "asistente"],
   ]);
+});
+
+/* ───────────── Lo último es tuyo, pero la persona se quedó sin respuesta ───────────── */
+
+const mensaje = (horas: number, cambios: Partial<MensajeDeChatTuyo> = {}): MensajeDeChatTuyo => ({
+  conversation_id: "v-a", direction: "saliente", sender_type: "admin", origin: "atencion_humana", delivery_status: "entregado", created_at: hace(horas), body: "mío", al_escribir: null, campana: null, ...cambios,
+});
+const suyo = (horas: number) => mensaje(horas, { direction: "entrante", sender_type: "prospecto", origin: null, delivery_status: null, body: "¿Cuánto tarda?" });
+const documento = (horas: number, cambios: Partial<MensajeDeChatTuyo> = {}) => mensaje(horas, { al_escribir: "true", ...cambios });
+const SALIO = { motivo: "Te escribió y salió el presupuesto: contestale vos", desde: hace(5), texto: "¿Cuánto tarda?" };
+
+test("te escribió y salió el presupuesto: espera hasta que le contestás", () => {
+  assert.deepEqual(deudaEnTuChat([suyo(5), documento(4)]), SALIO);
+  assert.deepEqual(deudaEnTuChat([suyo(9), mensaje(8), suyo(5), documento(4), documento(3)]), SALIO, "los adjuntos llevan la marca y no son respuesta; lo que contestaste antes tampoco");
+  assert.equal(deudaEnTuChat([suyo(5), documento(4), mensaje(3)]), null, "le contestaste");
+  assert.equal(deudaEnTuChat([suyo(5), mensaje(4), documento(3)]), null, "le contestaste mientras salía");
+  assert.equal(deudaEnTuChat([suyo(5), documento(4), mensaje(3, { sender_type: "agente_ia", origin: "respuesta_entrante" })]), null, "le contestó el asistente y después tomaste el chat");
+  assert.deepEqual(deudaEnTuChat([suyo(5), documento(4), mensaje(3, { sender_type: "agente_ia", origin: "recordatorio_cita" })]), SALIO, "un recordatorio no contesta nada");
+  assert.equal(deudaEnTuChat([suyo(5), documento(4), suyo(3)]), null, "volvió a escribir: ya la cuenta la lista única");
+  assert.equal(deudaEnTuChat([suyo(5), mensaje(4)]), null, "lo mandaste con el botón: esa es tu respuesta");
+});
+
+test("tu mensaje no salió: espera hasta que sale otro o la persona vuelve a escribir", () => {
+  const fallido = (horas: number, cambios: Partial<MensajeDeChatTuyo> = {}) => mensaje(horas, { delivery_status: "fallido", ...cambios });
+  assert.deepEqual(deudaEnTuChat([suyo(5), fallido(4)]), { motivo: "Tu mensaje no salió", desde: hace(5), texto: "mío" });
+  assert.deepEqual(deudaEnTuChat([fallido(4), fallido(3)]), { motivo: "Tu mensaje no salió", desde: hace(3), texto: "mío" }, "nunca te escribió: desde el fallido");
+  assert.equal(deudaEnTuChat([suyo(5), fallido(4), mensaje(3)]), null, "salió otro");
+  assert.equal(deudaEnTuChat([suyo(5), fallido(4), suyo(3)]), null, "te escribió después");
+  assert.equal(deudaEnTuChat([suyo(5), documento(4, { delivery_status: "fallido" })])?.motivo, "Tu mensaje no salió", "el presupuesto que no llegó no figura como salido");
+  assert.equal(deudaEnTuChat([suyo(5), documento(4), fallido(3)])?.motivo, "Tu mensaje no salió", "le contestaste y no llegó");
+  assert.equal(deudaEnTuChat([fallido(4, { campana: "c1" })]), null, "envío de campaña");
+  assert.equal(deudaEnTuChat([fallido(4, { sender_type: "agente_ia", origin: "inicio_campana" })]), null, "envío de campaña sin la campaña anotada");
+});
+
+test("las deudas van en el nivel 1 y no repiten a quien ya está en la lista única", () => {
+  const deuda = (id: string, horas: number): DeudaTuya => ({ clave: `c:${id}`, contactId: id, conversationId: `v-${id}`, oportunidadId: `o-${id}`, nombre: `Persona ${id}`, desde: hace(horas), texto: null, motivo: "Tu mensaje no salió", chat: { area: "penal", contacts: null, conversations: vos } });
+  const filas = armar({ lista: [espera("a", ["pidio_persona"]), espera("n", ["te_escribio"], { desde: hace(90) })], oportunidades: [opp("a"), opp("n")], deudas: [deuda("a", 3), deuda("b", 8)], posibles: [opp("b")] });
+  assert.deepEqual(motivos(filas), [["b", "Tu mensaje no salió"], ["a", "Pide hablar con una persona"], ["n", "Nadie le contestó"]]);
+  assert.deepEqual([filas[0].atiende, filas[0].penal, filas[0].conversationId], ["vos", true, "v-b"]);
+});
+
+test("solo Marketing busca presupuestos: los otros tres negocios no hacen esa lectura", async (t) => {
+  const { pedidos } = fetchFalso(t, []);
+  const lecturas: Record<string, number> = {};
+  for (const perfil of SLUGS_PERFIL) {
+    olvidarCifras();
+    pedidos.length = 0;
+    assert.deepEqual((await leerPrioritarios(perfil)).filas, []);
+    const deMensajes = pedidos.filter((p) => p.tabla === "messages");
+    assert.equal(deMensajes.filter((p) => p.url.searchParams.get("delivery_status") === "eq.fallido").length, 1, perfil);
+    assert.equal(deMensajes.length, perfil === "marketing" ? 2 : 1, perfil);
+    assert.equal(pedidos.some((p) => p.url.search.includes("presupuesto_al_escribir")), perfil === "marketing", perfil);
+    lecturas[perfil] = pedidos.length;
+  }
+  assert.deepEqual(lecturas, { juridico: lecturas.juridico, coberturas_medicas: lecturas.juridico, agencia_0km: lecturas.juridico, marketing: lecturas.juridico + 1 });
+});
+
+test("si no se puede leer alguna de las dos, o los mensajes de esos chats, Prioritarios da error", async (t) => {
+  const lee = async (reglas: ReglaFetch[]) => {
+    olvidarCifras();
+    t.mock.restoreAll();
+    fetchFalso(t, reglas);
+    return leerPrioritarios("marketing");
+  };
+  const chat = { conversation_id: "v-a", conversations: { contact_id: "a", ai_enabled: false, area: "marketing", contacts: null } };
+  const candidatos = (campo: string, valor: string): Pick<ReglaFetch, "tabla" | "cuando"> => ({ tabla: "messages", cuando: (p) => p.url.searchParams.get(campo) === valor });
+  await assert.rejects(lee([{ ...candidatos("delivery_status", "eq.fallido"), falla: {} }]));
+  await assert.rejects(lee([{ ...candidatos("metadata->>presupuesto_al_escribir", "eq.true"), falla: {} }]));
+  await assert.rejects(lee([{ ...candidatos("delivery_status", "eq.fallido"), filas: [chat] }, { tabla: "messages", falla: {} }]));
+  await assert.rejects(lee([{ ...candidatos("delivery_status", "eq.fallido"), filas: [chat] }, { tabla: "opportunities", cuando: (p) => p.url.searchParams.has("contact_id"), falla: {} }]));
 });

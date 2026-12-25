@@ -11,7 +11,7 @@ import { POST as cambiarAsistente } from "@/app/api/conversations/[id]/toggle-ai
 import { invalidateSessionVersionCache, SESSION_COOKIE, signSession } from "@/lib/acceso/session";
 import { cambiarAtencionDelChat } from "@/lib/atencion/chat";
 import { solicitarAtencion } from "@/lib/captacion";
-import { cargarYEnviarPresupuesto, entregarPresupuesto, entregarPresupuestoPendiente, enviarPresupuestosProgramados } from "@/lib/marketing/presupuestos";
+import { cargarYEnviarPresupuesto, entregarPresupuesto, entregarPresupuestoPendiente, enviarPresupuestosProgramados, PresupuestoYaSalio } from "@/lib/marketing/presupuestos";
 import { setOpportunityState } from "@/lib/opportunities";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { tomadoPorModoPrueba } from "@/lib/wasender/prueba";
@@ -182,7 +182,7 @@ test("pausado por la captación: no carga la hora de toma, el presupuesto sale y
   const r = await cargar();
   sigueElAsistente(e);
   assert.equal(r.sigueElAsistente, true);
-  assert.match(r.detalle, /sigue el asistente/);
+  assert.match(r.detalle, /El chat quedó en manos del asistente\.$/);
 });
 
 test("captado con el chat ya tomado: la pausa de la captación no borra la toma y sigue la persona", async (t) => {
@@ -243,6 +243,49 @@ test("la recepción (`if (await entregarPresupuestoPendiente(…)) encender`): s
   assert.equal(await entregarPresupuestoPendiente(CONVERSACION), true);
   sigueElAsistente(pausado);
   assert.deepEqual(await entregarPresupuesto(CONVERSACION), { entregado: false, sigueElAsistente: null }, "ya no queda nada para mandar");
+});
+
+const marcas = (e: ReturnType<typeof escenario>) =>
+  e.pedidos.filter((p) => p.tabla === "messages" && p.metodo === "POST").map((p) => (cuerpoDe(p).metadata as Record<string, unknown>) ?? {});
+
+test("la marca «salió al escribir» va en el documento y los adjuntos que dispara un mensaje; con el botón, no", async (t) => {
+  const adjuntos = [{ path: "presupuesto-x/1.jpg", nombre: "foto.jpg" }];
+  const porMensaje = escenario(t, DE_UNA_PERSONA);
+  porMensaje.presupuesto.adjuntos = adjuntos;
+  await entregarPresupuesto(CONVERSACION);
+  assert.equal(marcas(porMensaje).length, 2);
+  for (const m of marcas(porMensaje)) assert.deepEqual([m.presupuesto_al_escribir, m.budget_id], [true, PRESUPUESTO]);
+  t.mock.restoreAll();
+  const conBoton = escenario(t, DE_UNA_PERSONA);
+  await cargar();
+  assert.deepEqual(marcas(conBoton), [{ budget_id: PRESUPUESTO }]);
+});
+
+/** El documento ya había salido por este chat y el servidor se cortó antes de terminar. */
+const CORTADO: ReglaFetch[] = [
+  { tabla: "marketing_budgets", metodo: "PATCH", cuando: (p) => p.url.searchParams.get("envio_reservado_at") === "is.null", filas: [] },
+  { tabla: "messages", metodo: "GET", cuando: (p) => p.url.searchParams.get("metadata->>budget_id") === `eq.${PRESUPUESTO}`, filas: [{ created_at: new Date(Date.now() - 19 * 60_000).toISOString(), conversation_id: CONVERSACION }] },
+];
+function cortado(t: TestContext, chat: Chat) {
+  const e = escenario(t, chat, { reglas: CORTADO });
+  e.presupuesto.envio_reservado_at = new Date(Date.now() - 20 * 60_000).toISOString();
+  return e;
+}
+
+test("corte después de salir, pausado por la captación: el chat vuelve al asistente y contesta este mensaje", async (t) => {
+  const e = cortado(t, { ...PAUSADO_POR_CAPTACION, last_message_at: "2026-12-25T10:00:00.000Z" });
+  assert.deepEqual(await entregarPresupuesto(CONVERSACION), { entregado: false, sigueElAsistente: true });
+  assert.equal(e.cuenta.documentos, 0, "no sale de nuevo");
+  assert.equal(e.presupuesto.estado, "enviado");
+  assert.deepEqual([e.chat.ai_enabled, e.chat.status], [true, "en_conversacion"]);
+  assert.equal(e.chat.last_message_at, "2026-12-25T10:00:00.000Z", "no baja en la lista a la hora del envío viejo");
+});
+
+test("corte después de salir, tomado: sigue la persona", async (t) => {
+  const e = cortado(t, DE_UNA_PERSONA);
+  await assert.rejects(entregarPresupuesto(CONVERSACION), (err: unknown) => err instanceof PresupuestoYaSalio && err.marcado && err.sigueElAsistente === false);
+  assert.deepEqual(e.chat, DE_UNA_PERSONA);
+  assert.equal(e.cuenta.documentos, 0);
 });
 
 test("si la base no confirma con quién quedó, no se da por hecho que sigue el asistente", async (t) => {

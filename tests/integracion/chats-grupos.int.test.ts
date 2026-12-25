@@ -74,6 +74,9 @@ before(async () => {
     await sembrar(p, "operador", { cambios: interesado("operador", 5) });
     await sembrar(p, "revisado", { cambios: interesado("revision_captado", 5) });
     await sembrar(p, "interes-viejo", { cambios: interesado("operador", 31 * 24) });
+    // Interesados que ya decidiste: no son prioritarios.
+    await sembrar(p, "interesado-captado", { cambios: `${interesado("operador", 5)}, capture_state = 'captado', captured_at = '${hace(1)}'` });
+    await sembrar(p, "interesado-perdido", { cambios: `${interesado("pidio_presupuesto", 5)}, capture_state = 'perdido'` });
     await sembrar(p, "vos-12-dias", { hace: 12 * 24 + 1, ia: false });
     await sembrar(p, "ia-12-dias", { hace: 12 * 24 + 1 });
     await sembrar(p, "vos-31-dias", { hace: 31 * 24, ia: false });
@@ -179,6 +182,29 @@ test("contestar saca a la persona en la siguiente lectura, de la fila y de la ci
     const luego = await leer();
     assert.ok(!luego.quienes.has(contacto), caso);
     assert.equal(luego.conteo, previo.conteo - 1, caso);
+  }
+});
+
+test("tu mensaje que Meta avisa «fallido» devuelve a la persona a Prioritarios; un envío de campaña, no", async () => {
+  for (const p of SLUGS_PERFIL) {
+    const guardar = async (chat: string, cambios: Record<string, unknown>) => {
+      const { error } = await db().from("messages").insert({ conversation_id: chat, sender_type: "admin", direction: "saliente", origin: "atencion_humana", body: "Te cuento", delivery_status: "enviado", metadata: {}, ...cambios });
+      if (error) throw new Error(error.message);
+    };
+    const motivoDe = async (contacto: string) => (olvidarCifras(), (await todas(p, "grupo=prioritarios")).filas.filter((f) => f.contactId === contacto).map((f) => f.motivo));
+    const { chat, contacto } = await sembrar(p, "fallido", { ia: false });
+    await guardar(chat, { external_message_id: `wamid.falla-${p}` });
+    assert.deepEqual(await motivoDe(contacto), [], `${p}: contestado`);
+    // El aviso llega después: cambia la fila y no inserta nada, así que la última palabra sigue siendo tuya.
+    sql(`update public.messages set delivery_status = 'fallido' where external_message_id = 'wamid.falla-${p}'`);
+    assert.deepEqual(await motivoDe(contacto), ["Tu mensaje no salió"], p);
+    await guardar(chat, {});
+    assert.deepEqual(await motivoDe(contacto), [], `${p}: salió otro`);
+
+    const campana = await sembrar(p, "campana-fallida", { ia: false });
+    await guardar(campana.chat, { sender_type: "agente_ia", origin: "inicio_campana", delivery_status: "fallido" });
+    await guardar(campana.chat, { metadata: { campaign_id: "x" }, delivery_status: "fallido" });
+    assert.deepEqual(await motivoDe(campana.contacto), [], `${p}: campaña`);
   }
 });
 

@@ -81,7 +81,7 @@ export default async function PidePresupuestoPage(props: { searchParams: Promise
         <div>
           <p className="text-xs uppercase tracking-wider text-gold-700">Trabajo diario</p>
           <h1 className="text-2xl font-semibold text-slate-900">Pide presupuesto</h1>
-          <p className="text-sm text-slate-600">Prometimos el presupuesto en menos de 24 h. Al cargarlo se envía en el momento o el día y la hora que elijas (hora de Buenos Aires); si la ventana está cerrada se avisa con la plantilla. Después sigue el asistente, salvo que el chat lo atiendas vos.</p>
+          <p className="text-sm text-slate-600">Prometimos el presupuesto en menos de 24 h. Al cargarlo se envía en el momento o el día y la hora que elijas (hora de Buenos Aires); si la ventana está cerrada se avisa con la plantilla. Después sigue el asistente, salvo que hayas tomado el chat.</p>
         </div>
         <nav className="flex gap-2 text-sm" aria-label="Filtro">
           <Link href="/panel/marketing/presupuestos" aria-current={ver === "abiertos" ? "page" : undefined} className={`tactil inline-flex items-center rounded-lg px-3 ${ver === "abiertos" ? "bg-slate-900 text-gold-100" : "border border-slate-300 bg-white"}`}>Abiertos</Link>
@@ -159,7 +159,7 @@ export default async function PidePresupuestoPage(props: { searchParams: Promise
               </div>
               {b.estado === "listo" && b.envio_programado_at && !b.programado_procesado_at && (
                 <div className="mt-3 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm">
-                  <p className="font-medium text-sky-900">Programado: sale el {describirProgramacion(new Date(b.envio_programado_at))} (hora de Buenos Aires). Si el cliente escribe antes, sale en ese momento. Después sigue el asistente, salvo que el chat lo atiendas vos.</p>
+                  <p className="font-medium text-sky-900">Programado: sale el {describirProgramacion(new Date(b.envio_programado_at))} (hora de Buenos Aires). Si el cliente escribe antes, sale en ese momento. Después sigue el asistente, salvo que hayas tomado el chat.</p>
                   <details className="mt-2">
                     <summary className="tactil inline-flex cursor-pointer items-center text-xs font-medium text-sky-900">Cambiar la hora o mandarlo ya</summary>
                     <div className="mt-2 grid gap-3 sm:grid-cols-2">

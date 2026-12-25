@@ -5,6 +5,11 @@ import { RedSimulada, SIN_PAUSA, crearContacto, crearConversacion, db, esperarAp
 import { entregarPresupuesto } from "@/lib/marketing/presupuestos";
 import { cambiarAtencionDelChat } from "@/lib/atencion/chat";
 import { handleInboundMessage } from "@/lib/inbound";
+import { leerPrioritarios } from "@/lib/chats/prioritarios";
+import { olvidarCifras } from "@/lib/cifras/memoria";
+import { ensureOpportunity } from "@/lib/opportunities";
+import { RUBRO_IDS } from "@/lib/rubros";
+import { sendOutboundMessage } from "@/lib/messaging";
 
 process.env.WHATSAPP_MARKETING_PHONE_NUMBER_ID = "100000000000003";
 process.env.WHATSAPP_MARKETING_ACCESS_TOKEN = "token-de-prueba";
@@ -24,14 +29,15 @@ before(async () => {
 after(() => red.restaurar());
 
 async function caso(previo: Record<string, unknown>) {
-  const c = await crearContacto({ area: "marketing" });
+  const c = await crearContacto({ area: "marketing", rubroId: RUBRO_IDS.marketing });
   const conv = await crearConversacion(c.id, { area: "marketing", aiEnabled: true });
   const s = db();
   const u = await s.from("conversations").update(previo).eq("id", conv);
   assert.equal(u.error, null);
   const b = await s.from("marketing_budgets").insert({ contact_id: c.id, conversation_id: conv, detalle_pedido: "x", estado: "listo", archivo_path: "x/1.pdf", archivo_nombre: "p.pdf", listo_at: new Date().toISOString() }).select("id").single();
   assert.equal(b.error, null);
-  return { conv, phone: c.phone as string };
+  await ensureOpportunity({ contactId: c.id, conversationId: conv });
+  return { conv, phone: c.phone as string, budget: (b.data as any).id as string };
 }
 const leer = async (id: string) => (await db().from("conversations").select("ai_enabled, status, human_takeover_at, last_message_at").eq("id", id).single()).data as any;
 
@@ -88,4 +94,49 @@ test("recepcion sin tocar: pausado sin hora, el asistente queda encendido", asyn
   console.log("RESPUESTA pausado", JSON.stringify(await llega(phone)));
   assert.equal(red.enviosA(phone)[0].type, "document");
   assert.equal((await leer(conv)).ai_enabled, true);
+});
+
+const TOMADO = () => ({ ai_enabled: false, status: "requiere_atencion_humana", human_takeover_at: new Date().toISOString() });
+const PREGUNTA = "¿Me explicás cómo sigue y cuánto tarda?";
+const escribe = (phone: string) => handleInboundMessage({ area: "marketing", channelType: "whatsapp", externalUserId: phone, phone, body: PREGUNTA, externalMessageId: `wamid.${Math.random()}` });
+async function prioritario(conv: string) {
+  olvidarCifras();
+  return (await leerPrioritarios("marketing")).filas.filter((f) => f.conversationId === conv);
+}
+
+test("chat tomado, presupuesto listo y pregunta: la persona queda en Prioritarios hasta que le contestás", async () => {
+  const { conv, phone } = await caso(TOMADO());
+  await escribe(phone);
+  assert.deepEqual(red.enviosA(phone).map((e) => e.type), ["document"]);
+  const filas = await prioritario(conv);
+  assert.deepEqual(filas.map((f) => [f.motivo, f.detalle, f.atiende]), [["Te escribió y salió el presupuesto: contestale vos", `«${PREGUNTA}»`, "vos"]]);
+  const { data } = await db().from("messages").select("created_at").eq("conversation_id", conv).eq("direction", "entrante").single();
+  assert.equal(Date.parse(filas[0].desde!), Date.parse((data as any).created_at), "desde que te escribió");
+  await sendOutboundMessage({ conversationId: conv, senderType: "admin", body: "Tarda dos semanas." });
+  assert.deepEqual(await prioritario(conv), []);
+});
+test("lo mismo, y sale también si se lo devolvés al asistente; dado por perdido, tampoco está", async () => {
+  const { conv, phone } = await caso(TOMADO());
+  await escribe(phone);
+  assert.equal((await prioritario(conv)).length, 1);
+  await cambiarAtencionDelChat(db() as any, conv, "ia");
+  assert.deepEqual(await prioritario(conv), []);
+  await db().from("conversations").update(TOMADO()).eq("id", conv);
+  assert.equal((await prioritario(conv)).length, 1);
+  await db().from("opportunities").update({ capture_state: "perdido" }).eq("conversation_id", conv);
+  assert.deepEqual(await prioritario(conv), []);
+});
+test("corte después de salir: la recuperación devuelve el chat pausado al asistente y no pisa uno tomado", async () => {
+  for (const [previo, sigue] of [[{ ...TOMADO(), human_takeover_at: null }, true], [TOMADO(), false]] as const) {
+    const { conv, phone, budget } = await caso(previo);
+    const hace = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+    await db().from("marketing_budgets").update({ envio_reservado_at: hace(20) }).eq("id", budget);
+    const m = await db().from("messages").insert({ conversation_id: conv, sender_type: "admin", direction: "saliente", origin: "atencion_humana", body: "doc", metadata: { budget_id: budget }, created_at: hace(19) });
+    assert.equal(m.error, null);
+    const r: any = await escribe(phone);
+    assert.deepEqual(red.enviosA(phone), [], "no sale de nuevo");
+    assert.equal(((await db().from("marketing_budgets").select("estado").eq("id", budget).single()).data as any).estado, "enviado");
+    assert.equal((await leer(conv)).ai_enabled, sigue);
+    assert.equal(r.respuesta.motivo === "chat_tomado", !sigue, "con el chat devuelto, este mensaje lo atiende el asistente");
+  }
 });
