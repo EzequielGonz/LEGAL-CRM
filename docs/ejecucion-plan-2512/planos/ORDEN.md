@@ -24,7 +24,7 @@ Un paso no frena al siguiente entero: cada lote espera solo lo que dice su plano
 
 ## Si se quiere resultado antes
 
-La condición de la etapa 2 (se corta un proveedor y otro sigue sin perder ni repetir) la dan **1-0, 1A, 1B, 1G, 1D y 1C**. Con **1E y 1H** se ve y se decide en la pantalla. Jarvis y el aprendizaje no la frenan.
+La condición de la etapa 2 (se corta un proveedor y otro sigue sin perder ni repetir) la dan **1-0, 1A, 1B, 1G, 1D y 1C** (1C espera además a 2-0, que es corto). Con **1E y 1H** se ve y se decide en la pantalla. Jarvis y el aprendizaje no la frenan.
 
 ## Archivos que pasan de mano en mano
 
