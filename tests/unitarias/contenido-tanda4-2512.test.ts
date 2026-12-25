@@ -183,3 +183,63 @@ test("generar varias: cada una va a Metricool y el resumen separa las que salen 
   assert.match(dicho.text, /salen solas en su fecha: 2\. Guardadas sin salir: 1 \(El calendario está en pausa\)\. Faltan 1/);
   assert.equal(dicho.ok, false);
 });
+
+// ---------------------------------------------------------------- contenido-4 · lo que ya pasó su fecha
+
+import { DELETE as cancelar } from "@/app/api/redes/piezas/[id]/route";
+import { leerPublicaciones, pasoSuFecha } from "@/lib/redes/publicaciones";
+
+const AHORA = new Date("2026-12-25T15:00:00Z");
+/** Una base chica que aplica los filtros de estado, fecha y `proveedor_id` que manda la consulta. */
+function filtrar(filas: any[], q: URLSearchParams): any[] {
+  const valores = (k: string) => q.getAll(k);
+  return filas.filter((f) =>
+    [...valores("estado")].every((v) => (v.startsWith("eq.") ? f.estado === v.slice(3) : v.slice(4, -1).split(",").includes(f.estado))) &&
+    valores("proveedor_id").every((v) => (v === "is.null" ? f.proveedor_id === null : f.proveedor_id !== null)) &&
+    valores("motivo").every((v) => f.motivo === v.slice(3)) &&
+    [...valores("programada_para")].every((v) => {
+      const [op, ...r] = v.split(".");
+      const a = Date.parse(f.programada_para), b = Date.parse(r.join("."));
+      return op === "gt" ? a > b : op === "gte" ? a >= b : op === "lte" ? a <= b : a < b;
+    })
+  );
+}
+
+test("publicaciones: la que ya pasó su fecha no tapa a las próximas ni se da por publicada", async (t) => {
+  const filas = [
+    { id: "vencida", estado: "programada", proveedor_id: "mc-1", motivo: null, programada_para: "2026-12-24T15:00:00Z" },
+    { id: "nunca-llego", estado: "programada", proveedor_id: null, motivo: null, programada_para: "2026-12-24T16:00:00Z" },
+    { id: "proxima", estado: "programada", proveedor_id: "mc-2", motivo: null, programada_para: "2026-12-26T15:00:00Z" },
+    { id: "lista", estado: "lista", proveedor_id: null, motivo: "Falta algo", programada_para: "2026-12-20T15:00:00Z" },
+  ];
+  t.mock.method(globalThis, "fetch", async () => new Response("[]"));
+  const { pedidos } = fetchFalso(t, []);
+  const original = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (u: any, init: any) => {
+    await original(u, init);
+    return Response.json(filtrar(filas, new URL(String(u)).searchParams));
+  });
+  const r = await leerPublicaciones(RUBRO, AHORA);
+  const ids = (x: any[]) => x.map((p) => p.id);
+  assert.deepEqual(ids(r.programadas), ["proxima"]);
+  assert.deepEqual(ids(r.pasaron), ["vencida"]);
+  assert.deepEqual(ids(r.esperan), ["lista", "nunca-llego"]);
+  assert.deepEqual(ids(r.publicadas), []);
+  assert.ok(pedidos.every((p) => p.metodo === "GET" && p.url.searchParams.get("rubro_id") === `eq.${RUBRO}`), "no cambia estados y solo lee este perfil");
+});
+
+test("publicaciones: si la base falla no devuelve una lista vacía", async (t) => {
+  fetchFalso(t, [{ tabla: "content_pieces", falla: {} }]);
+  await assert.rejects(leerPublicaciones(RUBRO, AHORA), /publicaciones/);
+});
+
+test("cancelar una que ya pasó su fecha: no la registra como cancelada ni la borra en Metricool", async (t) => {
+  assert.equal(pasoSuFecha({ estado: "programada", proveedor_id: "mc-1", programada_para: "2026-12-25T15:00:00Z" }, AHORA.getTime()), true);
+  assert.equal(pasoSuFecha({ estado: "programada", proveedor_id: null, programada_para: "2026-12-24T15:00:00Z" }, AHORA.getTime()), false);
+  const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const { pedidos } = fetchFalso(t, [SESION, { tabla: "content_pieces", metodo: "GET", filas: [{ id, rubro_id: RUBRO, canal: "instagram", estado: "programada", proveedor: "metricool", proveedor_id: "mc-1", programada_para: "2020-01-02T15:00:00Z" }] }, politicaCon()], { entorno: ENTORNO, externo: () => new Response("{}") });
+  const r = await llamar((q) => cancelar(q, { params: Promise.resolve({ id }) }), "DELETE", {});
+  assert.equal(r.estado, 409);
+  assert.match(r.cuerpo.error, /puede haber salido/);
+  assert.ok(!pedidos.some((p) => p.metodo === "PATCH" || esMetricool(p)));
+});

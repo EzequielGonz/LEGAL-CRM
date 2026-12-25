@@ -23,9 +23,14 @@ const FORMATO: Record<string, string> = { post: "Posteo", carrusel: "Carrusel", 
 const SIGUE_ALLA = "No se borró en Metricool y va a salir igual. Borrala allá.";
 const TZ = "America/Argentina/Buenos_Aires";
 
+/** En Metricool y con la fecha cumplida: puede haber salido, así que ya no se cancela desde acá. */
+const yaPaso = (p: PiezaCalendario) => p.estado === "programada" && !!p.proveedor_id && !!p.programada_para && new Date(p.programada_para).getTime() <= Date.now();
+
 function estadoVisible(p: PiezaCalendario): { texto: string; clase: string } {
+  if (yaPaso(p)) return { texto: "Sin confirmar", clase: "bg-amber-50 text-amber-800" };
   if (p.estado === "programada" && p.proveedor_id) return { texto: "En Metricool", clase: "bg-emerald-50 text-emerald-800" };
-  if (p.estado === "programada") return { texto: "Programada", clase: "bg-emerald-50 text-emerald-800" };
+  // Guardada con fecha, pero Metricool no la tiene: no sale sola.
+  if (p.estado === "programada") return { texto: "Sin mandar", clase: "bg-amber-50 text-amber-800" };
   if (p.estado === "publicada") return { texto: "Publicada", clase: "bg-slate-100 text-slate-700" };
   if (p.estado === "lista") return { texto: "Espera conexión", clase: "bg-amber-50 text-amber-800" };
   if (p.estado === "retenida") return { texto: "Retenida", clase: "bg-amber-50 text-amber-800" };
@@ -118,6 +123,7 @@ export function CalendarioPublicaciones({ piezas: inicial }: { piezas: PiezaCale
                     </div>
                     <p title={p.titulo || p.texto} className="mt-1 line-clamp-2 text-sm font-medium text-slate-900">{p.titulo || p.texto}</p>
                     {(avisos[p.id] || p.estado === "cancelada") && <p role="alert" className="mt-1 text-xs font-medium text-red-700">{avisos[p.id] || SIGUE_ALLA}</p>}
+                    {p.estado === "programada" && !p.proveedor_id && <p className="mt-1 text-xs text-amber-800">No llegó a Metricool: no sale sola. Cancelala y volvé a programarla.</p>}
                     {p.motivo && !["programada", "cancelada"].includes(p.estado) && <p title={p.motivo} className="mt-1 line-clamp-2 text-xs text-amber-800">{p.motivo}</p>}
                     <div className="mt-2 flex flex-wrap gap-3 text-xs font-medium">
                       <button type="button" onClick={() => setAbierta(abiertaEsta ? null : p.id)} className="text-slate-700 underline underline-offset-2">
@@ -128,7 +134,7 @@ export function CalendarioPublicaciones({ piezas: inicial }: { piezas: PiezaCale
                           Abrir
                         </a>
                       )}
-                      {!["publicada", "publicando", "cancelada"].includes(p.estado) && (
+                      {!["publicada", "publicando", "cancelada"].includes(p.estado) && !yaPaso(p) && (
                         <button type="button" disabled={ocupada === p.id} onClick={() => cancelar(p.id)} className="text-red-700 underline underline-offset-2">
                           {ocupada === p.id ? "Cancelando…" : "Cancelar"}
                         </button>

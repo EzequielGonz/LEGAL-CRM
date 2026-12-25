@@ -3,7 +3,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { politica } from "@/lib/contenido/cola";
 import { borrarEnMetricool } from "@/lib/redes/metricool";
-import { MOTIVO_SIGUE_EN_METRICOOL } from "@/lib/redes/publicaciones";
+import { MOTIVO_SIGUE_EN_METRICOOL, pasoSuFecha } from "@/lib/redes/publicaciones";
 import { respuestaErrorInterno, TEXTO_ERROR_GENERICO } from "@/lib/error-publico";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
@@ -20,7 +20,7 @@ export async function DELETE(request: Request, props: { params: Promise<{ id: st
   if (!auth.ok) return auth.response;
   if (!/^[0-9a-f-]{36}$/i.test(params.id)) return NextResponse.json({ error: "Pieza no válida." }, { status: 400 });
   const s = createAdminClient();
-  const leida = await s.from("content_pieces").select("id, rubro_id, canal, estado, proveedor, proveedor_id").eq("id", params.id).maybeSingle();
+  const leida = await s.from("content_pieces").select("id, rubro_id, canal, estado, proveedor, proveedor_id, programada_para").eq("id", params.id).maybeSingle();
   // 19/12: una falla de la base no se informa como «no existe».
   if (leida.error) return respuestaErrorInterno(leida.error, "redes/piezas leer");
   const p = leida.data;
@@ -29,6 +29,7 @@ export async function DELETE(request: Request, props: { params: Promise<{ id: st
   // «incierta»: Metricool ya pudo haberla programado y su id solo quedó en el motivo (sin proveedor_id no se
   // puede borrar allá). Cancelarla pisaría ese motivo y la publicación saldría igual, liberando cupo y horario.
   if (p.estado === "incierta") return NextResponse.json({ error: "Esta pieza quedó en estado incierto: revisala en Metricool (borrala allá si hace falta) antes de cancelar." }, { status: 409 });
+  if (pasoSuFecha(p)) return NextResponse.json({ error: "Ya pasó su fecha y puede haber salido: revisala en la red o en Metricool." }, { status: 409 });
   let enMetricool: boolean | null = null;
   if (p.proveedor === "metricool" && p.proveedor_id) {
     const freno = respuestaDiferidoFrenado("cancelar la publicación");

@@ -119,3 +119,18 @@ test("apagar «Publicar solo»: el aviso no dice que nada sale si quedan en Metr
   await h.clic("Guardar");
   assert.match(h.alerta(), /4 publicaciones ya están en Metricool y van a salir igual/);
 });
+
+// ---------------------------------------------------------------- contenido-4 · lo que ya pasó su fecha
+
+test("calendario: la que ya pasó su fecha figura sin confirmar y no se puede cancelar", async (t) => {
+  const h = await abrir(t, calendario([{ ...PIEZA, programada_para: "2020-01-02T15:00:00Z" }]), () => ({}));
+  assert.match(h.texto(), /Sin confirmar/);
+  assert.doesNotMatch(h.texto(), /En Metricool|Publicada/);
+  assert.equal(h.boton("Cancelar"), undefined);
+});
+
+test("calendario: la que tiene fecha pero no llegó a Metricool lo dice", async (t) => {
+  const h = await abrir(t, calendario([{ ...PIEZA, proveedor_id: null }]), () => ({}));
+  assert.match(h.texto(), /Sin mandar.*no sale sola/);
+  assert.ok(h.boton("Cancelar"));
+});

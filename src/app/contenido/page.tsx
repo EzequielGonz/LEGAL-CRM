@@ -154,7 +154,7 @@ export default async function ContenidoPage(props: { searchParams: Promise<{ per
                     {CANAL_LABEL[x.canal] ?? x.canal} · {x.formato} · {x.titulo ?? x.texto.slice(0, 80)}
                   </span>
                   <span className="shrink-0 text-xs text-slate-600">
-                    {ESTADO_LABEL[x.estado] ?? x.estado} · {fecha(x.programada_para, x.zona_horaria)}
+                    {x.estado === "programada" && !x.proveedor_id ? "Sin mandar a Metricool" : (ESTADO_LABEL[x.estado] ?? x.estado)} · {fecha(x.programada_para, x.zona_horaria)}
                   </span>
                 </li>
               ))}
