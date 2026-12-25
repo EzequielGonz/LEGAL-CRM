@@ -11,8 +11,7 @@ import { logOpportunityEvent } from "@/lib/opportunities";
 import { registrarDetencion } from "@/lib/captacion";
 import { DETENTION_LABEL } from "@/lib/detention";
 import { anotar, exigir } from "@/lib/base/resultado";
-import { descarteDe } from "@/lib/hoy/descartes";
-import { pideOrigenOBajaDeDatos } from "@/lib/agentes/automaticos";
+import { puedePedirBaja } from "@/lib/hoy/baja";
 import { decidirCaida } from "@/lib/seguimiento/caidos";
 import { CLAVE_CAIDOS, datosDeFila, leerCandidatas } from "@/lib/seguimiento/caidos-motor";
 import { puntajeDeInteres } from "@/lib/atencion/interes";
@@ -332,7 +331,8 @@ async function volvioAPedirLaBaja(s: Db, contactId: string, desde: string): Prom
     await s.from("messages").select("body").in("conversation_id", conversaciones.map((c) => c.id)).eq("direction", "entrante").gt("created_at", desde).order("created_at", { ascending: false }).limit(500),
     "leer lo que escribió después"
   );
-  return (mensajes ?? []).some((m) => pideOrigenOBajaDeDatos(m.body) === "baja" || descarteDe(m.body)?.clave === "no_escribir");
+  // Alcanza con la sospecha: ante la duda no se levanta la detención.
+  return (mensajes ?? []).some((m) => puedePedirBaja(m.body));
 }
 
 /**

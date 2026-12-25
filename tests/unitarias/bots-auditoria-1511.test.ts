@@ -132,7 +132,9 @@ test("revisión: casos que encontraron los revisores", () => {
   for (const t of ["quiero morirme", "me mato", "ojalá me muera", "no vale la pena vivir", "me voy a tirar de un puente"]) assert.ok(esCrisis(t), t);
   for (const t of ["no quiero vivir en esa zona", "no quiero seguir viviendo con mi ex", "matarme de risa", "me quiero morir de la verguenza", "me mato trabajando"]) assert.ok(!esCrisis(t), t);
   for (const t of ["mi jefe es un hdp", "no me molestes ahora, estoy trabajando, escribime mañana", "dejá de molestar a mi hijo"]) assert.ok(!esEnojoConNosotros(t), t);
-  for (const t of ["dejame de joder", "andate a la mierda", "son unos hijos de puta"]) assert.ok(esEnojoConNosotros(t), t);
+  for (const t of ["dejame de joder", "andate a la mierda"]) assert.ok(esEnojoConNosotros(t), t);
+  // 25/12: suelto puede ser del jefe o de la ART («¿qué te pasó?» «son unos…»): lo lee el bot, que ve la charla.
+  assert.ok(!esEnojoConNosotros("son unos hijos de puta"));
   for (const t of ["Sí, me interesa, pero no tengo tiempo hoy", "si, dale. no hace falta que sea hoy"]) assert.deepEqual(aceptacionReal(t), { ok: true }, t);
   for (const t of ["¿qué necesito para el reclamo?", "¿puedo pagar en 12 cuotas?"]) assert.equal((aceptacionReal(t) as any).motivo, "pregunta_sin_aceptacion", t);
   for (const t of ["30 mil pesos", "cuarenta y cinco mil", "veinte lucas", "son 30.000", "el treinta por ciento", "cien dólares"]) assert.ok(!validarTextoSalida(t).ok, t);
