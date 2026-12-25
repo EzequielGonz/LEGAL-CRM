@@ -34,6 +34,7 @@ import {
   revertirAplicacion,
 } from "@/lib/laboratorio/servicio";
 import { botsDeBase, cambiarInstrucciones, volverInstrucciones } from "@/lib/laboratorio/bot-base";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -133,6 +134,8 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ error: "Pedido no válido." }, { status: 400 });
   const accion = typeof body.accion === "string" ? body.accion : "";
+  const freno = ["aplicar_version", "aplicar_rol", "volver_atras", "crear_ab", "cortar_ab", "instrucciones_bot", "volver_instrucciones", "modelo_version"].includes(accion) ? respuestaDiferidoFrenado("cambiar el bot que contesta") : null;
+  if (freno) return freno;
   // Quién hizo el cambio: la sesión (id corto, no es un dato personal); si no hay, «panel».
   const actor = auth.session?.sid ? `panel:${String(auth.session.sid).slice(0, 8)}` : "panel";
   const texto = (v: unknown) => (typeof v === "string" ? v : "");

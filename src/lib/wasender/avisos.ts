@@ -1,6 +1,7 @@
 import type { Area } from "@/lib/supabase/database.types";
 import { sendWhatsAppText } from "@/lib/whatsapp/client";
 import { destinoAviso } from "@/lib/wasender/equivalencias";
+import { exigirSalida } from "@/lib/entorno/salidas";
 import { enviarPorWasender, LineaWasenderNoDisponible } from "@/lib/wasender/envio";
 
 /**
@@ -11,6 +12,7 @@ import { enviarPorWasender, LineaWasenderNoDisponible } from "@/lib/wasender/env
  * exactamente como antes.
  */
 export async function enviarAvisoInterno(area: Area, telefono: string, texto: string): Promise<void> {
+  exigirSalida("whatsapp", telefono);
   const destino = await destinoAviso(area).catch((err) => {
     console.error("[avisos] No se pudo decidir por dónde sale el aviso; sale por Meta como siempre:", err);
     return { proveedor: "meta" } as const;

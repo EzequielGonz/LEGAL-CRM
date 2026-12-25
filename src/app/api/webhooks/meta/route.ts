@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { quarantineWebhook, readRawJson, verifyMetaSignature } from "@/lib/webhooks/security";
 import { processMetaPayload } from "@/lib/webhooks/process";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 // El turno del agente (herramientas + IA, y en Marketing el análisis al aceptar) puede pasar los 10 s.
@@ -27,6 +28,9 @@ export async function GET(request: Request) {
 // Mensajes entrantes de Instagram/Messenger (misma verificación de firma).
 // ---------------------------------------------------------------------
 export async function POST(request: Request) {
+  const freno = respuestaDiferidoFrenado("recibir mensajes reales");
+  // Todavía no se comprobó quién llama: se rechaza sin explicar nada.
+  if (freno) return new Response(null, { status: freno.status });
   const { raw, json: payload } = await readRawJson(request);
   const signature = verifyMetaSignature(raw, request.headers.get("x-hub-signature-256"));
 

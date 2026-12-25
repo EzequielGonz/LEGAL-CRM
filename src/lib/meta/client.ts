@@ -1,4 +1,5 @@
 import type { Area } from "@/lib/supabase/database.types";
+import { exigirSalida } from "@/lib/entorno/salidas";
 
 const GRAPH_VERSION = "v21.0";
 /** Tiempo máximo de un envío a Meta (holgado: un envío normal tarda menos de 2 s). */
@@ -19,6 +20,7 @@ export async function sendMetaMessage(
   recipientId: string,
   body: string
 ) {
+  exigirSalida("meta", recipientId);
   const token = pageTokenFor(area);
   const endpoint =
     platform === "instagram"

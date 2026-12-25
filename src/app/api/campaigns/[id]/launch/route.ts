@@ -7,6 +7,7 @@ import { conOlvido } from "@/lib/cifras/servidor";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { esUuid } from "@/lib/rutas/comprobar";
 import { controlPerfilCampana, perfilDelPedido } from "@/lib/campanas/perfil-campana";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 // 22/11: al lanzar o reanudar una campaña de Jurídico se reordena la cola por gravedad (con presupuesto de 20 s).
 export const maxDuration = 60;
@@ -15,6 +16,8 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("lanzar la campaña");
+  if (freno) return freno;
   if (!esUuid(params.id)) return NextResponse.json({ error: "Campaña no válida." }, { status: 400 });
   // 11/12 (Dirección): solo se lanza una campaña del perfil desde el que se pide.
   const cuerpo = await request.json().catch(() => ({}));

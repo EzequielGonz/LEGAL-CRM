@@ -4,11 +4,14 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import type { Area } from "@/lib/supabase/database.types";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export async function POST(request: Request, props: { params: Promise<{ area: string }> }) {
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("cambiar el agente del bot");
+  if (freno) return freno;
   // 10/12 (orden 18): Penal no se archiva; su agente se sigue viendo y editando (hoy no tiene línea de Meta).
   // 25/12: las cinco áreas; antes Coberturas, Autos 0 km y Marketing se rechazaban y no se podía guardar nada.
   if (!Object.hasOwn(AREA_TO_RUBRO_ID, params.area)) {

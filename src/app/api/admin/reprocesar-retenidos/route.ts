@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { processMetaPayload, processWhatsAppPayload } from "@/lib/webhooks/process";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { mensajeVisible, respuestaErrorInterno } from "@/lib/error-publico";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,8 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("reprocesar mensajes reales");
+  if (freno) return freno;
 
   const supabase = createAdminClient();
 

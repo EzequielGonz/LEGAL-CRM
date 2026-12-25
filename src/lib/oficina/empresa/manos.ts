@@ -98,9 +98,9 @@ export const MANOS: Record<AccionEjecutable, Mano> = {
     nombre: "Mano del bot",
     cargo: "gerente-bots",
     estado: "enganche",
-    donde: "src/lib/cerebro/manos/bot-servidor.ts (activa la versión candidata solo si ganó la evaluación, con exigirArnes, y vuelve sola atrás). Las candidatas las propone el Departamento de Bots. Hoy corre con las órdenes del orquestador; falta enchufarla a esta puerta.",
+    donde: "src/lib/cerebro/manos/bot-servidor.ts (deja la versión que ganó la evaluación, o la vuelta atrás, como propuesta en la columna de decisiones del dueño). Nunca cambia el bot: se activa a mano en el Laboratorio.",
     conArnes: true,
-    comoSeDeshace: "Se vuelve a la versión anterior del bot.",
+    comoSeDeshace: "No hay nada que deshacer: es una propuesta y el bot sigue igual.",
   },
   publicar_codigo: {
     accion: "publicar_codigo",

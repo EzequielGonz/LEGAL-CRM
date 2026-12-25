@@ -28,6 +28,7 @@ import { avisarAtrasoDeLatido, avisarFallasDelSistema, avisarLatidoFallido } fro
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { dispararEntrenamiento } from "@/lib/agentes/entrenamiento-latido";
 import { tocaCorrer } from "@/lib/agentes/entrenamiento-semanal";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 // El análisis de negocios (descargar la web + IA) necesita más de los 10s por defecto.
 export const maxDuration = 120;
@@ -57,6 +58,9 @@ export async function POST(request: Request) {
   if (!isAuthorized(request)) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
+
+  const freno = respuestaDiferidoFrenado("correr las tareas programadas");
+  if (freno) return freno;
 
   const inicio = Date.now();
   // 12/12 (dueño: «que trabajen 24/7»): en punto y a la media, el latido despierta a la empresa de agentes.

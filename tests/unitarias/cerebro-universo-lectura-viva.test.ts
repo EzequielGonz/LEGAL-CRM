@@ -17,7 +17,7 @@ const T0 = Date.parse("2026-12-25T15:00:00Z");
 const MIN = 60_000;
 const css = readFileSync("src/app/cerebro/universo.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
-const base = { ordenes: [], votos: [], arnesRubro: null, acciones: [], bitacora: [], inicioDia: "2026-12-25T03:00:00Z" };
+const base = { ordenes: [], votos: [], arnesRubro: null, acciones: [], bitacora: [], inicioDia: "2026-12-25T03:00:00Z", ahora: new Date("2026-12-25T15:00:00Z") };
 const BUENO = armarUniverso(base);
 /** Lo que contesta el servidor, también con 200, cuando no pudo leer nada de la base. */
 const CAIDO = armarUniverso({ ...base, ordenes: null, votos: null, acciones: null, bitacora: null });
@@ -189,7 +189,7 @@ test("si todavía no se pudo leer nunca, lo dice y no inventa una hora", () => {
 });
 
 test("la pantalla: hora de lectura arriba y las últimas órdenes debajo del mapa, antes de «Quién sabe qué»", () => {
-  const vacio = armarUniverso({ ordenes: [], votos: [], arnesRubro: null, acciones: null, bitacora: null, inicioDia: "2026-12-25T03:00:00Z" });
+  const vacio = armarUniverso({ ordenes: [], votos: [], arnesRubro: null, acciones: null, bitacora: null, inicioDia: "2026-12-25T03:00:00Z", ahora: new Date("2026-12-25T15:00:00Z") });
   const html = renderToStaticMarkup(React.createElement(UniversoCerebro, { inicial: vacio, ahora: "2026-12-25T15:00:00.000Z" }));
   const lugar = (s: string) => {
     const i = html.indexOf(s);

@@ -8,6 +8,7 @@ import { SCRIPT_MODO } from "@/lib/modo";
 import { SCRIPT_PRIMERA_ENTRADA } from "@/lib/primera-carga";
 import { RecordarPerfil } from "@/components/perfiles/recordar-perfil";
 import { AyudaGlobal } from "@/components/ayuda/ayuda-global";
+import { MarcaEntorno } from "@/components/ui/marca-entorno";
 
 // Fuentes autoalojadas por Next (16/10). 10/12 · retoque visual (plan C): de cinco familias a las
 // dos de siempre. Inter Tight (variable, todos los pesos) para toda la operación y Playfair Display
@@ -71,6 +72,8 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: SCRIPT_PRIMERA_ENTRADA }} />
       </head>
       <body className="antialiased">
+        {/* 25/12 (etapa 0B): solo en la preview o en un ensayo; en producción no agrega nada. */}
+        <MarcaEntorno />
         {children}
         {/* 4/12: recuerda el perfil de la pantalla que se está mostrando (no el de una precarga). */}
         <Suspense fallback={null}>

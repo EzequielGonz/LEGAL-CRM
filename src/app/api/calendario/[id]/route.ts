@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { anotar } from "@/lib/base/resultado";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,8 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("cambiar el calendario de contacto");
+  if (freno) return freno;
   const body = await request.json().catch(() => ({}));
   if (body?.archive !== true) {
     return NextResponse.json({ error: "Solo se puede archivar una excepción." }, { status: 400 });

@@ -5,6 +5,7 @@ import { esInformeDeEmpresa, filaATareaOficina, leerRecorrido, puedeAprobar, res
 import { COLUMNAS_OFICINA, ejecutarConGemini, leerTareaOficina } from "@/lib/oficina/servidor";
 import { motorDeRequest } from "@/lib/ia/motor";
 import { taparClavesProfundo } from "@/lib/seguridad/claves";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 // «Que lo haga Gemini» (POST) puede correr hasta 101 respuestas en tandas: el plazo largo que ya usa el laboratorio.
@@ -45,6 +46,8 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
   const { id } = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("decidir sobre una tarea");
+  if (freno) return freno;
   if (!UUID.test(id)) return NextResponse.json({ error: "Tarea no válida." }, { status: 400 });
   const v = validarDecision(await request.json().catch(() => ({})));
   if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
@@ -115,6 +118,8 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   if (!UUID.test(id)) return NextResponse.json({ error: "Tarea no válida." }, { status: 400 });
   const body = await request.json().catch(() => ({}));
   if (body?.accion !== "gemini") return NextResponse.json({ error: "Acción no válida." }, { status: 400 });
+  const freno = respuestaDiferidoFrenado("encargarle la tarea a Gemini");
+  if (freno) return freno;
   // 11/12 (ORDENES 19): con «Usar Claude» prendido en la Oficina, la arena la corre Claude (su tope y su gasto).
   const motor = await motorDeRequest(request, body, "oficina");
   if (motor.motor === null) return NextResponse.json({ error: motor.aviso }, { status: 503 });

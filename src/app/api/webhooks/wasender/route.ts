@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { procesarWebhook } from "@/lib/wasender/entrada";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 // El turno del bot (herramientas + IA) puede pasar los 10 s, igual que en el webhook de Meta.
@@ -15,6 +16,9 @@ export const maxDuration = 60;
  * Vercel).
  */
 export async function POST(request: Request) {
+  const freno = respuestaDiferidoFrenado("recibir mensajes reales");
+  // Todavía no se comprobó quién llama: se rechaza sin explicar nada.
+  if (freno) return new Response(null, { status: freno.status });
   const lineaId = new URL(request.url).searchParams.get("linea") ?? "";
   const raw = await request.text();
   let payload: unknown = null;

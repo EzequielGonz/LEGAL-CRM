@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Area } from "@/lib/supabase/database.types";
 import { cifrar, claveCifradoLista } from "@/lib/wasender/cifrado";
+import { CODIGO_DIFERIDO, motivoDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { frenarSalida } from "@/lib/entorno/salidas";
 import { actualizarWebhook, conectarLinea, crearLinea as crearEnWasender, desconectarLinea, obtenerQr, verLinea, WasenderError, type ClienteDeps } from "@/lib/wasender/cliente";
 import { qrComoImagen } from "@/lib/wasender/qr";
 import { esNumeroDeMeta, pideQr, puedeHabilitar, requiereRevincular, telefonoValido, ultimosDigitos } from "@/lib/wasender/reglas";
@@ -125,12 +127,22 @@ export class ErrorLinea extends Error {
   }
 }
 
+/**
+ * 25/12: fuera de producción no se crean, conectan ni desvían líneas. Va antes de tocar la base, que la preview
+ * comparte: si no, quedaría anotado como hecho (o como error) algo que no pasó.
+ */
+function exigirLineaReal(destino: string, env: Record<string, string | undefined>) {
+  const freno = frenarSalida("wasender", destino, env);
+  if (freno) throw new ErrorLinea(freno.mensaje, 409, "entorno_de_prueba");
+}
+
 export async function crearLinea(
   datos: { rubroId: string; area: Area; nombre: string; telefono: string; confirmaFueraDeMeta?: boolean },
   deps: ClienteDeps & { supabase?: Db } = {}
 ): Promise<LineaVista> {
   const supabase = deps.supabase ?? createAdminClient();
   const env = deps.env ?? process.env;
+  exigirLineaReal(datos.telefono, env);
   const nombre = (datos.nombre ?? "").trim().slice(0, 80);
   if (!nombre) throw new ErrorLinea("Poné un nombre para la línea.");
   const telefono = telefonoValido(datos.telefono);
@@ -268,6 +280,7 @@ export async function estadoYQr(lineaId: string, deps: ClienteDeps & { supabase?
 export async function recibirAqui(lineaId: string, deps: ClienteDeps & { supabase?: Db } = {}): Promise<EstadoConQr> {
   const supabase = deps.supabase ?? createAdminClient();
   const env = deps.env ?? process.env;
+  exigirLineaReal(lineaId, env);
   const fila = await cargar(lineaId, supabase);
   if (!fila) throw new ErrorLinea("Línea no encontrada.", 404);
   if (fila.archivada_at) throw new ErrorLinea("La línea está archivada.");
@@ -292,6 +305,7 @@ export async function recibirAqui(lineaId: string, deps: ClienteDeps & { supabas
 /** Pide a Wasender conectar la línea (genera el QR). */
 export async function conectar(lineaId: string, deps: ClienteDeps & { supabase?: Db } = {}): Promise<EstadoConQr> {
   const supabase = deps.supabase ?? createAdminClient();
+  exigirLineaReal(lineaId, deps.env ?? process.env);
   const fila = await cargar(lineaId, supabase);
   if (!fila) throw new ErrorLinea("Línea no encontrada.", 404);
   if (fila.archivada_at) throw new ErrorLinea("La línea está archivada.");
@@ -308,6 +322,7 @@ export async function conectar(lineaId: string, deps: ClienteDeps & { supabase?:
 
 export async function desconectar(lineaId: string, deps: ClienteDeps & { supabase?: Db } = {}): Promise<LineaVista> {
   const supabase = deps.supabase ?? createAdminClient();
+  exigirLineaReal(lineaId, deps.env ?? process.env);
   const fila = await cargar(lineaId, supabase);
   if (!fila) throw new ErrorLinea("Línea no encontrada.", 404);
   if (!fila.sesion_id) throw new ErrorLinea("La línea no se llegó a crear en Wasender.");
@@ -333,6 +348,15 @@ export async function editarLinea(
   },
   supabase: Db = createAdminClient()
 ): Promise<LineaVista> {
+  // 25/12: la base es la misma, así que producción usaría el cambio al instante. En la preview solo queda libre apagar
+  // (la línea, el bot o los avisos) y el nombre: el límite por día, el modo prueba y el reemplazo cambian qué sale de verdad.
+  const cambiaLoQueSale =
+    [cambios.habilitada, cambios.responde_con_bot, cambios.para_avisos].includes(true) ||
+    [cambios.limite_diario, cambios.modo_prueba, cambios.reemplaza_linea_meta_id].some((v) => v !== undefined);
+  if (cambiaLoQueSale) {
+    const motivo = motivoDiferidoFrenado("cambiar cómo trabaja una línea");
+    if (motivo) throw new ErrorLinea(motivo, 409, CODIGO_DIFERIDO);
+  }
   const fila = await cargar(lineaId, supabase);
   if (!fila) throw new ErrorLinea("Línea no encontrada.", 404);
   if (fila.archivada_at) throw new ErrorLinea("La línea está archivada.");

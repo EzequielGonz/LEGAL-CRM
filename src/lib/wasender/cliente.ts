@@ -10,6 +10,8 @@
  * Ninguna clave se escribe en mensajes de error ni en registros.
  */
 
+import { frenarSalida } from "@/lib/entorno/salidas";
+
 export const WASENDER_API = "https://www.wasenderapi.com/api";
 /** Tiempo máximo de una llamada. Si vence, el resultado es incierto. */
 export const WASENDER_TIMEOUT_MS = 20_000;
@@ -73,13 +75,16 @@ function resumenError(json: any, raw: string): string {
 
 async function llamar(
   ruta: string,
-  { metodo, token, cuerpo }: { metodo: "GET" | "POST" | "PUT" | "DELETE"; token: string; cuerpo?: unknown },
+  { metodo, token, cuerpo, salida = metodo !== "GET" }: { metodo: "GET" | "POST" | "PUT" | "DELETE"; token: () => string; cuerpo?: unknown; salida?: boolean },
   deps: ClienteDeps
 ): Promise<any> {
+  // 25/12: fuera de producción no se manda ni se cambia ninguna línea. Las lecturas (estado, QR) siguen.
+  const freno = salida ? frenarSalida("wasender", (cuerpo as MensajeSaliente | undefined)?.to ?? "línea", deps.env ?? process.env) : null;
+  if (freno) throw new WasenderError(freno.mensaje, 403);
   const fetchImpl: FetchWasender = deps.fetchImpl ?? ((url, init) => fetch(url, init) as unknown as Promise<RespuestaHttp>);
   const res = await fetchImpl(`${WASENDER_API}${ruta}`, {
     method: metodo,
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json" },
+    headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json", Accept: "application/json" },
     body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
     signal: AbortSignal.timeout(WASENDER_TIMEOUT_MS),
   });
@@ -150,7 +155,7 @@ export interface LineaCreada {
 }
 
 export async function crearLinea(d: DatosNuevaLinea, deps: ClienteDeps = {}): Promise<LineaCreada> {
-  const json = await llamar("/whatsapp-sessions", { metodo: "POST", token: tokenDeCuenta(deps.env ?? process.env), cuerpo: cuerpoCrearLinea(d) }, deps);
+  const json = await llamar("/whatsapp-sessions", { metodo: "POST", token: () => tokenDeCuenta(deps.env ?? process.env), cuerpo: cuerpoCrearLinea(d) }, deps);
   const data = json?.data ?? json;
   if (data?.id === undefined || data?.id === null) throw new WasenderError("Wasender no devolvió el identificador de la línea.", null);
   return {
@@ -171,7 +176,7 @@ export interface DetalleLinea {
 }
 
 export async function verLinea(sesionId: string, deps: ClienteDeps = {}): Promise<DetalleLinea> {
-  const json = await llamar(`/whatsapp-sessions/${encodeURIComponent(sesionId)}`, { metodo: "GET", token: tokenDeCuenta(deps.env ?? process.env) }, deps);
+  const json = await llamar(`/whatsapp-sessions/${encodeURIComponent(sesionId)}`, { metodo: "GET", token: () => tokenDeCuenta(deps.env ?? process.env) }, deps);
   const data = json?.data ?? json;
   return {
     estado: normalizarEstado(data?.status),
@@ -188,7 +193,7 @@ export async function actualizarWebhook(sesionId: string, webhookUrl: string, de
     `/whatsapp-sessions/${encodeURIComponent(sesionId)}`,
     {
       metodo: "PUT",
-      token: tokenDeCuenta(deps.env ?? process.env),
+      token: () => tokenDeCuenta(deps.env ?? process.env),
       cuerpo: { webhook_url: webhookUrl, webhook_enabled: true, webhook_events: [...EVENTOS_WEBHOOK] },
     },
     deps
@@ -199,7 +204,7 @@ export async function actualizarWebhook(sesionId: string, webhookUrl: string, de
 export async function conectarLinea(sesionId: string, deps: ClienteDeps = {}): Promise<{ estado: string; qr: string | null }> {
   const json = await llamar(
     `/whatsapp-sessions/${encodeURIComponent(sesionId)}/connect`,
-    { metodo: "POST", token: tokenDeCuenta(deps.env ?? process.env), cuerpo: { linkMethod: "qr" } },
+    { metodo: "POST", token: () => tokenDeCuenta(deps.env ?? process.env), cuerpo: { linkMethod: "qr" } },
     deps
   );
   const data = json?.data ?? json;
@@ -207,18 +212,18 @@ export async function conectarLinea(sesionId: string, deps: ClienteDeps = {}): P
 }
 
 export async function obtenerQr(sesionId: string, deps: ClienteDeps = {}): Promise<string | null> {
-  const json = await llamar(`/whatsapp-sessions/${encodeURIComponent(sesionId)}/qrcode`, { metodo: "GET", token: tokenDeCuenta(deps.env ?? process.env) }, deps);
+  const json = await llamar(`/whatsapp-sessions/${encodeURIComponent(sesionId)}/qrcode`, { metodo: "GET", token: () => tokenDeCuenta(deps.env ?? process.env) }, deps);
   const data = json?.data ?? json;
   return typeof data?.qrCode === "string" ? data.qrCode : null;
 }
 
 export async function desconectarLinea(sesionId: string, deps: ClienteDeps = {}): Promise<void> {
-  await llamar(`/whatsapp-sessions/${encodeURIComponent(sesionId)}/disconnect`, { metodo: "POST", token: tokenDeCuenta(deps.env ?? process.env) }, deps);
+  await llamar(`/whatsapp-sessions/${encodeURIComponent(sesionId)}/disconnect`, { metodo: "POST", token: () => tokenDeCuenta(deps.env ?? process.env) }, deps);
 }
 
 /** Estado de la línea con su propia clave. */
 export async function estadoLinea(apiKey: string, deps: ClienteDeps = {}): Promise<string> {
-  const json = await llamar("/status", { metodo: "GET", token: apiKey }, deps);
+  const json = await llamar("/status", { metodo: "GET", token: () => apiKey }, deps);
   return normalizarEstado(json?.status ?? json?.data?.status);
 }
 
@@ -231,7 +236,8 @@ export async function estaEnWhatsApp(apiKey: string, telefono: string, deps: Cli
   const numero = numeroInternacional(telefono);
   if (!numero) return null;
   try {
-    const json = await llamar(`/on-whatsapp/${encodeURIComponent(numero)}`, { metodo: "GET", token: apiKey }, deps);
+    // Le pasa el número a la línea real: fuera de producción tampoco sale (queda «no se pudo saber»).
+    const json = await llamar(`/on-whatsapp/${encodeURIComponent(numero)}`, { metodo: "GET", token: () => apiKey, salida: true }, deps);
     const existe = json?.data?.exists;
     return typeof existe === "boolean" ? existe : null;
   } catch {
@@ -281,11 +287,11 @@ export async function enviarMensaje(apiKey: string, mensaje: MensajeSaliente, de
   const esperar = deps.esperar ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   let json: any;
   try {
-    json = await llamar("/send-message", { metodo: "POST", token: apiKey, cuerpo: mensaje }, deps);
+    json = await llamar("/send-message", { metodo: "POST", token: () => apiKey, cuerpo: mensaje }, deps);
   } catch (err) {
     if (err instanceof WasenderError && err.status === 429 && err.esperarMs !== null && err.esperarMs <= ESPERA_MAXIMA_REINTENTO_MS) {
       await esperar(err.esperarMs);
-      json = await llamar("/send-message", { metodo: "POST", token: apiKey, cuerpo: mensaje }, deps);
+      json = await llamar("/send-message", { metodo: "POST", token: () => apiKey, cuerpo: mensaje }, deps);
     } else {
       throw err;
     }
@@ -299,7 +305,7 @@ export async function enviarMensaje(apiKey: string, mensaje: MensajeSaliente, de
 export async function descifrarArchivo(apiKey: string, mensaje: { claveId: string; contenido: Record<string, unknown> }, deps: ClienteDeps = {}): Promise<string> {
   const json = await llamar(
     "/decrypt-media",
-    { metodo: "POST", token: apiKey, cuerpo: { data: { messages: { key: { id: mensaje.claveId }, message: mensaje.contenido } } } },
+    { metodo: "POST", token: () => apiKey, salida: false, cuerpo: { data: { messages: { key: { id: mensaje.claveId }, message: mensaje.contenido } } } },
     deps
   );
   const url = json?.publicUrl ?? json?.data?.publicUrl;

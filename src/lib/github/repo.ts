@@ -9,6 +9,7 @@
  * comparaciones, referencias (rama de la sesión y etiqueta de respaldo),
  * fusiones y estados de verificación.
  */
+import { frenarSalida } from "@/lib/entorno/salidas";
 import { RAMA_PRINCIPAL, REPO_DUENO, REPO_NOMBRE } from "@/lib/claude-code/ramas";
 
 const BASE = `https://api.github.com/repos/${REPO_DUENO}/${REPO_NOMBRE}`;
@@ -19,6 +20,9 @@ export const AVISO_SIN_TOKEN_GITHUB = "Falta cargar el token de GitHub del panel
 export function hayTokenGithub(): boolean {
   return Boolean(process.env.GITHUB_TOKEN_PANEL?.trim());
 }
+
+/** El cambio no se mandó a GitHub porque el panel no está en producción (423: bloqueado). */
+const ESTADO_FRENADO = 423;
 
 export class ErrorGithub extends Error {
   constructor(
@@ -33,6 +37,7 @@ export class ErrorGithub extends Error {
 /** Mensaje claro para la pantalla (sin datos del token). */
 export function mensajeErrorGithub(e: unknown): string {
   if (e instanceof ErrorGithub) {
+    if (e.status === ESTADO_FRENADO) return e.message;
     if (e.status === 401) return "GitHub rechazó el token del panel (¿venció o lo revocaron?). Lo renuevan los dueños en Vercel.";
     if (e.status === 403) return "El token del panel no tiene permiso para esto en GitHub (o se alcanzó el límite de pedidos).";
     if (e.status === 404) return "GitHub no encontró eso en el repo.";
@@ -50,6 +55,9 @@ const enlaceSeguro = (v: unknown): string | null => (typeof v === "string" && /^
 const rutaUrl = (ruta: string) => ruta.split("/").map(encodeURIComponent).join("/");
 
 async function gh(camino: string, init: RequestInit & { aceptar?: string } = {}): Promise<{ status: number; datos: any; texto: string }> {
+  // 25/12: leer el repo se puede; crear ramas, escribir, abrir pedidos o fusionar, solo en producción.
+  const freno = (init.method ?? "GET") === "GET" ? null : frenarSalida("github", "repositorio");
+  if (freno) throw new ErrorGithub(ESTADO_FRENADO, freno.mensaje);
   const token = process.env.GITHUB_TOKEN_PANEL?.trim();
   if (!token) throw new ErrorGithub(401, "sin token");
   const r = await fetch(camino.startsWith("https://") ? camino : `${BASE}${camino}`, {

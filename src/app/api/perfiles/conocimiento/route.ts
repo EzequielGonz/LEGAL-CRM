@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { cambiarAsignacion, editarItem, listarItems, resumenConocimiento, RUBROS_CONOCIMIENTO } from "@/lib/conocimiento/panel";
 import type { RubroConocimiento } from "@/lib/conocimiento/seleccion";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +44,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("cambiar el conocimiento del bot");
+  if (freno) return freno;
   const body = await request.json().catch(() => null);
   try {
     if (body?.accion === "asignar") {
