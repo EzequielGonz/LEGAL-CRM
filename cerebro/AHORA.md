@@ -120,6 +120,20 @@ Pendientes de los dueños: reconectar Wasender de Civil y Marketing (QR; Autos y
 
 Detalle: `07-estado-verificado.md` (foto del 20/11), `08-pendientes-y-plan.md` y `HISTORIA.md` › Aprendido del negocio.
 
+## 25/12 08:05 · Claude dirige, cuatro frentes a la vez (orden 41)
+
+| Frente | Equipos | Corrida |
+| --- | --- | --- |
+| Tanda A: mensajes, motor de campañas, candado de la preview, laboratorio | 4 | `wf_3eba890d-300` |
+| Tandas B y C adelantadas: Jarvis, ingreso, Oficina, memoria del Cerebro | 4 | `wf_669cc108-470` |
+| Planos de las etapas 2 a 7 | 8 | `wf_c61bf773-bac` |
+| Caza de errores (solo lectura; el detalle no va al repo, que es público) | 7 | `wf_ee905c2f-ad0` |
+
+- **Esperan a otros:** vista previa de campañas (necesita el motor), velocidad y recorridos (necesitan el panel quieto).
+- **Al terminar cada frente:** Claude revisa, integra lo pedido fuera de lote, corre tipos, unitarias, integración, estilo, compilación y laboratorio, y recién ahí guarda.
+- **Codex:** `pantallas.ts` (falta su hash final), escena 3D de la Oficina, OpenCode, `node_modules` y cachés del disco C. **Claude:** copia de C a E; el paquete de la nube no se sube.
+- **Si se corta:** relanzar cada corrida con su archivo de `docs/ejecucion-plan-2512/flujos/`; lo escrito queda en el árbol sin commitear.
+
 ## 10/12 22:40 · frente principal (lo más nuevo arriba)
 | Frente | Estado |
 |---|---|
