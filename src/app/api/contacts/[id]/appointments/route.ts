@@ -5,6 +5,7 @@ import { validarHorario } from "@/lib/agenda-vista";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 /**
  * Agenda manual: el administrador agenda una cita directamente desde la
@@ -38,6 +39,8 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     .single();
 
   if (!contact) return NextResponse.json({ error: "Prospecto no encontrado" }, { status: 404 });
+  const ajeno = rechazoDeOtroPerfil(request, { area: contact.area }, cuerpo);
+  if (ajeno) return ajeno;
 
   const start = new Date(starts_at);
   if (Number.isNaN(start.getTime())) {

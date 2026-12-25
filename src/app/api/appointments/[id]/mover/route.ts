@@ -9,6 +9,7 @@ import { accionesDeCita, validarHorario } from "@/lib/agenda-vista";
 import { programarTareasLlamada } from "@/lib/citas/llamada";
 import { fechaHoraAR } from "@/lib/fecha-ar";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,8 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const supabase = createAdminClient();
   const { data: cita } = await supabase.from("appointments").select("id, area, status, kind, contact_id, conversation_id, starts_at, ends_at").eq("id", params.id).maybeSingle();
   if (!cita) return NextResponse.json({ error: "Esa cita no existe." }, { status: 404 });
+  const ajeno = rechazoDeOtroPerfil(request, { area: cita.area }, body);
+  if (ajeno) return ajeno;
   const dur = Number(body?.duration_minutes) || Math.round((Date.parse(cita.ends_at) - Date.parse(cita.starts_at)) / 60000) || 30;
   const mal = validarHorario(inicio, dur);
   if (mal) return NextResponse.json({ error: mal }, { status: 400 });

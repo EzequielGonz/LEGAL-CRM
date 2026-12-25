@@ -9,6 +9,7 @@ import { conOlvido } from "@/lib/cifras/servidor";
 import { revisarTextoLibre } from "@/lib/chat/reapertura-servidor";
 import { AVISO_SALIO_SIN_COMPROBAR } from "@/lib/inbox/ventana-24h";
 import { CAMBIOS_RECIENTES, COLUMNAS_CAMBIOS, repartirCambios, type FilaCambio } from "@/lib/inbox/cambios-hilo";
+import { rechazoPorFila } from "@/lib/separacion-personas";
 
 /**
  * 15/11: en cada consulta periódica (con ?after) los audios pasados a texto se
@@ -33,6 +34,9 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  // Cada rubro separado: el chat de otro perfil no se lee desde acá.
+  const ajeno = await rechazoPorFila(request, "conversations", params.id);
+  if (ajeno) return ajeno;
   const { searchParams } = new URL(request.url);
   const after = searchParams.get("after");
   const supabase = createAdminClient();
@@ -87,7 +91,11 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
-  const { body, adjunto } = await request.json().catch(() => ({ body: null, adjunto: null }));
+  const cuerpo = await request.json().catch(() => ({ body: null, adjunto: null }));
+  // Cada rubro separado: en el chat de otro perfil no se escribe ni se toma nada.
+  const ajeno = await rechazoPorFila(request, "conversations", params.id, cuerpo);
+  if (ajeno) return ajeno;
+  const { body, adjunto } = cuerpo;
   const texto = typeof body === "string" ? body : "";
 
   // Foto, video o PDF (22/10; PDF 01/11): { path, nombre } subido antes con /subida.

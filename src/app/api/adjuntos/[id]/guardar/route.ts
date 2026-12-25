@@ -4,6 +4,7 @@ import { STATUS_LABEL } from "@/lib/adjuntos/modelo";
 import { isUuid } from "@/lib/adjuntos/respuesta";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { rechazoPorFila } from "@/lib/separacion-personas";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -14,6 +15,8 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   if (!isUuid(params.id)) return NextResponse.json({ error: "Identificador inválido." }, { status: 400 });
+  const ajeno = await rechazoPorFila(request, "message_attachments", params.id);
+  if (ajeno) return ajeno;
   try {
     const outcome = await saveAttachment(params.id);
     if (outcome.status === "no_existe") return NextResponse.json({ error: "No existe ese adjunto." }, { status: 404 });

@@ -45,10 +45,23 @@ function perfilRecordado(cookie: string | null): SlugPerfil | null {
   return valor && esSlugPerfil(valor) ? valor : null;
 }
 
+/** Las pantallas del teléfono viven en `/telefono/<perfil>`. */
+function perfilDelTelefono(referer: string | null, url: string): SlugPerfil | null {
+  if (!referer) return null;
+  try {
+    const u = new URL(referer);
+    if (u.origin !== new URL(url).origin) return null;
+    const slug = /^\/telefono\/([^/]+)/.exec(u.pathname)?.[1];
+    return slug && esSlugPerfil(slug) ? slug : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Desde qué perfil se pide, o null si el pedido no lo dice. */
 export function perfilQuePide(request: Request, cuerpo?: unknown): SlugPerfil | null {
   const referer = request.headers.get("referer");
-  const dicho = perfilDelPedido({ cuerpo, url: request.url, referer });
+  const dicho = perfilDelPedido({ cuerpo, url: request.url, referer }) ?? perfilDelTelefono(referer, request.url);
   if (dicho) return dicho;
   return referer ? null : perfilRecordado(request.headers.get("cookie"));
 }

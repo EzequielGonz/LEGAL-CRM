@@ -3,6 +3,7 @@ import { MissingAccessError, syncLineTemplates } from "@/lib/plantillas";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { autoAsignarLinea } from "@/lib/plantillas/auto-asignar";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoPorLinea } from "@/lib/separacion-lineas";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,9 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => ({}));
   const lineId = typeof body?.line_id === "string" ? body.line_id : "";
   if (!lineId) return NextResponse.json({ error: "Falta la línea" }, { status: 400 });
+  // Cada rubro separado: la línea de otro perfil no se toca desde acá.
+  const ajeno = await rechazoPorLinea(request, lineId, body);
+  if (ajeno) return ajeno;
   try {
     const result = await syncLineTemplates(lineId);
     const auto = result.ok ? await autoAsignarLinea(lineId).catch(() => null) : null;

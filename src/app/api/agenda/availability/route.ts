@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { validarReglasDeAgenda } from "@/lib/rutas/comprobar";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 /**
  * Reemplaza los horarios de un área (días, horarios, duración). 13/11: se
@@ -18,6 +19,8 @@ export async function POST(request: Request) {
   if (area !== "civil" && area !== "penal") {
     return NextResponse.json({ error: "Área inválida" }, { status: 400 });
   }
+  const ajeno = rechazoDeOtroPerfil(request, { area }, body);
+  if (ajeno) return ajeno;
   const v = validarReglasDeAgenda(body?.rules ?? []);
   if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
 
