@@ -144,6 +144,8 @@ function cumple(fila: Fila, columna: string, expresion: string): Logico {
       );
       return re.test(String(v));
     }
+    case "imatch":
+      return new RegExp(sinComillas(arg), "i").test(String(v ?? ""));
     case "cs": {
       if (arg.startsWith("{") && !arg.includes(":")) return Array.isArray(v) && partes(arg.slice(1, -1)).every((x) => v.map(String).includes(sinComillas(x)));
       const pedido = JSON.parse(arg);

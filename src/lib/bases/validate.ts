@@ -1,4 +1,4 @@
-import { normalizePhoneAR } from "@/lib/phone";
+import { telefonoEscrito } from "@/lib/phone";
 import { resolveRowFields, type ColumnMapping } from "./mapping";
 
 /**
@@ -28,7 +28,7 @@ export interface RowCheck {
 export function checkRow(rawRow: Record<string, unknown>, rowNumber: number, mapping?: ColumnMapping | null): RowCheck {
   const fields = resolveRowFields(rawRow, mapping);
   const raw = fields.phone_raw;
-  const { phone, confidence } = normalizePhoneAR(raw);
+  const { phone, confidence } = telefonoEscrito(raw);
   if (!phone) {
     const problem: RowProblem = raw && raw.trim() ? "telefono_irreconocible" : "sin_telefono";
     return {

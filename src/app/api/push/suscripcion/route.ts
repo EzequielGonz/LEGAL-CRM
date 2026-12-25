@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { registerDevice } from "@/lib/push";
-import { rubroDePerfilPedido } from "@/lib/definiciones/avisos";
+import { registerDevice, rubroElegido } from "@/lib/push";
 import { vapidConfig } from "@/lib/webpush";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
@@ -10,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Registra este dispositivo para recibir avisos (después de que la persona
- * aceptó el permiso en el navegador). Body: { subscription, label }.
+ * aceptó el permiso en el navegador). Body: { subscription, label, perfil }.
  */
 export async function POST(request: Request) {
   const sesion = await requireSession(request);
@@ -36,8 +35,8 @@ export async function POST(request: Request) {
       auth,
       label,
       userAgent: request.headers.get("user-agent")?.slice(0, 300) ?? null,
-      // 22/11: perfil desde el que se activaron los avisos (opcional).
-      rubroId: rubroDePerfilPedido(body?.perfil),
+      // 25/12: el negocio elegido en la pantalla (null = los cuatro), no el de la pantalla desde donde se activó.
+      rubroId: rubroElegido(body?.perfil),
     });
     return NextResponse.json({ ok: true, id });
   } catch (err: any) {

@@ -31,6 +31,7 @@ export async function EstadisticasPerfil({ slug, ruta, extra }: { slug: SlugPerf
       .select("id, starts_at, area, contacts(full_name)")
       .in("area", AREAS[slug])
       .gte("starts_at", new Date().toISOString())
+      .not("status", "in", "(cancelada,realizada,ausente)")
       .order("starts_at", { ascending: true })
       .limit(6),
     ...(slug === "juridico"

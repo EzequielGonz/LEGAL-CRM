@@ -9,6 +9,8 @@ import { ensureOpportunity } from "@/lib/opportunities";
 import { registrarDetencion } from "@/lib/captacion";
 import { deshacerMovimiento } from "@/lib/limpieza/servidor";
 import { parseWhatsAppMessage } from "@/lib/webhooks/whatsapp-parse";
+import { FILTRO_NO_SACADAS, MOTIVO_SACADA } from "@/lib/redes/pausa";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 const JURIDICO = "11111111-1111-1111-1111-111111111111";
 let red: RedSimulada;
@@ -130,4 +132,13 @@ test("deshacer: si falla una escritura, el movimiento queda libre para reintenta
   assert.equal(m.abierto(), "t");
   assert.deepEqual(await deshacerMovimiento(m.mov), { ok: true });
   assert.equal(m.detencion(), "levantada");
+});
+
+test("las publicaciones que una persona sacó de Metricool no entran en las que se programan solas", async () => {
+  const nueva = (motivo: string | null) =>
+    sql(`insert into public.content_pieces (rubro_id, canal, formato, texto, estado, motivo, dedupe_key) values ('${MARKETING}', 'instagram', 'post', 'prueba', 'lista', ${motivo ? `'${motivo}'` : "null"}, '${randomUUID()}') returning id`).split("\n")[0];
+  const [sacada, sinMotivo, otra] = [nueva(MOTIVO_SACADA), nueva(null), nueva("Falta conectar Metricool.")];
+  const { data, error } = await createAdminClient().from("content_pieces").select("id").in("id", [sacada, sinMotivo, otra]).or(FILTRO_NO_SACADAS);
+  assert.equal(error, null);
+  assert.deepEqual((data ?? []).map((x) => x.id).sort(), [sinMotivo, otra].sort());
 });

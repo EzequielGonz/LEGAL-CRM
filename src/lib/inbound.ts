@@ -60,6 +60,7 @@ export async function handleInboundMessage({
   lineId = null,
   now,
   audio,
+  alGuardar,
 }: {
   area: Area;
   channelType: ChannelType;
@@ -81,6 +82,8 @@ export async function handleInboundMessage({
   now?: Date;
   /** Cómo traer el audio cuando no viene de Meta (Wasender lo baja por su cuenta). */
   audio?: () => Promise<AudioCrudo | null>;
+  /** Se corre apenas se guarda el mensaje, antes del bot (Wasender guarda acá su archivo). Una falla no frena lo demás. */
+  alGuardar?: (ids: { messageId: string; conversationId: string; contactId: string }) => Promise<void>;
 }): Promise<InboundResult> {
   const supabase = createAdminClient();
 
@@ -179,6 +182,10 @@ export async function handleInboundMessage({
     } catch (err) {
       console.error("[adjuntos] No se pudo registrar el adjunto:", err);
     }
+  }
+
+  if (inserted?.id && alGuardar) {
+    await alGuardar({ messageId: inserted.id, conversationId: conversation.id, contactId: contact.id }).catch((err) => console.error("[adjuntos] No se pudo guardar el archivo al recibirlo:", (err as Error)?.message ?? err));
   }
 
   // 13/11 · Audios: si el perfil lo tiene encendido, el audio se pasa a texto

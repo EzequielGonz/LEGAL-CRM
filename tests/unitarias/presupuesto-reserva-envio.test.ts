@@ -166,7 +166,7 @@ test("reserva colgada hace 20 minutos y el documento no figura: se retoma y sale
   assert.equal(busquedas[1].url.searchParams.get("metadata->>budget_id"), "is.null", "después solo mensajes sin id");
   assert.equal(busquedas[1].url.searchParams.get("body"), `like.${patronMensajeDelArchivo("presupuesto.pdf")}`);
   const mensaje = pedidos.find((p) => p.tabla === "messages" && p.metodo === "POST" && String(cuerpoDe(p).body ?? "").startsWith(PREFIJO_MENSAJE_PRESUPUESTO));
-  assert.deepEqual(cuerpoDe(mensaje!).metadata, { budget_id: PRESUPUESTO }, "el mensaje nuevo lleva el id del presupuesto");
+  assert.equal((cuerpoDe(mensaje!).metadata as { budget_id?: string }).budget_id, PRESUPUESTO, "el mensaje nuevo lleva el id del presupuesto");
   const cambios = cambiosDelPresupuesto(pedidos).map(cuerpoDe);
   assert.ok(cambios.some((c) => c.estado === "enviado" && typeof c.enviado_at === "string"), "queda marcado como enviado");
   assert.ok(anotado.some((a) => a.includes(PRESUPUESTO) && a.includes("colgada")), "queda en el registro que se retomó");

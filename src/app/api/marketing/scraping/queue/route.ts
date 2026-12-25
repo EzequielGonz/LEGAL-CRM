@@ -4,6 +4,8 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
+import { ExtraccionError } from "@/lib/marketing/extraer";
+import { cantidadPorBusqueda, encolarReserva, reservarBusquedas } from "@/lib/marketing/limites-outscraper";
 
 export const dynamic = "force-dynamic";
 
@@ -39,13 +41,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: `Máximo ${MAX_ZONES} zonas por carga` }, { status: 400 });
   }
 
-  const perZone = Math.min(Math.max(Math.floor(Number(cantidad)) || 40, 1), 60);
-
-  const supabase = createAdminClient();
-  const { error } = await supabase
-    .from("marketing_scrape_jobs")
-    .insert(zonasClean.map((zona) => ({ rubro: rubroClean, zona, cantidad: perZone })));
-  if (error) return respuestaErrorInterno(error, "marketing/scraping/queue");
+  try {
+    // 25/12: el tope del día es el mismo de Extraer negocios; el barrido entero tiene que entrar.
+    await encolarReserva(await reservarBusquedas({ rubro: rubroClean, zonas: zonasClean, cantidad: cantidadPorBusqueda(cantidad, 40) }));
+  } catch (err) {
+    if (err instanceof ExtraccionError) return NextResponse.json({ error: err.message }, { status: err.status });
+    return respuestaErrorInterno(err, "marketing/scraping/queue");
+  }
 
   return NextResponse.json({ ok: true, encoladas: zonasClean.length });
 }

@@ -7,6 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
 import { logoValido, normalizarColores, resolverMarca } from "@/lib/marca";
 import { fusionarContactoDeMarca } from "@/lib/marca-contacto";
+import { numeroWhatsApp } from "@/lib/redes/ctas";
 
 export const dynamic = "force-dynamic";
 
@@ -55,6 +56,9 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: `El color «${k}» tiene que tener el formato #RRGGBB.`, campo: `color_${k}` }, { status: 400 });
     }
   }
+  // 25/12: sin un número completo no se arma el enlace de las publicaciones; se dice acá y no al publicar.
+  const whatsapp = TEXTO(body?.contacto?.whatsapp, 200);
+  if (whatsapp && !numeroWhatsApp(whatsapp)) return NextResponse.json({ error: "El WhatsApp de la marca va completo, con código de área.", campo: "whatsapp" }, { status: 400 });
   // Se conservan todos los colores ya guardados (claro, oscuro, acento…) y se
   // superponen los enviados. Clave canónica: `principal`.
   const { data: previo } = await createAdminClient().from("brand_briefs").select("colores, logo_panel, contacto").eq("rubro_id", rubroId).maybeSingle();

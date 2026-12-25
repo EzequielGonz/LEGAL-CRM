@@ -5,7 +5,7 @@ import { enlaceConversacion } from "@/lib/cartera";
 import { propuestasPendientes } from "@/lib/jarvis/servidor";
 import { leerSaludCompleta } from "@/lib/salud/completa";
 import { itemsDelPerfil } from "@/lib/salud/por-perfil";
-import type { ItemSalud } from "@/lib/salud/reglas";
+import { hrefEnPerfil, type ItemSalud } from "@/lib/salud/reglas";
 import { leerSaludWasender } from "@/lib/wasender/salud";
 import { startOfArgentinaDay } from "@/lib/horario";
 import type { SlugPerfil } from "@/lib/marca";
@@ -106,7 +106,7 @@ export async function leerListaCorta(slug: SlugPerfil, clave: ClaveLista, ahora 
       if (items.length === 0) items = await leerSaludWasender().then(avisos, () => null);
       return {
         total: items ? items.length : null,
-        items: (items ?? []).slice(0, MAX).map((i) => ({ id: i.clave, nombre: i.titulo, detalle: i.accion ?? i.detalle, chatHref: null, fichaHref: i.href ?? `/salud?perfil=${encodeURIComponent(slug)}` })),
+        items: (items ?? []).slice(0, MAX).map((i) => ({ id: i.clave, nombre: i.titulo, detalle: i.accion ?? i.detalle, chatHref: null, fichaHref: hrefEnPerfil(i.href ?? "/salud", slug) })),
       };
     }
   }

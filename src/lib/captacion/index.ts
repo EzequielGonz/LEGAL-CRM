@@ -447,8 +447,11 @@ export async function solicitarAtencion(input: {
           title: t.motivo === "amenaza_legal" ? "Reclamo serio: amenaza legal o denuncia" : "Reclamo serio: queja de un cliente captado",
           body: "Entró recién. El bot dejó de contestarle: abrí Incidencias para verlo.",
           url: slug ? `/incidencias?perfil=${slug}` : "/perfiles",
-          tag: "incidencia-reclamo",
+          tag: `incidencia-reclamo:${opp.id}`,
           kind: "aviso",
+          rubroId: opp.rubro_id,
+          // 25/12: si ningún teléfono recibe este negocio, suena en los demás: antes de separar los avisos llegaba a todos.
+          urgente: true,
           eventKey: `incidencia:${opp.id}:${t.motivo}`,
         });
       } catch (err) {

@@ -7,11 +7,11 @@ import { findOrCreateContact, findOrCreateConversation } from "@/lib/contacts";
 import { insertMessageRow } from "@/lib/messaging";
 import { getAdminPhones } from "@/lib/notify";
 import { supabaseAttachmentStore } from "@/lib/adjuntos/guardar";
-import { ATTACHMENTS_BUCKET, ATTACHMENT_MAX_BYTES, baseMime, extensionFor, storageContentType, storagePathFor, type AttachmentKind } from "@/lib/adjuntos/modelo";
+import { ATTACHMENTS_BUCKET, baseMime, downloadDeadline, extensionFor, storageContentType, storagePathFor, type AttachmentKind } from "@/lib/adjuntos/modelo";
 import { descifrar } from "@/lib/wasender/cifrado";
-import { descifrarArchivo } from "@/lib/wasender/cliente";
+import { anotarArchivoPendiente, ArchivoMuyPesado, bajarArchivo, TOPE_REINTENTO_MS } from "@/lib/wasender/archivo";
 import { elegirEco, type PendienteEco, VENTANA_ECO_MS } from "@/lib/wasender/eco";
-import { estadoComoMeta, firmaValida, traducirEvento, type EventoWasender } from "@/lib/wasender/eventos";
+import { estadoComoMeta, firmaValida, traducirEvento, type ArchivoWasender, type EventoWasender } from "@/lib/wasender/eventos";
 import { requiereRevincular } from "@/lib/wasender/reglas";
 import { lineaInterna } from "@/lib/wasender/lineas";
 import { wasenderHabilitado } from "@/lib/wasender/envio";
@@ -131,11 +131,18 @@ async function procesarEntrante(supabase: Db, linea: any, ev: Extract<EventoWase
     await tomarSiSigueConIa(supabase, conversation.id, new Date());
   }
 
-  // 13/11 · El archivo se baja una sola vez: lo usan la transcripción del audio y el guardado.
+  // 13/11 · El archivo se baja una sola vez: lo usan el guardado y la transcripción del audio. 25/12: si falla, no queda
+  // la falla guardada (la transcripción vuelve a intentar en vez de heredarla), salvo que ya haya tardado demasiado: el
+  // turno del bot viene después y la función tiene 60 s.
   let bajada: Promise<Uint8Array> | null = null;
-  const bajar = () => (bajada ??= bajarArchivo(linea, ev));
+  const inicioBajada = Date.now();
+  const bajar = () =>
+    (bajada ??= bajarArchivo(linea, ev.claveId, ev.archivo!.contenido).catch((err) => {
+      if (Date.now() - inicioBajada < TOPE_REINTENTO_MS) bajada = null;
+      throw err;
+    }));
 
-  const r = await handleInboundMessage({
+  const entrante: Parameters<typeof handleInboundMessage>[0] = {
     area,
     channelType: "whatsapp",
     externalUserId: ev.telefono,
@@ -150,7 +157,17 @@ async function procesarEntrante(supabase: Db, linea: any, ev: Extract<EventoWase
     // La línea de Meta de la conversación no se toca.
     lineId: null,
     audio: ev.tipoMensaje === "audio" && ev.archivo ? async () => ({ bytes: await bajar(), mime: ev.archivo!.mimeType }) : undefined,
-  });
+    // 25/12: va antes del turno del bot. Antes, si el bot fallaba, no quedaba ni la marca del archivo.
+    alGuardar: ev.archivo ? (ids: IdsDeMensaje) => guardarArchivo(supabase, linea, { claveId: ev.claveId, tipoMensaje: ev.tipoMensaje, archivo: ev.archivo! }, ids, bajar) : undefined,
+  };
+  let r: Awaited<ReturnType<typeof handleInboundMessage>>;
+  try {
+    r = await handleInboundMessage(entrante);
+  } catch (err) {
+    // En modo prueba el chat queda tomado aunque el turno haya fallado: si no, la línea seguiría contestando sola.
+    if (despuesDeProcesar(!!linea.modo_prueba) === "tomar") await tomarSiSigueConIa(supabase, conversation.id, new Date());
+    throw err;
+  }
 
   if (r.conversationId) {
     await (supabase.from("conversations") as any).update({ wasender_line_id: linea.id }).eq("id", r.conversationId);
@@ -159,9 +176,10 @@ async function procesarEntrante(supabase: Db, linea: any, ev: Extract<EventoWase
     // si lo hiciera, apagaría la IA mientras la primera entrega todavía está respondiendo.
     // 19/12 (tanda T3): va antes del archivo; si guardar el archivo falla, el chat igual queda tomado.
     if (r.status !== "duplicado" && despuesDeProcesar(!!linea.modo_prueba) === "tomar") await tomarSiSigueConIa(supabase, r.conversationId, new Date());
-    if (r.status === "guardado" && ev.archivo && r.messageId && r.contactId) {
-      await guardarArchivo(supabase, linea, ev, { messageId: r.messageId, conversationId: r.conversationId, contactId: r.contactId }, bajar);
-    }
+  }
+  // 25/12: lo que no se reconoce se guarda como llegó, para poder recuperarlo.
+  if (r.status === "guardado" && ev.original) {
+    await registrarEvento(supabase, { linea_id: linea.id, evento: "mensaje_no_compatible", resultado: "procesado", detalle: "Tipo de mensaje no reconocido: se guarda como llegó.", payload: { claveId: ev.claveId, mensaje: ev.original } });
   }
   return r.status;
 }
@@ -310,7 +328,7 @@ async function campanaRecienEnviada(supabase: Db, area: Area, telefono: string):
 async function procesarPropio(
   supabase: Db,
   linea: any,
-  ev: { claveId: string; telefono: string | null; cuerpo: string | null; tipoMensaje: string | null; esArchivo: boolean; metadata?: Record<string, unknown> },
+  ev: { claveId: string; telefono: string | null; cuerpo: string | null; tipoMensaje: string | null; esArchivo: boolean; archivo?: ArchivoWasender | null; metadata?: Record<string, unknown> },
   opciones: { soloEco: boolean; esperar?: (ms: number) => Promise<void> }
 ): Promise<string> {
   if (!ev.telefono) return "sin_numero";
@@ -359,42 +377,54 @@ async function procesarPropio(
       .eq("id", conversation.id),
     "pasar el chat al equipo"
   );
-  await insertMessageRow(supabase, {
-    conversation_id: conversation.id,
-    sender_type: "admin",
-    direction: "saliente",
-    body: ev.cuerpo ?? "[Mensaje enviado desde el celular]",
-    ...(ev.tipoMensaje && ev.tipoMensaje !== "text" ? { message_type: ev.tipoMensaje } : {}),
-    metadata: { ...(ev.metadata ?? {}), proveedor: "wasender", wasender_line_id: linea.id, desde_celular: true },
-    external_message_id: ev.claveId,
-    delivery_status: "enviado",
-    delivery_status_at: ahora,
-    origin: "atencion_humana",
-  });
+  const guardado = await insertMessageRow(
+    supabase,
+    {
+      conversation_id: conversation.id,
+      sender_type: "admin",
+      direction: "saliente",
+      body: ev.cuerpo ?? "[Mensaje enviado desde el celular]",
+      ...(ev.tipoMensaje && ev.tipoMensaje !== "text" ? { message_type: ev.tipoMensaje } : {}),
+      metadata: { ...(ev.metadata ?? {}), proveedor: "wasender", wasender_line_id: linea.id, desde_celular: true, ...(ev.archivo ? { con_archivo: true } : {}) },
+      external_message_id: ev.claveId,
+      delivery_status: "enviado",
+      delivery_status_at: ahora,
+      origin: "atencion_humana",
+    },
+    { select: "id" }
+  );
+  // 25/12: si no se guardó se lanza (la ruta responde 5xx y el reintento lo trae). Antes se perdía del historial sin aviso.
+  if (guardado.error?.code === "23505") return "duplicado";
+  const messageId = (exigir(guardado, "guardar el mensaje escrito desde el celular") as { id: string } | null)?.id;
+  if (messageId && ev.archivo && ev.tipoMensaje) {
+    await guardarArchivo(supabase, linea, { claveId: ev.claveId, tipoMensaje: ev.tipoMensaje, archivo: ev.archivo }, { messageId, conversationId: conversation.id, contactId: conversation.contact_id });
+  }
   return "desde_celular";
 }
 
-/** Baja el archivo recibido (el enlace de Wasender dura 1 hora). */
-async function bajarArchivo(linea: any, ev: Extract<EventoWasender, { tipo: "mensaje" }>): Promise<Uint8Array> {
-  const apiKey = descifrar(linea.api_key_cifrada);
-  if (!apiKey) throw new Error("La línea no tiene su clave guardada.");
-  const url = await descifrarArchivo(apiKey, { claveId: ev.claveId, contenido: ev.archivo!.contenido });
-  const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
-  if (!res.ok) throw new Error(`Wasender devolvió ${res.status} al bajar el archivo.`);
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  if (bytes.byteLength > ATTACHMENT_MAX_BYTES) throw new Error("El archivo supera el tamaño máximo.");
-  return bytes;
-}
+type IdsDeMensaje = { messageId: string; conversationId: string; contactId: string };
 
-/** Guarda el archivo recibido en el almacenamiento privado (lo baja si todavía no se bajó). */
+/**
+ * Guarda el archivo de un mensaje en el almacenamiento privado (lo baja si todavía no se bajó). No lanza: el mensaje ya
+ * está guardado y un reintento del webhook daría «duplicado». Lo que falla queda como evento con error de la línea.
+ */
 async function guardarArchivo(
   supabase: Db,
   linea: any,
-  ev: Extract<EventoWasender, { tipo: "mensaje" }>,
-  ids: { messageId: string; conversationId: string; contactId: string },
-  bajar: () => Promise<Uint8Array> = () => bajarArchivo(linea, ev)
-) {
-  const archivo = ev.archivo!;
+  ev: { claveId: string; tipoMensaje: string; archivo: ArchivoWasender },
+  ids: IdsDeMensaje,
+  bajar: () => Promise<Uint8Array> = () => bajarArchivo(linea, ev.claveId, ev.archivo.contenido)
+): Promise<void> {
+  try {
+    await guardarArchivoOLanzar(supabase, linea, ev, ids, bajar);
+  } catch (err) {
+    console.error("[wasender] No se pudo registrar el archivo:", (err as Error)?.message ?? err);
+    await registrarEvento(supabase, { linea_id: linea.id, evento: "archivo", resultado: "error", detalle: `No se pudo registrar el archivo del mensaje ${ids.messageId}: ${(err as Error)?.message ?? err}` });
+  }
+}
+
+async function guardarArchivoOLanzar(supabase: Db, linea: any, ev: { claveId: string; tipoMensaje: string; archivo: ArchivoWasender }, ids: IdsDeMensaje, bajar: () => Promise<Uint8Array>) {
+  const archivo = ev.archivo;
   const kind = TIPO_ADJUNTO[ev.tipoMensaje] ?? "documento";
   const attachmentId = randomUUID();
   const mime = baseMime(archivo.mimeType);
@@ -414,9 +444,8 @@ async function guardarArchivo(
     mime_type: mime,
     file_name: archivo.nombre,
     received_at: new Date().toISOString(),
+    expires_at: downloadDeadline("whatsapp", new Date())?.toISOString() ?? null,
   };
-  // 19/12 (tanda T3): el «vencido» es solo para cuando falló la bajada o el guardado en el almacenamiento.
-  // Si falla el registro del archivo ya guardado, no se marca vencido: se lanza y el webhook lo registra.
   let bytes: Uint8Array;
   let path: string;
   try {
@@ -425,16 +454,18 @@ async function guardarArchivo(
     path = storagePathFor({ area: linea.area, conversationId: ids.conversationId, attachmentId, ext });
     await supabaseAttachmentStore(supabase).put(path, bytes, storageContentType(mime));
   } catch (err: any) {
-    // «vencido» (no «error»): así el panel no intenta bajarlo de Meta.
+    // 25/12: queda «error», que se puede reintentar, con lo necesario para bajarlo guardado aparte. Sin eso, «vencido».
+    const muyPesado = err instanceof ArchivoMuyPesado;
+    const recuperable = !muyPesado && (await anotarArchivoPendiente(supabase, linea, ev.claveId, archivo.contenido));
     exigir(
       await (supabase.from("message_attachments") as any).insert({
         ...base,
-        status: "vencido",
+        status: muyPesado ? "demasiado_grande" : recuperable ? "error" : "vencido",
         attempts: 1,
         last_attempt_at: new Date().toISOString(),
         last_error: `No se pudo traer el archivo de Wasender: ${String(err?.message ?? err)}`.slice(0, 500),
       }),
-      "marcar el adjunto como vencido"
+      "marcar el adjunto que no se pudo traer"
     );
     return;
   }
@@ -518,11 +549,15 @@ export async function procesarWebhook(
         if (caida && !requiereRevincular(linea.estado) && (sinSesion || linea.estado !== "disconnected")) {
           try {
             const { sendToDevices } = await import("@/lib/push");
+            const { NOMBRE_PERFIL, perfilValido } = await import("@/lib/agentes/rubro");
+            const { slugDe } = await import("@/lib/wasender/salud");
+            // 25/12: con el negocio de la línea. Sin él, la pantalla abría las líneas del último perfil usado.
+            const perfil = perfilValido(slugDe(linea.rubro_id));
             await sendToDevices({
-              title: "Se desconectó una línea",
+              title: `Se desconectó una línea${perfil ? ` · ${NOMBRE_PERFIL[perfil]}` : ""}`,
               body: `La línea «${linea.nombre ?? "sin nombre"}» quedó sin conexión. ${sinSesion ? "Volvé a vincularla y habilitá los envíos." : "Los envíos esperan la reconexión."}`,
-              url: "/wasender",
-              tag: "linea-caida",
+              url: perfil ? `/wasender?perfil=${perfil}` : "/wasender",
+              tag: `linea-caida:${linea.id}`,
               kind: "aviso",
               rubroId: linea.rubro_id ?? null,
               eventKey: `linea-caida:${linea.id}:${new Date().toISOString().slice(0, 13)}`,
@@ -541,7 +576,7 @@ export async function procesarWebhook(
             `propio:${await procesarPropio(
               supabase,
               linea,
-              { claveId: ev.claveId, telefono: ev.telefono, cuerpo: ev.cuerpo, tipoMensaje: ev.tipoMensaje, esArchivo: !!ev.archivo, metadata: ev.metadata },
+              { claveId: ev.claveId, telefono: ev.telefono, cuerpo: ev.cuerpo, tipoMensaje: ev.tipoMensaje, esArchivo: !!ev.archivo, archivo: ev.archivo, metadata: ev.metadata },
               { soloEco: false, esperar: deps.esperar }
             )}`
           );

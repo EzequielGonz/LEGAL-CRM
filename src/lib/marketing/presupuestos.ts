@@ -18,7 +18,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getProfile } from "@/lib/profiles";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { sendWhatsAppMedia, sendWhatsAppTemplate, whatsappCredentials } from "@/lib/whatsapp/client";
-import { enlaceFirmado, tipoMedio } from "@/lib/adjuntos/salientes";
+import { BUCKET_PRESUPUESTOS, enlaceFirmado, tipoMedio } from "@/lib/adjuntos/salientes";
 import { insertMessageRow } from "@/lib/messaging";
 import { contactBlockReason, detencionSinVerificar, manualContactCheck } from "@/lib/detention";
 import { getLeadByContact, logMarketingEvent } from "./leads";
@@ -44,7 +44,6 @@ import {
 } from "./venta";
 import { exigirSalida } from "@/lib/entorno/salidas";
 
-export const BUCKET_PRESUPUESTOS = "presupuestos";
 
 /** Documento por enlace (solo dentro de la ventana de 24 h). Meta lo descarga del enlace firmado. */
 async function sendWhatsAppDocument(to: string, link: string, filename: string, caption: string, credentialKey: string | null) {
@@ -486,7 +485,8 @@ async function enviarDocumento(budget: any, conv: any, quien: "sistema" | "equip
     sender_type: "admin",
     direction: "saliente",
     body: cuerpoMensajePresupuesto(budget.archivo_nombre, caption),
-    metadata: { ...r.metadata, budget_id: String(budget.id) },
+    metadata: { ...r.metadata, budget_id: String(budget.id), saliente_path: budget.archivo_path, saliente_bucket: BUCKET_PRESUPUESTOS },
+    message_type: "document",
     external_message_id: r.externalId,
     delivery_status: "enviado",
     delivery_status_at: sentAt,
@@ -1024,6 +1024,11 @@ export async function crearPresupuestoManual(input: { conversationId: string; de
   });
 }
 
+/** De qué presupuesto se habla: el más nuevo que siga abierto y, si no hay, el último (25/12). Recibe del más nuevo al más viejo. Pura. */
+export function presupuestoVigente<T extends { estado: string }>(delMasNuevo: T[]): T | null {
+  return delMasNuevo.find((p) => ["pedido", "listo", "enviado"].includes(p.estado)) ?? delMasNuevo[0] ?? null;
+}
+
 /** Guía de venta + presupuesto para el contexto del agente de Marketing. */
 export async function briefVenta(contactId: string): Promise<string> {
   const lead = await getLeadByContact(contactId);
@@ -1031,13 +1036,13 @@ export async function briefVenta(contactId: string): Promise<string> {
   // Contactados con la apertura vieja (antes del 16/10): los guía buildMarketingBrief.
   if (lead.source_kind === "scraper" && !lead.extraction_id && lead.sale_stage === "apertura") return "";
   const profile = await getProfile(RUBRO_IDS.marketing);
-  const { data: b } = await createAdminClient()
+  const { data: presupuestos } = await createAdminClient()
     .from("marketing_budgets")
     .select("estado, monto, moneda, alcance, plazo_entrega")
     .eq("contact_id", contactId)
     .order("pedido_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .limit(20);
+  const b = presupuestoVigente((presupuestos ?? []) as { estado: string }[]);
   const lineas = guiaVenta({
     etapa: lead.sale_stage,
     origen: lead.source_kind === "directa" ? "directa" : "scraper",

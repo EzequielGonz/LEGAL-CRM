@@ -13,8 +13,8 @@ export function PushSettingsSection() {
   return (
     <div className="space-y-4">
       <p className="text-xs text-[var(--e-texto-3)]">
-        Avisos del panel en teléfonos y computadoras aunque la página esté cerrada (según lo que permita cada sistema). Por
-        ahora solo se envían avisos de prueba; los avisos de cierre llegan con la Etapa 2.
+        Avisos del panel en teléfonos y computadoras aunque la página esté cerrada (según lo que permita cada sistema):
+        personas en crisis, reclamos serios, líneas caídas y fallas.
       </p>
       <PushControls showDevices />
       {!config && (

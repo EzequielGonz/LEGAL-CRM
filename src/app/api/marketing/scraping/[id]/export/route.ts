@@ -3,6 +3,8 @@ import writeExcelFile from "write-excel-file/node";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
+import { respuestaErrorInterno } from "@/lib/error-publico";
+import { filasDeLaBase } from "@/lib/marketing/import-scrape";
 
 const STATUS_LABEL: Record<string, string> = {
   creado: "Nuevo contacto",
@@ -36,15 +38,16 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
     return NextResponse.json({ error: "No se encontró esa búsqueda" }, { status: 404 });
   }
 
-  const { data: rows } = await supabase
-    .from("imported_base_rows")
-    .select("row_number, status, raw_data")
-    .eq("base_id", params.id)
-    .order("row_number");
+  let rows: Awaited<ReturnType<typeof filasDeLaBase>>;
+  try {
+    rows = await filasDeLaBase(params.id);
+  } catch (err) {
+    return respuestaErrorInterno(err, "marketing/scraping/export", 500);
+  }
 
-  const sheetRows = (rows ?? []).map((r: any) => ({
+  const sheetRows = rows.map((r) => ({
     Fila: r.row_number,
-    Estado: STATUS_LABEL[r.status] ?? r.status,
+    Estado: r.status === "invalido" && r.error ? `Inválido: ${r.error}` : STATUS_LABEL[r.status] ?? r.status,
     Nombre: r.raw_data?.nombre ?? "",
     Teléfono: r.raw_data?.telefono ?? "",
     Dirección: r.raw_data?.direccion ?? "",

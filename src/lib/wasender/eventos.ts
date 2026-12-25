@@ -35,6 +35,8 @@ export type EventoWasender =
       esBoton: boolean;
       metadata: Record<string, unknown>;
       archivo: ArchivoWasender | null;
+      /** Solo si no se reconoció el tipo: el mensaje como llegó, para poder recuperarlo. */
+      original?: Record<string, unknown>;
     }
   | { tipo: "estado"; claveId: string; estado: EstadoEntrega; deMi: boolean; telefono: string | null }
   | { tipo: "enviado"; claveId: string; telefono: string | null; cuerpo: string | null; ok: boolean }
@@ -125,14 +127,27 @@ interface Contenido {
   extra: Record<string, unknown>;
 }
 
+/** Envoltorios de WhatsApp (temporales, de una sola vez, documento con texto). Pueden venir uno dentro del otro. */
+const SOBRES = ["ephemeralMessage", "viewOnceMessage", "viewOnceMessageV2", "viewOnceMessageV2Extension", "documentWithCaptionMessage"];
+
+function abrirSobres(message: any): any {
+  let m = message ?? {};
+  for (let i = 0; i < 6; i++) {
+    const sobre = SOBRES.find((s) => m?.[s]?.message);
+    if (!sobre) break;
+    m = m[sobre].message;
+  }
+  return m;
+}
+
 /** Lo que dice el mensaje, con las mismas etiquetas que los de Meta. */
 export function contenidoDeMensaje(message: any, messageBody?: unknown): Contenido {
-  const m = message?.ephemeralMessage?.message ?? message?.viewOnceMessage?.message ?? message?.viewOnceMessageV2?.message ?? message ?? {};
+  const m = abrirSobres(message);
   const texto = str(m.conversation) ?? str(m.extendedTextMessage?.text);
   if (texto) return { cuerpo: texto, tipo: "text", legible: true, esBoton: false, archivo: null, extra: {} };
 
-  const doc = m.documentWithCaptionMessage?.message?.documentMessage;
-  const fuente = doc ? { documentMessage: doc } : m;
+  // La nota de video redonda es un video con otro nombre.
+  const fuente = m.ptvMessage ? { videoMessage: m.ptvMessage } : m;
   for (const campo of Object.keys(CAMPO_ARCHIVO)) {
     const media = fuente[campo];
     if (!media || typeof media !== "object") continue;
@@ -217,6 +232,7 @@ function traducirMensaje(m: any): EventoWasender {
     legible: c.legible,
     esBoton: c.esBoton,
     archivo: c.archivo,
+    ...(c.tipo === "unknown" && m?.message && JSON.stringify(m.message).length < 50_000 ? { original: m.message } : {}),
     // Sin `media_id`: el guardado de adjuntos de Meta no intenta bajarlo.
     metadata: {
       proveedor: "wasender",

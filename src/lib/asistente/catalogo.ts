@@ -414,7 +414,7 @@ export const CATALOGO: readonly OperacionPanel[] = [
     clave: "contenido_programar_pieza",
     grupo: "redes y contenido",
     titulo: "Programar una pieza de contenido",
-    descripcion: "Arma una pieza para Instagram o Facebook y la pone en la cola con fecha. Según la política del canal queda programada, lista o retenida con su motivo. Nunca publica en el momento.",
+    descripcion: "Arma una pieza para Instagram o Facebook con fecha. Si la publicación del canal está habilitada y Metricool conectado, la manda a Metricool y se publica sola en esa fecha; si no, queda guardada con su motivo, sin salir. Nunca publica en el momento.",
     metodo: "POST",
     ruta: "contenido/pieza",
     perfil: PERFIL,
@@ -426,7 +426,7 @@ export const CATALOGO: readonly OperacionPanel[] = [
       { nombre: "textoPropio", tipo: "texto", descripcion: "Texto ya escrito, para usarlo tal cual" },
     ],
     nivel: "cambio",
-    efecto: "La pieza entra a la cola de publicaciones con esa fecha.",
+    efecto: "Con la publicación del canal habilitada, la pieza va a Metricool y se publica sola en esa fecha. Si no, queda guardada sin salir.",
   },
   {
     clave: "contenido_politica",
@@ -442,7 +442,7 @@ export const CATALOGO: readonly OperacionPanel[] = [
     ],
     nivel: "pin",
     campoPin: "pin",
-    efecto: "Con la publicación habilitada y el calendario andando, las piezas programadas se publican solas en esa red.",
+    efecto: "Con la publicación habilitada y el calendario andando, lo que se programe se publica solo en esa red. Pausar o apagar frena lo nuevo: lo que ya está en Metricool sale igual, salvo que se saque desde Contenido.",
   },
   {
     clave: "contenido_pedir_mejora",
@@ -1018,7 +1018,7 @@ export const CATALOGO: readonly OperacionPanel[] = [
     ],
     nivel: "cambio",
     nivelSi: [{ campo: "publicarSolo", igual: true, nivel: "pin" }],
-    efecto: "Con «publicar solo» encendido, lo programado se publica en Instagram y Facebook sin pasar por una persona.",
+    efecto: "Con «publicar solo» encendido, lo programado se publica en Instagram y Facebook sin pasar por una persona. Apagarlo frena lo nuevo: lo que ya está en Metricool sale igual.",
   },
   {
     clave: "redes_cancelar_publicacion",

@@ -1,11 +1,14 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { rubroIdDe } from "@/lib/indicadores";
 import { faltantesDelBrief, generarPieza, PILARES, type BriefMarca } from "@/lib/contenido/brief";
 import { CANALES, evaluarPieza, type Canal } from "@/lib/contenido/politica";
-import { crearPieza, politica } from "@/lib/contenido/cola";
-import { consecuencias, faltaImprescindible, fechaProgramable, type AccionPieza } from "@/lib/contenido/guiado";
+import { politica } from "@/lib/contenido/cola";
+import { consecuencias, faltaImprescindible, fechaProgramable, mensajeAlProgramar, type AccionPieza } from "@/lib/contenido/guiado";
+import { credencialesMetricool } from "@/lib/redes/metricool";
+import { mediaDePieza, programarPieza, urlPublica } from "@/lib/redes/programar";
+import { anotar } from "@/lib/base/resultado";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
@@ -16,11 +19,11 @@ const SLUG = Object.fromEntries(Object.entries(RUBRO_IDS).map(([k, v]) => [v, k]
 
 /**
  * Una pieza del recorrido guiado de Contenido (Simple y Avanzado usan la
- * misma). POST { perfil, canal, tema?, indicePilar?, textoPropio?, accion, fecha? }.
+ * misma). POST { perfil, canal, tema?, indicePilar?, textoPropio?, accion, fecha?, borradorId? }.
  *  - «vista»: texto, imagen y qué pasaría con cada acción. No guarda nada.
  *  - «borrador»: se guarda en estado borrador (no se programa ni se publica).
- *  - «programar»: entra a la cola con fecha; la política del canal decide si
- *    queda programada, lista o retenida (con motivo). Nunca publica desde acá.
+ *  - «programar»: si la política del canal lo permite, se programa en Metricool
+ *    para esa fecha; si no, queda lista o retenida con su motivo.
  */
 export async function POST(request: Request) {
   const auth = await requireSession(request);
@@ -39,7 +42,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Contá qué querés comunicar o elegí un tema sugerido.", campo: "guiado-tema" }, { status: 400 });
   }
 
+  const borradorId = typeof body?.borradorId === "string" && /^[0-9a-f-]{36}$/i.test(body.borradorId) ? body.borradorId : null;
+
   const db = createAdminClient();
+  /** El borrador retomado que ya pasó a ser una pieza con fecha se archiva: no queda para programarlo dos veces. */
+  const archivarBorrador = async () => {
+    if (borradorId) await anotar(db.from("content_pieces").update({ estado: "cancelada", motivo: "Borrador archivado: se programó con fecha.", updated_at: new Date().toISOString() }).eq("id", borradorId).eq("rubro_id", rubroId).eq("estado", "borrador"), "archivar el borrador programado");
+  };
   const { data: b } = await db.from("brand_briefs").select("*").eq("rubro_id", rubroId).maybeSingle();
   const brief: BriefMarca = {
     rubro: SLUG[rubroId],
@@ -59,8 +68,10 @@ export async function POST(request: Request) {
   const cta = pol.ctas[0] ?? null;
   const indicePilar = Number.isInteger(body?.indicePilar) ? Number(body.indicePilar) : 0;
   const p = generarPieza({ brief, canal, indicePilar, cta, tema, textoPropio });
-  const ev = evaluarPieza(p, pol);
-  const resumen = consecuencias(ev, p.motivosRetencion);
+  // La imagen que se publica es la placa de la pieza, no el boceto de la vista previa.
+  const media = mediaDePieza(urlPublica(), randomUUID(), { formato: p.formato, titular: p.titulo || p.texto });
+  const ev = evaluarPieza({ ...p, media }, pol);
+  const resumen = consecuencias(ev, p.motivosRetencion, !ev.publicable || (pol.proveedor === "metricool" && !!credencialesMetricool()));
   const faltan = faltaImprescindible(faltantesDelBrief(brief));
 
   if (accion === "vista") {
@@ -79,7 +90,12 @@ export async function POST(request: Request) {
       rubro_id: rubroId, canal: p.canal, formato: p.formato, titulo: p.titulo, texto: p.texto, cta_url: p.cta_url, media: p.media, afirmaciones: p.afirmaciones,
       estado: "borrador", motivo: null, dedupe_key: `guiado:${rubroId}:borrador:${huella}`, zona_horaria: pol.zona_horaria, created_by: "guiado",
     };
-    const { data, error } = await db.from("content_pieces").insert(fila as any).select("id, estado").maybeSingle();
+    const alta = () => db.from("content_pieces").insert(fila as any).select("id, estado").maybeSingle();
+    let { data, error } = borradorId
+      ? await db.from("content_pieces").update({ ...fila, updated_at: new Date().toISOString() } as any).eq("id", borradorId).eq("rubro_id", rubroId).eq("estado", "borrador").select("id, estado").maybeSingle()
+      : await alta();
+    // El borrador retomado ya no está (se programó o se archivó en otra pestaña): se guarda como uno nuevo.
+    if (borradorId && !error && !data) ({ data, error } = await alta());
     if (error && (error as any).code === "23505") {
       return NextResponse.json({ ok: true, estado: "borrador", duplicada: true, mensaje: "Ese mismo borrador ya estaba guardado." });
     }
@@ -98,11 +114,13 @@ export async function POST(request: Request) {
       dedupe_key: `guiado:${rubroId}:${huella}`, created_by: "guiado",
     }).select("id, estado, motivo").maybeSingle();
     if (error && (error as any).code !== "23505") return NextResponse.json({ error: "No se pudo guardar la pieza." }, { status: 500 });
+    await archivarBorrador();
     return NextResponse.json({ ok: true, id: data?.id ?? null, estado: "retenida", motivo: data?.motivo ?? null, mensaje: resumen.programar, bloqueos: resumen.bloqueos });
   }
   try {
-    const r: any = await crearPieza({ ...p, rubroId, programadaPara: f.fecha, createdBy: "guiado" });
-    return NextResponse.json({ ok: true, id: r?.id ?? null, estado: r?.estado ?? null, motivo: r?.motivo ?? null, duplicada: !!r?.duplicada, mensaje: resumen.programar, bloqueos: resumen.bloqueos });
+    const r = await programarPieza(rubroId, { canal, formato: p.formato, titulo: p.titulo, texto: p.texto, cta_url: p.cta_url, afirmaciones: p.afirmaciones, fecha: f.fecha }, "guiado");
+    if (r.id && r.estado !== "error" && r.estado !== "incierta") await archivarBorrador();
+    return NextResponse.json({ ok: true, id: r.id, estado: r.estado, motivo: r.motivo, metricool: r.metricool, duplicada: !!r.duplicada, mensaje: mensajeAlProgramar(r), bloqueos: [] });
   } catch {
     return NextResponse.json({ error: "No se pudo guardar la pieza." }, { status: 500 });
   }

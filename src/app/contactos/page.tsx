@@ -130,7 +130,7 @@ async function Lista({ slug, rubroId, filtros }: { slug: SlugPerfil; rubroId: st
         </div>
       ) : (
         <>
-          <TablaContactos filas={filas} slug={slug} aqui={aqui} filtrosCsv={csv.toString()} />
+          <TablaContactos filas={filas} slug={slug} aqui={aqui} filtrosCsv={csv.toString()} total={total} />
           <Pager basePath="/contactos" params={Object.fromEntries(Array.from(csv.entries()))} page={filtros.pagina} pageSize={TAMANO_PAGINA_CONTACTOS} total={total} unit="personas" />
         </>
       )}

@@ -31,7 +31,7 @@ export default async function ConfiguracionPage() {
   const [{ data: canalesBase, error: errorCanales }, { data: studios, error: errorEstudios }, generales, audios] = await Promise.all([
     supabase.from("channels").select("*").in("area", ["civil", "penal"]).order("area").order("type"),
     supabase.from("studios").select("*").in("area", ["civil", "penal"]).order("area"),
-    leerAjustesGenerales(),
+    leerAjustesGenerales("juridico"),
     leerAudiosDePerfil("juridico"),
   ]);
   const { calendar } = generales;
@@ -144,7 +144,7 @@ export default async function ConfiguracionPage() {
         </SeccionAjustes>
       </GrupoAjustes>
 
-      <GruposAjustesGenerales d={generales} hrefRetenidos="/salud?perfil=juridico#fallas" />
+      <GruposAjustesGenerales d={generales} />
       </div>
     </div>
   );

@@ -134,9 +134,17 @@ export async function vigilarPresupuesto(ahora: Date = new Date()): Promise<{ av
   const { sendToDevices } = await import("@/lib/push");
   const dia = new Date(ahora.getTime() - 3 * 3_600_000).toISOString().slice(0, 10);
   let avisados = 0;
-  const enviar = async (clave: string, d: DecisionPresupuesto, perfil?: string) => {
-    const t = textoAvisoPresupuesto(d, perfil);
-    const { results } = await sendToDevices({ ...t, tag: "presupuesto-gemini", kind: "aviso", eventKey: clave });
+  // 25/12: el tope diario es de un negocio: avisa a los dispositivos de ese negocio y abre su Salud. El del mes es de todos.
+  const enviar = async (clave: string, d: DecisionPresupuesto, perfil?: { slug: keyof typeof RUBRO_IDS; nombre: string }) => {
+    const t = textoAvisoPresupuesto(d, perfil?.nombre);
+    const { results } = await sendToDevices({
+      ...t,
+      ...(perfil ? { url: `/salud?perfil=${perfil.slug}` } : {}),
+      tag: perfil ? `presupuesto-gemini:${perfil.slug}` : "presupuesto-gemini",
+      kind: "aviso",
+      eventKey: clave,
+      rubroId: perfil ? RUBRO_IDS[perfil.slug] : null,
+    });
     if (results.some((x) => x.status === "enviado")) avisados++;
   };
   const mesDecision = evaluarPresupuesto({ mesUsd: r.mesUsd, diaPerfilUsd: 0 }, r.config);
@@ -145,7 +153,7 @@ export async function vigilarPresupuesto(ahora: Date = new Date()): Promise<{ av
   for (const p of r.perfiles) {
     if (!p.topeado) continue;
     const d = evaluarPresupuesto({ mesUsd: r.mesUsd, diaPerfilUsd: p.diaUsd }, r.config);
-    if (d.estado === "tope_dia") await enviar(`presupuesto:gemini:tope_dia:${p.slug}:${dia}`, d, p.nombre);
+    if (d.estado === "tope_dia") await enviar(`presupuesto:gemini:tope_dia:${p.slug}:${dia}`, d, p);
   }
   return { avisados, estadoMes: mesDecision.estado };
 }

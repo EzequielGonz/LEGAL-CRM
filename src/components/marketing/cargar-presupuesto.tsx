@@ -13,19 +13,30 @@ import { MAX_ARCHIVO_PRESUPUESTO_MB, TEXTO_ARCHIVO_GRANDE, TEXTO_FALLO_ENVIO, TE
  * aviso y el archivo se manda apenas la persona responda.
  * Desde el 21/10 se puede programar día y hora (Buenos Aires) para que salga solo.
  */
-export function CargarPresupuesto({ budgetId, minimo, sugerido }: { budgetId: string; minimo: string; sugerido: string }) {
+export function CargarPresupuesto({
+  budgetId,
+  minimo,
+  sugerido,
+  inicial,
+}: {
+  budgetId: string;
+  minimo: string;
+  sugerido: string;
+  /** Lo ya cargado, cuando se corrige uno que está listo. Con `cuando`, sigue programado para esa hora salvo que se elija otra cosa. */
+  inicial?: { monto?: number | string | null; moneda?: string | null; alcance?: string | null; plazo?: string | null; notas?: string | null; cuando?: string | null };
+}) {
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
   const [extras, setExtras] = useState<File[]>([]);
   const [avisoExtras, setAvisoExtras] = useState("");
-  const [monto, setMonto] = useState("");
-  const [moneda, setMoneda] = useState("ARS");
-  const [alcance, setAlcance] = useState("");
-  const [plazo, setPlazo] = useState("");
-  const [notas, setNotas] = useState("");
+  const [monto, setMonto] = useState(inicial?.monto != null ? String(Number(inicial.monto)).replace(".", ",") : "");
+  const [moneda, setMoneda] = useState(inicial?.moneda === "USD" ? "USD" : "ARS");
+  const [alcance, setAlcance] = useState(inicial?.alcance ?? "");
+  const [plazo, setPlazo] = useState(inicial?.plazo ?? "");
+  const [notas, setNotas] = useState(inicial?.notas ?? "");
   const [pin, setPin] = useState("");
-  const [modo, setModo] = useState<"ahora" | "programar">("ahora");
-  const [cuando, setCuando] = useState(sugerido);
+  const [modo, setModo] = useState<"ahora" | "programar">(inicial?.cuando ? "programar" : "ahora");
+  const [cuando, setCuando] = useState(inicial?.cuando ?? sugerido);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 

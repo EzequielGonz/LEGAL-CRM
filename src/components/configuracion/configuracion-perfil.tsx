@@ -24,7 +24,7 @@ import { GrupoAudios, grupoNavAudios, leerAudiosDePerfil } from "@/components/co
  */
 export async function ConfiguracionPerfil({ slug }: { slug: Exclude<SlugPerfil, "juridico"> }) {
   const supabase = createClient();
-  const [{ data: canalesBase }, generales, audios] = await Promise.all([supabase.from("channels").select("*").eq("area", slug).order("type"), leerAjustesGenerales(), leerAudiosDePerfil(slug)]);
+  const [{ data: canalesBase }, generales, audios] = await Promise.all([supabase.from("channels").select("*").eq("area", slug).order("type"), leerAjustesGenerales(slug), leerAudiosDePerfil(slug)]);
   // 4/12 · auditoría: «Conectado» solo cuando hay una línea activa y Meta la confirma (antes alcanzaba con tener credenciales).
   const channels = await conEstadoComprobado(canalesBase);
   const resumenCanales = resumenDeCanales(channels.map((c) => c.estado));
@@ -108,7 +108,7 @@ export async function ConfiguracionPerfil({ slug }: { slug: Exclude<SlugPerfil, 
       <p className="col-span-full rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie-2)] px-4 py-3 text-sm text-[var(--e-texto-2)]">
         Los grupos que siguen valen para <strong>los cuatro perfiles</strong>: lo que cambies acá cambia en todos.
       </p>
-      <GruposAjustesGenerales d={generales} hrefRetenidos={`/salud?perfil=${slug}#fallas`} />
+      <GruposAjustesGenerales d={generales} />
       </div>
     </div>
   );
