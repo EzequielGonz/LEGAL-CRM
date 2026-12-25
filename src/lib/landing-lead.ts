@@ -134,3 +134,24 @@ export function planFormulario(input: { contactoNuevo: boolean; consulta: string
   const consulta = input.consulta.length > MAX_CONSULTA_EVENTO ? `${input.consulta.slice(0, MAX_CONSULTA_EVENTO)}… [recortado]` : input.consulta;
   return { notas: null, mensaje: null, acreditarFuente: false, evento: { reason: MOTIVO_FORMULARIO_EXISTENTE, detail: { ...origen, consulta } } };
 }
+
+/** Texto del recordatorio que queda en «Hoy» (25/12). Dice dónde leer la consulta; no la repite ni lleva datos personales. */
+export const TEXTO_RECORDATORIO_FORMULARIO = "Volvió a consultar por la web: leé su consulta en la ficha, en «Qué pasó con esta persona»";
+
+/** Aviso al equipo, sin datos personales (se lee con el teléfono bloqueado). Uno por persona y por día de Argentina. Pura. */
+export function avisoFormularioExistente(contactId: string, ahora: Date): { title: string; body: string; eventKey: string } {
+  const dia = new Date(ahora.getTime() - 3 * 3_600_000).toISOString().slice(0, 10);
+  return {
+    title: "Volvieron a consultar por la web",
+    body: "Alguien que ya estaba en la base completó el formulario. Está en los recordatorios de Hoy.",
+    eventKey: `formulario-existente:${contactId}:${dia}`,
+  };
+}
+
+/** Cómo se lee en el historial de la ficha el formulario de alguien que ya estaba en la base. Pura. */
+export function detalleFormularioExistente(detail: Record<string, unknown>): string {
+  const texto = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const pagina = texto(detail.pagina);
+  const consulta = texto(detail.consulta).replace(/\s*\n\s*/g, " · ");
+  return `Volvió a consultar por la web${pagina ? ` (${pagina})` : ""}${consulta ? `: «${consulta}»` : ""}. El teléfono no está verificado: confirmá que sea la misma persona.`;
+}

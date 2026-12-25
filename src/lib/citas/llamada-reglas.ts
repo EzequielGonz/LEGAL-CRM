@@ -147,20 +147,67 @@ const DIA_PALABRA: [RegExp, DiaHabil][] = [
 ];
 
 /**
+ * Palabras que pueden acompañar a un día o una franja sin cambiarles el sentido. Si aparece cualquier otra («el lunes
+ * me despidieron», «a la tarde trabajo», «hasta mañana»), nombrar un día no es elegirlo: lo ve una persona (25/12).
+ */
+const ACOMPANAN = new Set(
+  (
+    "a al la las el los en de del por para y o u que me te se le si solo ok oka okey dale bueno bien listo perfecto genial barbaro joya hola buen buenas buenos dia dias " +
+    "tardes gracias muchas porfa porfavor favor mejor mejores prefiero preferiria preferentemente preferible puede puedo podria podrian podemos pueden ser seria sea estaria esta queda quedaria " +
+    "sirve conviene quiero elijo opcion entonces mismo cualquier cualquiera proximo siguiente este viene cambiar cambialo cambienlo pasar pasalo pasenlo reprogramar " +
+    "llamame llamenme llamen llamar llamado llamada lunes martes miercoles jueves viernes hoy manana tarde temprano"
+  ).split(" ")
+);
+
+/** «no», «menos», «salvo»…: la frase descarta algo; el día o la franja que nombra puede ser justo lo descartado. */
+const DESCARTA = /\b(no|ni|menos|salvo|excepto|tampoco|nunca|imposible)\b/;
+
+/** «A la mañana» es la franja, no el día siguiente. */
+const LA_MANANA = /\b(a|por|de|en) la manana\b|\bde manana\b/g;
+
+const PIDE_CAMBIO =
+  /\b(no (puedo|voy a poder|llego|estoy|me queda)|otro dia|otra hora|otro horario|cambiar|reprogram|posterg|mejor (el|otro|a la)|no me sirve)\b/;
+
+/**
  * Entiende «el martes a la tarde», «3», «jueves», «mañana a la mañana»,
- * «hoy a la tarde», «no puedo, mejor otro día». Ante la duda no inventa: deja
+ * «hoy a la tarde», «no puedo, mejor otro día», «no puedo, mejor el jueves». Ante la duda no inventa: deja
  * el dato en null y la persona del equipo lo ve en el chat.
  */
 export function interpretarPreferencia(texto: string, now: Date): Preferencia {
   const t = normalizar(texto);
-  let dia: DiaHabil | null = null;
-  const nombrados = DIA_PALABRA.filter(([re]) => re.test(t));
-  if (nombrados.length === 1) dia = nombrados[0][1];
+  const pideCambio = PIDE_CAMBIO.test(t);
+  const nada: Preferencia = { dia: null, franja: null, pideCambio };
+  if (!DESCARTA.test(t)) return { ...elegido(t, now), pideCambio };
+  // «No puedo el lunes, mejor el jueves»: vale solo lo que propone después de «mejor», si eso no descarta nada.
+  const [antes, propuesta, ...mas] = t.split(/\bmejor\b/);
+  if (propuesta === undefined || mas.length || DESCARTA.test(propuesta)) return nada;
+  // «No me queda mejor el jueves»: el «no» va con «mejor», no propone nada.
+  if (/\bno( (me|te|nos|se))?( (queda|viene|va|es|seria|esta|sirve|resulta))? $/.test(antes)) return nada;
+  const p = elegido(propuesta, now);
+  // «No puedo el jueves, mejor a la tarde»: descartó un día y no dijo otro; la llamada quedaría justo en ese.
+  const diaDescartado = /\b(hoy|manana|lunes|martes|miercoles|jueves|viernes)\b/.test(antes.replace(LA_MANANA, " "));
+  if (!p.dia && diaDescartado) return nada;
+  return { ...p, pideCambio };
+}
+
+/** El día y la franja que elige una frase que no descarta nada. Los dos en null si dice algo más que eso. */
+function elegido(t: string, now: Date): { dia: DiaHabil | null; franja: Franja | null } {
+  const nada = { dia: null, franja: null };
   // Respuesta al menú: un número solo («3», «el 3», «opcion 3»).
-  if (!dia && nombrados.length === 0) {
-    const m = t.match(/^(?:el |opcion |la )?([1-5])[.)]?$/);
-    if (m) dia = Number(m[1]) as DiaHabil;
-  }
+  const menu = t.match(/^(?:el |opcion |la )?([1-5])[.)]?$/);
+  if (menu) return { dia: Number(menu[1]) as DiaHabil, franja: null };
+
+  // «Pasado mañana» y «antes/después del mediodía» valen enteros; sueltos no («el martes pasado», «antes del jueves»).
+  const palabras = t.replace(/\bpasado manana\b|\b(antes|despues) del mediodia\b/g, " ").match(/[a-z0-9ñ]+/g) ?? [];
+  const numeros = palabras.filter((p) => /^\d+$/.test(p)).map(Number);
+  if (palabras.some((p) => !/^\d+$/.test(p) && !ACOMPANAN.has(p))) return nada;
+
+  const nombrados = DIA_PALABRA.filter(([re]) => re.test(t));
+  // Dos días («lunes o martes a la tarde»): no elige.
+  if (nombrados.length > 1) return nada;
+  // «Quiero cambiar el martes» puede ser el día que deja: solo vale «cambiar al martes» o «para el martes».
+  if (nombrados.length === 1 && /\b(cambi|pas(ar|a|en)lo|pasar|reprogramar)/.test(t) && !/\b(al|para el|mejor el) /.test(t)) return nada;
+  let dia: DiaHabil | null = nombrados.length === 1 ? nombrados[0][1] : null;
 
   let franja: Franja | null = null;
   const franjaManana = /\b(a|por|de|en) la manana\b|\bde manana\b|\btemprano\b|\bantes del mediodia\b/.test(t);
@@ -169,8 +216,8 @@ export function interpretarPreferencia(texto: string, now: Date): Preferencia {
   else if (franjaTarde && !franjaManana) franja = "tarde";
 
   // Relativos: «hoy», «mañana» (cuando no es la franja) y «pasado mañana».
-  if (!dia && nombrados.length === 0) {
-    const sinFranja = t.replace(/\b(a|por|de|en) la manana\b|\bde manana\b/g, " ");
+  if (!dia) {
+    const sinFranja = t.replace(LA_MANANA, " ");
     let offset: number | null = null;
     if (/\bpasado manana\b/.test(sinFranja)) offset = 2;
     else if (/\bmanana\b/.test(sinFranja)) offset = 1;
@@ -178,13 +225,18 @@ export function interpretarPreferencia(texto: string, now: Date): Preferencia {
     if (offset !== null) {
       const fecha = sumarDias(partesAR(now).fecha, offset);
       const dow = new Date(`${fecha}T12:00:00Z`).getUTCDay();
-      if (dow >= 1 && dow <= 5) dia = dow as DiaHabil;
+      // Cae en fin de semana, o ya no se llega («hoy a la mañana» al mediodía): no se corre a otro día por su cuenta.
+      if (dow < 1 || dow > 5 || partesAR(instanteLlamada(now, dow as DiaHabil, franja)).fecha !== fecha) return nada;
+      dia = dow as DiaHabil;
     }
   }
 
-  const pideCambio =
-    /\b(no (puedo|voy a poder|llego|estoy|me queda)|otro dia|otra hora|otro horario|cambiar|reprogram|posterg|mejor (el|otro|a la)|no me sirve)\b/.test(t);
-  return { dia, franja, pideCambio };
+  // Un número suelto solo se entiende si es la fecha de ese día («el jueves 24») o su lugar en el menú («3 miércoles»).
+  if (numeros.length) {
+    const fecha = dia ? Number(partesAR(instanteLlamada(now, dia, franja)).fecha.slice(8)) : null;
+    if (numeros.length > 1 || (numeros[0] !== fecha && numeros[0] !== dia)) return nada;
+  }
+  return { dia, franja };
 }
 
 // ---------------------------------------------------------------------------

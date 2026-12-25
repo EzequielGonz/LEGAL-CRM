@@ -4,7 +4,8 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { esUuid } from "@/lib/rutas/comprobar";
 import { ensureOpportunity, logOpportunityEvent } from "@/lib/opportunities";
 import { respuestaErrorInterno } from "@/lib/error-publico";
-import { accionesDeCita, sePisan, validarHorario } from "@/lib/agenda-vista";
+import { hayOtraCita } from "@/lib/agenda";
+import { accionesDeCita, validarHorario } from "@/lib/agenda-vista";
 import { programarTareasLlamada } from "@/lib/citas/llamada";
 import { fechaHoraAR } from "@/lib/fecha-ar";
 
@@ -33,11 +34,11 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
 
   // Las llamadas a captados no ocupan un turno del equipo: no cuentan para la superposición.
   if (!body?.permitir_superposicion && cita.kind !== "llamada") {
-    const { data: otras, error: errOtras } = await supabase.from("appointments").select("id, starts_at, ends_at, kind").eq("area", cita.area).neq("id", cita.id).not("status", "in", "(cancelada,ausente)").lt("starts_at", nuevo.ends_at).gt("ends_at", nuevo.starts_at);
     // 19/12: si no se pudo ver si se pisa con otra cita, no se mueve (antes podía quedar un doble turno).
-    if (errOtras) return respuestaErrorInterno(errOtras, "appointments/[id]/mover: superposición");
-    if (((otras ?? []) as any[]).some((o) => o.kind !== "ia" && o.kind !== "llamada" && sePisan(o, nuevo))) {
-      return NextResponse.json({ error: "Ya hay otra cita en ese horario.", code: "superposicion" }, { status: 409 });
+    try {
+      if (await hayOtraCita(cita.area, nuevo, cita.id)) return NextResponse.json({ error: "Ya hay otra cita en ese horario.", code: "superposicion" }, { status: 409 });
+    } catch (err) {
+      return respuestaErrorInterno(err, "appointments/[id]/mover: superposición");
     }
   }
   // Una llamada movida por el equipo queda con el día elegido (no se le vuelve a preguntar).

@@ -2,6 +2,7 @@
 
 import { clasesBoton } from "@/components/premium/boton";
 import { useState } from "react";
+import { mensajeDeError } from "@/lib/errores-ui";
 import type { AiAgent } from "@/lib/supabase/database.types";
 
 export function AgentEditor({ agent }: { agent: AiAgent }) {
@@ -17,23 +18,29 @@ export function AgentEditor({ agent }: { agent: AiAgent }) {
   async function save() {
     setSaving(true);
     setError(null);
-    const res = await fetch(`/api/agents/${agent.area}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        system_prompt: systemPrompt,
-        qualification_criteria: criteria.split("\n").map((s) => s.trim()).filter(Boolean),
-        required_fields: fields.split(",").map((s) => s.trim()).filter(Boolean),
-        active,
-      }),
-    });
-    setSaving(false);
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      setError(data.error ?? "No se pudo guardar. No se cambió nada.");
-      return;
+    setSavedAt(null);
+    try {
+      const res = await fetch(`/api/agents/${agent.area}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          system_prompt: systemPrompt,
+          qualification_criteria: criteria.split("\n").map((s) => s.trim()).filter(Boolean),
+          required_fields: fields.split(",").map((s) => s.trim()).filter(Boolean),
+          active,
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error ?? "No se pudo guardar. No se cambió nada.");
+        return;
+      }
+      setSavedAt(Date.now());
+    } catch (e) {
+      setError(mensajeDeError(e, "No se pudo confirmar si se guardó. Probá de nuevo."));
+    } finally {
+      setSaving(false);
     }
-    setSavedAt(Date.now());
   }
 
   return (

@@ -50,6 +50,7 @@ class Nodo extends Emisor {
   }
   appendChild(n: any) { return this.insertBefore(n, null); }
   removeChild(n: any) { this.childNodes.splice(this.childNodes.indexOf(n), 1); n.parentNode = null; return n; }
+  remove() { this.parentNode?.removeChild(this); }
   contains(n: any): boolean { for (let x = n; x; x = x.parentNode) if (x === this) return true; return false; }
 }
 
@@ -80,6 +81,8 @@ class Elemento extends Nodo {
   /** React pone el tipo de los campos como propiedad: se refleja en el atributo, como en el navegador. */
   get type() { return this.getAttribute("type") ?? (this.localName === "input" ? "text" : ""); }
   set type(t: string) { this.setAttribute("type", t); }
+  /** Las opciones de un `<select>` (react-dom las recorre para marcar la elegida). */
+  get options() { return this.localName === "select" ? this.querySelectorAll("option") : undefined; }
   get offsetParent() { return this.parentElement; }
   /** Como en HTML, los nombres de atributo van en minúscula (React manda «readOnly»). */
   setAttribute(k: string, v: unknown) { this.atributos.set(k.toLowerCase(), String(v)); }
@@ -103,6 +106,8 @@ export function instalarDom(): any {
   doc.createElementNS = (ns: string, tag: string) => Object.assign(new Elemento(tag, doc), { namespaceURI: ns });
   doc.createTextNode = (t: string) => Object.assign(new Nodo(3, "#text", doc), { nodeValue: t });
   doc.documentElement = doc.appendChild(doc.createElement("html"));
+  doc.querySelector = (s: string) => doc.documentElement.querySelector(s);
+  doc.querySelectorAll = (s: string) => doc.documentElement.querySelectorAll(s);
   doc.body = doc.documentElement.appendChild(doc.createElement("body"));
   doc.activeElement = doc.body;
   doc.visibilityState = "visible";
@@ -122,6 +127,7 @@ export function instalarDom(): any {
   };
   Object.assign(ventana, globales);
   doc.defaultView = ventana;
+  Object.assign(ventana, { location: { hash: "" }, setTimeout: (...a: Parameters<typeof setTimeout>) => setTimeout(...a) });
   for (const [k, v] of Object.entries(globales)) Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
   return doc;
 }

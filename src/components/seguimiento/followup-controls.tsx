@@ -214,8 +214,9 @@ export function RepescaBaseButton({ rubroId, count }: { rubroId: string; count: 
     else {
       const total = (data.bases ?? []).reduce((n: number, b: any) => n + (b.filas ?? 0), 0);
       setMsg({ ok: true, text: `Base generada con ${cantidad(total, "contacto")}. Está en Bases; la campaña se arma aparte, a mano.` });
-      router.refresh();
     }
+    // También si falló: pudo quedar lista una parte.
+    router.refresh();
   }
 
   return (

@@ -81,6 +81,7 @@ export async function POST(request: Request) {
   }
 
   let campaign_id: string | null = null;
+  let lanzada = false;
 
   if (auto_send && summary.new_contact_ids.length > 0) {
     const supabase = createAdminClient();
@@ -154,6 +155,7 @@ export async function POST(request: Request) {
     try {
       await launchCampaign(campaign.id);
       campaign_id = campaign.id;
+      lanzada = true;
     } catch (err: any) {
       return NextResponse.json({
         ...summary,
@@ -165,5 +167,6 @@ export async function POST(request: Request) {
     }
   }
 
-  return NextResponse.json({ ...summary, campaign_id });
+  // 25/12: `campaign_id` también viene si la campaña quedó en borrador; solo `lanzada` dice que salió.
+  return NextResponse.json({ ...summary, campaign_id, lanzada });
 }

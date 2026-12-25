@@ -59,3 +59,32 @@ export function normalizePhoneAR(raw: string | null | undefined): PhoneNormaliza
 
   return { phone: null, confidence: "revisar", original };
 }
+
+/** Qué hacer con el teléfono que alguien escribió a mano en la ficha (25/12). `phone` null = lo dejó vacío. */
+export type TelefonoEditado = { phone: string | null } | { error: string };
+
+export const TEXTO_TELEFONO_INVALIDO =
+  "Ese teléfono no parece válido. Escribilo con el código de área, sin 0 ni 15 (por ejemplo, 11 2345-6789). Si es de otro país, empezá con + y el código del país.";
+
+/**
+ * Teléfono editado en la ficha → el formato que usa el resto del sistema (solo dígitos, con código de país). Pura.
+ * - Si es el que ya estaba guardado, no se toca (puede ser de otro país: acá no se sabe).
+ * - Con «+» (o 00) y otro país, se guarda tal cual, solo los dígitos: nunca se le antepone 549.
+ * - Argentino: se acepta solo lo que se entiende con seguridad; ante la duda, se pide de nuevo en vez de adivinar.
+ */
+export function telefonoEditado(escrito: unknown, guardado: string | null | undefined): TelefonoEditado {
+  if (escrito === null || escrito === undefined) return { phone: null };
+  if (typeof escrito !== "string") return { error: TEXTO_TELEFONO_INVALIDO };
+  const texto = escrito.trim();
+  if (!texto) return { phone: null };
+  const digitos = texto.replace(/\D/g, "");
+  // Lo guardado puede no tener números («sin dato»): si no lo cambió, tampoco traba el resto de la ficha.
+  if (guardado && (texto === guardado.trim() || (digitos && digitos === guardado.replace(/\D/g, "")))) return { phone: guardado };
+  const internacional = texto.startsWith("+") ? digitos : /^00[1-9]/.test(digitos) ? digitos.slice(2) : null;
+  if (internacional && !internacional.startsWith("54")) {
+    return /^[1-9]\d{7,14}$/.test(internacional) ? { phone: internacional } : { error: TEXTO_TELEFONO_INVALIDO };
+  }
+  const r = normalizePhoneAR(internacional ?? texto);
+  // Los códigos de área argentinos empiezan con 11, 2 o 3: «15 2345-6789» es un celular sin código de área.
+  return r.phone && r.confidence === "alta" && /^549(11|2|3)/.test(r.phone) ? { phone: r.phone } : { error: TEXTO_TELEFONO_INVALIDO };
+}

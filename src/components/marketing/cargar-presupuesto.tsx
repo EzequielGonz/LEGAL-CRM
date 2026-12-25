@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { cantidad } from "@/lib/textos/pantalla";
+import { montoEscrito } from "@/lib/marketing/monto";
 import { MAX_ARCHIVO_PRESUPUESTO_MB, TEXTO_ARCHIVO_GRANDE, TEXTO_FALLO_ENVIO, TEXTO_FALLO_SUBIDA, adjuntoPasado, avisoSobrantes, limitarSeleccion, textoAdjuntoPasado } from "@/lib/marketing/adjuntos-presupuesto";
 
 /**
@@ -34,6 +35,11 @@ export function CargarPresupuesto({ budgetId, minimo, sugerido }: { budgetId: st
       onSubmit={async (e) => {
         e.preventDefault();
         if (!file) return;
+        const total = montoEscrito(monto, moneda);
+        if ("error" in total) {
+          setMsg({ ok: false, text: total.error });
+          return;
+        }
         if (file.size > MAX_ARCHIVO_PRESUPUESTO_MB * 1024 * 1024) {
           setMsg({ ok: false, text: TEXTO_ARCHIVO_GRANDE });
           return;
@@ -79,7 +85,7 @@ export function CargarPresupuesto({ budgetId, minimo, sugerido }: { budgetId: st
               path: d1.path,
               nombre: file.name,
               mime: file.type,
-              monto: monto ? Number(monto.replace(/\./g, "").replace(",", ".")) : undefined,
+              monto: total.monto,
               moneda,
               alcance,
               plazo,

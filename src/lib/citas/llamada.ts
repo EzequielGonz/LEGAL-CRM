@@ -311,6 +311,18 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrar: Ce
     await cerrar("cancelada", "El día ya está confirmado");
     return { action: "cancelada", detail: "confirmado" };
   }
+  // 25/12: si ya no está captado (por ejemplo, se cerró como perdido), nadie lo va a llamar.
+  if (cita.opportunity_id) {
+    const { data: opp, error: errorOpp } = await s.from("opportunities").select("capture_state").eq("id", cita.opportunity_id).maybeSingle();
+    if (errorOpp) {
+      await cerrar("programada", "No se pudo leer el estado de la persona: se reintenta", { claim_token: null });
+      return { action: "reprogramada", detail: "sin_leer" };
+    }
+    if (opp?.capture_state !== "captado") {
+      await cerrar("cancelada", "La persona ya no está captada");
+      return { action: "cancelada", detail: "no_captado" };
+    }
+  }
   const { data: conv } = await (s.from("conversations") as any)
     .select("id, contact_id, line_id, contacts(full_name, phone), channels(type), profile_lines(credential_key, active)")
     .eq("id", t.conversation_id ?? cita.conversation_id)
