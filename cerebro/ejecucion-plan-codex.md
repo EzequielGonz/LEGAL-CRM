@@ -22,6 +22,7 @@ Plan: `cerebro/plan-codex-2026-12-23.md`. Contraste con el código: `cerebro/con
 | 0B.3 Recuperar archivos de prueba | Hecho (Codex) | `laboratorio-0/restaurar.py` |
 | 0B.4 Retorno completo | Por relanzar | Ensayo de vuelta atrás en el laboratorio |
 | 0C.1 Línea de base | Hecho · `3f2c91b8` | 2.736 pruebas unitarias, tipos y estilo en cero. Integración: 93 de 93 |
+| 0C.1b Perfil de Jarvis en la bandeja jurídica | Hecho en la rama (25/12) | Arreglo de Codex, integrado por Claude: 5 pruebas propias, 2.742 unitarias y tipos en cero. Sin publicar |
 | 0C.2 Recorridos como los haría una persona | Por relanzar | PIN, bandeja, separación de perfiles, doble clic, cifras y cero salidas |
 
 ## Etapa 1 · Confianza operativa

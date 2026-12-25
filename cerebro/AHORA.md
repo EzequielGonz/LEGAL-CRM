@@ -5,6 +5,12 @@ actualizado: 2026-12-25
 
 # Ahora: cada frente
 
+**25/12 08:30 AR — dirección tomada por la sesión nueva. Nada publicado.**
+- **Jarvis en la bandeja jurídica (Codex, 0C-01): integrado en la rama.** Huella igual a la de Codex, 2.742 unitarias en verde y tipos en cero.
+- **Seguimiento (prueba de Codex): la falla es real.** Si se genera dos veces a la vez la base para campaña manual, la misma persona queda en dos bases. No manda mensajes sola. Se arregla cuando el taller entregue el motor; la prueba se suma en ese mismo momento.
+- **Errores confirmados:** sesión especialista propia, rama `claude/errores-confirmados-2512`, migraciones 0725 a 0729 reservadas (sin aplicar). El detalle es privado.
+- **Gasto medido al abrir esta sesión:** 268.000 tokens contra 378.000 de antes (29 % menos). Lo que queda parece venir sobre todo de los conectores de claude.ai (listas e instrucciones que se cargan al abrir), que el ajuste de plugins no apaga; falta comprobarlo apagando algunos. Un agente liviano sigue en 12.000.
+
 **25/12 08:15 AR — la dirección pasa a una sesión nueva. Leer `cerebro/traspaso-sesion-2026-12-25-b.md` (manda sobre lo de abajo). Nada publicado.**
 - La sesión anterior queda de taller hasta que entreguen sus 8 equipos de código. La de diseño hace los planos de bandeja, derivación e inicio.
 - Primero: integrar el arreglo de Jarvis de Codex, probar su caso de seguimiento y arreglar los errores confirmados.
