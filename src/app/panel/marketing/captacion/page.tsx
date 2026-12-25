@@ -37,7 +37,7 @@ export default async function CaptacionMarketingPage(
 
       <ScrapingForm />
 
-      <ScrapeQueueForm />
+      <ScrapeQueueForm hayPendientes={jobCount("pendiente") > 0} />
 
       {(jobs ?? []).length > 0 && (
         <div className="mb-6 rounded-xl border border-slate-200 bg-white p-4">

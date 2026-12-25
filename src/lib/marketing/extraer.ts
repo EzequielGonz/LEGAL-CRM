@@ -12,9 +12,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { BusquedaSinTerminar, retomarBusqueda, searchGooglePlaces } from "./google-places";
 import { importScrapedPlaces } from "./import-scrape";
 import { inicioDelDiaAR } from "@/lib/hora-ar";
-import { anotar, exigir } from "@/lib/base/resultado";
+import { anotar, exigir, FallaDeBase } from "@/lib/base/resultado";
+import { leerTodasLasPaginas } from "@/lib/cifras/paginar";
 import { conReintento } from "./reintento";
-import { cantidadParaZona, cerrarZonaSinConfirmar, consultaZona, reservadosHoy, validarExtraccion, zonasDeExtraccion, type LimitesOutscraper } from "./venta";
+import { cantidadParaZona, cerrarZonaSinConfirmar, consultaZona, reservadosBarrido, reservadosHoy, textoTopeDiario, validarExtraccion, zonasDeExtraccion, type LimitesOutscraper } from "./venta";
 
 export class ExtraccionError extends Error {
   constructor(message: string, public status = 400) {
@@ -44,19 +45,32 @@ export async function leerLimites(opciones: { estricto?: boolean } = {}): Promis
  * Negocios reservados hoy: topes pedidos de las que siguen en curso y lo
  * traído por las cerradas, canceladas incluidas (27/11: antes las canceladas
  * no contaban aunque Outscraper ya hubiera cobrado lo que trajeron).
+ * 25/12: suma también el barrido y la búsqueda simple de Captación, que gastan de la misma cuenta. Una búsqueda en cola
+ * cuenta aunque sea de otro día: todavía se va a pagar.
  */
 export async function usadosHoy(): Promise<number> {
   // 24/10: el tope diario se reinicia a la medianoche de Argentina (antes, a la del servidor en UTC: 21 h AR).
   const inicio = inicioDelDiaAR();
   // 19/12: si la base falla, lanza (FallaDeBase) y crearExtraccion no sigue: antes una falla contaba 0 usados.
-  const filas = exigir(
-    await createAdminClient()
+  const s = createAdminClient();
+  const [extracciones, busquedas] = await Promise.all([
+    s
       .from("marketing_extracciones" as any)
       .select("cantidad_max, encontrados, estado, progreso")
-      .gte("created_at", inicio.toISOString()),
-    "tope diario de extracciones"
-  );
-  return reservadosHoy((filas ?? []) as any[]);
+      .gte("created_at", inicio.toISOString())
+      .then((r) => (exigir(r, "tope diario de extracciones") ?? []) as any[]),
+    leerTodasLasPaginas<any>((desde, hasta) =>
+      s
+        .from("marketing_scrape_jobs")
+        .select("status, cantidad, result, error")
+        .or(`status.in.(pendiente,ejecutando),started_at.gte.${inicio.toISOString()}`)
+        .order("id")
+        .range(desde, hasta)
+        .then((r) => ({ data: exigir(r, "tope diario de búsquedas"), error: null }))
+    ),
+  ]);
+  if (!busquedas.completa) throw new FallaDeBase("tope diario de búsquedas", { message: "la lectura quedó incompleta" });
+  return reservadosHoy(extracciones) + reservadosBarrido(busquedas.filas);
 }
 
 export async function crearExtraccion(input: { tipo: string; zonas: string[]; cantidad: number; nombre: string; actor?: string }) {
@@ -80,13 +94,29 @@ export async function crearExtraccion(input: { tipo: string; zonas: string[]; ca
       zonas,
       cantidad_max: input.cantidad,
       base_id: (base as any).id,
+      // 25/12: nace apartada (nadie la corre) hasta volver a mirar el tope con esta ya contada.
+      estado: "ejecutando",
       progreso: { hechas: [], pendientes: zonas, consultas: 0 },
       creado_por: input.actor ?? "operador",
     })
     .select("*")
     .single();
   if (error) throw new ExtraccionError(error.message, 500);
-  return data as any;
+  const ext = data as any;
+  const cambiar = (campos: Record<string, unknown>) =>
+    conReintento(() => s.from("marketing_extracciones" as any).update({ ...campos, updated_at: ahora() }).eq("id", ext.id).eq("estado", "ejecutando"));
+  try {
+    // 25/12: dos pedidos a la vez leían el mismo cupo libre. Con los dos ya anotados, el que no entra se cancela.
+    const usados = await usadosHoy();
+    if (usados > limites.por_dia) throw new ExtraccionError(textoTopeDiario(limites, usados - input.cantidad), 409);
+  } catch (e) {
+    await anotar(cambiar({ estado: "cancelado", finished_at: ahora() }), `cancelar la extracción ${ext.id}, que no entró en el tope`);
+    await anotar(s.from("imported_bases").update({ archived_at: ahora() }).eq("id", (base as any).id), `archivar la base vacía ${(base as any).id}`);
+    throw e;
+  }
+  // Si no se puede liberar ahora, la recuperación de colgadas la pone en marcha en unos minutos.
+  await anotar(cambiar({ estado: "pendiente" }), `poner en marcha la extracción ${ext.id}`);
+  return { ...ext, estado: "pendiente" };
 }
 
 /**

@@ -102,6 +102,29 @@ export function reservadosHoy(filas: { estado: string; cantidad_max: number | nu
   }, 0);
 }
 
+/** Errores en los que Outscraper no llegó a buscar: no cobró nada. */
+const SIN_COBRO = /^(Error de Outscraper|Falta la variable)/;
+
+/**
+ * 25/12: negocios del barrido y de la búsqueda simple (`marketing_scrape_jobs`) contra el mismo tope del día. Lo que
+ * está en cola o corriendo reserva lo pedido; lo terminado cuenta lo que trajo; un error después de haber pedido la
+ * búsqueda cuenta entero, porque se pudo cobrar.
+ */
+export function reservadosBarrido(filas: { status: string; cantidad: number | null; result?: { total?: unknown; buscando_desde?: unknown } | null; error?: string | null }[]): number {
+  return filas.reduce((a, f) => {
+    if (f.status === "cancelada") return a;
+    const pedido = Number(f.cantidad) || 0;
+    if (f.status === "pendiente" || f.status === "ejecutando") return a + pedido;
+    if (typeof f.result?.total === "number") return a + f.result.total;
+    return a + (f.status === "error" && f.result?.buscando_desde && !SIN_COBRO.test(f.error ?? "") ? pedido : 0);
+  }, 0);
+}
+
+/** Texto único cuando un pedido no entra en el tope del día. */
+export function textoTopeDiario(limites: LimitesOutscraper, usados: number): string {
+  return `Hoy quedan ${Math.max(0, limites.por_dia - usados)} negocios disponibles del tope diario (${limites.por_dia}).`;
+}
+
 /** Avance de una extracción, como se guarda en `marketing_extracciones.progreso`. */
 export interface ProgresoExtraccion {
   hechas: string[];
@@ -144,7 +167,7 @@ export function validarExtraccion(input: { tipo: string; zonas: string[]; cantid
   if (input.nombre.trim().length < 3) errores.push("Indicá un nombre de base.");
   if (!Number.isInteger(input.cantidad) || input.cantidad < 1) errores.push("La cantidad tiene que ser un número entero mayor a cero.");
   if (input.cantidad > limites.por_extraccion) errores.push(`El tope por extracción es ${limites.por_extraccion} negocios.`);
-  if (usadosHoy + input.cantidad > limites.por_dia) errores.push(`Hoy quedan ${Math.max(0, limites.por_dia - usadosHoy)} negocios disponibles del tope diario (${limites.por_dia}).`);
+  if (usadosHoy + input.cantidad > limites.por_dia) errores.push(textoTopeDiario(limites, usadosHoy));
   if (zonasDeExtraccion(input.zonas).length > 60) errores.push("Elegí como máximo 60 zonas.");
   return errores;
 }
