@@ -13,6 +13,7 @@ import { Component, Suspense, memo, useEffect, useLayoutEffect, useMemo, useRef,
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Html, PerformanceMonitor, useGLTF, useProgress } from "@react-three/drei";
 import * as THREE from "three";
+import { Atmosfera } from "./atmosfera-3d";
 import { vestirPersona } from "./personajes-3d";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
@@ -1525,11 +1526,11 @@ function Luces({ calidad, sombras, piso }: { calidad: CalidadEscena; sombras: bo
   return (
     <>
       <hemisphereLight args={[PALETA.pantallaRevisa, PALETA.luzSuelo, 1.28]} />
-      <ambientLight intensity={0.52} />
+      <ambientLight intensity={simple ? 0.52 : 0.36} />
       <directionalLight position={[3, 2, -9]} color={PALETA.pantallaRevisa} intensity={0.92} />
       <directionalLight
         position={[-5, 12, 8]}
-        intensity={1.48}
+        intensity={simple ? 1.48 : 1.7}
         color={PALETA.luzCalida}
         castShadow={sombras}
         shadow-mapSize={[2048, 2048]}
@@ -1658,7 +1659,7 @@ function Escena(props: Torre3DProps & { calidad: CalidadEscena }) {
   // Niebla del interior (la costanera pone la suya mientras se ve).
   useEffect(() => {
     if (vista !== "interior") return;
-    scene.fog = new THREE.Fog(PALETA.niebla, 22, 60);
+    scene.fog = new THREE.Fog(PALETA.niebla, 18, 67);
   }, [scene, vista]);
   if (vista === "exterior")
     return (
@@ -1673,6 +1674,7 @@ function Escena(props: Torre3DProps & { calidad: CalidadEscena }) {
   return (
     <>
       <Luces calidad={calidad} sombras={sombras} piso={piso} />
+      <Atmosfera destino={destino} calidad={calidad} pausado={pausado} reducido={reducido} />
       <Recorrido
         planta={planta}
         entrada={entrada}
