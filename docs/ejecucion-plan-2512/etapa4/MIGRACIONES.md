@@ -2,7 +2,7 @@
 
 | Número | Archivo | Para qué | Estado |
 |---|---|---|---|
-| 0734 | `../migraciones/0734_chat_envios_manuales.sql` | Que un mensaje escrito a mano no salga dos veces por doble clic, corte de red o reintento | **Sin aplicar.** Espera el OK del dueño |
+| 0734 | `../migraciones/0734_chat_envios_manuales.sql` | Que un mensaje escrito a mano no salga dos veces por doble clic, corte de red o reintento | **Aplicada el 26/12 06:44**, con su OK. Comprobada: vacía, con RLS, sin permisos públicos y con el freno de borrado |
 | 0735 | — | Estaba reservada | No hizo falta |
 
 ## Sin la 0734

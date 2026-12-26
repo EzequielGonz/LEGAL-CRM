@@ -38,7 +38,7 @@ Para repetir los 25 casos: `tests/laboratorio/LEEME.md`.
 - Meta, Instagram y las líneas por QR de verdad. La respuesta real del bot.
 - Un celular de verdad y el teclado del iPhone. Un lector de pantalla.
 - Mandar una foto o un archivo desde el chat contra el almacenamiento real.
-- La 0734 en la base real y la versión de la API de datos de producción.
+- La 0734 en uso: está aplicada en la base real, pero empieza a usarse al publicar. La versión de la API de datos de producción.
 
 ## Límites conocidos
 

@@ -31,7 +31,6 @@ En el celular se llega a un chat pendiente en dos toques.
 
 - **Las pestañas «Activos» e «Incidencias» de arriba.** Siguen a la vista y llevan bien, pero ya sobran. Se sacan con el menú nuevo (plano 03).
 - **«Derivar» dentro del chat.** Hoy abre la ficha. La derivación completa es del plano 05.
-- **La migración 0734.** Está escrita y probada, sin aplicar: ver `MIGRACIONES.md`.
 
 ## Volver atrás
 

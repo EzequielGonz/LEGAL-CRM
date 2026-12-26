@@ -1,4 +1,4 @@
--- 25/12 (etapa 4, lote 4D) · NO APLICADA. Espera el OK del dueño (ver LEEME.md de esta carpeta).
+-- 25/12 (etapa 4, lote 4D) · APLICADA en la base real el 26/12 06:44, con el OK del dueño (ver LEEME.md).
 --
 -- 0734 · Un mensaje escrito a mano no sale dos veces.
 -- El editor del chat manda una clave por intento. El servidor la reserva acá antes de enviar: con la misma clave, solo
