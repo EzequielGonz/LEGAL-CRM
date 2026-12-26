@@ -1,4 +1,4 @@
-From fd2f04bc9002eb2bd436af5ae8923872e71f4e90 Mon Sep 17 00:00:00 2001
+From 29d70e072b61e7f88320c93829c5ea3c6779e2a8 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:41:24 +0000
 Subject: [PATCH] =?UTF-8?q?Freno=20por=20spam:=20nada=20autom=C3=A1tico=20?=
@@ -15,15 +15,15 @@ Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01FuLgnhRodE9JFNJbcABNwN
 ---
  src/lib/cerebro/manos/campanas-servidor.ts    | 12 ++-
- src/lib/envios/freno-spam.ts                  | 19 +++++
+ src/lib/envios/freno-spam.ts                  | 11 +++
  src/lib/envios/reintento-131049-servidor.ts   |  7 +-
  src/lib/landing-seguimiento.ts                | 10 ++-
- src/lib/seguimiento/motor.ts                  |  7 ++
- src/lib/whatsapp/freno-spam-servidor.ts       | 43 ++++++++++-
- .../seguimientos-marketing.int.test.ts        | 22 ++++++
- .../spam-y-reintentos-2612.int.test.ts        | 77 ++++++++++++++++++-
+ src/lib/seguimiento/motor.ts                  | 13 ++++
+ src/lib/whatsapp/freno-spam-servidor.ts       | 44 ++++++++++-
+ .../seguimientos-marketing.int.test.ts        | 34 ++++++++
+ .../spam-y-reintentos-2612.int.test.ts        | 78 ++++++++++++++++++-
  .../etapa2-oficina-interruptores.test.ts      | 23 ++++++
- 9 files changed, 212 insertions(+), 8 deletions(-)
+ 9 files changed, 224 insertions(+), 8 deletions(-)
 
 diff --git a/src/lib/cerebro/manos/campanas-servidor.ts b/src/lib/cerebro/manos/campanas-servidor.ts
 index 86a90272..13e9f8c9 100644
@@ -70,30 +70,22 @@ index 86a90272..13e9f8c9 100644
      if ((repetida.data ?? []).length) return { estado: "sin_efecto", texto: "La campaña de hoy de este rubro ya existe: no se crea otra." };
      const campana = await insertarCampanaBorrador({
 diff --git a/src/lib/envios/freno-spam.ts b/src/lib/envios/freno-spam.ts
-index ae3c1cd5..5c480021 100644
+index ae3c1cd5..71acc6f6 100644
 --- a/src/lib/envios/freno-spam.ts
 +++ b/src/lib/envios/freno-spam.ts
-@@ -43,6 +43,25 @@ export function frenoVigente(f: FrenoSpam | null | undefined, ahora: Date): f is
+@@ -43,6 +43,17 @@ export function frenoVigente(f: FrenoSpam | null | undefined, ahora: Date): f is
    return !!f && ahora.getTime() - Date.parse(f.at) < HORAS_AVISO_SPAM * 3_600_000;
  }
  
 +/**
-+ * 26/12: por qué algo automático no sale por una línea que Meta frenó. `esperaAlDueno`: quedan campañas pausadas por ese
-+ * freno y el dueño no reanudó ni lanzó ninguna a mano después. Pasadas las 24 horas eso sigue frenando: el freno fue
-+ * 08:07 y el Cerebro lanza a las 09:00. Lo que lanza o reanuda el dueño no pasa por acá.
++ * 26/12: por qué nada automático sale por una línea que Meta frenó; null = puede. `sinReanudar`: quedan campañas pausadas
++ * por ese freno y el dueño no reanudó ninguna. Pasadas las 24 horas eso sigue frenando: el freno fue 08:07 y el Cerebro
++ * lanza a las 09:00. Lo que lanza o reanuda una persona no pasa por acá.
 + */
-+export function motivoLineaFrenada(f: FrenoSpam | null | undefined, ahora: Date, esperaAlDueno: boolean): string | null {
-+  if (!f || (!frenoVigente(f, ahora) && !esperaAlDueno)) return null;
-+  const hasta = esperaAlDueno
-+    ? `Nada automático sale por ahí hasta que reanudes o lances vos una campaña de esa línea, y nunca antes de ${HORAS_AVISO_SPAM} horas.`
-+    : `Nada automático sale por ahí durante ${HORAS_AVISO_SPAM} horas.`;
-+  return `Meta limitó por spam (${CODIGO_FRENO_SPAM}) la línea ${f.label} el ${cuandoFue(new Date(f.at))}. ${hasta}`;
-+}
-+
-+/** El Cerebro lanza su campaña apenas la crea: eso no es el dueño reanudando. */
-+const MARGEN_LANZADA_SOLA_MS = 5 * 60_000;
-+export function laLanzoUnaPersona(c: { name: string | null; created_at: string; reanudada_at: string }, prefijoCerebro: string): boolean {
-+  return !String(c.name ?? "").startsWith(prefijoCerebro) || Date.parse(c.reanudada_at) - Date.parse(c.created_at) > MARGEN_LANZADA_SOLA_MS;
++export function motivoLineaFrenada(f: FrenoSpam | null | undefined, ahora: Date, sinReanudar: boolean): string | null {
++  if (!f || (!frenoVigente(f, ahora) && !sinReanudar)) return null;
++  const hasta = sinReanudar ? "hasta que reanudes alguna de las campañas que quedaron pausadas" : `hasta pasadas ${HORAS_AVISO_SPAM} horas`;
++  return `Meta limitó por spam (${CODIGO_FRENO_SPAM}) la línea ${f.label} el ${cuandoFue(new Date(f.at))}: nada automático sale por ella ${hasta}.`;
 +}
 +
  /** Aviso de la pantalla al lanzar o reanudar. null si no hubo freno en las últimas 24 horas. */
@@ -153,18 +145,19 @@ index ef7fb80f..b5f68da0 100644
      // falle algo, el próximo latido ya lo ve y no vuelve a mandar la plantilla (antes podía repetirse cada minuto).
      let reservaId: string | null = null;
 diff --git a/src/lib/seguimiento/motor.ts b/src/lib/seguimiento/motor.ts
-index e62a5546..08143cc0 100644
+index e62a5546..73223a07 100644
 --- a/src/lib/seguimiento/motor.ts
 +++ b/src/lib/seguimiento/motor.ts
-@@ -18,6 +18,7 @@ import { classifySendFailure, failureNote, resultadoFallaSeguimiento } from "@/l
+@@ -18,6 +18,8 @@ import { classifySendFailure, failureNote, resultadoFallaSeguimiento } from "@/l
  import { setOpportunityState, logOpportunityEvent } from "@/lib/opportunities";
  import { getProfile } from "@/lib/profiles";
  import { lineaDeEnvio, pasarChatALinea } from "@/lib/linea-de-envio";
-+import { motivoFrenoAutomatico } from "@/lib/whatsapp/freno-spam-servidor";
++import { CODIGO_FRENO_SPAM } from "@/lib/envios/freno-spam";
++import { frenarAlEnviar, motivoFrenoAutomatico } from "@/lib/whatsapp/freno-spam-servidor";
  import type { Area } from "@/lib/supabase/database.types";
  import { salidaDeConversacion } from "@/lib/wasender/proveedor";
  import { enviarPorWasender } from "@/lib/wasender/envio";
-@@ -852,6 +853,12 @@ async function processTask(supabase: Db, task: any, now: Date, calendar: Contact
+@@ -852,6 +854,12 @@ async function processTask(supabase: Db, task: any, now: Date, calendar: Contact
      await markPending(supabase, task, motivo);
      return { taskId: id, action: "pendiente", detail: motivo };
    }
@@ -177,38 +170,51 @@ index e62a5546..08143cc0 100644
    const aparte = await canalAparte(supabase, conversation, line.area, "meta");
    if (aparte && !aparte.ok) {
      // Corre su hora: una pendiente que no se destraba sola no puede quedar tapando al resto.
+@@ -1042,6 +1050,11 @@ async function processTask(supabase: Db, task: any, now: Date, calendar: Contact
+   } catch (err) {
+     const f = classifySendFailure(err);
+     const note = failureNote(f);
++    // 26/12: el 131048 es de la línea, no de la persona: se frena la línea y la tarea espera en vez de darse por fallida.
++    if (f.code === CODIGO_FRENO_SPAM && (await frenarAlEnviar(line.id, supabase))) {
++      await release(supabase, id, token, "pendiente", note, { at: proximoIntento(clock(), new Date(task.base_at)), offsetHours: null });
++      return { taskId: id, action: "pendiente", detail: note };
++    }
+     if (f.kind === "plantilla" || f.kind === "cuenta") await recordTemplateSendError(template.id, note);
+     // 16/12 y 19/12 (antibucle): la plantilla rechazada y la línea o la cuenta ya no vuelven a «pendiente» (se
+     // reenviaban en cada latido): quedan «fallida», final y fuera de la cola, hasta que una persona las
 diff --git a/src/lib/whatsapp/freno-spam-servidor.ts b/src/lib/whatsapp/freno-spam-servidor.ts
-index 6ac72c3e..2e01063a 100644
+index 6ac72c3e..f3627829 100644
 --- a/src/lib/whatsapp/freno-spam-servidor.ts
 +++ b/src/lib/whatsapp/freno-spam-servidor.ts
-@@ -4,11 +4,12 @@
+@@ -4,11 +4,11 @@
   * escribe, ni otras líneas, ni campañas por QR (otro número). Nada se reanuda solo. No envía mensajes.
   */
  import { createAdminClient } from "@/lib/supabase/admin";
 -import { anotar, exigir } from "@/lib/base/resultado";
-+import { anotar, DETALLE_SIN_LEER, exigir } from "@/lib/base/resultado";
++import { anotar, contar, DETALLE_SIN_LEER, exigir } from "@/lib/base/resultado";
  import { sendToDevices } from "@/lib/push";
  import { NOMBRE_PERFIL } from "@/lib/agentes/rubro";
  import { slugDeRubro } from "@/lib/rubros";
 -import { CODIGO_FRENO_SPAM, frenoVigente, HORAS_AVISO_SPAM, motivoPausaSpam, type FrenoSpam } from "@/lib/envios/freno-spam";
-+import { PREFIJO_CAMPANA_CEREBRO } from "@/lib/cerebro/manos/linea-servidor";
-+import { CODIGO_FRENO_SPAM, frenoVigente, HORAS_AVISO_SPAM, laLanzoUnaPersona, motivoLineaFrenada, motivoPausaSpam, type FrenoSpam } from "@/lib/envios/freno-spam";
++import { CODIGO_FRENO_SPAM, frenoVigente, HORAS_AVISO_SPAM, motivoLineaFrenada, motivoPausaSpam, type FrenoSpam } from "@/lib/envios/freno-spam";
  
  type Db = ReturnType<typeof createAdminClient>;
  
-@@ -28,6 +29,44 @@ export async function frenosSpamVigentes(ahora = new Date(), s: Db = createAdmin
+@@ -28,6 +28,46 @@ export async function frenosSpamVigentes(ahora = new Date(), s: Db = createAdmin
    );
  }
  
-+/** ¿Quedan campañas pausadas por este freno sin que el dueño haya reanudado o lanzado ninguna por la línea después? */
-+async function esperaAlDueno(lineId: string, freno: FrenoSpam, s: Db): Promise<boolean> {
-+  const [pausadas, retomadas] = await Promise.all([
-+    s.from("campaigns").select("id").eq("line_id", lineId).eq("proveedor", "meta").eq("status", "pausada").is("archived_at", null).like("pause_reason", `%(${CODIGO_FRENO_SPAM})%`).limit(1),
-+    (s.from("campaigns") as any).select("name, created_at, reanudada_at").eq("line_id", lineId).eq("proveedor", "meta").gt("reanudada_at", freno.at).limit(100),
++/**
++ * ¿Quedan campañas pausadas por este freno y el dueño no reanudó ninguna? Reanudada = arrancó antes del freno y volvió a
++ * salir después. Una nueva no cuenta, la lance quien la lance: el Cerebro ya lanzó una por la línea frenada.
++ */
++async function sinReanudar(lineId: string, freno: FrenoSpam, s: Db): Promise<boolean> {
++  const deLaLinea = () => (s.from("campaigns") as any).select("id", { count: "exact", head: true }).eq("line_id", lineId).eq("proveedor", "meta");
++  const [pausadas, reanudadas] = await Promise.all([
++    deLaLinea().eq("status", "pausada").is("archived_at", null).like("pause_reason", `%(${CODIGO_FRENO_SPAM})%`),
++    deLaLinea().lt("started_at", freno.at).gt("reanudada_at", freno.at),
 +  ]);
-+  if (!(exigir(pausadas, "leer las campañas pausadas por spam") ?? []).length) return false;
-+  const despues = (exigir(retomadas, "leer las campañas retomadas después del freno") ?? []) as unknown as { name: string | null; created_at: string; reanudada_at: string }[];
-+  return !despues.some((c) => laLanzoUnaPersona(c, PREFIJO_CAMPANA_CEREBRO));
++  return contar(pausadas, "contar las campañas pausadas por spam") > 0 && contar(reanudadas, "contar las reanudadas después del freno") === 0;
 +}
 +
 +/**
@@ -219,7 +225,7 @@ index 6ac72c3e..2e01063a 100644
 +export async function motivoFrenoAutomatico(lineId: string, s: Db = createAdminClient(), ahora = new Date()): Promise<string | null> {
 +  try {
 +    const freno = await leerFreno(lineId, s);
-+    return freno ? motivoLineaFrenada(freno, ahora, await esperaAlDueno(lineId, freno, s)) : null;
++    return freno ? motivoLineaFrenada(freno, ahora, await sinReanudar(lineId, freno, s)) : null;
 +  } catch (err) {
 +    console.error("[spam] No se pudo leer el freno de la línea:", (err as Error)?.message ?? err);
 +    return `No se pudo comprobar si Meta limitó la línea por spam: ${DETALLE_SIN_LEER}.`;
@@ -232,7 +238,7 @@ index 6ac72c3e..2e01063a 100644
 +    const freno = await leerFreno(lineId, s);
 +    if (!freno) return;
 +    const perfil = slugDeRubro(freno.rubroId);
-+    await sendToDevices({ title: `Campaña sin lanzar · ${NOMBRE_PERFIL[perfil]}`, body: `La línea ${freno.label} sigue limitada por spam: el Cerebro no lanzó su campaña. Vuelve a lanzar cuando reanudes o lances vos una de esa línea.`, url: `/salud?perfil=${perfil}`, tag: `spam-sin-lanzar:${lineId}`, kind: "aviso", eventKey: `spam-sin-lanzar:${lineId}:${freno.at}`, rubroId: freno.rubroId });
++    await sendToDevices({ title: `Campaña sin lanzar · ${NOMBRE_PERFIL[perfil]}`, body: `La línea ${freno.label} sigue limitada por spam: el Cerebro no lanzó su campaña. Espera a que reanudes alguna de las que quedaron pausadas.`, url: `/salud?perfil=${perfil}`, tag: `spam-sin-lanzar:${lineId}`, kind: "aviso", eventKey: `spam-sin-lanzar:${lineId}:${freno.at}`, rubroId: freno.rubroId });
 +  } catch (err) {
 +    console.error("[spam] No se pudo avisar que no se lanzó:", (err as Error)?.message ?? err);
 +  }
@@ -242,10 +248,10 @@ index 6ac72c3e..2e01063a 100644
  async function enPausaPorSpam(lineId: string, s: Db, ahora: Date): Promise<string[]> {
    const filas = exigir(
 diff --git a/tests/integracion/seguimientos-marketing.int.test.ts b/tests/integracion/seguimientos-marketing.int.test.ts
-index 0beea30e..90b9be45 100644
+index 0beea30e..3d196b50 100644
 --- a/tests/integracion/seguimientos-marketing.int.test.ts
 +++ b/tests/integracion/seguimientos-marketing.int.test.ts
-@@ -659,3 +659,25 @@ test("antibucle (16/12 y 19/12): plantilla rechazada, cuenta bloqueada y falla t
+@@ -659,3 +659,37 @@ test("antibucle (16/12 y 19/12): plantilla rechazada, cuenta bloqueada y falla t
    assert.equal(despues.status, "programada");
    assert.equal(despues.status_reason, "Reintento pedido desde el panel");
  });
@@ -271,8 +277,20 @@ index 0beea30e..90b9be45 100644
 +  assert.equal(red.enviosA(c.phone).length, 1);
 +  sql(`delete from system_settings where key = 'freno_spam:${lineA}'`);
 +});
++
++test("26/12: el 131048 al mandar un seguimiento frena la línea y la tarea espera, no queda fallida", async () => {
++  const c = await interrumpida(art("2026-10-20", 3, 0), { nombre: "Rechazada" });
++  await planFollowups({ now: art("2026-10-20", 4, 0) });
++  red.responder(c.phone, { status: 400, body: { error: { code: 131048, message: "rechazo de prueba" } } } as any);
++  await runDueFollowups({ now: new Date(new Date((await tareas(c.opp))[0].scheduled_at).getTime() + 60_000), max: 50 });
++  assert.equal(red.enviosA(c.phone).length, 1, "se intentó el envío");
++  const [t] = await tareas(c.opp);
++  assert.equal(t.status, "pendiente");
++  assert.match(sql(`select value->>'label' from system_settings where key = 'freno_spam:${lineA}'`), /Línea de seguimiento/);
++  sql(`delete from system_settings where key = 'freno_spam:${lineA}'`);
++});
 diff --git a/tests/integracion/spam-y-reintentos-2612.int.test.ts b/tests/integracion/spam-y-reintentos-2612.int.test.ts
-index 8ae03b69..27f09a25 100644
+index 8ae03b69..8b8f7d11 100644
 --- a/tests/integracion/spam-y-reintentos-2612.int.test.ts
 +++ b/tests/integracion/spam-y-reintentos-2612.int.test.ts
 @@ -7,6 +7,7 @@ import { RedSimulada, SIN_PAUSA, canalId, crearContacto, crearConversacion, db,
@@ -289,7 +307,7 @@ index 8ae03b69..27f09a25 100644
    sql(`update system_settings set value = jsonb_set(value::jsonb, '{at}', to_jsonb('${new Date(Date.now() - 25 * 3_600_000).toISOString()}'::text)) where key like 'freno_spam:%'`);
 +/** El dueño reanuda a mano la última que pausó el freno: es lo que destraba lo automático pasadas las 24 horas. */
 +const retomaElDueno = () =>
-+  sql(`update campaigns set status = 'en_curso', pause_reason = null, reanudada_at = now() where id = (select id from campaigns where status = 'pausada' and pause_reason like '%(131048)%' order by created_at desc limit 1)`);
++  sql(`update campaigns set status = 'en_curso', pause_reason = null, started_at = now() - interval '3 days', reanudada_at = now() where id = (select id from campaigns where status = 'pausada' and pause_reason like '%(131048)%' order by created_at desc limit 1)`);
 +/** Otros archivos dejan líneas de Autos activas y sin credenciales en este proceso. */
 +const soloEstaLinea = async () => sql(`update profile_lines set active = false where area = 'agencia_0km' and id <> '${(await lineaYPlantilla()).lineId}'`);
  
@@ -322,7 +340,7 @@ index 8ae03b69..27f09a25 100644
    const c = await crearCampana("mientras entra un formulario", 1);
    sql(`insert into whatsapp_templates (waba_id, meta_template_id, name, language, category, status)
      select '${WABA}', 'prueba-form-spam', 'form_recibido_autos', 'es_AR', 'UTILITY', 'APPROVED'
-@@ -170,3 +185,63 @@ test("131048 al escribirle a un formulario de la web: se pausan las campañas de
+@@ -170,3 +185,64 @@ test("131048 al escribirle a un formulario de la web: se pausan las campañas de
    assert.equal(red.enviosA(contacto.phone).length, 1, "se intentó el envío");
    assert.equal((await estadoCampana(c.campaignId)).status, "pausada");
  });
@@ -336,7 +354,7 @@ index 8ae03b69..27f09a25 100644
 +
 +  const r = await contactarFormulariosDeLanding(EN_HORARIO);
 +  assert.equal(red.enviosA(contacto.phone).length, 0);
-+  assert.ok(r.pendientes.some((p) => /131048.*Nada automático/.test(p)), r.pendientes.join(" | "));
++  assert.ok(r.pendientes.some((p) => /131048.*nada automático/.test(p)), r.pendientes.join(" | "));
 +
 +  vencerFrenos();
 +  retomaElDueno();
@@ -367,9 +385,10 @@ index 8ae03b69..27f09a25 100644
 +  const enArgentina = (dia: number, hora: number, min = 0) => new Date(Date.UTC(2026, 9, dia, hora + 3, min));
 +  await frenarLineaPorSpam(lineId, db() as any, enArgentina(6, 8, 7));
 +  sql(`update campaigns set reanudada_at = null where line_id = '${lineId}'`);
-+  // La que el Cerebro ya había lanzado sola a las 09:00 no cuenta como que el dueño retomó la línea.
-+  const sola = await crearCampana("del cerebro", 1);
-+  sql(`update campaigns set name = 'Cerebro · Recontacto de prueba', created_at = '2026-10-06T12:00:10Z', reanudada_at = '2026-10-06T12:00:12Z' where id = '${sola.campaignId}'`);
++  sql(`update campaigns set started_at = '2026-10-01T12:00:00Z' where id = '${uno.campaignId}'`);
++  // Una campaña nueva después del freno no cuenta como reanudar, se llame como se llame (la del Cerebro de las 09:00, renombrada).
++  const nueva = await crearCampana("nueva después del freno", 1);
++  sql(`update campaigns set started_at = '2026-10-06T12:00:12Z', reanudada_at = '2026-10-06T12:00:12Z' where id = '${nueva.campaignId}'`);
 +  const creadas = () => Number(sql(`select count(*) from campaigns where line_id = '${lineId}'`));
 +  const total = creadas();
 +  const lanzar = (dia: number) =>
@@ -378,16 +397,16 @@ index 8ae03b69..27f09a25 100644
 +  for (const dia of [6, 7]) {
 +    const r = await lanzar(dia);
 +    assert.equal(r.estado, "rechazada", `día ${dia}`);
-+    assert.match(r.texto, /131048.*hasta que reanudes o lances vos una campaña de esa línea/, `día ${dia}`);
++    assert.match(r.texto, /131048.*hasta que reanudes alguna de las campañas que quedaron pausadas/, `día ${dia}`);
 +  }
 +  assert.equal(creadas(), total);
 +
 +  sql(`update campaigns set status = 'en_curso', pause_reason = null, reanudada_at = '2026-10-06T20:00:00Z' where id = '${uno.campaignId}'`);
-+  assert.match((await lanzar(6)).texto, /durante 24 horas/, "antes de las 24 horas no, aunque él ya haya reanudado");
++  assert.match((await lanzar(6)).texto, /hasta pasadas 24 horas/, "antes de las 24 horas no, aunque él ya haya reanudado");
 +  assert.doesNotMatch((await lanzar(7)).texto, /131048/);
 +});
 diff --git a/tests/unitarias/etapa2-oficina-interruptores.test.ts b/tests/unitarias/etapa2-oficina-interruptores.test.ts
-index 5ab662c9..22e7b6db 100644
+index 5ab662c9..66c5fa4f 100644
 --- a/tests/unitarias/etapa2-oficina-interruptores.test.ts
 +++ b/tests/unitarias/etapa2-oficina-interruptores.test.ts
 @@ -256,3 +256,26 @@ test("la ruta pide sesión y código: sin alguno de los dos no cambia nada", asy
@@ -405,13 +424,13 @@ index 5ab662c9..22e7b6db 100644
 +      { tabla: "system_settings", ...regla },
 +    ]);
 +    const r = await ejecutarOrdenDeCampana({ clave: "k", tipo, rubro: "juridico", lineaId: "l", cantidad: 5, aprobadaAt: AHORA.toISOString() } as any, AHORA);
-+    assert.ok(!pedidos.some((p) => p.metodo !== "GET" && p.tabla === "campaigns"), tipo);
++    assert.ok(!pedidos.some((p) => p.metodo !== "GET" && p.metodo !== "HEAD" && p.tabla === "campaigns"), tipo);
 +    return r;
 +  };
 +  for (const tipo of ["recontactar", "lanzar_campana"]) {
 +    const r = await correr(tipo, { filas: [freno(1)] });
 +    assert.equal(r.estado, "rechazada");
-+    assert.match(r.texto, /131048.*Nada automático sale por ahí/);
++    assert.match(r.texto, /131048.*nada automático sale por ella/);
 +  }
 +  assert.match((await correr("recontactar", { falla: {} })).texto, /No se pudo comprobar si Meta limitó la línea/);
 +  // Pasadas las 24 horas, este freno ya no es el motivo.
