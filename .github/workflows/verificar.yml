@@ -6,18 +6,26 @@ name: Verificar
 
 on:
   pull_request:
-    paths-ignore:
-      - 'cerebro/**'
-      - 'reviews/**'
-      - 'docs/**'
-      - '**/*.md'
+    # Manda la última regla que coincide: se saca la documentación y se vuelven a sumar las migraciones que
+    # viven en docs/ (las aplica tests/integracion/preparar_base.sh).
+    paths:
+      - '**'
+      - '!cerebro/**'
+      - '!reviews/**'
+      - '!docs/**'
+      - '!**/*.md'
+      - 'docs/ejecucion-plan-2512/migraciones/**.sql'
   push:
     branches: [main]
-    paths-ignore:
-      - 'cerebro/**'
-      - 'reviews/**'
-      - 'docs/**'
-      - '**/*.md'
+    # Manda la última regla que coincide: se saca la documentación y se vuelven a sumar las migraciones que
+    # viven en docs/ (las aplica tests/integracion/preparar_base.sh).
+    paths:
+      - '**'
+      - '!cerebro/**'
+      - '!reviews/**'
+      - '!docs/**'
+      - '!**/*.md'
+      - 'docs/ejecucion-plan-2512/migraciones/**.sql'
   workflow_dispatch:
 
 permissions:
@@ -46,3 +54,18 @@ jobs:
         run: npm run lint
       - name: Pruebas unitarias
         run: npm test
+
+  # 25/12: la integración va aparte, para que tarde lo suyo sin frenar lo de arriba. Levanta una base de
+  # pruebas vacía en la misma máquina (Docker): no usa claves, datos ni servicios reales.
+  integracion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Pruebas de integración
+        run: bash tests/integracion/correr.sh

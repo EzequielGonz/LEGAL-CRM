@@ -17,7 +17,8 @@ test("chat: la ficha va al lado desde 1280 px y antes se abre con un botón", ()
   assert.doesNotMatch(hilo, /lg:w-80/);
   assert.match(hilo, /xl:static[^"`]*xl:block[^"`]*xl:w-80/);
   assert.match(hilo, /aria-controls="cc-panel-ficha"/);
-  assert.match(hilo, /Ver ficha/);
+  // Sin comentarios: un comentario nombra «Ver ficha» y alcanzaba para pasar sin el botón.
+  assert.match(hilo.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, ""), /Ver ficha/);
 });
 
 test("chat: los marcos de los cuatro perfiles dejan entrar «Volver» y el hilo en el mismo alto", () => {

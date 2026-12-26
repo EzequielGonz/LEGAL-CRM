@@ -2,6 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { esTablaFaltante } from "@/lib/base/falta-tabla";
 import { esPenal } from "@/lib/chats/servidor-tipos";
 import { leerTodasLasPaginas } from "@/lib/cifras/paginar";
+import { TEXTO_RECORDATORIO_FORMULARIO } from "@/lib/landing-lead";
 import { AREA_TO_RUBRO_ID, RUBRO_IDS } from "@/lib/rubros";
 import type { SlugPerfil } from "@/lib/marca";
 import { MENSAJE_MOTIVO, finDelDiaAR, motivoDeArchivo, posponer, proximoPorContacto, type OpcionPosponer, type OrigenRecordatorio } from "@/lib/recordatorios/reglas";
@@ -86,17 +87,21 @@ export async function tablaRecordatoriosLista(): Promise<boolean> {
 /**
  * Pendientes del perfil que vencen hoy o ya vencieron, con el nombre del contacto. null = no se pudo leer;
  * SIN_TABLA = falta aplicar la 0680.
+ * 25/12: son los 50 más viejos y, aparte, los del formulario web (los más nuevos primero, hasta 200), para que
+ * los atrasados no los dejen afuera: a esa persona ya se le dijo que su consulta llegó.
  */
 export async function recordatoriosDeHoyDelPerfil(rubroId: string, ahora: Date = new Date()): Promise<RecordatorioConNombre[] | null | typeof SIN_TABLA> {
-  const { data, error } = await tabla()
-    .select(`${CAMPOS}, contacts(full_name)`)
-    .eq("rubro_id", rubroId)
-    .eq("estado", "pendiente")
-    .lt("vence_at", finDelDiaAR(ahora).toISOString())
-    .order("vence_at", { ascending: true })
-    .limit(50);
+  const pendientes = () => tabla().select(`${CAMPOS}, contacts(full_name)`).eq("rubro_id", rubroId).eq("estado", "pendiente").lt("vence_at", finDelDiaAR(ahora).toISOString());
+  const [viejos, delFormulario] = await Promise.all([
+    pendientes().order("vence_at", { ascending: true }).limit(50),
+    pendientes().eq("texto", TEXTO_RECORDATORIO_FORMULARIO).order("vence_at", { ascending: false }).limit(200),
+  ]);
+  const error = viejos.error ?? delFormulario.error;
   if (error) return esTablaFaltante(error) ? SIN_TABLA : null;
-  return ((data ?? []) as any[]).map((r) => ({ ...r, nombre: r.contacts?.full_name ?? null, contacts: undefined }));
+  const unicos = new Map<string, any>([...(viejos.data ?? []), ...(delFormulario.data ?? [])].map((r: any) => [r.id, r]));
+  return [...unicos.values()]
+    .sort((a, b) => Date.parse(a.vence_at) - Date.parse(b.vence_at))
+    .map((r) => ({ ...r, nombre: r.contacts?.full_name ?? null, contacts: undefined }));
 }
 
 export type RecordatorioPendiente = RecordatorioConNombre & { area: string | null; penal: boolean; ia: boolean | null };

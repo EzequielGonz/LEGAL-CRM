@@ -6,6 +6,7 @@ import { CampaignLiveModal } from "./campaign-live-modal";
 import { motivoPausaLegible } from "@/lib/textos/pantalla";
 import { mensajeDeError } from "@/lib/errores-ui";
 import { useDialogo } from "@/components/ui/use-dialogo";
+import { ResumenParaConfirmar, usePrevia } from "./antes-de-lanzar";
 
 const ACTION_MESSAGE: Record<string, string> = {
   sent: "Primer mensaje enviado. El resto de los envíos van a seguir en segundo plano, solos, respetando el ritmo configurado — no hace falta dejar esta pantalla abierta.",
@@ -43,6 +44,9 @@ export function CampaignControls({
   const [confirmando, setConfirmando] = useState(false);
   // Si no se pudo revisar qué falta, se avisa y se ofrece reintentar (antes el botón quedaba apagado sin explicación).
   const [prepError, setPrepError] = useState(false);
+  // 25/12 (CAMP-10): la confirmación muestra qué saldría, calculado al abrirla, y al lanzar se manda la huella de lo que se vio.
+  const previa = usePrevia(campaignId, perfil, confirmando);
+  const [listaCambio, setListaCambio] = useState(false);
   const dialogoRef = useDialogo<HTMLDivElement>(confirmando, () => setConfirmando(false));
 
   // Qué falta para lanzar (configuración del perfil, línea, plantilla, pausa general).
@@ -65,14 +69,21 @@ export function CampaignControls({
   }, [loadPrep, status]);
 
   async function launch() {
+    if (previa.estado !== "listo") return;
+    const huella = previa.datos.huella;
     setConfirmando(false);
+    setListaCambio(false);
     setLoading(true);
     setMessage(null);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/campaigns/${campaignId}/launch`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ perfil }) });
+      const res = await fetch(`/api/campaigns/${campaignId}/launch`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ perfil, huella }) });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.error) {
+      if (res.status === 409 && data.lista_cambio) {
+        // Entre el cálculo y el clic cambió algo: se vuelve a calcular y a pedir la confirmación.
+        setListaCambio(true);
+        setConfirmando(true);
+      } else if (!res.ok || data.error) {
         setErrorMsg(
           data.error
             ? `No se pudo lanzar y no se envió nada. Revisá que la campaña esté completa y probá de nuevo; si sigue igual, avisá al equipo técnico (detalle: ${data.error}).`
@@ -163,7 +174,10 @@ export function CampaignControls({
           )
         ) : (
           <button
-            onClick={() => setConfirmando(true)}
+            onClick={() => {
+              setListaCambio(false);
+              setConfirmando(true);
+            }}
             disabled={loading || blocked || confirmando}
             aria-describedby={blocked ? `campana-falta-${campaignId}` : undefined}
             className={confirmando ? "pm-boton pm-boton--secundario" : "pm-boton pm-boton--primario"}
@@ -189,8 +203,12 @@ export function CampaignControls({
             Empieza a enviar mensajes reales por WhatsApp a las personas de esta campaña, con el ritmo configurado. Lo que se
             envía no se puede deshacer; podés pausarla en cualquier momento.
           </p>
+          {listaCambio && (
+            <p role="alert" className="mt-2 font-semibold">La lista o la configuración cambió desde el cálculo. No se envió nada: revisá los números y confirmá de nuevo.</p>
+          )}
+          <ResumenParaConfirmar previa={previa} />
           <div className="mt-2 flex flex-wrap gap-2">
-            <button onClick={launch} disabled={loading} className="pm-boton pm-boton--primario" aria-busy={loading}>
+            <button onClick={launch} disabled={loading || previa.estado !== "listo"} className="pm-boton pm-boton--primario" aria-busy={loading}>
               Sí, {status === "pausada" ? "reanudar" : "lanzar"} y enviar
             </button>
             <button onClick={() => setConfirmando(false)} className="pm-boton pm-boton--secundario">

@@ -20,6 +20,7 @@ import { avanzarPlanCampanas } from "@/lib/asistente/general-servidor";
 import { aplicarVersionAPerfil, crearVersion, exigirBateriaGanada, revertirAplicacion } from "@/lib/laboratorio/servicio";
 import { esRubro } from "@/lib/laboratorio/reglas";
 import { aplicarPersonalizacionMenu, deshacerPersonalizacionMenu, leerMenuDirecto, restablecerMenu } from "@/lib/personalizacion/servidor";
+import { AVISO_CONCILIAR, quedoIncierta } from "@/lib/asistente/conciliar";
 import { taparClaves, taparClavesProfundo } from "@/lib/seguridad/claves";
 
 export class AccionNoDisponible extends Error {}
@@ -192,7 +193,8 @@ export async function confirmarAccion(id: string, http?: LlamadaInterna): Promis
     await s.from("asistente_acciones" as any).update({ estado: "ejecutada", resultado: guardado }).eq("id", id);
     return { estado: "ejecutada", resultado: guardado };
   } catch (err) {
-    const resultado = { error: taparClaves(String((err as Error)?.message ?? err)).slice(0, 300) };
+    // 25/12: si se cortó sin saber si salió, queda a conciliar (no se repite sola y se avisa).
+    const resultado = quedoIncierta(a, err) ? { error: AVISO_CONCILIAR, conciliar: true } : { error: taparClaves(String((err as Error)?.message ?? err)).slice(0, 300) };
     await s.from("asistente_acciones" as any).update({ estado: "error", resultado }).eq("id", id);
     return { estado: "error", resultado };
   }

@@ -55,8 +55,9 @@ export interface PuntoSerie {
 
 export interface CampanaTablero {
   nombre: string;
-  enviados: number;
-  respondieron: number;
+  /** null = no se pudo leer (se muestra «—»). */
+  enviados: number | null;
+  respondieron: number | null;
 }
 
 /** Lo que dibuja el tablero de Jarvis para UN perfil (cada rubro separado). */
@@ -68,8 +69,8 @@ export interface TableroJarvis {
   captadosPorDia: PuntoSerie[];
   /** La semana contra la anterior (las mismas cifras que /asistente y Resumen). */
   semana: CifrasPerfilSemana | null;
-  /** Hasta 3 campañas recientes con enviados y respuestas. */
-  campanas: CampanaTablero[];
+  /** Hasta 3 campañas recientes con enviados y respuestas; null si no se pudieron leer. */
+  campanas: CampanaTablero[] | null;
 }
 
 /** Suma de una serie (los días sin dato no suman). */

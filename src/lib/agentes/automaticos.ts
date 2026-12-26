@@ -105,26 +105,30 @@ export function esRespuestaAutomatica(texto: string | null | undefined): boolean
 }
 
 /**
- * 25/12: señales sueltas de un saludo comercial. Ninguna alcanza sola (una persona también escribe «gracias por
- * escribirme»): valen de a dos y solo cuando el propio modelo decidió callar, como le pide su guía ante un contestador.
+ * 25/12: para cuando el propio modelo decidió callar, como le pide su guía ante un contestador. Hace falta un saludo que
+ * solo diría un negocio y una segunda señal, y que nadie hable de sí: «me chocaron el sábado a las 22 hs» o «vi su aviso
+ * en www…, ¿qué horarios tienen?» son personas. Ante la duda, no: lo ve una persona.
  */
-const SENALES_SALUDO_COMERCIAL: RegExp[] = [
-  /\bgracias por (?:comunicar|contactar|escribir|elegir|tu mensaje|su mensaje|tu consulta|su consulta|tu contacto|su contacto)/,
-  /\bbienvenid[oa]s?\b/,
+const SALUDO_DE_NEGOCIO: RegExp[] = [
+  /\bgracias por (?:comunicarte|comunicarse|contactarte|contactarse|contactarnos|escribirnos|elegirnos|escribir a|tu mensaje|su mensaje|tu consulta|su consulta|tu contacto|su contacto)\b/,
+  /\bbienvenid[oa]s? al?\b/,
+  /\b(?:te|le|les|los) (?:respond|contest|atend|contactar)(?:emos|eremos|aremos)\b/,
+  /\b(?:como|en que) (?:te |le |los |las )?(?:podemos|podriamos) ayudar/,
+  /\b(?:dejanos|dejenos|indicanos|indiquenos|envianos|envienos|contanos|cuentenos) (?:tu|tus|su|sus|que|en que|como)\b/,
+];
+const ACOMPANA_AL_SALUDO: RegExp[] = [
   /\bhorarios?\b|\b(?:lunes|martes|sabados?)\b[^]{0,60}\b\d{1,2}(?:[:.]\d{2})? ?(?:hs?|a)\b/,
   /\b(?:en breve|a la brevedad|lo antes posible|enseguida|pronto)\b/,
-  /\b(?:te|le|les|los) (?:respond|contest|atend|contactar)(?:emos|eremos|aremos|era|ara)\b/,
-  /\b(?:como|en que) (?:te |le |los |las )?(?:podemos|podriamos|puedo) ayudar/,
-  /\b(?:dejanos|dejenos|indicanos|indiquenos|contanos|cuentenos|envianos|envienos|pasanos)\b/,
   /\b(?:vacaciones|receso|feriado|cerrados?)\b/,
-  /https?:\/\/|\bwww\./,
+  /https?:\/\/|\bwww\.|\bcatalogo\b/,
 ];
+const HABLA_DE_SI = /\b(?:yo|me|mi|mis|necesito|quiero|quisiera|queria|tengo|tenia|tuve|soy|estoy|estaba|busco|buscaba|puedo|podria|consulto|trabajo|trabajaba|vivo|compre|recibi|vi)\b/;
 
-/** ¿El silencio del modelo se explica porque del otro lado hay un contestador? Ante la duda, no: lo ve una persona. Pura. */
 export function pareceContestador(texto: string | null | undefined): boolean {
   if (esRespuestaAutomatica(texto)) return true;
   const t = normalizar(texto ?? "");
-  return SENALES_SALUDO_COMERCIAL.filter((re) => re.test(t)).length >= 2;
+  const saludos = SALUDO_DE_NEGOCIO.filter((re) => re.test(t)).length;
+  return saludos > 0 && !HABLA_DE_SI.test(t) && saludos + ACOMPANA_AL_SALUDO.filter((re) => re.test(t)).length >= 2;
 }
 
 export interface MensajeHistorial {

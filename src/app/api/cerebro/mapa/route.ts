@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { requireSession } from "@/lib/acceso/autorizacion";
-import { NOMBRE_TIPO_ENTRADA, buscarEnMapa, destinoDeEntrada, type IndiceMapa } from "@/lib/cerebro/mapa";
+import { huellaDelCodigo } from "@/lib/conocimiento/huella-codigo.mjs";
+import { NOMBRE_TIPO_ENTRADA, buscarEnMapa, destinoDeEntrada, versionDelMapa, type IndiceMapa } from "@/lib/cerebro/mapa";
 
 export const dynamic = "force-dynamic";
 
@@ -14,16 +15,26 @@ async function indice(): Promise<IndiceMapa> {
   return cache;
 }
 
-/** Buscador del Mapa: ?q=texto → pantallas, memoria y archivos, cada uno con adónde lleva. */
+let huella: string | null | undefined;
+
+/** Huella del código publicado: la deja la compilación. En desarrollo se calcula del disco, una vez. */
+function huellaActual(): string | null {
+  if (huella === undefined) huella = process.env.CRM_HUELLA_CODIGO || (process.env.NODE_ENV === "production" ? null : huellaDelCodigo(process.cwd()));
+  return huella;
+}
+
+/** Buscador del Mapa: ?q=texto → pantallas, memoria y archivos, cada uno con adónde lleva. Siempre dice qué versión está indexada y si quedó vieja. */
 export async function GET(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   const q = (new URL(request.url).searchParams.get("q") ?? "").trim().slice(0, 80);
-  if (q.length < 2) return NextResponse.json({ resultados: [] });
   try {
     const i = await indice();
+    const version = versionDelMapa(i, huellaActual());
+    if (q.length < 2) return NextResponse.json({ version, resultados: [] });
     return NextResponse.json({
       generado: i.generado,
+      version,
       resultados: buscarEnMapa(i.entradas, q, 20).map((e) => ({ tipo: e.t, tipoNombre: NOMBRE_TIPO_ENTRADA[e.t], nombre: e.n, archivo: e.r, linea: e.l || null, ...destinoDeEntrada(e) })),
     });
   } catch (e) {

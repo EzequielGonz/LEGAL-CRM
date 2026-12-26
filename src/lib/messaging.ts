@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { sendWhatsAppText, sendWhatsAppMedia } from "@/lib/whatsapp/client";
+import { sendWhatsAppText, sendWhatsAppMedia, whatsappCredentials } from "@/lib/whatsapp/client";
 import { sendMetaMessage } from "@/lib/meta/client";
 import { assertAutomaticContactAllowed, contactBlockReason, ContactDetainedError, manualContactCheck } from "@/lib/detention";
 import type { Area, ChannelType, MessageSenderType } from "@/lib/supabase/database.types";
@@ -135,6 +135,7 @@ export async function sendOutboundMessage({
   origin,
   clock = () => new Date(),
   media = null,
+  alLlamarProveedor,
 }: {
   conversationId: string;
   senderType: MessageSenderType;
@@ -151,6 +152,8 @@ export async function sendOutboundMessage({
    */
   origin?: OrigenTarea;
   clock?: () => Date;
+  /** Avisa justo antes de llamar al proveedor: si algo falla antes, seguro no salió nada. */
+  alLlamarProveedor?: () => void;
 }) {
   // 25/12: fuera de producción no sale. Va primero, antes de tomar el chat o gastar un permiso: la base es la misma
   // que usa producción y el bot quedaría pausado por un mensaje que nunca salió.
@@ -250,6 +253,7 @@ export async function sendOutboundMessage({
   if (salida?.proveedor === "wasender") {
     const to = contact?.phone ?? identity?.external_user_id;
     if (!to) throw new Error("El contacto no tiene teléfono para WhatsApp.");
+    alLlamarProveedor?.();
     try {
       const r = await enviarPorWasender({ lineaId: salida.lineaId, to, body, media });
       externalId = r.externalId;
@@ -264,7 +268,16 @@ export async function sendOutboundMessage({
     // Se responde por la misma línea de la conversación (si se conoce y está
     // activa); si no, por la conexión de siempre del área.
     const line = (conversation as any).profile_lines;
+    // 25/12 (etapa 1B): el recontacto, con la línea del chat apagada y sin poder ver si tiene reemplazo, espera: antes
+    // salía por la conexión de siempre del área.
+    if (origen === "recuperacion" && salida?.proveedor === "meta" && salida.sinComprobar && line && !line.active) {
+      throw new AutomaticSendBlockedError("reemplazo_sin_comprobar", "La línea del chat está apagada y no se pudo comprobar su reemplazo.");
+    }
     const credentialKey = line && line.active ? (line.credential_key as string) : null;
+    if (alLlamarProveedor) {
+      whatsappCredentials(area, credentialKey); // si faltan las variables, falla antes de dar el aviso
+      alLlamarProveedor();
+    }
     const result: any = media
       ? await sendWhatsAppMedia(area, to, { kind: media.kind, link: media.link, caption: body || undefined, filename: media.filename }, { credentialKey })
       : await sendWhatsAppText(area, to, body, { credentialKey });
@@ -273,6 +286,7 @@ export async function sendOutboundMessage({
     throw new Error("Por ahora las fotos y los videos se mandan solo por WhatsApp.");
   } else if (channelType === "instagram" || channelType === "facebook") {
     if (!identity) throw new Error(`El contacto no tiene identidad de ${channelType}.`);
+    alLlamarProveedor?.();
     const result: any = await sendMetaMessage(area, channelType, identity.external_user_id, body);
     externalId = result?.message_id ?? null;
   } else {

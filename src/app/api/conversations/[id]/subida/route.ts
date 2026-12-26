@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
-import { urlSubidaSaliente } from "@/lib/adjuntos/salientes";
+import { TEXTO_FORMATO_META, admitidoPorMeta, urlSubidaSaliente } from "@/lib/adjuntos/salientes";
 import { chatDelPerfil } from "@/lib/chat/chat-del-perfil";
+import { salidaDeConversacion } from "@/lib/wasender/proveedor";
 import { mensajeVisible } from "@/lib/error-publico";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,9 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const esDelPerfil = await chatDelPerfil(params.id, perfil);
   if (!esDelPerfil.ok) return NextResponse.json({ error: esDelPerfil.error }, { status: esDelPerfil.status });
   try {
+    if (!admitidoPorMeta(String(nombre ?? "")) && (await salidaDeConversacion(params.id)).proveedor === "meta") {
+      return NextResponse.json({ error: TEXTO_FORMATO_META }, { status: 400 });
+    }
     return NextResponse.json(await urlSubidaSaliente(params.id, String(nombre ?? "")));
   } catch (err: any) {
     return NextResponse.json({ error: mensajeVisible(err, "conversations/[id]/subida") }, { status: 400 });

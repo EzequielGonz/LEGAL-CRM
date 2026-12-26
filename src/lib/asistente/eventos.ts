@@ -22,6 +22,7 @@ export interface Propuesta {
 export function textoResultado(p: Propuesta): string | null {
   const r = p.resultado;
   if (!r) return null;
+  if (r.conciliar) return String(r.error);
   if (r.error) return `No se pudo: ${r.error}`;
   if (p.tipo === "publicaciones") {
     const prog = r.por_estado?.programada ?? 0;

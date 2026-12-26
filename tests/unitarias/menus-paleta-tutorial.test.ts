@@ -50,6 +50,7 @@ test("paleta: pantallas y acciones son las del perfil activo, nunca las de otro"
   }
   // Fuera de un perfil: solo lo general, sin Jarvis del perfil ni Bandeja.
   const general = itemsLocales(null);
+  assert.ok(general.length > 0, "hay algo general (con la lista vacía, lo de abajo da bien igual)");
   assert.ok(general.every((i) => i.tipo === "accion" || ["/perfiles#central", "/cerebro", "/cerebro#mapa", "/claude", "/claude-code", "https://claude.ai/code", "/oficina", "/asistente", "/perfiles"].includes(i.href ?? "")));
 });
 

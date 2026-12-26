@@ -27,11 +27,14 @@ export interface Falla {
 const AREAS: Record<SlugPerfil, string[]> = { juridico: ["civil", "penal"], agencia_0km: ["agencia_0km"], coberturas_medicas: ["coberturas_medicas"], marketing: ["marketing"] };
 
 /** Arma la lista a partir de los conteos. Pura: se prueba sola. */
-export function armarFallas(slug: SlugPerfil, c: { fallidos24h: number; seguimientos: number; bot24h: number; archivos: number; retenidos: number; audios24h?: number; wasender24h?: number }): Falla[] {
+export function armarFallas(slug: SlugPerfil, c: { fallidos24h: number; seguimientos: number; bot24h: number; archivos: number; retenidos: number; audios24h?: number; wasender24h?: number; mensajesDeCita?: number }): Falla[] {
   const n = (x: number, uno: string, varios: string) => (x === 1 ? uno : varios.replace("{n}", x.toLocaleString("es-AR")));
   const lista: Falla[] = [];
   if (c.fallidos24h > 0) lista.push({ clave: "fallidos", titulo: n(c.fallidos24h, "1 mensaje no salió en las últimas 24 horas", "{n} mensajes no salieron en las últimas 24 horas"), cantidad: c.fallidos24h, accion: "Ver las campañas", href: rutaDePerfil(slug, "campanas"), alcance: "perfil" });
   if (c.seguimientos > 0) lista.push({ clave: "seguimientos", titulo: n(c.seguimientos, "1 seguimiento no pudo salir", "{n} seguimientos no pudieron salir"), cantidad: c.seguimientos, accion: "Ver el seguimiento", href: rutaDePerfil(slug, "seguimiento"), alcance: "perfil" });
+  // 25/12: recordatorios e inicios de cita que no salieron solos y esperan a una persona. No los veía nadie.
+  const deCita = c.mensajesDeCita ?? 0;
+  if (deCita > 0) lista.push({ clave: "mensajes_cita", titulo: n(deCita, "1 mensaje de una cita quedó para que lo mires", "{n} mensajes de citas quedaron para que los mires"), cantidad: deCita, accion: "Ver la agenda", href: rutaDePerfil(slug, "agenda"), alcance: "perfil" });
   if (c.bot24h > 0) lista.push({ clave: "bot", titulo: n(c.bot24h, "El bot no pudo contestar 1 vez en las últimas 24 horas", "El bot no pudo contestar {n} veces en las últimas 24 horas"), cantidad: c.bot24h, accion: "Ver quiénes esperan respuesta", href: enlaceEsperan(slug, `/salud?perfil=${slug}`), alcance: "perfil" });
   // 13/11: audios que no se pudieron pasar a texto por un problema nuestro (no los largos ni los que no se entienden).
   const audios = c.audios24h ?? 0;
@@ -77,7 +80,7 @@ export async function leerFallas(slug: SlugPerfil, ahora: Date = new Date()): Pr
     const r = await q;
     return r.error ? 0 : r.count ?? 0;
   };
-  const [fallidos24h, seguimientos, bot24h, archivos, retenidos, audios24h, wasender24h] = await Promise.all([
+  const [fallidos24h, seguimientos, bot24h, archivos, retenidos, audios24h, wasender24h, mensajesDeCita] = await Promise.all([
     contarFallidos24h(AREAS[slug], ahora),
     cuenta((s.from("followup_tasks") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).in("status", ["fallida", "a_revisar", "conflicto", "pendiente"])),
     cuenta((s.from("agent_turn_logs") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("resultado", "error").gte("created_at", desde)),
@@ -92,8 +95,17 @@ export async function leerFallas(slug: SlugPerfil, ahora: Date = new Date()): Pr
     cuenta((s.from("messages") as any).select("id, conversations!inner(area)", { count: "exact", head: true }).eq("audio_texto_estado", "error").gte("audio_texto_at", desde).in("conversations.area", AREAS[slug])),
     // 4/12: errores al procesar entrantes de las líneas por QR de este perfil.
     cuenta((s.from("wasender_eventos" as any) as any).select("id, wasender_lineas!inner(rubro_id)", { count: "exact", head: true }).eq("resultado", "error").gte("created_at", desde).eq("wasender_lineas.rubro_id", rubroId)),
+    // 25/12: solo de citas abiertas y desde hace una semana; al cerrar la cita, deja de contar.
+    cuenta(
+      (s.from("cita_tareas") as any)
+        .select("id, appointments!inner(status)", { count: "exact", head: true })
+        .eq("rubro_id", rubroId)
+        .eq("status", "a_revisar")
+        .in("appointments.status", ["pendiente", "confirmada"])
+        .gte("appointments.starts_at", new Date(ahora.getTime() - 7 * 86_400_000).toISOString())
+    ),
   ]);
-  return armarFallas(slug, { fallidos24h, seguimientos, bot24h, archivos, retenidos, audios24h, wasender24h });
+  return armarFallas(slug, { fallidos24h, seguimientos, bot24h, archivos, retenidos, audios24h, wasender24h, mensajesDeCita });
 }
 
 /** `null` = no se pudo leer. */

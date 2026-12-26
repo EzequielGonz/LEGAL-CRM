@@ -126,7 +126,7 @@
   cursor: pointer;
   transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
 }
-.dd-boton--si { border: 1px solid var(--e-oro); background: var(--e-oro); color: var(--e-tinta-oro); }
+.dd-boton--si { border: 1px solid var(--e-oro); background: var(--e-oro); color: var(--e-tinta-oro, var(--tinta-oro)); }
 .dd-boton--si:hover { filter: brightness(1.05); }
 .dd-boton--no { border: 1px solid var(--e-control); background: transparent; color: var(--e-texto); }
 .dd-boton--no:hover { background: var(--e-superficie); }
@@ -136,6 +136,31 @@
 .dd-enlace:focus-visible,
 .dd-titulo:focus-visible { outline: 2px solid var(--e-aro-fuerte); outline-offset: 2px; }
 .dd-icono { flex: none; }
+
+/* 25/12: lo ya decidido, con su motivo y su corrección. */
+.dd-hechas { border-top: 1px solid var(--e-borde); padding-top: 4px; }
+.dd-hechas summary,
+.dd-corregir summary { display: flex; align-items: center; min-height: 44px; font-size: var(--t-sm); font-weight: 500; color: var(--e-texto); cursor: pointer; }
+.dd-corregir summary { color: var(--e-oro-texto); text-decoration: underline; text-underline-offset: 2px; }
+.dd-hechas summary:focus-visible,
+.dd-corregir summary:focus-visible,
+.dd-campo textarea:focus-visible,
+.dd-campo input:focus-visible { outline: 2px solid var(--e-aro-fuerte); outline-offset: 2px; }
+.dd-hechas .dd-lista { padding-top: 8px; }
+.dd-corregir form { display: flex; flex-direction: column; gap: 12px; }
+.dd-campo { display: flex; flex-direction: column; gap: 4px; font-size: var(--t-sm); line-height: 20px; font-weight: 500; color: var(--e-texto); }
+.dd-campo textarea,
+.dd-campo input {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--e-control);
+  border-radius: 12px;
+  background: var(--e-superficie);
+  padding: 8px 12px;
+  font: inherit;
+  font-weight: 400;
+  color: var(--e-texto);
+}
 
 .dd-esqueleto { height: 160px; border-radius: 12px; }
 

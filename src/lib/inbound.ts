@@ -221,6 +221,33 @@ export async function handleInboundMessage({
   }
 }
 
+/** Cuándo lo mandó la persona, según el proveedor (segundos). null si no lo dice. */
+function horaDelProveedor(metadata: unknown): number | null {
+  const s = Number((metadata as { provider_timestamp?: unknown } | null | undefined)?.provider_timestamp);
+  return Number.isFinite(s) && s > 0 ? s * 1000 : null;
+}
+
+/**
+ * ¿Este entrante es posterior a los ya guardados en el chat? Se compara la hora del proveedor y, si falta, la de
+ * guardado. Si no se puede leer, responde que no: el chat se queda en la línea que tenía.
+ */
+async function esElEntranteMasNuevo(supabase: ReturnType<typeof createAdminClient>, conversationId: string, insertedId: string | undefined, metadata: unknown): Promise<boolean> {
+  const este = horaDelProveedor(metadata);
+  if (este === null) return true; // sin hora del proveedor no hay con qué decir que es viejo
+  const { data, error } = await supabase
+    .from("messages")
+    .select("id, created_at, metadata")
+    .eq("conversation_id", conversationId)
+    .eq("direction", "entrante")
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (error) {
+    console.error(`[inbound] no se pudo comparar la hora de los entrantes del chat ${conversationId}:`, error.message);
+    return false;
+  }
+  return !(data ?? []).some((m: any) => m.id !== insertedId && (horaDelProveedor(m.metadata) ?? Date.parse(m.created_at)) >= este);
+}
+
 /** Lo que sigue a guardar un mensaje entrante: estados, oportunidad y, si corresponde, la IA. */
 async function afterInboundSaved({
   supabase,
@@ -251,7 +278,12 @@ async function afterInboundSaved({
   // que queda una conversación recién iniciada por una campaña).
   // 19/12 (tanda T3): estas dos marcas no deciden si el bot contesta; si fallan quedan en el registro del
   // servidor y se sigue (lanzar acá dejaría a la persona sin respuesta: el reintento ya da «duplicado»).
-  await anotar(
+  // 25/12: se responde por la línea por la que la persona escribió por última vez (antes quedaba la primera y la
+  // respuesta a una campaña mandada por otra línea salía por la vieja). El cambio queda anotado. Un mensaje viejo que
+  // se reprocesa desde retenidos no devuelve el chat a una línea anterior.
+  const cambiaDeLinea =
+    !!lineId && lineId !== conversation.line_id && (!conversation.line_id || (await esElEntranteMasNuevo(supabase, conversation.id, insertedId, metadata)));
+  const cambio = await anotar(
     supabase
       .from("conversations")
       .update({
@@ -259,11 +291,23 @@ async function afterInboundSaved({
         status: ["nuevo", "esperando_respuesta_prospecto"].includes(conversation.status)
           ? "en_conversacion"
           : conversation.status,
-        ...(lineId && !conversation.line_id ? { line_id: lineId } : {}),
+        ...(cambiaDeLinea ? { line_id: lineId } : {}),
       })
       .eq("id", conversation.id),
     "entrante: actualizar la conversación"
   );
+  if (cambio && cambiaDeLinea && conversation.line_id) {
+    await anotar(
+      (supabase.from("ops_change_log" as any) as any).insert({
+        actor: "sistema",
+        action: "cambio_de_linea",
+        target: `conversations:${conversation.id}`,
+        before: { linea: conversation.line_id },
+        after: { linea: lineId },
+      }),
+      `entrante: anotar el cambio de línea del chat ${conversation.id}`
+    );
+  }
 
   // Si este contacto venía de una campaña y todavía no había respondido, lo
   // marcamos (se busca por contact_id: un contacto llegado vía Bases puede

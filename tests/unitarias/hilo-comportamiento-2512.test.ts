@@ -50,7 +50,7 @@ interface Red {
   nuevos?: typeof VIEJO;
 }
 
-async function abrir(t: TestContext, { mensajes = RECIENTE, entroPor = META, direccion = "/panel/marketing/chats/chat", borrador, red = {} }: { mensajes?: typeof VIEJO; entroPor?: string | null; direccion?: string; borrador?: unknown; red?: Red } = {}) {
+async function abrir(t: TestContext, { mensajes = RECIENTE, entroPor = META, canal = "whatsapp", direccion = "/panel/marketing/chats/chat", borrador, red = {} }: { mensajes?: typeof VIEJO; entroPor?: string | null; canal?: string | null; direccion?: string; borrador?: unknown; red?: Red } = {}) {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: AHORA });
   sessionStorage.clear();
   if (borrador) sessionStorage.setItem("crm:chat:borrador:chat", JSON.stringify(borrador));
@@ -99,7 +99,7 @@ async function abrir(t: TestContext, { mensajes = RECIENTE, entroPor = META, dir
   let enciende = true;
   let lista = mensajes;
   const dibujar = () => {
-    const hilo = React.createElement(ConversationThread, { conversationId: "chat", aiEnabled: enciende, contact: contacto, initialMessages: lista as never, entroPor });
+    const hilo = React.createElement(ConversationThread, { conversationId: "chat", aiEnabled: enciende, contact: contacto, initialMessages: lista as never, entroPor, canal });
     raiz.render(React.createElement(AppRouterContext.Provider, { value: router }, React.createElement(SearchParamsContext.Provider, { value: consulta }, hilo)));
   };
   const pintar = (aiEnabled: boolean) =>
@@ -314,6 +314,22 @@ test("una lectura que salió antes de cambiar el agente no pisa el cambio", asyn
   assert.match(h.quien(), /Atendés vos/);
   await React.act(async () => llegar());
   assert.match(h.quien(), /Atendés vos/);
+});
+
+test("una lectura atrasada no pisa lo que trajo una más nueva", async (t) => {
+  let llegar = () => {};
+  const h = await abrir(t, { red: { bot: true, envio: "corte" } });
+  h.red.esperaLectura = new Promise((r) => (llegar = r));
+  await h.pasar(6000);
+  h.red.esperaLectura = undefined;
+  h.red.bot = false;
+  // El envío que se corta dispara otra lectura, que llega antes que la primera.
+  await h.escribir("Hola");
+  await h.tecla("Enter");
+  assert.match(h.texto(), /Atendés vos/);
+  await React.act(async () => llegar());
+  assert.match(h.texto(), /Atendés vos/);
+  assert.equal(h.casilla().checked, false);
 });
 
 test("el cambio del agente manda el perfil del chat y, si se rechaza, dice por qué", async (t) => {
@@ -638,4 +654,13 @@ test("un 500 suelto no corta el sondeo ni avisa", async (t) => {
   await h.pasar(5_000);
   assert.ok(h.cuantos("GET ") > hechas);
   assert.equal(h.uno('[role="alert"]'), null);
+});
+
+test("adjuntar: no se ofrece en Instagram ni Facebook, y la línea oficial no ofrece WEBP ni MOV", async (t) => {
+  for (const canal of ["instagram", "facebook"]) {
+    await t.test(canal, async (t2) => assert.equal(!!(await abrir(t2, { canal, entroPor: null })).uno('input[type="file"]'), false));
+  }
+  await t.test("oficial", async (t2) => assert.doesNotMatch((await abrir(t2)).uno('input[type="file"]').getAttribute("accept"), /webp|quicktime/));
+  await t.test("QR", async (t2) => assert.match((await abrir(t2, { entroPor: QR })).uno('input[type="file"]').getAttribute("accept"), /webp/));
+  await t.test("si no se pudo leer el canal, el botón queda", async (t2) => assert.ok((await abrir(t2, { canal: null, entroPor: null })).uno('input[type="file"]')));
 });

@@ -26,6 +26,10 @@ function plazo(inicio: number, totalMs: number): number {
 export interface OpcionesBucleClaude {
   plazoTotalMs?: number;
   etiqueta?: string | null;
+  /** 25/12: el uso de cada vuelta, para sumar el gasto del turno en curso y conciliar con el costo real. */
+  alUso?: (uso: Required<UsoClaude>) => void;
+  /** 25/12: antes de cada vuelta nueva, ¿lo gastado en este turno todavía deja seguir? */
+  frenar?: () => Error | null;
 }
 
 export async function bucleConHerramientasClaude(
@@ -53,6 +57,8 @@ export async function bucleConHerramientasClaude(
     for (let i = 0; i < 8; i++) {
       const ms = plazo(inicio, totalMs);
       if (ms === 0) throw new JarvisSinTiempoError("total", totalMs);
+      const sinPlata = i > 0 ? opciones.frenar?.() : null;
+      if (sinPlata) throw sinPlata;
       let r: any;
       try {
         r = await claude().messages.create(
@@ -69,6 +75,7 @@ export async function bucleConHerramientasClaude(
       uso.salida += u.salida;
       uso.cacheEscritura += u.cacheEscritura;
       uso.cacheLectura += u.cacheLectura;
+      opciones.alUso?.(u);
       if (r.stop_reason === "refusal") {
         await anotar("sin_texto", "refusal");
         return avisoDeCorte("refusal") ?? "";

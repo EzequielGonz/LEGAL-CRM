@@ -109,11 +109,11 @@ test("Núcleo: con perfil entra solo ese rubro", () => {
   assert.doesNotMatch(r.texto, /enviados 30/);
 });
 
-test("Núcleo: sin perfil entran los cuatro rubros y lo archivado nunca", () => {
+test("Núcleo: sin perfil entra solo la memoria común, nunca la de un negocio ni lo archivado", () => {
   const r = armarNucleo(fuentes(), { para: "chat_claude", limite: 20_000 });
   assert.match(r.texto, /los cuatro rubros/);
-  assert.match(r.texto, /Nota de Marketing \(Marketing\)/);
-  assert.match(r.texto, /Entregó algo del rubro/);
+  assert.doesNotMatch(r.texto, /Nota de Marketing/);
+  assert.doesNotMatch(r.texto, /Entregó algo del rubro/);
   assert.doesNotMatch(r.texto, /Archivada/);
 });
 
@@ -188,7 +188,7 @@ test("Bitácora: renglón, fecha en hora argentina, filtro por rubro y falta de 
   assert.equal(l, "- 11/12 14:05 · Claude Code (sesión) · VITA · hizo: Trabajó. · aprendió: Algo. · queda: Publicar.");
   const todas = [entrada({}), entrada({ rubro_id: RUBRO_IDS.juridico }), entrada({ rubro_id: RUBRO_IDS.marketing })];
   assert.equal(filtrarBitacoraPorRubro(todas, "juridico").length, 2);
-  assert.equal(filtrarBitacoraPorRubro(todas, null).length, 3);
+  assert.equal(filtrarBitacoraPorRubro(todas, null).length, 1);
   assert.equal(faltaLaTabla({ code: "42P01" }), true);
   assert.equal(faltaLaTabla({ code: "PGRST205" }), true);
   assert.equal(faltaLaTabla({ code: "23514", message: "check violated" }), false);

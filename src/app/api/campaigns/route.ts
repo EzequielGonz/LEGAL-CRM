@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { attachRecipients, baseContacts, contactPriorities, SeleccionInvalida, planRecipients, planSummary } from "@/lib/campaign-recipients";
+import { attachRecipients, baseContacts, comprobarBaseDeSeleccion, contactPriorities, SeleccionInvalida, planRecipients, planSummary } from "@/lib/campaign-recipients";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { validarEleccionWasender } from "@/lib/wasender/campanas";
@@ -155,6 +155,7 @@ export async function POST(request: Request) {
         priority = bc.priority;
         filasSinContacto = bc.filasSinContacto;
       } else {
+        await comprobarBaseDeSeleccion(body?.origen_base_id);
         ids = contact_ids as string[];
         priority = await contactPriorities(ids, channel.area);
       }

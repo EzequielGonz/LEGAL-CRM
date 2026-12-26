@@ -2,7 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import clsx from "clsx";
 import { createClient } from "@/lib/supabase/server";
+import { basesUtilizables, COLUMNAS_PARA_CAMPANA } from "@/lib/bases/utilizable";
 import { CsvUploader } from "@/components/campanas/csv-uploader";
+import { AntesDeLanzar } from "@/components/campanas/antes-de-lanzar";
 import { CampaignControls } from "@/components/campanas/campaign-controls";
 import { DeleteCampaignButton } from "@/components/campanas/delete-campaign-button";
 import { CampaignSetupSection } from "@/components/campanas/campaign-setup-section";
@@ -131,13 +133,15 @@ export async function CampaignDetailView({
     : { data: [] as any[] };
   const chatDe = new Map<string, string>();
   for (const c of (convs ?? []) as any[]) if (!chatDe.has(c.contact_id)) chatDe.set(c.contact_id, c.id);
-  const { data: basesCargadas } = await supabase
+  const { data: basesActivas } = await supabase
     .from("imported_bases")
-    .select("id, name, file_name, created_rows, total_rows, created_at")
+    .select(COLUMNAS_PARA_CAMPANA)
     .eq("area", campaign.area)
     .is("archived_at", null)
     .order("created_at", { ascending: false })
     .limit(50);
+  // 25/12 (B1): una base a medias o que se está importando no se ofrece.
+  const basesCargadas = await basesUtilizables(supabase, (basesActivas ?? []) as any[]);
   const enlaceChat = (convId: string) => (backHref === "/campanas" ? `/inbox/${convId}` : `/conversacion/${convId}`);
 
   return (
@@ -213,6 +217,16 @@ export async function CampaignDetailView({
           </span>
         </div>
       </div>
+
+      {/* 25/12 (CAMP-2): qué saldría, calculado con las reglas del motor. Se recalcula si cambia la configuración o la lista. */}
+      {!campaign.archived_at && campaign.status !== "finalizada" && (
+        <AntesDeLanzar
+          key={[campaign.status, (campaign as any).proveedor, campaign.line_id, campaign.template_id, (campaign as any).wasender_line_id, (campaign as any).wasender_plantilla_id, (campaign as any).wasender_rotar_inicio, campaign.daily_send_limit, campaign.send_window_start_hour, campaign.send_window_end_hour, String((campaign as any).run_days), metrics?.prospectos].join("|")}
+          campaignId={campaign.id}
+          perfil={rubroDe(backHref)}
+          enCurso={campaign.status === "en_curso"}
+        />
+      )}
 
       {/* 24/10: los motivos de falla, antes de la configuración. */}
       {gruposError.length > 0 && (
@@ -341,7 +355,9 @@ export async function CampaignDetailView({
                     {r.status === "revisar" ? (
                       <>
                         <span className="block text-xs text-[var(--e-texto-2)]">{String(r.review_reason ?? r.error ?? "").slice(0, 240)}</span>
-                        {!campaign.archived_at && <RecipientReview campaignId={campaign.id} recipientId={r.id} uncertain={!!r.send_uncertain} />}
+                        {/* 25/12 (B3): también en una archivada. Un caso sin resolver traba el teléfono para las demás, y resolverlo no envía ni reactiva nada. */}
+                        {campaign.archived_at ? <span className="block text-xs text-[var(--e-texto-2)]">Resolverlo no envía nada: la campaña sigue archivada.</span> : null}
+                        <RecipientReview campaignId={campaign.id} recipientId={r.id} uncertain={!!r.send_uncertain} />
                       </>
                     ) : null}
                   </td>

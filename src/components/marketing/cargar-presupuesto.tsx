@@ -113,7 +113,7 @@ export function CargarPresupuesto({ budgetId, minimo, sugerido }: { budgetId: st
       </label>
       <label className="block">
         <span className="mb-1 block text-xs font-medium text-slate-700">Fotos o videos que acompañan (opcional, hasta 10)</span>
-        <input type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/3gpp,video/quicktime" onChange={(e) => {
+        <input type="file" multiple accept="image/jpeg,image/png,video/mp4,video/3gpp" onChange={(e) => {
           const { elegidos, sobran } = limitarSeleccion(Array.from(e.target.files ?? []));
           setExtras(elegidos);
           setAvisoExtras(sobran > 0 ? avisoSobrantes(elegidos.length + sobran) : "");

@@ -316,7 +316,12 @@ async function armarRepesca(rubro: { id: string; name: string }, area: Area): Pr
   let personas: any[] = [];
   try {
     // Una sola orden para toda el área: si dos pedidos corren a la vez, cada persona queda en uno solo.
-    exigir(await sinBase(supabase.from("opportunities").update({ repesca_base_id: base.id }).eq("rubro_id", rubro.id).eq("area", area)), "reservar a las personas");
+    // Si se cruza con otra que toma a las mismas personas en otro orden, la base corta una de las dos sin dejar nada a
+    // medias (40P01): se vuelve a pedir, y quien ya quedó en la otra no entra (25/12).
+    const reservar = () => sinBase(supabase.from("opportunities").update({ repesca_base_id: base.id }).eq("rubro_id", rubro.id).eq("area", area));
+    let reserva = await reservar();
+    for (let i = 0; i < 2 && reserva.error?.code === "40P01"; i++) reserva = await reservar();
+    exigir(reserva, "reservar a las personas");
     const lectura = await leerTodasLasPaginas<any>(
       (desde, hasta) =>
         supabase.from("opportunities").select("id, contact_id, followup_reason, contacts(full_name, phone)").eq("repesca_base_id", base.id).order("id").range(desde, hasta),

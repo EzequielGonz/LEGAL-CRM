@@ -227,10 +227,10 @@ export function alCerrarseOportunidad(
 
 /**
  * Cierra la llamada abierta de una oportunidad y sus mensajes programados (25/12). Se usa al perderse y antes de volver
- * a captar a alguien (la base admite una sola llamada abierta por oportunidad); con `citaId`, solo esa. Si algo falla,
- * queda en el registro: la cola igual comprueba que siga captada antes de mandar.
+ * a captar a alguien (la base admite una sola llamada abierta por oportunidad); con `citaId`, solo esa. Devuelve si
+ * la llamada quedó cerrada; si no, queda en el registro (la cola igual comprueba que siga captada antes de mandar).
  */
-export async function cancelarLlamadaAbierta(opportunityId: string, actor: Actor, motivo: string, citaId?: string): Promise<void> {
+export async function cancelarLlamadaAbierta(opportunityId: string, actor: Actor, motivo: string, citaId?: string): Promise<boolean> {
   const supabase = createAdminClient();
   let abiertas = (supabase.from("appointments") as any)
     .update({ status: "cancelada" })
@@ -241,7 +241,7 @@ export async function cancelarLlamadaAbierta(opportunityId: string, actor: Actor
   const { data, error } = await abiertas.select("id");
   if (error) {
     console.error("[oportunidad] No se pudo cancelar la llamada abierta:", error.message);
-    return;
+    return false;
   }
   for (const cita of (data ?? []) as { id: string }[]) {
     await anotar(
@@ -254,6 +254,7 @@ export async function cancelarLlamadaAbierta(opportunityId: string, actor: Actor
     );
     await logOpportunityEvent({ opportunityId, actor, dimension: "cita", to: "llamada_cancelada", reason: motivo, detail: { cita_id: cita.id } });
   }
+  return true;
 }
 
 export async function setOpportunityState(input: {

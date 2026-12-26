@@ -16,7 +16,7 @@ import { anotar, exigir, type ErrorBase } from "@/lib/base/resultado";
 import { probarBotReal } from "@/lib/ai-agent/probar-real";
 import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
 import { botsDeBase, cambiarInstrucciones } from "@/lib/laboratorio/bot-base";
-import { asignacionActiva } from "@/lib/agentes/servicio";
+import { asignacionActiva, contenidoAsignado } from "@/lib/agentes/servicio";
 import type { Area } from "@/lib/supabase/database.types";
 import type { RubroSlug } from "@/lib/rubros";
 import { NOMBRE_PERFIL, PERFILES_BOT, areaPrincipal, areasDelPerfil, puedeTocarAgente, rubroIdDe } from "./rubro";
@@ -385,7 +385,8 @@ export async function aprobarPropuesta(perfil: RubroSlug, id: string, actor: str
       `guardar foto de la versión ${nueva}`,
       { clave: (ag as any).clave, version: nueva }
     );
-    exigir(await s.from("agent_assignments").update({ version: nueva, updated_at: new Date().toISOString() }).eq("rubro_id", rubroIdDe(perfil)).eq("area", areaPrincipal(perfil)), "activar versión aprobada");
+    // 25/12: en todas las áreas donde responde ese bot (en Jurídico, también Penal): cada una responde su versión asignada.
+    exigir(await s.from("agent_assignments").update({ version: nueva, updated_at: new Date().toISOString() }).eq("rubro_id", rubroIdDe(perfil)).eq("agente_clave", (ag as any).clave), "activar versión aprobada");
     donde = `versión ${nueva} de «${(ag as any).nombre}»`;
   } else {
     const bot = (await botsDeBase(perfil)).find((b) => b.area === areaPrincipal(perfil));
@@ -455,13 +456,15 @@ export async function bibliotecaEnVivo(perfil: RubroSlug): Promise<{ clave: stri
   if (!asig || asig.rubro_id !== rubroIdDe(perfil)) return null;
   const s = createAdminClient();
   // 19/12: una falla de la base no cae callada a la configuración de base ni a instrucciones vacías: lanza.
-  const ag = exigir(await s.from("agent_library").select("clave, rol, rubro_id, instrucciones, limites").eq("clave", asig.agente_clave).maybeSingle(), "leer agente activo");
+  const ag = exigir(await s.from("agent_library").select("clave, rol, rubro_id, version, instrucciones, limites").eq("clave", asig.agente_clave).maybeSingle(), "leer agente activo");
   if (!ag || !puedeTocarAgente(ag as any, rubroIdDe(perfil))) return null;
+  const asignado = await contenidoAsignado(asig, ag);
+  if (!asignado) return null;
   const principal = exigir(await s.from("agent_library").select("instrucciones").eq("clave", "principal").maybeSingle(), "leer instrucciones principales");
   return {
     clave: (ag as any).clave,
-    instrucciones: [String((principal as any)?.instrucciones ?? ""), String((ag as any).instrucciones ?? "")].filter(Boolean).join("\n\n"),
-    limites: ((ag as any).limites as string[]) ?? [],
+    instrucciones: [String((principal as any)?.instrucciones ?? ""), asignado.instrucciones].filter(Boolean).join("\n\n"),
+    limites: asignado.limites,
   };
 }
 

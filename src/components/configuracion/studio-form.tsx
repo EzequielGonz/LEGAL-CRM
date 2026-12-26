@@ -3,7 +3,9 @@
 import { clasesBoton } from "@/components/premium/boton";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { mensajeDeError } from "@/lib/errores-ui";
+
+/** 25/12: sin respuesta no se sabe si se guardó, y repetirlo puede duplicar el estudio. */
+const SIN_CONFIRMAR = "No se pudo confirmar si se guardó. Fijate en la lista antes de repetirlo.";
 
 export function StudioForm() {
   const router = useRouter();
@@ -27,7 +29,7 @@ export function StudioForm() {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError(data.error ?? "No se guardó el estudio. Probá de nuevo.");
+        setError(data.error ?? SIN_CONFIRMAR);
         return;
       }
       setOpen(false);
@@ -35,8 +37,8 @@ export function StudioForm() {
       setPhone("");
       setEmail("");
       router.refresh();
-    } catch (err) {
-      setError(mensajeDeError(err, "No se pudo confirmar si se guardó. Fijate en la lista antes de repetirlo."));
+    } catch {
+      setError(SIN_CONFIRMAR);
     } finally {
       setLoading(false);
     }

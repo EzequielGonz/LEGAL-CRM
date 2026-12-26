@@ -5,6 +5,7 @@
  */
 import type { Propuesta } from "@/lib/asistente/eventos";
 import { hechosValidos, type HechoJarvis } from "@/lib/jarvis/historial";
+import type { PedidoPendiente } from "@/lib/jarvis/pedido-cliente";
 import type { TarjetaJarvis } from "@/lib/jarvis/tablero";
 
 export interface MensajeJarvis {
@@ -16,6 +17,10 @@ export interface MensajeJarvis {
   /** Vuelta 6: gráficos y listas armados con lo que leyó Jarvis. */
   tarjetas?: TarjetaJarvis[];
   error?: boolean;
+  /** 25/12: si el pedido quedó a medias, con qué seguirlo (y el texto original). */
+  pendiente?: PedidoPendiente;
+  /** 25/12: los límites que Jarvis está respetando en esta charla. */
+  restricciones?: string[];
 }
 
 const MAX_MENSAJES = 30;

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { confirmPin } from "@/lib/acceso/confirmar-pin";
-import { asignarAgente, comprobarAsignacion } from "@/lib/agentes/servicio";
+import { asignarAgente, casosDeControl, comprobarAsignacion } from "@/lib/agentes/servicio";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { agenteDelPerfil, faltaColumna, responderError, soloDelPerfil } from "../_comun";
 import { evaluacionHabilitaVersion } from "@/lib/agentes/entrenamiento-semanal";
@@ -66,12 +66,12 @@ export async function POST(request: Request) {
         // pasado la evaluación del perfil con el umbral de la publicación (sin fallos críticos, comercial ≥ 14).
         const { data: filas, error: errEval } = await s
           .from("eval_results")
-          .select("created_at, comercial, fallos_criticos")
+          .select("created_at, comercial, fallos_criticos, case_id, modelo_identificador")
           .eq("agente_clave", ag.agente.clave)
           .eq("version", version)
           .order("created_at", { ascending: false })
           .limit(300);
-        const ev = errEval ? { habilita: false, motivo: "No se pudo leer la evaluación de esa versión." } : evaluacionHabilitaVersion((filas ?? []) as any);
+        const ev = errEval ? { habilita: false, motivo: "No se pudo leer la evaluación de esa versión." } : evaluacionHabilitaVersion((filas ?? []) as any, casosDeControl(sp.p.perfil).map((c) => c.id));
         if (!ev.habilita) {
           return NextResponse.json({ error: `Ganó la comparación, pero para activarla falta la evaluación: ${ev.motivo} Corré la evaluación del perfil o publicala.` }, { status: 409 });
         }

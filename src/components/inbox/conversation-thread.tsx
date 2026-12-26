@@ -106,7 +106,10 @@ export function ConversationThread({
   initialMessages,
   ficha,
   entroPor = null,
+  canal = null,
 }: {
+  /** Canal del chat (whatsapp, instagram, facebook…); null si no se pudo leer. */
+  canal?: string | null;
   /** 17/11: por dónde entró el chat: «WhatsApp oficial (Meta) · CIVIL» o «WhatsApp por QR (Wasender) · …». */
   entroPor?: string | null;
   conversationId: string;
@@ -243,6 +246,8 @@ export function ConversationThread({
   // hasta tener la respuesta: sin eso, un chat pasado a QR quedaba trabado hasta recargar).
   const faltaLeerAtencion = useRef(false);
   const faltaLeerVentana = useRef<string | null>(null);
+  // 25/12: las lecturas van numeradas; una que llega después de otra más nueva se descarta.
+  const lecturas = useRef({ pedidas: 0, aplicada: 0 });
   const [veredicto, setVeredicto] = useState<VeredictoVentana | null>(null);
   // 25/12: sin sesión o con el chat en otro negocio, insistir cada 5 s no cambia nada: se corta y se dice.
   const [cortado, setCortado] = useState<"sin_sesion" | "otro_negocio" | null>(null);
@@ -255,12 +260,15 @@ export function ConversationThread({
     const pedia = faltaLeerAtencion.current;
     const claveVentana = faltaLeerVentana.current;
     if (claveVentana) qs.set("ventana", "1");
+    const numero = ++lecturas.current.pedidas;
     try {
       const res = await fetch(`/api/conversations/${conversationId}/messages?${qs}`, { cache: "no-store" });
       if (res.status === 401 || res.status === 404) setCortado(res.status === 401 ? "sin_sesion" : "otro_negocio");
       if (!res.ok) return false;
       setCortado(null);
       const data = (await res.json()) as { messages?: ThreadMessage[]; estados?: DeliveryUpdate[]; audios?: AudioUpdate[]; parcial?: boolean; ai_enabled?: boolean; ventana?: { cerrada: boolean; aviso: string | null; porLineaArchivada?: boolean } };
+      if (numero < lecturas.current.aplicada) return false;
+      lecturas.current.aplicada = numero;
       if (pedia && atencion.current.cambios === cambios && typeof data.ai_enabled === "boolean") {
         faltaLeerAtencion.current = false;
         setAiOn(data.ai_enabled);
@@ -684,13 +692,16 @@ export function ConversationThread({
                 enterKeyHint="send"
                 className="cc-campo min-w-0 grow basis-40 px-3 py-2 text-base"
               />
-              <label className="cc-adjuntar pm-boton pm-boton--icono" title="Adjuntar foto, video o PDF">
-                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-                  <path d="m20.5 11.5-8.1 8.1a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" />
-                </svg>
-                <span className="sr-only">Adjuntar foto, video o PDF</span>
-                <input ref={fileRef} type="file" disabled={sending} accept="image/jpeg,image/png,image/webp,video/mp4,video/3gpp,video/quicktime,application/pdf,.pdf" className="sr-only" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />
-              </label>
+              {/* 25/12: Instagram y Facebook solo admiten texto desde el panel: el botón no se ofrece. */}
+              {!canal || canal === "whatsapp" ? (
+                <label className="cc-adjuntar pm-boton pm-boton--icono" title="Adjuntar foto, video o PDF">
+                  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+                    <path d="m20.5 11.5-8.1 8.1a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" />
+                  </svg>
+                  <span className="sr-only">Adjuntar foto, video o PDF</span>
+                  <input ref={fileRef} type="file" disabled={sending} accept={porLineaOficial ? "image/jpeg,image/png,video/mp4,video/3gpp,application/pdf,.pdf" : "image/jpeg,image/png,image/webp,video/mp4,video/3gpp,video/quicktime,application/pdf,.pdf"} className="sr-only" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />
+                </label>
+              ) : null}
               <Boton variante={ventana.aviso ? "secundario" : "primario"} onClick={() => handleSend()} deshabilitado={cambiandoIA || (!draft.trim() && !archivo)} cargando={sending}>
                 {sending ? "Enviando…" : "Enviar"}
               </Boton>

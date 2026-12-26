@@ -117,6 +117,7 @@ const FRENA: Record<string, string> = {
 
 const YA_FRENA: Record<string, string> = {
   "oficina/empresa/latido": "latidoDelCerebro",
+  "oficina/empresa/interruptores": "PATCH: motivoDiferidoFrenado antes de guardar los permisos",
   "conversations/[id]/messages": "sendOutboundMessage",
   "conversations/[id]/plantilla": "whatsapp/client (falta frenar antes de tomar el chat: reapertura-servidor)",
   "lineas/numero": "ejecutarPasoNumero",

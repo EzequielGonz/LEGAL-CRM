@@ -1,0 +1,64 @@
+# 25/12: los recorridos del ingreso en un navegador de verdad. En «Verificar» se saltean (no hay navegador). Van
+# aparte y solo cuando cambia algo del ingreso, porque instalan Chromium. No usan claves, base ni servicios: la
+# prueba contesta la API ella misma con un PIN inventado. Playwright no es una dependencia del panel.
+name: Verificar ingreso
+
+on:
+  pull_request:
+    paths: &ingreso
+      - 'src/components/acceso/**'
+      - 'src/components/inicio/**'
+      - 'src/components/empresa/**'
+      - 'src/components/vivo/**'
+      - 'src/components/premium/**'
+      - 'src/components/ui/**'
+      - 'src/lib/inicio/**'
+      - 'src/lib/entrada.ts'
+      - 'src/app/login/**'
+      - 'src/app/empresa/**'
+      - 'src/app/panel-base.css'
+      - 'src/app/premium-*.css'
+      - 'tailwind.config.ts'
+      - 'package-lock.json'
+      - 'tests/unitarias/etapa3-ingreso-navegador.test.ts'
+      - '.github/workflows/verificar-ingreso.yml'
+  push:
+    branches: [main, claude/pruebas-controles-2512]
+    paths: *ingreso
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verificar-ingreso-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ingreso-navegador:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Navegador de pruebas
+        run: |
+          npm install -g playwright@1.63.0
+          playwright install --with-deps chromium
+      # La prueba no carga la tipografía del panel (familia Inter) y mide posiciones: con la letra por defecto de la
+      # máquina, más ancha, un aviso largo baja una línea de más. Se pone la misma familia como letra por defecto.
+      - name: Tipografía como la del panel
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-inter
+          mkdir -p ~/.config/fontconfig
+          printf '%s\n' '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>' \
+            '<alias binding="strong"><family>sans-serif</family><prefer><family>Inter</family></prefer></alias>' \
+            '<alias binding="strong"><family>system-ui</family><prefer><family>Inter</family></prefer></alias>' \
+            '</fontconfig>' > ~/.config/fontconfig/fonts.conf
+          fc-cache -f && fc-match sans-serif && fc-match system-ui
+      - name: Recorridos del ingreso
+        run: PRUEBAS_NAVEGADOR=1 npx --yes tsx@4.23.12 --tsconfig tests/tsconfig.json --test tests/unitarias/etapa3-ingreso-navegador.test.ts

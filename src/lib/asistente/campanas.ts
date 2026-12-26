@@ -7,6 +7,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { attachRecipients, baseContacts, planRecipients, planSummary } from "@/lib/campaign-recipients";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
+import { NO_SE_LEYO_LA_BASE } from "@/lib/bases/no-se-leyo";
 
 export interface PedidoCampana {
   nombre: string;
@@ -31,7 +32,8 @@ export async function validarPedidoCampana(p: PedidoCampana) {
   const rubroId = AREA_TO_RUBRO_ID[p.area];
   const { data: canal } = await s.from("channels").select("id, area").eq("id", p.channel_id).maybeSingle();
   if (!canal || canal.area !== p.area) throw new Error("El canal no es de este perfil.");
-  const { data: base } = await s.from("imported_bases").select("id, area, name, archived_at").eq("id", p.base_id).maybeSingle();
+  const { data: base, error: errBase } = await s.from("imported_bases").select("id, area, name, archived_at").eq("id", p.base_id).maybeSingle();
+  if (errBase) throw new Error(NO_SE_LEYO_LA_BASE);
   if (!base || base.area !== p.area || base.archived_at) throw new Error("La base no existe, está archivada o es de otro perfil.");
   const { data: linea } = await s.from("profile_lines").select("id, rubro_id, label, active, use_for_campaigns").eq("id", p.line_id).maybeSingle();
   if (!linea || linea.rubro_id !== rubroId || !linea.active || !linea.use_for_campaigns) throw new Error("La línea no es de este perfil o no está habilitada para campañas.");

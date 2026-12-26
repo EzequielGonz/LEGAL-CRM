@@ -28,7 +28,7 @@ export async function HiloChat({ id, slug, searchParams = {} }: { id: string; sl
   // 15/11: conversación y mensajes a la vez (antes, uno después del otro). Del contacto, solo lo que se
   // usa; de los mensajes, los últimos 300 con las columnas que dibuja el hilo (src/lib/chat-mensajes.ts).
   const [{ data: conversation, error }, messages, via] = await Promise.all([
-    supabase.from("conversations").select("id, ai_enabled, contacts(id, full_name, phone, email, area, status, source, qualification_data)").eq("id", id).maybeSingle(),
+    supabase.from("conversations").select("id, ai_enabled, channels(type), contacts(id, full_name, phone, email, area, status, source, qualification_data)").eq("id", id).maybeSingle(),
     ultimosMensajes(supabase, id),
     entroPor(id),
   ]);
@@ -58,6 +58,7 @@ export async function HiloChat({ id, slug, searchParams = {} }: { id: string; sl
       <ConversationThread
         conversationId={conversation.id}
         entroPor={via}
+        canal={(conversation.channels as { type?: string } | null)?.type ?? null}
         aiEnabled={conversation.ai_enabled}
         contact={{
           id: contact.id,
