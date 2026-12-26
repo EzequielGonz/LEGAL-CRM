@@ -180,6 +180,7 @@ test("retenidos: con cuál de los mensajes de una persona se decide", async () =
   const noLegible = mensajeQueDecide([{ area: "marketing", texto: "Borren mis datos", legible: false }, { area: "marketing", texto: "Hola", legible: true }]);
   assert.equal(noLegible.senal, null);
   assert.equal(elige("No me escriban más", "hola?").senal, "baja");
+  for (const [baja, despues] of [["No me escriban más", "No me interesa"], ["Dejen de escribirme", "No gracias"], ["Borren mis datos", "Los voy a denunciar"]]) assert.equal(elige(baja, despues).mensaje.texto, baja, despues);
   const conReaccion = mensajeQueDecide([{ area: "marketing", texto: "¿Cuánto sale?", legible: true }, { area: "marketing", texto: "[Reacción 👍]", legible: false }]);
   assert.equal(conReaccion.mensaje.texto, "¿Cuánto sale?", "una reacción no tapa la pregunta");
 });

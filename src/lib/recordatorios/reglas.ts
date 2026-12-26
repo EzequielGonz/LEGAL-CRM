@@ -66,7 +66,7 @@ const FECHA_SIN_RESOLVER = new RegExp(
 
 /** Una hora dicha de un modo que no se sabe convertir: antes quedaba para las 9 sin avisar (25/12). */
 const HORA_SIN_RESOLVER =
-  /\b\d{1,2} menos (?:cuarto|diez|veinte|cinco)\b|\b(?:antes|despues|a partir|desde|hasta) (?:de )?las? \d{1,2}\b|\bentre las? \d{1,2} y\b|\bde \d{1,2} a \d{1,2}\b(?! (?:dias|semanas|mes|meses|anos|personas|cuotas|pesos|mil|millones)\b)/;
+  /\b\d{1,2} menos (?:cuarto|diez|veinte|cinco)\b|\b(?:antes|despues|a partir|desde|hasta) (?:de )?las? \d{1,2}\b|\bentre las? \d{1,2} y (?:las? )?\d{1,2}\b|\bde \d{1,2} a \d{1,2}\b(?! (?:dias|semanas|mes|meses|anos|personas|cuotas|pesos|mil|millones)\b)/;
 /** Lo mismo, dicho del tema y no del día: «la cuota de este mes», «el informe del mes que viene». */
 const VAGA_DEL_TEMA = /\b([a-z]+) (?:de|del)(?: (?:el|la|los|las))?$/;
 
@@ -169,7 +169,8 @@ export function interpretarRecordatorio(frase: string, ahora: Date): Interpretac
   // «En una hora y media», «en media hora», «14hs30», «a las 12 y 30» (25/12).
   t = t.replace(/\b(dentro de|en) (\d{1,2}|una?|dos|tres|cuatro|cinco) horas? y (media|cuarto)\b/, (_, en, n, resto) => `${en} ${(NUMEROS[n] ?? Number(n)) * 60 + (resto === "media" ? 30 : 15)} minutos`);
   t = t.replace(/\b(dentro de|en) media hora\b/, "$1 30 minutos");
-  t = t.replace(/\b(\d{1,2}) ?hs? ?(\d{2})\b/, "$1:$2 h").replace(/\ba las (\d{1,2}) y ([1-5][05])\b/, "a las $1:$2");
+  // Separado de la hora, solo si son minutos redondos y no empieza una fecha o una cantidad («10 h 15/1», «10 h 30 fotos»).
+  t = t.replace(/\b(\d{1,2})hs?(\d{2})\b(?![/-]\d)/, "$1:$2 h").replace(/\b(\d{1,2}) ?hs? ([0134][05])\b(?! ?[/-]\d| de \S| \S+s\b)/, "$1:$2 h").replace(/\ba las (\d{1,2}) y ([1-5][05])\b/, "a las $1:$2");
   // «5 en punto», «5 y media»: es la hora, no el día del mes (25/12).
   t = t.replace(/\b(?:a las? )?(\d{1,2}) (en punto|y media|y cuarto)\b/, (_, h, resto) => `a las ${h}${resto === "y media" ? ":30" : resto === "y cuarto" ? ":15" : ""}`);
   // «3 de la tarde» es «a las 3 a la tarde» (25/12).
@@ -323,7 +324,9 @@ export function interpretarRecordatorio(frase: string, ahora: Date): Interpretac
       if (horaFranja === 15 || horaFranja === 20) h += 12;
       else if (horaFranja !== 9 && h >= 1 && h <= 7) h += 12;
     }
-    if (/^(?:a las? )?\d{1,2} menos (?:cuarto|diez|veinte|cinco)\b/.test(t.slice(hm.index))) return noSeEntiende(TEXTO_HORA_DUDOSA);
+    // «De 14 a 16 hs», «antes de las 18 hs»: esa hora es parte de un rango. Otra aparte no molesta («10 h llamar, atiende hasta las 18»).
+    const rango = HORA_SIN_RESOLVER.exec(t);
+    if (rango && rango.index < hm.index + hm[0].length && hm.index < rango.index + rango[0].length) return noSeEntiende(TEXTO_HORA_DUDOSA);
     if (h >= 0 && h <= 23 && mi >= 0 && mi <= 59) {
       hora = h;
       minuto = mi;

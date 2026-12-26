@@ -52,15 +52,19 @@ function senalDe(m: Mensaje): Senal | null {
   return puedePedirBaja(m.texto) ? "quiza_baja" : null;
 }
 
+/** De lo que más pesa a lo que menos: un «no gracias» escrito después no tapa un «no me escriban más». */
+const PRIORIDAD: Senal[] = ["crisis", "baja", "datos", "enojo", "reclamo", "quiza_baja", "descarte"];
+
 /**
- * Con cuál de los mensajes de una persona se decide: una crisis gana siempre; después, el último que pide algo que hay
- * que respetar (baja, reclamo, enojo, «no me interesa»); si no hay, el último que se puede leer (una reacción o una
+ * Con cuál de los mensajes de una persona se decide: el que trae lo que más pesa (y, si hay varios iguales, el último);
+ * si ninguno pide algo que haya que respetar, el último que se puede leer (una reacción o una
  * foto suelta no tapan la pregunta de antes). Pura.
  */
 export function mensajeQueDecide<T extends Mensaje>(mensajes: readonly T[]): { mensaje: T; senal: Senal | null } {
   const conSenal = mensajes.map((mensaje) => ({ mensaje, senal: senalDe(mensaje) }));
   const ultimo = conSenal[conSenal.length - 1];
-  return conSenal.findLast((x) => x.senal === "crisis") ?? conSenal.findLast((x) => x.senal) ?? conSenal.findLast((x) => x.mensaje.legible) ?? ultimo;
+  const pesa = PRIORIDAD.find((s) => conSenal.some((x) => x.senal === s));
+  return (pesa && conSenal.findLast((x) => x.senal === pesa)) ?? conSenal.findLast((x) => x.mensaje.legible) ?? ultimo;
 }
 
 export interface ResumenDecisiones {
