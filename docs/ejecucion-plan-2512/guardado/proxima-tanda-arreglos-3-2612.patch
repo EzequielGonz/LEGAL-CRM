@@ -1,0 +1,387 @@
+From 86f5ae2118e17a3be2831d3a466f6d99721f07fc Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 22:54:15 +0000
+Subject: [PATCH 1/2] =?UTF-8?q?Campa=C3=B1as:=20el=20reintento=20mira=20cu?=
+ =?UTF-8?q?=C3=A1ndo=20se=20cerr=C3=B3=20el=20caso,=20y=20un=20aviso=20de?=
+ =?UTF-8?q?=20entrega=20libera=20a=20quien=20ya=20estaba=20tomado=20para?=
+ =?UTF-8?q?=20enviar?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/delivery-status.ts                    | 10 ++-
+ src/lib/envios/antes-de-reintentar.ts         | 40 ++++++---
+ src/lib/envios/volver-a-la-cola.ts            |  5 +-
+ .../arreglos-envios-2612.int.test.ts          | 29 ++++++
+ tests/unitarias/arreglos-envios-2612.test.ts  | 89 +++++++++++++++++++
+ 5 files changed, 159 insertions(+), 14 deletions(-)
+
+diff --git a/src/lib/delivery-status.ts b/src/lib/delivery-status.ts
+index d360baff..63e3d227 100644
+--- a/src/lib/delivery-status.ts
++++ b/src/lib/delivery-status.ts
+@@ -166,15 +166,19 @@ async function marcarCampana(supabase: Db, e: Estado): Promise<void> {
+     Object.assign(update, { error: null, review_reason: null, send_uncertain: false });
+   }
+   if (e.estado === "entregado" || e.estado === "leido") {
+-    // 26/12: si ya había vuelto a la cola por la falla de este mismo mensaje, le llegó: no se le manda otra vez.
++    // 26/12: si ya había vuelto a la cola por la falla de este mismo mensaje, le llegó: no se le manda otra vez. Tampoco si
++    // el motor ya la había tomado y todavía no empezó a enviar: sin su reserva, la marca de envío da que no. Con el envío
++    // empezado no se toca.
+     desde.push("pendiente");
+-    Object.assign(update, { error: null, review_reason: null });
++    Object.assign(update, { error: null, review_reason: null, claim_token: null });
+   }
+   if (e.estado === "fallido") {
+     update.error = e.errors ? JSON.stringify(e.errors).slice(0, 1000) : "Meta informó que no se pudo entregar.";
+   }
+   comprobar(
+-    await supabase.from("campaign_contacts").update(update).eq("message_id", e.wamid).in("status", desde as any),
++    e.estado === "fallido"
++      ? await supabase.from("campaign_contacts").update(update).eq("message_id", e.wamid).in("status", desde as any)
++      : await supabase.from("campaign_contacts").update(update).eq("message_id", e.wamid).or(`status.in.(${desde.join(",")}),and(status.eq.enviando,send_started_at.is.null)`),
+     "actualizar la entrega del destinatario"
+   );
+ }
+diff --git a/src/lib/envios/antes-de-reintentar.ts b/src/lib/envios/antes-de-reintentar.ts
+index 0e15fa6f..c337aa23 100644
+--- a/src/lib/envios/antes-de-reintentar.ts
++++ b/src/lib/envios/antes-de-reintentar.ts
+@@ -9,6 +9,13 @@ type Db = ReturnType<typeof createAdminClient>;
+ export const QUE_REINTENTO = "si este reintento todavía corresponde";
+ const PERSONAS_POR_LECTURA = 100;
+ 
++interface Caso {
++  id: string;
++  contact_id: string;
++  capture_state: string;
++  captured_at: string | null;
++}
++
+ export interface NoVa {
+   motivo: string;
+   /** Meta avisó después que sí le había llegado: no es una falla. */
+@@ -16,9 +23,10 @@ export interface NoVa {
+ }
+ 
+ /**
+- * A quiénes no hay que reintentar, por persona. Tres cosas: si el mensaje de antes al final le llegó, si ya está captada o
+- * cerrada, y si escribió después del intento (o desde que está en la campaña, cuando no quedó la fecha). A quien nunca se le
+- * intentó no se lo mira. La usan el motor, justo antes de marcar el envío, y la vista previa. Lanza si no se puede leer.
++ * A quiénes no hay que reintentar, por persona: si el mensaje de antes al final le llegó o si, después del intento (o desde
++ * que está en la campaña, cuando no quedó la fecha), se la captó, se la cerró o escribió. Lo de antes ya se sabía al sumarla:
++ * un recontacto a propósito tiene que poder salir. A quien nunca se le intentó no se lo mira. La usan el motor, justo antes
++ * de marcar el envío, y la vista previa. Lanza si no se puede leer.
+  */
+ export async function reintentosQueNoVan(s: Db, todas: readonly (FilaDeEnvio & { contact_id: string })[], ahora = Date.now()): Promise<Map<string, NoVa>> {
+   const filas = todas.filter(yaSeIntento);
+@@ -29,7 +37,7 @@ export async function reintentosQueNoVan(s: Db, todas: readonly (FilaDeEnvio & {
+     const tanda = filas.slice(i, i + PERSONAS_POR_LECTURA);
+     const ids = tanda.map((f) => f.contact_id);
+     const [casos, chats] = await Promise.all([
+-      s.from("opportunities").select("contact_id, capture_state").in("contact_id", ids),
++      s.from("opportunities").select("id, contact_id, capture_state, captured_at").in("contact_id", ids),
+       s
+         .from("conversations")
+         .select("contact_id, messages!inner(created_at)")
+@@ -39,8 +47,17 @@ export async function reintentosQueNoVan(s: Db, todas: readonly (FilaDeEnvio & {
+         .order("created_at", { referencedTable: "messages", ascending: false })
+         .limit(1, { referencedTable: "messages" }),
+     ]);
+-    const estados = new Map<string, string[]>();
+-    for (const c of (exigir(casos, "ver si ya está captada") ?? []) as { contact_id: string; capture_state: string }[]) estados.set(c.contact_id, [...(estados.get(c.contact_id) ?? []), c.capture_state]);
++    const suyos = new Map<string, Caso[]>();
++    for (const c of (exigir(casos, "ver si ya está captada") ?? []) as Caso[]) suyos.set(c.contact_id, [...(suyos.get(c.contact_id) ?? []), c]);
++    const cerrados = [...suyos.values()].filter((l) => l.every((c) => c.capture_state === "perdido")).flat();
++    const sePerdio = new Map<string, string>();
++    if (cerrados.length) {
++      const eventos = exigir(
++        await s.from("opportunity_events").select("opportunity_id, at").in("opportunity_id", cerrados.map((c) => c.id)).eq("dimension", "captacion").eq("to_value", "perdido").order("at", { ascending: false }).limit(1_000),
++        "ver cuándo se perdió"
++      ) as { opportunity_id: string; at: string }[] | null;
++      for (const e of eventos ?? []) if (!sePerdio.has(e.opportunity_id)) sePerdio.set(e.opportunity_id, e.at);
++    }
+     const escribio = new Map<string, string>();
+     for (const c of (exigir(chats, "ver si ya escribió") ?? []) as unknown as { contact_id: string; messages: { created_at: string }[] }[]) {
+       const ultimo = c.messages[0]?.created_at;
+@@ -48,15 +65,18 @@ export async function reintentosQueNoVan(s: Db, todas: readonly (FilaDeEnvio & {
+     }
+     for (const f of tanda) {
+       const llego = llegaron.get(f.message_id ?? "") ?? null;
+-      const suyos = estados.get(f.contact_id) ?? [];
++      const lista = suyos.get(f.contact_id) ?? [];
+       const mensaje = escribio.get(f.contact_id);
++      const desde = desdeElIntento(f, ahora);
++      // Sin la fecha, cuenta: es peor escribirle a quien ya se cerró.
++      const despues = (cuando: string | null | undefined) => !cuando || Date.parse(cuando) > desde;
+       const porque = llego
+         ? "Meta avisó después que sí le había llegado"
+-        : suyos.includes("captado")
++        : lista.some((c) => c.capture_state === "captado" && despues(c.captured_at))
+           ? "ya está captada"
+-          : suyos.length && suyos.every((e) => e === "perdido")
++          : lista.length && lista.every((c) => c.capture_state === "perdido") && lista.some((c) => despues(sePerdio.get(c.id)))
+             ? "ya está cerrada como perdida"
+-            : mensaje && Date.parse(mensaje) > desdeElIntento(f, ahora)
++            : mensaje && despues(mensaje)
+               ? `el ${fechaAR(mensaje)} la persona escribió`
+               : null;
+       if (porque) noVan.set(f.contact_id, { motivo: `No se envió: ${porque}, y este era un reintento.`, llego });
+diff --git a/src/lib/envios/volver-a-la-cola.ts b/src/lib/envios/volver-a-la-cola.ts
+index 7d6a835d..edffa7d7 100644
+--- a/src/lib/envios/volver-a-la-cola.ts
++++ b/src/lib/envios/volver-a-la-cola.ts
+@@ -46,6 +46,7 @@ export async function sinQueSalgaSola(s: Db, campaignId: string, quePaso: string
+   const pasar = async (de: string, a: string, extra: Record<string, unknown>) =>
+     ((exigir(await (s.from("campaigns") as any).update({ status: a, ...extra }).eq("id", campaignId).eq("status", de).select("id"), "dejar la campaña en pausa") as unknown[] | null)?.length ?? 0) > 0;
+   const pausar = () => pasar("finalizada", "pausada", { pause_reason: `Había terminado y ${quePaso}: sale cuando la reanudes.`, paused_at: new Date().toISOString() });
++  const hayAlguien = async () => !!(exigir(await s.from("campaign_contacts").select("id").eq("campaign_id", campaignId).eq("status", "pendiente").limit(1), "ver si quedó alguien en la cola") as unknown[] | null)?.length;
+   const laPuse = await pausar();
+   let enLaCola = 0;
+   try {
+@@ -54,8 +55,10 @@ export async function sinQueSalgaSola(s: Db, campaignId: string, quePaso: string
+   } finally {
+     try {
+       if (enLaCola) await pausar();
+-      else if (laPuse && !(exigir(await s.from("campaign_contacts").select("id").eq("campaign_id", campaignId).eq("status", "pendiente").limit(1), "ver si quedó alguien en la cola") as unknown[] | null)?.length) {
++      else if (laPuse && !(await hayAlguien())) {
+         await pasar("pausada", "finalizada", { pause_reason: null, paused_at: null });
++        // Entre mirar y devolverla, otro pedido pudo sumar a alguien.
++        if (await hayAlguien()) await pausar();
+       }
+     } catch (e) {
+       console.error("[cola] No se pudo terminar de acomodar la campaña:", (e as Error)?.message ?? e);
+diff --git a/tests/integracion/arreglos-envios-2612.int.test.ts b/tests/integracion/arreglos-envios-2612.int.test.ts
+index 97f8a87e..82778923 100644
+--- a/tests/integracion/arreglos-envios-2612.int.test.ts
++++ b/tests/integracion/arreglos-envios-2612.int.test.ts
+@@ -2,6 +2,7 @@
+ // salir solo lo de una campaña terminada, y la espera por Meta no se borra ni se muestra de más. Datos inventados, Meta simulado.
+ import test, { after, before } from "node:test";
+ import assert from "node:assert/strict";
++import { randomUUID } from "node:crypto";
+ import { RedSimulada, SIN_PAUSA, crearContacto, crearConversacion, db, esperarApi, fijarPausa, pedido, prepararSesionDePrueba } from "./soporte/entorno";
+ import { AGENCIA, EN_HORARIO, crearCampana, estadoDestinatarios } from "./soporte/campanas";
+ import { GET as preparacion } from "@/app/api/campaigns/[id]/preparacion/route";
+@@ -170,6 +171,34 @@ test("5: ya había vuelto a la cola y Meta avisa que la leyó: sale de la cola y
+   assert.equal(enviosA(c.destinatarios[0].phone), 1);
+ });
+ 
++test("5: el aviso de que le llegó libera la fila ya tomada, salvo que el envío haya empezado", async () => {
++  const c = await salidaCon("tomada para enviar", [131042], [131042]);
++  const [tomada, empezada] = c.destinatarios;
++  const token = randomUUID();
++  await fila(tomada.ccId, { status: "enviando", claim_token: token, claimed_at: new Date().toISOString(), send_started_at: null });
++  await fila(empezada.ccId, { status: "enviando", claim_token: token, claimed_at: new Date().toISOString(), send_started_at: new Date().toISOString() });
++  await c.avisar(0, "read");
++  await c.avisar(1, "read");
++  const f = await estadoDestinatarios(c.campaignId);
++  assert.deepEqual([tomada, empezada].map((d) => [f.get(d.ccId)!.status, f.get(d.ccId)!.claim_token]), [["leido", null], ["enviando", token]]);
++  assert.equal(await ok(db().rpc("campaign_mark_sending", { p_campaign_contact: tomada.ccId, p_token: token } as never)), false, "la marca de envío da que no");
++});
++
++test("recontacto de quien ya estaba perdido: cuenta la fecha del cierre, no el estado", async () => {
++  const c = await crearCampana("recontacto de perdidos", 2);
++  const [antes, despues] = c.destinatarios;
++  for (const [d, cuando] of [[antes, hace(20)], [despues, hace(1)]] as const) {
++    await fila(d.ccId, { error: "Vuelto a la cola por una persona. Antes: Error 131042", queued_at: hace(3), attempts: 1 });
++    const opp = (await ensureOpportunity({ contactId: d.contactId, conversationId: await crearConversacion(d.contactId, { area: "agencia_0km", type: "whatsapp" }) })).id;
++    await ok(db().from("opportunities").update({ capture_state: "perdido" } as never).eq("id", opp).select("id"));
++    await ok(db().from("opportunity_events").insert({ opportunity_id: opp, dimension: "captacion", to_value: "perdido", actor: "operador", at: cuando } as never).select("id"));
++  }
++  for (let i = 0; i < 2; i++) { await poner(c.campaignId, { last_sent_at: null, next_delay_seconds: null }); await tickCampaign(c.campaignId, { now: EN_HORARIO }); }
++  const f = await estadoDestinatarios(c.campaignId);
++  assert.deepEqual([f.get(antes.ccId)!.status, f.get(despues.ccId)!.status], ["enviado", "fallo"], JSON.stringify([...f.values()]));
++  assert.match(f.get(despues.ccId)!.error, /ya está cerrada como perdida, y este era un reintento/);
++});
++
+ test("5: con un aviso de que le llegó, cuenta como contactada aunque el mensaje figure rechazado", async () => {
+   const c = await salidaCon("cuenta como contactada", [131042], [131042, "read"]);
+   const estados = await estadoDestinatarios(c.campaignId);
+diff --git a/tests/unitarias/arreglos-envios-2612.test.ts b/tests/unitarias/arreglos-envios-2612.test.ts
+index 8a9b0901..8b230782 100644
+--- a/tests/unitarias/arreglos-envios-2612.test.ts
++++ b/tests/unitarias/arreglos-envios-2612.test.ts
+@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
+ import { tickCampaign } from "@/lib/campaigns";
+ import { reintentarLimitadosSolos } from "@/lib/envios/reintento-131049-servidor";
+ import { esMismaPlantilla, motivoParaNoRepetir, type FilaDeEnvio } from "@/lib/campanas/misma-plantilla";
++import { attachRecipients } from "@/lib/campaign-recipients";
+ import { leerDestinatario } from "@/lib/campanas/destinatarios";
+ import { frenadasEnCurso } from "@/lib/campanas/en-curso-frenada";
+ import { applyDeliveryStatus } from "@/lib/delivery-status";
+@@ -114,6 +115,94 @@ for (const [estado, texto] of [["captado", /ya está captada/], ["perdido", /ya
+   });
+ }
+ 
++/** Estaba captada o perdida desde esa fecha (null = no quedó) y Meta rechaza el primer intento por el pago. ¿Sale al volver a la cola? */
++async function reintentoDe(t: Parameters<typeof montar>[0], estado: "captado" | "perdido", cuando: string | null) {
++  const op: any = { proveedor: "meta", rechazoMeta: 131042 };
++  const m = montar(t, op);
++  sola(m);
++  m.destinatario(ANA.destinatarioId).queued_at = hace(60);
++  await guardar("opportunities", { id: "op-ana", contact_id: ANA.contactId, conversation_id: ANA.conversationId, area: "agencia_0km", capture_state: estado, captured_at: estado === "captado" ? cuando : null, contact_state: "sin_contactar", attention_state: "ia" });
++  if (estado === "perdido" && cuando) await guardar("opportunity_events", { id: "ev-ana", opportunity_id: "op-ana", dimension: "captacion", to_value: "perdido", at: cuando });
++  await tickCampaign(m.campaignId, { now: m.now });
++  assert.equal(m.destinatario(ANA.destinatarioId).status, "revisar");
++  alaCola(m);
++  op.rechazoMeta = undefined;
++  const antes = m.envios.length;
++  await otraVuelta(m);
++  return { salio: m.envios.length - antes, error: String(m.destinatario(ANA.destinatarioId).error) };
++}
++for (const estado of ["captado", "perdido"] as const) {
++  test(`recontacto a propósito de quien ya estaba ${estado} antes de sumarlo: el reintento sale`, async (t) => {
++    const r = await reintentoDe(t, estado, hace(20 * DIA));
++    assert.equal(r.salio, 1, r.error);
++  });
++  test(`si quedó ${estado} después de sumarlo, o no se sabe cuándo, el reintento no sale`, async (t) => {
++    for (const cuando of [hace(30), null]) {
++      const r = await reintentoDe(t, estado, cuando);
++      assert.equal(r.salio, 0, String(cuando));
++      assert.match(r.error, /^No se envió: ya está .+, y este era un reintento\.$/);
++    }
++  });
++}
++
++for (const [aviso, queda] of [["delivered", "entregado"], ["read", "leido"]] as const) {
++  test(`5: «${queda}» entre la última comprobación y la marca de envío: no sale el segundo mensaje`, async (t) => {
++    const m = montar(t, { proveedor: "meta" });
++    sola(m);
++    await tickCampaign(m.campaignId, { now: m.now });
++    const id = m.destinatario(ANA.destinatarioId).message_id as string;
++    await applyDeliveryStatus({ id, status: "failed", timestamp: seg(), errors: [{ code: 131042 }] });
++    alaCola(m);
++    const real = globalThis.fetch;
++    let entro = false;
++    t.mock.method(globalThis, "fetch", async (u: any, i?: any) => {
++      if (!entro && String(u).includes("rpc/campaign_mark_sending")) {
++        entro = true;
++        await applyDeliveryStatus({ id, status: aviso, timestamp: seg() });
++      }
++      return real(u, i);
++    });
++    await otraVuelta(m);
++    assert.ok(entro);
++    assert.equal(m.envios.filter((e) => e.para === ANA.telefono).length, 1);
++    assert.deepEqual([m.destinatario(ANA.destinatarioId).status, m.destinatario(ANA.destinatarioId).claim_token], [queda, null]);
++  });
++}
++
++test("5: con el envío ya empezado, un aviso del mensaje anterior no toca la fila", async (t) => {
++  const m = montar(t, { proveedor: "meta" });
++  sola(m);
++  Object.assign(m.destinatario(ANA.destinatarioId), { status: "enviando", claim_token: "reserva", send_started_at: hace(0), message_id: "wamid.anterior" });
++  await applyDeliveryStatus({ id: "wamid.anterior", status: "read", timestamp: seg() });
++  assert.deepEqual([m.destinatario(ANA.destinatarioId).status, m.destinatario(ANA.destinatarioId).claim_token], ["enviando", "reserva"]);
++});
++
++test("3: un pedido falla mientras otro suma a alguien: la terminada queda en pausa y no sale sola", async (t) => {
++  const m = montar(t, { proveedor: "meta" });
++  m.base.filas("campaign_contacts").splice(0);
++  const c = m.base.filas("campaigns")[0];
++  c.status = "finalizada";
++  const sumar = () => attachRecipients(m.campaignId, { elegibles: [BETO.contactId], priority: new Map() } as never);
++  const real = globalThis.fetch;
++  let corta = true;
++  let otro = false;
++  t.mock.method(globalThis, "fetch", async (u: any, i?: any) => {
++    if (corta && i?.method === "POST" && String(u).includes("/campaign_contacts")) {
++      corta = false;
++      return new Response(JSON.stringify({ message: "corte" }), { status: 500 });
++    }
++    // Justo cuando el primero la devuelve a «finalizada».
++    if (!otro && i?.method === "PATCH" && String(u).includes("status=eq.pausada")) {
++      otro = true;
++      assert.equal(await sumar(), 1);
++    }
++    return real(u, i);
++  });
++  await assert.rejects(sumar(), /corte/);
++  assert.ok(otro);
++  assert.deepEqual([c.status, m.base.filas("campaign_contacts").filter((x) => x.status === "pendiente").length], ["pausada", 1]);
++});
++
+ for (const [cuando, tarde] of [["guardado desde antes", false], ["que entra con la persona ya tomada para enviar", true]] as const) {
+   test(`5: un aviso de que le llegó, ${cuando}, frena el segundo mensaje`, async (t) => {
+     const m = montar(t, { proveedor: "meta" });
+-- 
+2.43.0
+
+
+From 414a762ba7b4ac855e2623d7b38432648eb71cac Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 23:02:13 +0000
+Subject: [PATCH 2/2] =?UTF-8?q?Pruebas:=20la=20base=20falsa=20de=20la=20re?=
+ =?UTF-8?q?cepci=C3=B3n=20cumple=20las=20condiciones=20=C2=ABo=C2=BB,=20y?=
+ =?UTF-8?q?=20un=20=C2=ABentregado=C2=BB=20tard=C3=ADo=20no=20reabre=20una?=
+ =?UTF-8?q?=20falla?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ tests/integracion/arreglos-envios-2612.int.test.ts | 5 +++++
+ tests/unitarias/etapa1a-recepcion.test.ts          | 4 +++-
+ tests/unitarias/soporte/base-memoria.ts            | 2 +-
+ 3 files changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/tests/integracion/arreglos-envios-2612.int.test.ts b/tests/integracion/arreglos-envios-2612.int.test.ts
+index 82778923..27f416df 100644
+--- a/tests/integracion/arreglos-envios-2612.int.test.ts
++++ b/tests/integracion/arreglos-envios-2612.int.test.ts
+@@ -171,6 +171,11 @@ test("5: ya había vuelto a la cola y Meta avisa que la leyó: sale de la cola y
+   assert.equal(enviosA(c.destinatarios[0].phone), 1);
+ });
+ 
++test("un «entregado» que llega después de la falla no cambia la fila cerrada; un «leído», sí", async () => {
++  const c = await salidaCon("falló y después", [131026, "delivered"], [131026, "read"]);
++  assert.equal(await c.estado(), "fallo leido");
++});
++
+ test("5: el aviso de que le llegó libera la fila ya tomada, salvo que el envío haya empezado", async () => {
+   const c = await salidaCon("tomada para enviar", [131042], [131042]);
+   const [tomada, empezada] = c.destinatarios;
+diff --git a/tests/unitarias/etapa1a-recepcion.test.ts b/tests/unitarias/etapa1a-recepcion.test.ts
+index 01d3103f..b8b072b6 100644
+--- a/tests/unitarias/etapa1a-recepcion.test.ts
++++ b/tests/unitarias/etapa1a-recepcion.test.ts
+@@ -12,6 +12,7 @@ import { usarModeloAgente } from "@/lib/ai-agent/agent";
+ import { RUBRO_IDS } from "@/lib/rubros";
+ import { tipoDeRetenido } from "@/lib/definiciones/retenidos";
+ import { processWhatsAppPayload } from "@/lib/webhooks/process";
++import { cumpleLogico } from "./soporte/base-memoria";
+ 
+ type Fila = Record<string, any>;
+ type Falla = (tabla: string, metodo: string, vez: number, cuerpo: string) => { status: number; code: string } | null;
+@@ -52,7 +53,8 @@ function preparar(t: TestContext, opciones: { falla?: Falla; canales?: string[]
+       : molde && typeof molde === "object" ? !!dato && typeof dato === "object" && Object.keys(molde).every((k) => contiene(dato[k], molde[k])) : dato === molde;
+   const cumple = (f: Fila, u: URL) =>
+     [...u.searchParams].every(([k, v]) => {
+-      if (["select", "order", "limit", "offset", "columns", "or", "on_conflict"].includes(k)) return true;
++      if (["select", "order", "limit", "offset", "columns", "on_conflict"].includes(k)) return true;
++      if (k === "or") return cumpleLogico(f, "or", v) === true;
+       const actual = valor(f, k);
+       if (v.startsWith("cs.")) return contiene(actual, JSON.parse(v.slice(3)));
+       if (v.startsWith("lt.")) return Number(actual) < Number(v.slice(3));
+diff --git a/tests/unitarias/soporte/base-memoria.ts b/tests/unitarias/soporte/base-memoria.ts
+index 85ed710a..f11cb649 100644
+--- a/tests/unitarias/soporte/base-memoria.ts
++++ b/tests/unitarias/soporte/base-memoria.ts
+@@ -159,7 +159,7 @@ function cumple(fila: Fila, columna: string, expresion: string): Logico {
+ }
+ 
+ /** `or=(a.eq.1,and(b.is.null,c.gt.2))` */
+-function cumpleLogico(fila: Fila, tipo: "or" | "and", grupo: string): Logico {
++export function cumpleLogico(fila: Fila, tipo: "or" | "and", grupo: string): Logico {
+   const items = partes(grupo.slice(1, -1)).map((item): Logico => {
+     const logico = item.match(/^(not\.)?(or|and)(\(.*\))$/);
+     if (logico) {
+-- 
+2.43.0
+
