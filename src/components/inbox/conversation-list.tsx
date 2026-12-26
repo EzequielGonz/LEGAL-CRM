@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSondeo } from "@/lib/sondeo/use-sondeo";
 import { firmaDe } from "@/lib/sondeo/reglas";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { pieDeLista } from "@/lib/inbox/total";
 import { atencionDeLaLista, esVistaDeLaListaUnica } from "@/lib/inbox/vista-inicial";
 import { AreaBadge, PenalBadge } from "@/components/ui/badge";
 import { cuandoCorto, iniciales, previaLegible } from "@/lib/cartera";
@@ -98,7 +99,8 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
       .catch(() => setBases([]));
   }, [perfil]);
   const [items, setItems] = useState<ConversationListItem[]>([]);
-  const [total, setTotal] = useState(0);
+  /** null = todavía no se sabe con estos filtros. */
+  const [total, setTotal] = useState<number | null>(null);
   /** 06/12: con «Esperan tu respuesta», cuántos de la cifra no tienen chat (pidieron una persona por otro lado). */
   const [sinChat, setSinChat] = useState(0);
   const [pageSize, setPageSize] = useState(40);
@@ -120,7 +122,20 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
   // periódicas reusan el que ya se tiene.
   const totalDe = useRef<{ filtros: string; consultas: number } | null>(null);
   const firmaLista = useRef<string | null>(null);
+  // 25/12: una respuesta que llega tarde, de otros filtros u otra página, no pisa lo que se está viendo.
+  const pedido = useRef(0);
+  const listaDe = useRef<string | null>(null);
   const load = useCallback(async () => {
+    const numero = ++pedido.current;
+    const clave = `${qs}|${perfil}|${atencion}`;
+    if (listaDe.current !== clave) {
+      listaDe.current = clave;
+      firmaLista.current = null;
+      setItems([]);
+      setSinChat(0);
+      setFallo(false);
+      setLoading(true);
+    }
     try {
       const sp = new URLSearchParams(qs);
       sp.set("perfil", perfil);
@@ -132,14 +147,17 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
         return f.toString();
       })();
       const conocido = totalDe.current;
+      if (conocido?.filtros !== filtros) setTotal(null);
       const reusar = !!conocido && conocido.filtros === filtros && conocido.consultas < TOTAL_CADA_CONSULTAS;
       if (reusar) sp.set("sin_total", "1");
       const res = await fetch(`/api/inbox?${sp.toString()}`, { cache: "no-store" }).catch(() => null);
+      if (numero !== pedido.current) return false;
       if (!res || !res.ok) {
         setFallo(true);
         return false;
       }
       const data = await res.json();
+      if (numero !== pedido.current) return false;
       setFallo(false);
       // Si la lista no cambió, no se redibuja (y el sondeo afloja).
       const firma = firmaDe(data.items ?? []);
@@ -156,7 +174,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
       setPageSize(data.pageSize ?? 40);
       return cambio;
     } finally {
-      setLoading(false);
+      if (numero === pedido.current) setLoading(false);
     }
   }, [qs, perfil, atencion]);
 
@@ -179,7 +197,7 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
     router.push(`${base}?${sp.toString()}`);
   }
 
-  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const pie = pieDeLista({ total, pagina: page, tamano: pageSize, filas: items.length, cargando: loading });
   // Solo se usa con la lista ya cargada (después de hidratar), así que no puede desfasar servidor y cliente.
   const ahoraMs = Date.now();
   const keep = qs ? `?${qs}` : "";
@@ -395,13 +413,13 @@ export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
       </div>
 
       <div className="flex items-center justify-between border-t border-[var(--e-borde)] px-3 py-1 text-xs text-[var(--e-texto-2)]">
-        <span className="tabular-nums">{loading && total === 0 ? "Cargando conversaciones…" : `${total.toLocaleString("es-AR")} conversaciones`}</span>
+        <span className="tabular-nums">{pie.texto}</span>
         <span className="flex items-center gap-2">
           <button type="button" aria-label="Página anterior" disabled={page <= 1} onClick={() => goPage(page - 1)} className="tactil px-2 text-[var(--e-texto)] disabled:text-[var(--e-texto-3)] disabled:opacity-60">
             ←
           </button>
-          {page}/{pages}
-          <button type="button" aria-label="Página siguiente" disabled={page >= pages} onClick={() => goPage(page + 1)} className="tactil px-2 text-[var(--e-texto)] disabled:text-[var(--e-texto-3)] disabled:opacity-60">
+          {pie.paginas}
+          <button type="button" aria-label="Página siguiente" disabled={!pie.haySiguiente} onClick={() => goPage(page + 1)} className="tactil px-2 text-[var(--e-texto)] disabled:text-[var(--e-texto-3)] disabled:opacity-60">
             →
           </button>
         </span>
