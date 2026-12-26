@@ -41,7 +41,8 @@ const mensajesDe = (id) => sql(`select count(*) from messages where conversation
       p.on("request", (r) => r.method() === "POST" && pedidos.push(new URL(r.url()).pathname));
       const id = chat(area, "abierta");
       const antes = mensajesDe(id);
-      await p.goto(`${BASE}${LISTAS[area]}/${id}`, { waitUntil: "networkidle" });
+      await p.goto(`${BASE}${LISTAS[area]}/${id}`, { waitUntil: "load" });
+      await p.waitForTimeout(1200); // que la página tome vida: el hilo consulta siempre y nunca queda quieto
       const boton = p.getByRole("button", { name: "Jarvis", exact: true });
       const tarjeta = p.locator('[data-parte="tarjeta-jarvis"]');
       ok(`${v}: no pide nada hasta tocarlo`, (await boton.count()) === 1 && !pedidos.some((x) => x.startsWith("/api/jarvis/chat")), `botones ${await boton.count()}`);
@@ -69,7 +70,9 @@ const mensajesDe = (id) => sql(`select count(*) from messages where conversation
       const cajas = await Promise.all([campo.boundingBox(), enviar.boundingBox(), tarjeta.boundingBox()]);
       const entero = (c) => c && c.y >= 0 && c.y + c.height <= alto + 0.5;
       ok(`${v}: el campo y «Enviar» quedan enteros`, entero(cajas[0]) && entero(cajas[1]), JSON.stringify(cajas));
-      ok(`${v}: la tarjeta entra y no tapa el campo`, entero(cajas[2]) && cajas[2].y + cajas[2].height <= cajas[0].y + 0.5, JSON.stringify(cajas));
+      // La tarjeta se desplaza por dentro: lo que cuenta es que su encabezado se vea y se pueda tocar.
+      const releer = await tarjeta.getByRole("button", { name: "Releer" }).boundingBox();
+      ok(`${v}: el encabezado de la tarjeta se ve, arriba del campo`, entero(releer) && releer.y + releer.height <= cajas[0].y, JSON.stringify([releer, cajas]));
       ok(`${v}: sin desborde a lo ancho`, await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 
       await campo.fill("Buenas.");
@@ -87,7 +90,8 @@ const mensajesDe = (id) => sql(`select count(*) from messages where conversation
       const cerrado = chat(area, "cerrada");
       if (cerrado) {
         await p.unroute("**/api/jarvis/chat/*");
-        await p.goto(`${BASE}${LISTAS[area]}/${cerrado}`, { waitUntil: "networkidle" });
+        await p.goto(`${BASE}${LISTAS[area]}/${cerrado}`, { waitUntil: "load" });
+        await p.waitForTimeout(1200);
         await p.getByRole("button", { name: "Jarvis", exact: true }).click();
         await tarjeta.getByText("Próximo paso").waitFor();
         ok(`${v}: ventana cerrada, sin texto libre`, (await tarjeta.getByRole("button", { name: "Pasarla al cuadro" }).count()) === 0);
@@ -96,8 +100,9 @@ const mensajesDe = (id) => sql(`select count(*) from messages where conversation
 
       // 4. Rubros separados: el mismo chat pedido desde otro negocio no existe.
       const ajeno = (PERFIL[area] ?? area) === "marketing" ? "juridico" : "marketing";
-      const r = await ctx.request.post(`${BASE}/api/jarvis/chat/${id}`, { data: { perfil: ajeno, turnoId: "11111111-1111-4111-8111-111111111111", tarea: "leer" } });
-      ok(`${v}: desde otro negocio da 404`, r.status() === 404, String(r.status()));
+      await p.unrouteAll();
+      const estado = await p.evaluate(([url, perfil]) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ perfil, turnoId: crypto.randomUUID(), tarea: "leer" }) }).then((r) => r.status), [`/api/jarvis/chat/${id}`, ajeno]);
+      ok(`${v}: desde otro negocio da 404`, estado === 404, String(estado));
       ok(`${v}: sin errores en la página`, errores.length === 0, errores.join(" | ").slice(0, 300));
       await ctx.close();
     }

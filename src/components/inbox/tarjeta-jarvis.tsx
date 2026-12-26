@@ -33,8 +33,6 @@ export interface PropsTarjetaJarvis {
 }
 
 const FOCO = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]";
-/** Con poco alto (teclado abierto, zoom al 200 %) flota arriba: así nunca empuja el campo ni «Enviar». */
-const CON_POCO_ALTO = "[@media(max-height:479px)]:fixed [@media(max-height:479px)]:inset-x-2 [@media(max-height:479px)]:top-2 [@media(max-height:479px)]:z-50 [@media(max-height:479px)]:w-auto [@media(max-height:479px)]:max-h-[45dvh]";
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 /** Las partes van con `data-parte` para vestirlas sin tocar la lógica. */
@@ -53,9 +51,10 @@ export function TarjetaJarvis(props: PropsTarjetaJarvis) {
         e.stopPropagation();
         props.alCerrar();
       }}
-      className={`max-h-[50dvh] min-h-0 w-full basis-full space-y-3 overflow-y-auto overscroll-contain rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] p-3 text-sm text-[var(--e-texto)] [box-shadow:var(--e-sombra)] [overflow-wrap:anywhere] ${CON_POCO_ALTO}`}
+      className="w-full basis-full space-y-3 rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] p-3 pt-0 text-sm text-[var(--e-texto)] [box-shadow:var(--e-sombra)] [overflow-wrap:anywhere]"
     >
-      <header data-parte="encabezado" className="flex flex-wrap items-center justify-between gap-2">
+      {/* El alto lo pone el lugar donde está; al desplazarse, «Releer» y «Cerrar» quedan a mano. */}
+      <header data-parte="encabezado" className="sticky top-0 z-10 -mx-3 rounded-t-xl bg-[var(--e-superficie)] px-3 pt-2 flex flex-wrap items-center justify-between gap-2">
         <h3 id={idTitulo} ref={titulo} tabIndex={-1} className={`rounded text-sm font-semibold ${FOCO}`}>
           Jarvis{lectura ? ` · leyó hasta las ${hora(lectura.leidoA)}` : ""}
         </h3>
