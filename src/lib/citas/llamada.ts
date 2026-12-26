@@ -38,6 +38,8 @@ import {
   interpretarPreferencia,
   diaAcordado,
   nombraDiaYHora,
+  repiteLaLlamada,
+  soloAcusaRecibo,
   quienLlama,
   textoConfirmacion,
   textoPedirDia,
@@ -80,7 +82,10 @@ async function diaQueDijo(s: Admin, conversationId: string, aceptoEn: string | n
     .order("created_at", { ascending: false })
     .limit(30);
   if (error) console.error("[llamada] No se pudo leer qué día dijo; se le pregunta:", error.message);
-  return diaAcordado([...((data ?? []) as MensajeDeLaCharla[])].reverse(), aceptoEn, now);
+  const acordado = diaAcordado([...((data ?? []) as MensajeDeLaCharla[])].reverse(), aceptoEn, now);
+  // Un feriado no se confirma solo: se le pregunta otro día.
+  if (acordado.dia && !isContactAllowed(instanteLlamada(now, acordado.dia, acordado.franja), (await loadContactCalendar(now)).calendar)) return { dia: null, franja: null };
+  return acordado;
 }
 
 /**
@@ -296,7 +301,7 @@ export async function atenderRespuestaLlamada(input: { conversationId: string; b
       return true;
     }
     // «Jueves a las 17hs»: ya eligió. Lo coordina una persona y el recordatorio del día viejo no sale.
-    const conHora = !p.pideCambio && nombraDiaYHora(texto);
+    const conHora = !p.pideCambio && nombraDiaYHora(texto) && !repiteLaLlamada(texto, new Date(cita.starts_at));
     if (p.pideCambio || conHora) {
       exigir(
         await (s.from("appointments") as any).update({ llamada_estado: "a_confirmar" }).eq("id", cita.id),
@@ -413,6 +418,15 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrarTare
   if (bloqueo) {
     await cerrar("cancelada", "Contacto detenido");
     return { action: "cancelada", detail: "detenido" };
+  }
+  if (confirmaElDia) {
+    // Entre que aceptó y ahora escribió otra cosa («mejor dejalo»): lo ve una persona, no se le confirma encima.
+    const { data: despues, error: errorDespues } = await s.from("messages").select("body").eq("conversation_id", conv.id).eq("direction", "entrante").gt("created_at", cita.created_at).limit(20);
+    if (errorDespues) return reintentar("lo que escribió después");
+    if ((despues ?? []).some((m) => !soloAcusaRecibo(m.body))) {
+      await cerrar("cancelada", "Escribió después de aceptar: lo confirma una persona");
+      return { action: "cancelada", detail: "escribio_despues" };
+    }
   }
   const { calendar } = await loadContactCalendar(ahora);
   if (!isContactAllowed(ahora, calendar)) {

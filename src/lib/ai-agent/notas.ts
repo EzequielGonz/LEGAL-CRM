@@ -6,7 +6,7 @@ const EVALUACION = "[Evaluación]";
  * bot evalúa varias veces en la misma charla. Se saca solo ese renglón: abajo puede haber una marca o algo del equipo.
  */
 export function conEvaluacion(notas: string | null | undefined, justificacion: unknown): string | null {
-  const texto = String(justificacion ?? "").replace(/\s+/g, " ").trim();
+  const texto = typeof justificacion === "string" ? justificacion.replace(/\s+/g, " ").trim() : "";
   if (!texto) return null;
   const resto = (notas ?? "")
     .split("\n")

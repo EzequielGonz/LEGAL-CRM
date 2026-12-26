@@ -247,6 +247,30 @@ test("26/12: si al aceptar ya dijo el día, la llamada queda ese día, se le con
   assert.equal((await cita()).llamada_estado, "a_confirmar");
 });
 
+test("26/12: si antes de la confirmación escribe otra cosa, no se le confirma el día encima", async () => {
+  await fijarPausa(SIN_PAUSA);
+  const ahora = new Date();
+  const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+  const elegido = [2, 3, 4].map((n) => new Date(ahora.getTime() - 3 * 3600_000 + n * 86_400_000).getUTCDay()).find((n) => n >= 1 && n <= 5)!;
+  for (const [despues, sale] of [["👍", true], ["uh, mejor dejalo", false]] as const) {
+    const { contactId, phone, conv, opp } = await chat();
+    await entrante(phone, `Sí, que me llamen el ${DIAS[elegido]}`);
+    await registrarCaptacion({
+      opportunityId: opp, actor: "ia", aceptacion: true, evidencia: "Aceptó la llamada", datos: { tema_legal: "despido" }, zona: "Rosario",
+      evidenciaMensajeId: sql(`select id from public.messages where conversation_id = '${conv}' and direction = 'entrante' order by created_at desc limit 1`),
+      prueba: { cita: "que me llamen", basis: "cita_textual" },
+    });
+    assert.equal(sql(`select llamada_estado from public.appointments where contact_id = '${contactId}' and kind = 'llamada'`), "confirmado");
+    sql(`insert into public.messages (conversation_id, sender_type, direction, body) values ('${conv}', 'prospecto', 'entrante', '${despues}')`);
+    const mediodia = art(ahora.toISOString().slice(0, 10), 12);
+    sql(`update public.cita_tareas t set scheduled_at = '${new Date(mediodia.getTime() - 60_000).toISOString()}' from public.appointments c where c.id = t.appointment_id and c.contact_id = '${contactId}' and t.kind = 'llamada_pregunta'`);
+    await ejecutarCitaTareasVencidas({ clock: () => mediodia } as any);
+    const tarea = sql(`select t.status || '|' || coalesce(t.status_reason, '') from public.cita_tareas t join public.appointments c on c.id = t.appointment_id where c.contact_id = '${contactId}' and t.kind = 'llamada_pregunta'`);
+    if (sale) assert.match(tarea, /^(enviada|programada)/);
+    else assert.match(tarea, /^cancelada\|Escribió después de aceptar/);
+  }
+});
+
 test("A14: número equivocado → una sola disculpa breve y recién después queda detenido (archivo secundario); la empresa ya no le escribe y, si vuelve a escribir, se lo atiende sin insistir", async () => {
   await fijarPausa(SIN_PAUSA);
   fijar24h(true);

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { diaAcordado, nombraDiaYHora, preferenciaAlAceptar } from "@/lib/citas/llamada-reglas";
+import { diaAcordado, nombraDiaYHora, preferenciaAlAceptar, repiteLaLlamada, soloAcusaRecibo } from "@/lib/citas/llamada-reglas";
 
 // Sábado 26/12/2026, 11:00 de Argentina.
 const SAB = new Date("2026-12-26T14:00:00Z");
@@ -35,6 +35,7 @@ test("al aceptar: ante la duda no elige y se le pregunta, como hasta ahora", () 
     "Claro, el martes estudio", "Sí, el lunes estudio", "Dale, llamen, a la tarde estudio", "Llamé el lunes", "Sí, el lunes llamé",
     "El lunes llame y nadie atendió", "Sí, que me llamen el lunes. Ah no, ese día trabajo", "Sí, que me llamen el lunes... a la mañana no puedo",
     "El lunes empiezo a trabajar", "El martes a la tarde me operan", "¿El lunes me llaman?  ¿o el martes?", "El viernes cobro, llamame",
+    "Sí, el jueves 4", "Si, el lunes 1", "Sí, el viernes 5",
     "Sí, me echaron el martes y quiero que me llame un abogado para ver qué puedo reclamar porque me deben dos meses y el aguinaldo, además",
   ]) assert.match(d(t), /^- /, String(t));
 });
@@ -54,12 +55,39 @@ test("la charla: lo que escribe después de aceptar cambia o retira el día", ()
   assert.equal(a("Sí, que me llamen el lunes", "Ah no, ese día trabajo"), "- -");
   assert.equal(a("Sí, que me llamen el lunes", "a la mañana no puedo"), "- -");
   assert.equal(a("Sí, que me llamen el lunes", "mejor el jueves"), "- -", "nadie le preguntó: se confirma con la persona");
-  assert.equal(a("Sí, que me llamen el lunes", "BOT ¿Te queda bien a la mañana o a la tarde?", "mejor el jueves a la tarde"), "4 tarde");
+  assert.equal(a("Sí, que me llamen el lunes", "BOT ¿Te queda bien que te llamen a la mañana o a la tarde?", "mejor el jueves a la tarde"), "4 tarde");
+});
+
+test("la charla: solo un acuse conserva el día; cualquier otra cosa lo anula y se pregunta", () => {
+  for (const t of ["ok", "Dale, gracias!", "👍", "🙏🏼", "Perfecto, muchas gracias.", "si si"]) assert.equal(a("Sí, el lunes a la mañana", t), "1 manana", t);
+  for (const t of [
+    "mejor dejalo", "me equivoqué", "olvidate", "cancelalo", "me arrepenti", "mejor la semana que viene", "mejor en enero", "despues de reyes mejor", "uh justo trabajo",
+    "esa fecha estoy afuera", "esperá que veo", "te confirmo despues", "mentira", "perdon era para otro chat", "👎", "[Reacción 👎]", "[Audio]", "trabajo", "ahora que pienso, el 28 me opero", "?",
+  ]) assert.equal(a("Sí, el lunes a la mañana", t), "- -", t);
+  assert.equal(soloAcusaRecibo(""), false);
+});
+
+test("la charla: la pregunta del bot tiene que ser por el llamado, y una sola", () => {
+  for (const [bot, r] of [
+    ["¿Qué días tenés disponibilidad para ir a la concesionaria?", "el jueves"], ["¿Qué días te conviene publicar?", "lunes"], ["¿Qué día te queda libre del trabajo?", "el miercoles"],
+    ["¿Te sirve la cobertura desde el 1? ¿Que dia vence la actual?", "el viernes"], ["¿Cuándo te viene bien que te llamen? Y contame, ¿qué día cobrás?", "el viernes"],
+    ["¿En qué horario te queda cómodo que te llamen y qué día fue el accidente?", "el lunes a la tarde"],
+  ]) assert.equal(a("Si", `BOT ${bot}`, r), "- -", bot);
+});
+
+test("confirmar el mismo día y hora de la llamada no la cambia", () => {
+  const lunes10 = new Date("2026-12-28T13:00:00Z");
+  const lunes16 = new Date("2026-12-28T19:00:00Z");
+  assert.equal(repiteLaLlamada("ok, el lunes a las 10", lunes10), true);
+  assert.equal(repiteLaLlamada("dale, lunes 10hs", lunes10), true);
+  assert.equal(repiteLaLlamada("el lunes a las 4 de la tarde", lunes16), true);
+  for (const t of ["el lunes a las 11", "el martes a las 10", "el lunes a las 10:30", "lunes a las 17hs"]) assert.equal(repiteLaLlamada(t, lunes10), false, t);
 });
 
 test("la charla: un día suelto vale solo si el bot preguntó cuándo le queda bien", () => {
   assert.equal(a("Sí, dale", "BOT ¿Qué día te queda mejor para el llamado?", "El miércoles a la tarde"), "3 tarde");
   assert.equal(a("Sí, dale", "BOT ¿Cuándo te queda cómodo que te contacten?", "el martes"), "2 -");
+  assert.equal(a("Sí, dale", "BOT ¿Qué día te queda mejor para que te llamen? ¿A la mañana o a la tarde?", "el martes a la tarde"), "2 tarde");
   assert.equal(a("Sí, dale", "BOT ¿Cuándo fue el accidente?", "El martes"), "- -");
   assert.equal(a("Sí, dale", "BOT ¿Qué día te despidieron?", "El martes a la tarde"), "- -");
   assert.equal(a("Sí, dale", "El martes"), "- -");
