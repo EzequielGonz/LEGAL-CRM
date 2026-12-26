@@ -1,0 +1,23 @@
+import { test } from "node:test";
+import { ANA, BETO, montar } from "./soporte/campana-falsa";
+import { attachRecipients } from "@/lib/campaign-recipients";
+import { reintentarLimitadosSolos } from "@/lib/envios/reintento-131049-servidor";
+import { tickCampaign } from "@/lib/campaigns";
+const hace = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+test("T8", async (t) => {
+  const m = montar(t, { proveedor: "meta" });
+  const f = m.base.filas("campaign_contacts"); f.splice(f.findIndex((x: any) => x.id === BETO.destinatarioId), 1);
+  const c = m.base.filas("campaigns")[0]; c.status = "finalizada";
+  Object.assign(m.destinatario(ANA.destinatarioId), { status: "fallo", error: JSON.stringify([{ code: 131049 }]), sent_at: hace(5 * 1440), send_started_at: hace(5 * 1440), attempts: 1, message_id: "w" });
+  const real = globalThis.fetch; let falla = true, hecho = false;
+  t.mock.method(globalThis, "fetch", async (u: any, i?: any) => {
+    const s = String(u), met = i?.method ?? "GET";
+    if (falla && met === "POST" && s.includes("/campaign_contacts")) { falla = false; return new Response(JSON.stringify({ message: "corte" }), { status: 500 }); }
+    if (!hecho && met === "PATCH" && s.includes("/campaigns?") && s.includes("status=eq.pausada")) { hecho = true; console.error("T8 B suma:", await attachRecipients(m.campaignId, { elegibles: [BETO.contactId], priority: new Map() } as any)); }
+    return real(u, i);
+  });
+  await attachRecipients(m.campaignId, { elegibles: [BETO.contactId], priority: new Map() } as any).catch((e) => console.error("T8 A:", e.message));
+  const st = c.status, cola = f.filter((x: any) => x.status === "pendiente").length;
+  const r = await reintentarLimitadosSolos(); const x = await tickCampaign(m.campaignId, { now: m.now }); m.pasarElTiempo(); await tickCampaign(m.campaignId, { now: new Date(m.now.getTime() + 900_000) });
+  console.error("T8 quedó:", st, "| en la cola:", cola, "| reabiertas:", r.reabiertas, "| motor:", x.action, "| le salió a la sumada:", m.envios.some((e: any) => e.para === BETO.telefono));
+});

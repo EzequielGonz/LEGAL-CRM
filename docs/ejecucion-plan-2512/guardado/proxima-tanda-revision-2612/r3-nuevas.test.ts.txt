@@ -1,0 +1,115 @@
+import { test } from "node:test";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { tickCampaign } from "@/lib/campaigns";
+import { attachRecipients, planRecipients } from "@/lib/campaign-recipients";
+import { reintentarLimitadosSolos } from "@/lib/envios/reintento-131049-servidor";
+import { applyDeliveryStatus } from "@/lib/delivery-status";
+import { frenadasEnCurso } from "@/lib/campanas/en-curso-frenada";
+import { errorAlVolverEnBloque } from "@/lib/envios/espera-por-meta";
+import { ANA, BETO, montar } from "./soporte/campana-falsa";
+const decir = (...x: unknown[]) => console.error(...x);
+const DIA = 1440;
+const hace = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+const seg = () => String(Math.floor(Date.now() / 1000));
+const db = () => createAdminClient() as any;
+const sola = (m: any) => { const f = m.base.filas("campaign_contacts"); f.splice(f.findIndex((x: any) => x.id === BETO.destinatarioId), 1); };
+const alaCola = (m: any, codigo = 131042) => Object.assign(m.destinatario(ANA.destinatarioId), { status: "pendiente", claim_token: null, claimed_at: null, send_started_at: null, review_reason: null, error: errorAlVolverEnBloque(codigo) });
+const otra = async (m: any, min = 15) => { m.pasarElTiempo(); m.base.filas("envio_reservas").length = 0; m.base.filas("campaigns")[0].status = "en_curso"; return tickCampaign(m.campaignId, { now: new Date(m.now.getTime() + min * 60_000) }); };
+for (const estado of ["perdido", "captado"]) test("T1 " + estado, async (t) => {
+  const op: any = { proveedor: "meta", rechazoMeta: 131042 };
+  const m = montar(t, op); sola(m);
+  await db().from("opportunities").insert({ id: "op-ana", contact_id: ANA.contactId, conversation_id: ANA.conversationId, area: "agencia_0km", capture_state: estado, contact_state: "respondio", attention_state: "ia" });
+  m.destinatario(ANA.destinatarioId).queued_at = hace(60);
+  const r1 = await tickCampaign(m.campaignId, { now: m.now });
+  const s1 = m.destinatario(ANA.destinatarioId).status;
+  alaCola(m); op.rechazoMeta = undefined;
+  const n = m.envios.length;
+  const r2 = await otra(m);
+  const a = m.destinatario(ANA.destinatarioId);
+  decir(`T1 estaba ${estado} antes de sumarla | 1er intento: ${r1.action} (${s1}) intentos a Meta ${n} | al volver: ${r2.action} | salió: ${m.envios.length - n} | ${a.status}: ${a.error}`);
+});
+test("T1b perdido antes, limitado 131049, reintento automático a los 4 días", async (t) => {
+  const m = montar(t, { proveedor: "meta" }); sola(m);
+  await db().from("opportunities").insert({ id: "op-ana", contact_id: ANA.contactId, conversation_id: ANA.conversationId, area: "agencia_0km", capture_state: "perdido", contact_state: "respondio", attention_state: "ia" });
+  Object.assign(m.destinatario(ANA.destinatarioId), { status: "fallo", error: JSON.stringify([{ code: 131049 }]), queued_at: hace(5 * DIA + 60), sent_at: hace(5 * DIA), send_started_at: hace(5 * DIA), attempts: 1, message_id: "w" });
+  const r = await reintentarLimitadosSolos(); const x = await tickCampaign(m.campaignId, { now: m.now });
+  decir("T1b vueltos:", r.vueltosALaCola, "| motor:", x.action, "| salió:", m.envios.length, "|", m.destinatario(ANA.destinatarioId).error);
+});
+for (const estado of ["entregado", "leido"] as const) test("T3 " + estado, async (t) => {
+  const m = montar(t, { proveedor: "meta" }); sola(m);
+  await tickCampaign(m.campaignId, { now: m.now });
+  const id = m.destinatario(ANA.destinatarioId).message_id as string;
+  await applyDeliveryStatus({ id, status: "failed", timestamp: seg(), errors: [{ code: 131042 }] });
+  alaCola(m);
+  const real = globalThis.fetch; let hecho = false;
+  t.mock.method(globalThis, "fetch", async (u: any, i?: any) => { if (!hecho && String(u).includes("rpc/campaign_mark_sending")) { hecho = true; await applyDeliveryStatus({ id, status: estado === "leido" ? "read" : "delivered", timestamp: seg() }); } return real(u, i); });
+  const r = await otra(m);
+  decir(`T3 ${estado} entre la comprobación y la marca:`, r.action, "| mensajes a la misma persona:", m.envios.filter((e: any) => e.para === ANA.telefono).length, "| fila:", m.destinatario(ANA.destinatarioId).status);
+});
+for (const tabla of ["message_status_events", "opportunities", "conversations"]) test("T2 falla leyendo " + tabla, async (t) => {
+  const m = montar(t, { proveedor: "meta" }); sola(m);
+  await tickCampaign(m.campaignId, { now: m.now });
+  const id = m.destinatario(ANA.destinatarioId).message_id as string;
+  await applyDeliveryStatus({ id, status: "failed", timestamp: seg(), errors: [{ code: 131042 }] });
+  await applyDeliveryStatus({ id, status: "read", timestamp: seg() });
+  alaCola(m);
+  const real = globalThis.fetch; let rota = true;
+  t.mock.method(globalThis, "fetch", async (u: any, i?: any) => rota && (i?.method ?? "GET") === "GET" && String(u).includes("/rest/v1/" + tabla + "?") && (tabla !== "conversations" || String(u).includes("messages")) ? new Response(JSON.stringify({ message: "falla", code: "57014" }), { status: 500 }) : real(u, i));
+  const pasos: string[] = [];
+  for (let k = 0; k < 4; k++) { const r = await otra(m, 15 * (k + 1)); const a = m.destinatario(ANA.destinatarioId); pasos.push(`${r.action}/${a.status}/${a.attempts}`); }
+  rota = false; const f = m.destinatario(ANA.destinatarioId);
+  const antes = f.error;
+  if (f.status === "revisar") Object.assign(f, { status: "pendiente", claim_token: null, send_started_at: null, review_reason: null, error: "Vuelto a la cola por una persona. Antes: x" });
+  const r = await otra(m, 90);
+  decir(`T2 ${tabla}:`, pasos.join(" > "), "| nota:", antes, "| al volver la base:", r.action, f.status, "| mensajes:", m.envios.length);
+});
+test("T2b falla al cerrar", async (t) => {
+  const m = montar(t, { proveedor: "meta" }); sola(m);
+  await tickCampaign(m.campaignId, { now: m.now });
+  const id = m.destinatario(ANA.destinatarioId).message_id as string;
+  await applyDeliveryStatus({ id, status: "failed", timestamp: seg(), errors: [{ code: 131042 }] });
+  alaCola(m);
+  await db().from("message_status_events").insert({ external_message_id: id, status: "leido", occurred_at: new Date().toISOString() });
+  m.romper("campaign_finish_send");
+  const r = await otra(m); const s = m.destinatario(ANA.destinatarioId).status;
+  m.arreglar("campaign_finish_send");
+  m.destinatario(ANA.destinatarioId).claimed_at = hace(30);
+  const r2 = await otra(m, 45);
+  decir("T2b no se pudo cerrar:", r.action, s, "| 30 min después:", r2.action, m.destinatario(ANA.destinatarioId).status, "| mensajes:", m.envios.length);
+});
+test("T4 consultas", async (t) => {
+  const real = globalThis.fetch;
+  for (const caso of ["primera vez", "reintento"]) {
+    const m = montar(t, { proveedor: "meta" }); sola(m);
+    if (caso === "reintento") Object.assign(m.destinatario(ANA.destinatarioId), { status: "pendiente", error: "Vuelto a la cola por una persona", sent_at: hace(5 * DIA), attempts: 1, message_id: "w" });
+    const dentro = globalThis.fetch; let n = 0;
+    globalThis.fetch = (async (u: any, i?: any) => { n++; return dentro(u, i); }) as any;
+    const r = await tickCampaign(m.campaignId, { now: m.now });
+    globalThis.fetch = dentro;
+    decir(`T4 ${caso}: ${r.action} | pedidos: ${n}`);
+    if (caso === "primera vez") continue;
+  }
+  void real;
+});
+test("T5 pausa entre tandas más larga que lo que queda de espera, ya reanudada", async (t) => {
+  const m = montar(t, { proveedor: "meta" }); const c = m.base.filas("campaigns")[0];
+  m.base.filas("system_settings").push({ key: `espera_meta:${c.id}`, value: { at: hace(50), hasta: hace(-10), codigo: 131042, veces: 3 } });
+  const f = await frenadasEnCurso([{ ...c, status: "en_curso", batch_paused_until: hace(-15) }], db());
+  decir("T5", JSON.stringify([...f.values()]));
+});
+test("T6 fallas al acomodar la campaña", async (t) => {
+  for (const cual of ["segunda pausa", "agregar", "primera pausa"]) {
+    const m = montar(t, { proveedor: "meta" }); sola(m);
+    const c = m.base.filas("campaigns")[0]; c.status = "finalizada";
+    const real = globalThis.fetch; let k = 0;
+    globalThis.fetch = (async (u: any, i?: any) => {
+      const s = String(u), met = i?.method ?? "GET";
+      if (met === "PATCH" && s.includes("/campaigns?")) { k++; if ((cual === "segunda pausa" && k === 2) || (cual === "primera pausa" && k === 1)) return new Response(JSON.stringify({ message: "x" }), { status: 500 }); }
+      if (cual === "agregar" && met === "POST" && s.includes("/campaign_contacts")) return new Response(JSON.stringify({ message: "x" }), { status: 500 });
+      return real(u, i);
+    }) as any;
+    const r = await attachRecipients(m.campaignId, { elegibles: [BETO.contactId], priority: new Map() } as any).catch((e) => "lanzó: " + e.message);
+    globalThis.fetch = real;
+    decir(`T6 falla ${cual}:`, r, "| campaña:", c.status, "| en cola:", m.base.filas("campaign_contacts").filter((x: any) => x.status === "pendiente" && x.contact_id === BETO.contactId).length);
+  }
+});
