@@ -14,9 +14,12 @@ import { motorDeRequest } from "@/lib/ia/motor";
 import { geminiFrenadoPorCredito } from "@/lib/ia/credito-servidor";
 import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
 import { textoConAvisoMotor } from "@/lib/ia/eleccion";
+import type { RespuestaTurno } from "@/lib/jarvis/turno";
 import { esTareaSencilla, leerPedidoBarato, type CausaRespaldo } from "@/lib/jarvis/respaldo";
 import { avisoInciertas } from "@/lib/jarvis/ficha";
-import { abrirTurno, cerrarTurno, correrTurno, fallaDelTurno, motorInicial, relojDelTurno, type DatosDelPedido, type TurnoAbierto } from "@/lib/jarvis/turno-servidor";
+import { esIdCharla } from "@/lib/asistente/charlas";
+import { NoEsDeEsteNegocio } from "@/lib/jarvis/historial-servidor";
+import { abrirTurno, cerrarTurno, charlaGuardada, guardarRespuesta, correrTurno, fallaDelTurno, motorInicial, relojDelTurno, type DatosDelPedido, type TurnoAbierto } from "@/lib/jarvis/turno-servidor";
 import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
 import { queHizoConPropuestas } from "@/lib/cerebro/nucleo/bitacora";
 
@@ -29,6 +32,8 @@ export const maxDuration = 60;
  *  - alcance «perfil» (o sin alcance, como antes): el perfil tiene que
  *    coincidir con la pantalla; ninguna herramienta toca otro perfil.
  *  - alcance «todos»: los cuatro perfiles; cada herramienta dice a cuál va.
+ * `turnoId` y `charlaId` (26/12, plano 02 · 3.8), los dos opcionales: con `turnoId` el mismo envío no corre dos veces y,
+ * con la migración 0746, la charla se lee y se guarda en la base. Sin ellos, o sin la migración, todo sigue como antes.
  * Adjuntos: imágenes y PDF en base64 y planillas ya convertidas a texto
  * enmascarado en el navegador. No se guardan en ningún lado.
  * El texto de la persona va al modelo como mensaje de usuario (dato). Nada se
@@ -47,12 +52,23 @@ export async function POST(request: Request) {
   // 24/12: un pedido nuevo que no entra se rechaza entero (cortarlo perdía la restricción del final); solo se recorta el historial.
   const largo = avisoTextoLargo(String((Array.isArray(body?.mensajes) ? body.mensajes.at(-1)?.texto : null) ?? ""), MAX_MENSAJE_JARVIS);
   if (largo) return NextResponse.json({ error: largo }, { status: 400 });
-  const charla: MensajeAsistente[] = Array.isArray(body?.mensajes)
+  const turnoId = body?.turnoId ?? null;
+  const charlaId = body?.charlaId ?? null;
+  if ((turnoId !== null && !esIdCharla(turnoId)) || (charlaId !== null && (!turnoId || !esIdCharla(charlaId)))) return NextResponse.json({ error: "Pedido no válido. Recargá la página." }, { status: 400 });
+  let charla: MensajeAsistente[] = Array.isArray(body?.mensajes)
     ? body.mensajes
         .filter((m: any) => (m?.rol === "usuario" || m?.rol === "asistente") && typeof m?.texto === "string" && m.texto.trim())
         .map((m: any) => ({ rol: m.rol, texto: String(m.texto).slice(0, MAX_MENSAJE_JARVIS) }))
         .slice(-200)
     : [];
+  const noEsta = () => NextResponse.json({ error: new NoEsDeEsteNegocio().message }, { status: 404 });
+  if (charlaId && charla.at(-1)?.rol === "usuario") {
+    try {
+      charla = (await charlaGuardada({ charlaId, turnoId, alcance, nuevo: charla[charla.length - 1] })) ?? charla;
+    } catch {
+      return noEsta();
+    }
+  }
   // 22/11: solo los últimos 20 turnos llegan al modelo (tope de costo). 25/12: las restricciones se leen de la charla entera.
   const mensajes = charla.slice(-20);
   if (mensajes.length === 0 || mensajes[mensajes.length - 1].rol !== "usuario") return NextResponse.json({ error: "Escribí qué necesitás." }, { status: 400 });
@@ -61,6 +77,7 @@ export async function POST(request: Request) {
   // por qué no hay IA. En «Los cuatro perfiles» va un bloque por perfil (nunca se suman perfiles distintos).
   // 20/12 (revisión): `aviso` dice por qué no respondió Claude de respaldo (tope de Claude alcanzado).
   let datosDelPedido: DatosDelPedido | null = null;
+  let guardarEnCharla: ((r: Pick<RespuestaTurno, "texto" | "propuestas" | "borradores" | "enlaces" | "tarjetas">) => ReturnType<typeof guardarRespuesta>) | null = null;
   const sinIA = async (motivo: MotivoSinIA, parciales: ReturnType<typeof parcialesDelError> = null, aviso: string | null = null) => {
     const slugs = alcance.tipo === "perfil" ? [alcance.perfil] : [...SLUGS_PERFIL];
     const [paneles, tablero] = await Promise.all([
@@ -71,7 +88,7 @@ export async function POST(request: Request) {
     // Si preguntó por la semana, se suman los números de la semana de siempre (sin IA).
     const semana = tablero ? respuestaSinIA(mensajes[mensajes.length - 1].texto, tablero, "sin_clave").tarjetas : [];
     // 11/12 (revisión): lo que Jarvis guardó antes del corte (propuestas, borradores) se muestra igual para confirmar.
-    return NextResponse.json({
+    const respuesta = {
       texto: textoConAvisoMotor(r.texto, aviso),
       propuestas: parciales?.propuestas ?? [],
       enlaces: parciales?.enlaces ?? [],
@@ -81,7 +98,8 @@ export async function POST(request: Request) {
       sinIA: true,
       motivoSinIA: motivo,
       ...datosDelPedido,
-    });
+    };
+    return NextResponse.json({ ...respuesta, ...(await guardarEnCharla?.(respuesta)) });
   };
   // 11/12 (ORDENES 19): interruptor «Usar Claude». Si Claude no se puede (sin clave, tope, falla), sigue Gemini con aviso.
   const motor = await motorDeRequest(request, body, "jarvis");
@@ -94,9 +112,16 @@ export async function POST(request: Request) {
   const barato = leerPedidoBarato(body, request.headers.get("cookie")) && esTareaSencilla(mensajes[mensajes.length - 1].texto, { adjuntos: cuantosAdjuntos });
   let turno: TurnoAbierto;
   try {
-    turno = await abrirTurno({ body, alcance, charla, prepararPorDefecto: alcance.tipo === "todos" && sanearResumenes(body?.archivos).length > 0 });
+    turno = await abrirTurno({ body, alcance, charla, prepararPorDefecto: alcance.tipo === "todos" && sanearResumenes(body?.archivos).length > 0, turnoId, charlaId });
   } catch (err) {
+    if (err instanceof NoEsDeEsteNegocio) return noEsta();
     return NextResponse.json({ error: (err as Error).message }, { status: 503 });
+  }
+  // El mismo envío otra vez (doble clic, otra pestaña, reintento de la red): no se corre ni se gasta de nuevo.
+  if (turno.guardado?.nuevo === false) {
+    const ya = turno.guardado.modo === "base" ? turno.guardado : null;
+    if (!ya?.respuesta) return NextResponse.json({ error: "Ya estoy con ese pedido.", code: "en_curso", charlaId: ya?.charlaId ?? null }, { status: 409 });
+    return NextResponse.json({ ...ya.respuesta, descartadas: 0, charlaId: ya.charlaId, repetido: true });
   }
   const conAviso = descartados > 0 ? avisoDescartados(mensajes, descartados) : mensajes;
   const ruta = rutaSegura(body?.ruta);
@@ -138,7 +163,15 @@ export async function POST(request: Request) {
     anotarAlTerminar({ pieza: "jarvis", rol: alcance.tipo === "perfil" ? "este perfil" : "los cuatro perfiles", rubro: alcance.tipo === "perfil" ? alcance.perfil : null, queHizo: r.propuestas.length > 0 || r.borradores.length > 0 ? `${queHizoConPropuestas(r.propuestas.map((p) => p.tipo), r.borradores.length)}${marcaClaude}` : `Respondió una consulta del dueño en ${ruta || "el panel"}${marcaClaude}.`, pendiente: r.propuestas.length > 0 ? "Esperan el botón del dueño." : null, referencia: ruta });
     const { guardado, ...respuesta } = r;
     const texto = [r.texto, avisoInciertas(guardado.inciertas.length)].filter(Boolean).join("\n\n");
-    return NextResponse.json({ ...respuesta, texto: textoConAvisoMotor(texto, usado.aviso), motor: usado.proveedor, respaldo: usado.respaldo, adjuntosDescartados: descartados, ...delPedido });
+    const visto = textoConAvisoMotor(texto, usado.aviso);
+    const modelo = usado.claude ? { id: usado.claude.modelo.id, nombre: usado.claude.modelo.nombre, proveedor: "claude" } : { id: "gemini", nombre: "Gemini", proveedor: "gemini" };
+    const enCharla = await guardarRespuesta(turno, {
+      respuesta: { texto: visto, propuestas: r.propuestas, borradores: r.borradores, enlaces: r.enlaces, tarjetas: r.tarjetas, pedidos: [], modelo, aviso: null, sinIA: false, leidoA: new Date().toISOString(), costoUsd: null },
+      respondio: true,
+      guardado,
+      intentos,
+    });
+    return NextResponse.json({ ...respuesta, texto: visto, motor: usado.proveedor, respaldo: usado.respaldo, adjuntosDescartados: descartados, ...delPedido, ...(turno.guardado ? enCharla : {}) });
   } catch (falla) {
     const { causa: err, guardado, aviso, intentos } = fallaDelTurno(falla);
     console.error("[jarvis]", (err as Error)?.message ?? err);
@@ -149,6 +182,7 @@ export async function POST(request: Request) {
       const parciales = guardado ? { ...guardado, cuenta: { propuestas: guardado.propuestas.length, borradores: guardado.borradores.length, pedidos: guardado.pedidos } } : null;
       const avisoSinRespaldo = [avisoInciertas(guardado?.inciertas.length ?? 0), aviso].filter(Boolean).join(" ") || null;
       datosDelPedido = delPedido;
+      if (turno.guardado) guardarEnCharla = (r) => guardarRespuesta(turno, { respuesta: { ...r, pedidos: [], modelo: null, aviso: null, sinIA: true, leidoA: new Date().toISOString(), costoUsd: null }, respondio: false, guardado, intentos });
       if (esFaltaDeCreditoIA(err)) return await sinIA("sin_credito", parciales, avisoSinRespaldo);
       return await sinIA(motivoDeFalla(err), parciales, avisoSinRespaldo);
     } catch {

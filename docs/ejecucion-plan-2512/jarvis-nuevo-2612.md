@@ -6,14 +6,15 @@ Rama `claude/jarvis-nuevo-2612`. **Nada publicado ni aplicado en la base.** El a
 |---|---|---|
 | 1-0 (parte) y 2-0 | Contrato: registro de modelos, contexto, lectura del chat, lugares | Unitarias |
 | 1B | Un solo camino para hablar con cualquier modelo, con reserva y gasto anotado. Lo sencillo va a Gemini | Unitarias con respuestas simuladas. **Ningún modelo real** |
-| 2C | Charlas por negocio y migración 0746 (`docs/`, sin aplicar) | Unitarias e integración con Postgres local, en paralelo. **Ninguna pantalla la usa todavía** |
+| 2C | Charlas por negocio y migración 0746 (`docs/`, sin aplicar) | Unitarias e integración con Postgres local, en paralelo |
+| 2A (parte): la ruta usa la memoria | `/api/jarvis/mensaje` acepta `turnoId` y `charlaId`: lee la charla de la base, guarda la respuesta y el mismo envío no corre dos veces. Sin esos datos, o sin la 0746, contesta como antes | `etapa2-jarvis-turno-guardado`: 9 pruebas con la ruta real, la 0746 en memoria y Gemini simulado. **Ninguna pantalla los manda todavía** |
 | 2F y 2H | Tarjeta de Jarvis: columna al lado de la charla en PC, pantalla propia en el celular, y en la ficha | `jarvis-chat.cjs`: 118 comprobaciones. `chats-grupos.cjs`, 25 casos, bien (el 23 mira ahora el fondo de una fila y no el de la caja) |
 | 2E1 (parte) | Jarvis al costado en todas las pantallas, con la charla de hoy | `jarvis-lugares.cjs`: 85 |
 | Aspecto de Jarvis | Marco de bronce, nogal, bandejas hundidas, lente y papel, en un solo archivo (`jarvis-aparato.css`) | Capturas en PC y celular, de día y de noche |
 
 ## Falta
 
-- **2A:** la charla de Jarvis todavía usa el motor anterior. Con eso se prenden la memoria (2C), el selector de modelos y la respuesta por partes.
+- **2A:** la charla de Jarvis todavía usa el motor anterior. La ruta ya sabe leer y guardar la charla; falta que la pantalla lo pida, el motor único sobre `conversar`, el selector de modelos y la respuesta por partes.
 - **2B:** nombre del objeto en «Mirando», previa de campañas y pedidos a la Oficina con vuelta. La ruta ya recibe `objeto` y no lo lee.
 - **2D, resto de 2E1 y 2E2:** conversación única y retiro de los chats viejos. 2E2 espera la 0746 aplicada.
 - **Resto de 1-0** (fases, riesgo, revisión, bandejas, autonomía, orden): libre.
