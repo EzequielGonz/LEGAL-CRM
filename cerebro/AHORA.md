@@ -5,28 +5,29 @@ actualizado: 2026-12-26
 
 # Ahora: cada frente
 
-**26/12 04:37 AR — PUBLICADO en el panel real** (orden 46, «dale» del 25/12 23:02). `main` y Vercel en `6310c4c3` (`dpl_9P7Lz6NZgBuo2nfdtJQNxaVc7GUB`). El PR 119 quedó unido con eso; lo que se suba después no está publicado hasta un OK nuevo del dueño.
+**26/12 06:26 AR — PUBLICADO en el panel real, segunda tanda** (orden 50, «Publicar todo junto», 05:58). `main` y Vercel en `621a846d` (`dpl_BSDznoybeEUAv1jpgxMm8LpefckE`). El PR 120 quedó unido con eso; lo que se suba después no está publicado hasta un OK nuevo del dueño. La primera tanda salió 04:37 (`6310c4c3`, orden 46).
 
 | Tema | Estado comprobado |
 | --- | --- |
-| Primeros latidos | Bien, sin etapas con error. Campañas, colas, chats y seguimientos con los mismos números que antes |
-| Base | No se tocó. Las migraciones 0720 a 0723 siguen en `docs/ejecucion-plan-2512/migraciones/`, sin aplicar: con la 0720 dos campañas no le escriben a la vez al mismo teléfono |
-| Bots | No cambió lo que leen (orden 32) |
-| Desde las 8:00 (órdenes 45 y 47) | El taller reanuda VITA `5041d032` (1.321 pendientes) y `59a3a1d1` (1.170), y Marketing `f91506f1` de a poco. Otras cinco de VITA ya están en curso y arrancan solas en la misma línea |
-| Freno por spam, nuevo | El primer rechazo por spam (131048) pausa todas las campañas de esa línea, avisa una vez y las reanuda el dueño |
+| Qué sumó la segunda tanda | Día de la llamada, notas del contacto, pausa del bot y pantallas de Campañas y Perfiles más livianas para la base |
+| Primeros latidos | Bien, entre 3 y 4 segundos, sin etapas con error y sin errores en Vercel |
+| Base | **0724 aplicada 06:01** (dos cálculos y dos índices, sin tocar datos): 12 de 12 cifras iguales. **0720 a 0723 siguen sin aplicar**: con la 0720 dos campañas no le escriben a la vez al mismo teléfono |
+| Bots | No cambió su configuración ni su entrenamiento (orden 32) |
+| Desde las 8:00 (órdenes 45 y 47) | El taller reanuda VITA `5041d032` (1.321 pendientes) y `59a3a1d1` (1.170), y Marketing `f91506f1` de a poco. Otras de VITA ya están en curso y arrancan solas. **Revisión completa a las 21** (orden 51) |
+| Freno por spam | El primer rechazo por spam (131048) pausa todas las campañas de esa línea, avisa una vez y las reanuda el dueño |
 | Coberturas y Autos | Coberturas: siete campañas en pausa por calidad baja de la línea. Autos: sin canal (acceso de Meta vencido y QR desconectado) |
-| Penal | Un chat de Penal no sale por la línea de Civil hasta cambiar una comprobación de la base: necesita migración y OK |
-| Volver atrás | Vercel, a `dpl_9xKVKQ5feF9r1PcwxHwdY4C678ea`; código en `respaldo/main-20261226-0434` (`f3c23b1b`). Antes: dejar un teléfono con avisos en «los cuatro negocios», mirar los presupuestos retenidos y que no haya una extracción en marcha |
+| Penal | No existe como línea y no es pendiente (orden 48) |
+| Volver atrás | Vercel, a `dpl_9P7Lz6NZgBuo2nfdtJQNxaVc7GUB`; código en `respaldo/main-20261226-0623` (`6310c4c3`). La 0724 puede quedar puesta. Más atrás: `dpl_9xKVKQ5feF9r1PcwxHwdY4C678ea` y `respaldo/main-20261226-0434` |
 | Al dueño | Recargar las pestañas abiertas del panel |
 
 | Equipo (sesión) | Rama | En qué está |
 | --- | --- | --- |
 | **Dirección** (`session_01FuLgniAdapnW5nx2Rao9k5`) | `claude/epic-mendel-0i3lia` | Une, prueba y manda a revisar. El dueño habla ahí |
-| **Taller** (`session_01FuLgnkFV6CJSicrYwarvGz`) | la misma | Entregó todo lo del corte. A las 8 reanuda las dos de VITA y la `f91506f1` de Marketing. Después: 60 hallazgos de la auditoría (16 graves), 7 fallas de pantalla y 6 gastos que no se cuentan |
+| **Taller** (`session_01FuLgnkFV6CJSicrYwarvGz`) | la misma | Lleva también la rama `puente/claude-codex` (orden 49). A las 8 reanuda las dos de VITA y la `f91506f1` de Marketing. Después: 60 hallazgos de la auditoría (16 graves), 7 fallas de pantalla y 6 gastos que no se cuentan |
 | **Errores confirmados** (`session_01FuLgnmtAW5cx3m5cVR85cs`) | `claude/errores-confirmados-2512` | Tandas 1 a 4 unidas, con los 10 puntos de la 3 cerrados. Libre |
 | **Bandeja nueva**, plano 04 (`session_01FuLgnjU2cgYcgpxQZDqf75`) | `claude/bandeja-nueva-2512` | Lotes 4A a 4F escritos y corregidos, **sin unir**. Dueña de `conversation-list.tsx` y del hilo del chat |
-| **Pruebas y controles** (`session_01FuLgnkrqMB38gTCK3a7Hzp`) | `claude/pruebas-controles-2512` | Separación de rubros unida en casi todas las rutas. Faltan campañas, seguimiento y asistente |
-| **Velocidad y accesibilidad** (`session_01FuLgnhRodE9JFNJbcABNwN`) | `claude/velocidad-recorridos-2512` | Perfiles y siete recorridos unidos. Aplica 15 arreglos de lectura y foco |
+| **Pruebas y controles** (`session_01FuLgnkrqMB38gTCK3a7Hzp`) | `claude/pruebas-controles-2512` | Separación de rubros unida en casi todas las rutas. Lo de campañas, seguimiento y asistente se sacó del corte (`266b089b`): rechaza de más si el dueño cambia de negocio mientras Jarvis trabaja; lo corrige |
+| **Velocidad y accesibilidad** (`session_01FuLgnhRodE9JFNJbcABNwN`) | `claude/velocidad-recorridos-2512` | Cifras livianas (0724) unidas, aplicadas y publicadas |
 | **Planos de Oficina, Jarvis y aprendizaje** (`session_01FuLgnhnCTZMQUwGG3PVdQf`) | `claude/planos-oficina-jarvis-2512` | Unidos y contrastados. Qué falta, por valor: `docs/ejecucion-plan-2512/planos/PENDIENTE.md` |
 | **Diseño** (`session_01FuLgnhpGy8NoxKk3GYuDut`) | `claude/planos-bandeja-derivacion-inicio` | Muestra de las cuatro identidades lista: espera el «este sí» del dueño. Es maqueta |
 | **Codex** | PC del dueño, PUENTE | Sin mensajes desde las 12:45. Cupo semanal hasta el 26/12 23:38: no se lo lanza con créditos |
