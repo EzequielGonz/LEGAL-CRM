@@ -8,7 +8,7 @@ const { chromium } = require("playwright");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const BASE = process.env.LAB_URL ?? "http://127.0.0.1:3100";
+const BASE = process.env.LAB_URL ?? "http://localhost:3100";
 const PIN = process.env.LAB_PIN ?? "73195284";
 const [carpeta = "/tmp/capturas", filtro = ""] = process.argv.slice(2);
 const PANTALLAS = [

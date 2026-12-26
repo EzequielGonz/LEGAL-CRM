@@ -9,7 +9,7 @@ En este orden (`bash tests/laboratorio/levantar.sh …`, o todo junto con `todo`
 | `base` | Recrea la base de laboratorio con las migraciones del repo y siembra contactos inventados |
 | `api` | PostgREST y un «Supabase» de mentira (queda corriendo) |
 | `compilar` | Compila el panel; solo baja las tipografías. Necesita `api` andando |
-| `panel` | Panel en http://127.0.0.1:3100 (queda corriendo) |
+| `panel` | Panel en http://localhost:3100 (queda corriendo). Entrá con «localhost»: con 127.0.0.1 el control de rubro nunca compara la página |
 | `salidas` | Comprueba que hubo cero intentos de salida |
 | `tareas` | Comprueba que la base no tiene nada programado |
 

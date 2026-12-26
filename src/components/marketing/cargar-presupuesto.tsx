@@ -64,7 +64,8 @@ export function CargarPresupuesto({
         setBusy(true);
         setMsg(null);
         try {
-          const r1 = await fetch("/api/marketing/presupuestos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accion: "subida", budgetId, nombre: file.name }) });
+          const pagina = window.location.href; // los pasos salen como de la pantalla donde se empezó
+          const r1 = await fetch("/api/marketing/presupuestos", { method: "POST", referrer: pagina, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accion: "subida", budgetId, nombre: file.name }) });
           const d1 = await r1.json().catch(() => ({}));
           if (!r1.ok) throw new Error(d1.error ?? "No se pudo preparar la subida.");
           // 15/11: el cliente de Supabase se carga solo al subir (no va en el paquete inicial).
@@ -77,7 +78,7 @@ export function CargarPresupuesto({
           // Fotos o videos que acompañan (22/10).
           const adjuntos: { path: string; nombre: string }[] = [];
           for (const x of extras) {
-            const rx = await fetch("/api/marketing/presupuestos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accion: "subida_extra", budgetId, nombre: x.name }) });
+            const rx = await fetch("/api/marketing/presupuestos", { method: "POST", referrer: pagina, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accion: "subida_extra", budgetId, nombre: x.name }) });
             const dx = await rx.json().catch(() => ({}));
             if (!rx.ok) throw new Error(dx.error ?? `No se pudo preparar ${x.name}.`);
             const { error: ex } = await createClient().storage.from(dx.bucket).uploadToSignedUrl(dx.path, dx.token, x);
@@ -89,6 +90,7 @@ export function CargarPresupuesto({
           }
           const r2 = await fetch("/api/marketing/presupuestos", {
             method: "POST",
+            referrer: pagina,
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               accion: "enviar",

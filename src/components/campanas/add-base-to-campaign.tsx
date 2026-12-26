@@ -40,7 +40,9 @@ export function AddBaseToCampaign({
   baseId,
   campaignId,
   onAdded,
+  perfil,
 }: {
+  perfil?: string;
   baseId: string;
   campaignId: string;
   onAdded?: (agregados: number) => void;
@@ -58,7 +60,7 @@ export function AddBaseToCampaign({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/campaigns/plan", {
+      const res = await fetch(`/api/campaigns/plan${perfil ? `?perfil=${perfil}` : ""}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ base_id: baseId, campaign_id: campaignId, include_previously_contacted: includePrev }),
@@ -72,7 +74,7 @@ export function AddBaseToCampaign({
     } finally {
       setLoading(false);
     }
-  }, [baseId, campaignId, includePrev]);
+  }, [baseId, campaignId, includePrev, perfil]);
 
   useEffect(() => {
     loadPlan();
@@ -82,7 +84,7 @@ export function AddBaseToCampaign({
     setSaving(true);
     setError(null);
     try {
-      const res = await fetch(`/api/campaigns/${campaignId}/agregar-base`, {
+      const res = await fetch(`/api/campaigns/${campaignId}/agregar-base${perfil ? `?perfil=${perfil}` : ""}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ base_id: baseId, include_previously_contacted: includePrev }),

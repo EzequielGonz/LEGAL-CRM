@@ -66,7 +66,7 @@ export function CampaignControls({
   // Qué falta para lanzar (configuración del perfil, línea, plantilla, pausa general).
   const loadPrep = useCallback(async () => {
     try {
-      const res = await fetch(`/api/campaigns/${campaignId}/preparacion`, { cache: "no-store" });
+      const res = await fetch(`/api/campaigns/${campaignId}/preparacion${perfil ? `?perfil=${perfil}` : ""}`, { cache: "no-store" });
       if (res.ok) {
         setPrep(await res.json());
         setPrepError(false);
@@ -77,7 +77,7 @@ export function CampaignControls({
       // sin datos: el servidor igual rechaza el lanzamiento si falta algo; se avisa para que se pueda reintentar
       setPrepError(true);
     }
-  }, [campaignId]);
+  }, [campaignId, perfil]);
   useEffect(() => {
     loadPrep();
   }, [loadPrep, status]);
@@ -274,6 +274,7 @@ export function CampaignControls({
       )}
 
       <CampaignLiveModal
+        perfil={perfil}
         campaignId={campaignId}
         campaignName={campaignName}
         open={showLive}

@@ -195,7 +195,7 @@ function CampaignStep({
           </button>
         </div>
       ) : (
-        <AddBaseToCampaign baseId={baseId} campaignId={choice} onAdded={() => setConfirmedCampaign(choice)} />
+        <AddBaseToCampaign perfil={perfil} baseId={baseId} campaignId={choice} onAdded={() => setConfirmedCampaign(choice)} />
       )}
       {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
       <p className="text-xs text-slate-400">Área: {area}</p>
@@ -212,9 +212,9 @@ function LaunchStep({ campaignId, perfil }: { campaignId: string; perfil: string
   const previa = usePrevia(campaignId, perfil, true);
 
   const load = useCallback(async () => {
-    const res = await fetch(`/api/campaigns/${campaignId}/preparacion`, { cache: "no-store" });
+    const res = await fetch(`/api/campaigns/${campaignId}/preparacion?perfil=${perfil}`, { cache: "no-store" });
     if (res.ok) setPrep(await res.json());
-  }, [campaignId]);
+  }, [campaignId, perfil]);
   useEffect(() => {
     load();
   }, [load]);

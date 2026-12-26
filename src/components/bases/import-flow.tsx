@@ -104,7 +104,7 @@ export function ImportFlow({
     }
   }
 
-  async function uploadOriginal(file: File): Promise<string | null> {
+  async function uploadOriginal(file: File, pagina: string): Promise<string | null> {
     // El archivo original se sube DIRECTO a Storage (con una URL firmada de
     // un solo uso), sin pasar por la función del servidor (límite de ~4.5MB
     // por pedido en Vercel). Es el respaldo descargable: si falla, la base
@@ -112,6 +112,7 @@ export function ImportFlow({
     try {
       const urlRes = await fetch("/api/bases/upload-url", {
         method: "POST",
+        referrer: pagina,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ area, fileName: file.name }),
       });
@@ -135,10 +136,13 @@ export function ImportFlow({
     if (!loaded || saving) return;
     setSaving(true);
     setError(null);
+    // La subida puede tardar: la base se guarda como desde la pantalla donde se tocó «Guardar».
+    const pagina = window.location.href;
     try {
-      const storagePath = await uploadOriginal(loaded.file);
+      const storagePath = await uploadOriginal(loaded.file, pagina);
       const res = await fetch("/api/bases", {
         method: "POST",
+        referrer: pagina,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           area,

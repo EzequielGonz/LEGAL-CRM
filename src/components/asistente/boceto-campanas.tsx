@@ -70,11 +70,12 @@ export function BocetoCampanas({ propuestas, alCambiar }: { propuestas: Propuest
   const algunaLanza = totales.lanzan > 0 || reintentables.some((p) => (p.detalle as PayloadPlan)?.lanzar);
 
   /** Confirma (o sigue, o reintenta) una propuesta hasta que termina o falla. */
-  async function ejecutarUna(p: Propuesta) {
+  async function ejecutarUna(p: Propuesta, pagina: string) {
     let actual = ultimas.current.get(p.id) ?? p;
     for (let vuelta = 0; vuelta < 60; vuelta++) {
       const res = await fetch(`/api/asistente/acciones/${p.id}`, {
         method: "POST",
+        referrer: pagina,
         headers: { "Content-Type": "application/json" },
         // El servidor decide si hace falta con la propuesta guardada; si falta, avisa y no hace nada.
         body: JSON.stringify({ confirmar_envio: entendido }),
@@ -96,12 +97,14 @@ export function BocetoCampanas({ propuestas, alCambiar }: { propuestas: Propuest
   async function confirmar(lista: Propuesta[]) {
     if (ocupado) return;
     setOcupado(true);
+    // La pantalla donde se tocó «Sí»: cada tanda sale como de ahí, aunque mientras tanto cambies de rubro.
+    const pagina = window.location.href;
     try {
       await Promise.all([...enVuelo.current]);
       // Una por una: si una falla, las demás siguen.
       for (const [i, p] of lista.entries()) {
         setAvance(`Preparando ${i + 1} de ${lista.length}: ${NOMBRE_PERFIL[(p.detalle as PayloadPlan)?.perfil] ?? p.titulo}…`);
-        await ejecutarUna(p);
+        await ejecutarUna(p, pagina);
       }
       setAvance(lista.length > 1 ? "Terminó: mirá el resultado de cada perfil abajo." : null);
     } finally {

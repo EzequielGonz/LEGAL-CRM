@@ -65,9 +65,10 @@ export function TablaContactos({ filas, slug, aqui, filtrosCsv, total }: { filas
     setOcupado({ hechas: 0, total: plan.aplicables.length });
     let ok = 0;
     const fallas: string[] = [];
+    const pagina = window.location.href; // todos salen como de la pantalla donde se confirmó
     for (const id of plan.aplicables) {
       try {
-        const r = await fetch(`/api/oportunidades/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpoDeAccion(pend.accion, texto)) });
+        const r = await fetch(`/api/oportunidades/${id}`, { method: "POST", referrer: pagina, headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpoDeAccion(pend.accion, texto)) });
         if (r.ok) ok++;
         else fallas.push(((await r.json().catch(() => ({}))) as any).error ?? "error");
       } catch {

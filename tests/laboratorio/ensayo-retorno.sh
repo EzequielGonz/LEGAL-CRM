@@ -9,7 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export LAB_PG="${LAB_PG:-55433}" LAB_DB="${LAB_DB:-crm_lab_retorno}" LAB_PUERTO="${LAB_PUERTO:-3120}" LAB_API="${LAB_API:-54370}" LAB_REST="${LAB_REST:-54371}" LAB_DIR="${LAB_DIR:-/var/lib/crm-lab-retorno}"
-export LAB_MODO=start LAB_URL="http://127.0.0.1:$LAB_PUERTO" LAB_PIN="${LAB_PIN:-73195284}" NODE_PATH="${NODE_PATH:-$(npm root -g)}"
+export LAB_MODO=start LAB_URL="http://localhost:$LAB_PUERTO" LAB_PIN="${LAB_PIN:-73195284}" NODE_PATH="${NODE_PATH:-$(npm root -g)}"
 unset LAB_RELOJ
 fallar() { echo "NO PASÓ: $*" >&2; exit 1; }
 [ "$LAB_DB" != crm_pruebas ] || fallar "el ensayo no usa crm_pruebas, que es del laboratorio común."

@@ -13,7 +13,9 @@ export function RecipientReview({
   campaignId,
   recipientId,
   uncertain,
+  perfil,
 }: {
+  perfil?: string;
   campaignId: string;
   recipientId: string;
   uncertain: boolean;
@@ -30,7 +32,7 @@ export function RecipientReview({
       const res = await fetch(`/api/campaigns/${campaignId}/destinatarios/${recipientId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ accion, confirmar_incierto: confirm }),
+        body: JSON.stringify({ accion, confirmar_incierto: confirm, perfil }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) setMsg(data.error ?? "No se pudo. Probá de nuevo o revisá el destinatario en la ficha.");

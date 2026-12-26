@@ -58,10 +58,20 @@ function perfilDelTelefono(referer: string | null, url: string): SlugPerfil | nu
   }
 }
 
+/** Pantallas que juntan los cuatro aunque la dirección traiga `?perfil=`: no dicen de qué perfil se pide. */
+function esPantallaDeLosCuatro(referer: string | null): boolean {
+  try {
+    return !!referer && new URL(referer).pathname === "/asistente";
+  } catch {
+    return false;
+  }
+}
+
 /** Desde qué perfil se pide, o null si el pedido no lo dice. */
 export function perfilQuePide(request: Request, cuerpo?: unknown): SlugPerfil | null {
   const referer = request.headers.get("referer");
-  const dicho = perfilDelPedido({ cuerpo, url: request.url, referer }) ?? perfilDelTelefono(referer, request.url);
+  const pagina = esPantallaDeLosCuatro(referer) ? null : referer;
+  const dicho = perfilDelPedido({ cuerpo, url: request.url, referer: pagina }) ?? perfilDelTelefono(pagina, request.url);
   if (dicho) return dicho;
   return referer ? null : perfilRecordado(request.headers.get("cookie"));
 }

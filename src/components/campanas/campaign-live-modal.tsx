@@ -99,7 +99,9 @@ export function CampaignLiveModal({
   campaignName,
   open,
   onClose,
+  perfil,
 }: {
+  perfil?: string;
   campaignId: string;
   campaignName: string;
   open: boolean;
@@ -122,7 +124,7 @@ export function CampaignLiveModal({
 
     async function fetchSnapshot() {
       try {
-        const res = await fetch(`/api/campaigns/${campaignId}/status`);
+        const res = await fetch(`/api/campaigns/${campaignId}/status${perfil ? `?perfil=${perfil}` : ""}`);
         if (!res.ok) throw new Error("status not ok");
         const data: StatusSnapshot = await res.json();
         if (cancelled) return;
@@ -172,7 +174,7 @@ export function CampaignLiveModal({
       document.removeEventListener("visibilitychange", handleWake);
       window.removeEventListener("focus", handleWake);
     };
-  }, [open, campaignId]);
+  }, [open, campaignId, perfil]);
 
   async function handleManualRefresh() {
     setRefreshing(true);

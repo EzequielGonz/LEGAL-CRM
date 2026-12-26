@@ -70,11 +70,14 @@ export function TarjetaPropuesta({ p, alCambiar }: { p: Propuesta; alCambiar: (p
   async function confirmar() {
     setOcupado(true);
     setError(null);
+    // La pantalla donde se tocó «Sí»: cada tanda sale como de ahí, aunque mientras tanto cambies de rubro.
+    const pagina = window.location.href;
     try {
       // Las publicaciones se programan por tandas: se repite hasta terminar.
       for (let vuelta = 0; vuelta < 40; vuelta++) {
         const res = await fetch(`/api/asistente/acciones/${p.id}`, {
           method: "POST",
+          referrer: pagina,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ confirmar_envio: nivel === "contacto" ? entendido : undefined, pin: nivel === "pin" ? pin : undefined }),
         });

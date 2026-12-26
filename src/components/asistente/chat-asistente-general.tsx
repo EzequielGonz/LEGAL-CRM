@@ -210,10 +210,10 @@ export function ChatAsistenteGeneral({
     setAvisoGuardado(null);
   }
 
-  async function cargarCharlas() {
+  async function cargarCharlas(pagina?: string) {
     setCargandoCharlas(true);
     try {
-      const r = await fetch(`/api/asistente/charlas${consultaPerfil}`);
+      const r = await fetch(`/api/asistente/charlas${consultaPerfil}`, pagina ? { referrer: pagina } : undefined);
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d?.error);
       setCharlas((d?.charlas ?? []) as CharlaResumen[]);
@@ -239,7 +239,7 @@ export function ChatAsistenteGeneral({
   }, [perfilCharla]);
 
   /** Guarda en la charla actual (o crea una) los mensajes nuevos. Nunca frena el chat. */
-  function guardarEnCharla(nuevos: Mensaje[]) {
+  function guardarEnCharla(nuevos: Mensaje[], pagina: string) {
     const gen = generacion.current;
     const perfilEnvio = perfilCharla;
     const cuerpo = nuevos.filter((m) => !m.error).map((m) => ({ rol: m.rol, texto: m.texto, propuestas: m.propuestas ?? [], enlaces: m.enlaces ?? [] }));
@@ -250,6 +250,7 @@ export function ChatAsistenteGeneral({
       try {
         const r = await fetch(id ? `/api/asistente/charlas/${id}` : "/api/asistente/charlas", {
           method: "POST",
+          referrer: pagina,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ ...(perfilEnvio ? { perfil: perfilEnvio } : {}), mensajes: cuerpo }),
         });
@@ -259,7 +260,7 @@ export function ChatAsistenteGeneral({
         if (!id && d?.id) {
           charlaIdRef.current = d.id;
           setCharlaId(d.id);
-          void cargarCharlas();
+          void cargarCharlas(pagina);
         }
         setAvisoGuardado(null);
       } catch {
@@ -435,6 +436,8 @@ export function ChatAsistenteGeneral({
       setMensajes(historial);
       setTexto((t) => cajaTrasEnviar(t, contenido));
       setPensando(true);
+      // Mientras responde podés entrar a un rubro: la charla se guarda como desde donde preguntaste.
+      const pagina = window.location.href;
       try {
         const res = await fetch("/api/asistente/general", {
           method: "POST",
@@ -467,7 +470,7 @@ export function ChatAsistenteGeneral({
           setNuevo(m.length);
           return [...m, respuesta];
         });
-        guardarEnCharla([historial[historial.length - 1], respuesta]);
+        guardarEnCharla([historial[historial.length - 1], respuesta], pagina);
       } catch (e) {
         setMensajes((m) => [...m, { rol: "asistente", texto: (e as Error).message, error: true }]);
       } finally {

@@ -507,3 +507,69 @@ test("asistente/general/planes: desde un perfil solo se ven sus planes", async (
     assert.deepEqual(ids(r), [uid("e2", JUR), uid("e2", MKT)]);
   });
 });
+
+test("confirmar en tandas: la siguiente sigue si sale como de la primera pantalla", async (t) => {
+  const calendario = () => conPropuesta({ tipo: "publicaciones", estado: "ejecutando", payload: { piezas: [] } });
+  const pedido = { ruta: RUTA, params: { id: ID }, cuerpo: {} };
+  await t.test("si la segunda tanda sale con la pantalla nueva de otro perfil, se rechaza", async (t) => {
+    const c = await entrar(t, await calendario());
+    const antes = c.foto();
+    seRechaza(c, antes, await desde(accion.POST, { ...pedido, pagina: "/panel/juridico" }));
+  });
+  await t.test("contraprueba: con la pantalla donde se confirmó, termina", async (t) => {
+    const c = await entrar(t, await calendario());
+    ok(await desde(accion.POST, { ...pedido, pagina: pantalla(MKT), recordado: "juridico" }));
+    assert.equal(fila(c, "asistente_acciones", ID).estado, "ejecutada");
+  });
+});
+
+const fuente = (ruta: string) => readFileSync(join(process.cwd(), "src/components", ruta), "utf8");
+
+test("las tareas de varios pasos guardan la pantalla donde empezaron y la mandan en cada pedido", () => {
+  // Archivo y cuántos pedidos tienen que salir como de esa pantalla.
+  const casos: [string, number][] = [
+    ["asistente/asistente-panel.tsx", 1],
+    ["asistente/boceto-campanas.tsx", 1],
+    ["asistente/chat-asistente-general.tsx", 2],
+    ["bases/import-flow.tsx", 2],
+    ["contactos/tabla-contactos.tsx", 1],
+    ["jarvis/jv-confirmar.tsx", 1],
+    ["marketing/cargar-presupuesto.tsx", 3],
+    ["resumen/propuesta-en-lugar.tsx", 1],
+  ];
+  for (const [ruta, pedidos] of casos) {
+    const codigo = fuente(ruta);
+    assert.match(codigo, /const pagina = window\.location\.href;/, `${ruta} no guarda la pantalla`);
+    assert.equal(codigo.split("referrer: pagina").length - 1, pedidos, `${ruta}: cambió cuántos pedidos mandan la pantalla`);
+  }
+});
+
+test("los pedidos de una campaña dicen su perfil aunque el navegador no mande la página", () => {
+  const casos: [string, RegExp][] = [
+    ["campanas/campaign-controls.tsx", /preparacion\$\{perfil \? `\?perfil=/],
+    ["campanas/campaign-live-modal.tsx", /status\$\{perfil \? `\?perfil=/],
+    ["campanas/add-base-to-campaign.tsx", /campaigns\/plan\$\{perfil \? `\?perfil=/],
+    ["campanas/add-base-to-campaign.tsx", /agregar-base\$\{perfil \? `\?perfil=/],
+    ["campanas/recipient-review.tsx", /confirmar_incierto: confirm, perfil \}/],
+    ["telefono/phone-campaign-flow.tsx", /preparacion\?perfil=\$\{perfil\}/],
+  ];
+  for (const [ruta, patron] of casos) assert.match(fuente(ruta), patron, ruta);
+});
+
+test("la pantalla de Jarvis junta los cuatro aunque la dirección traiga un perfil", async (t) => {
+  const pagina = "/asistente?perfil=juridico";
+  await t.test("la lista general de charlas se ve", async (t) => {
+    await entrar(t, { tablas: await datos() });
+    ok(await desde(charlas.GET, { ruta: "/api/asistente/charlas", pagina }));
+  });
+  await t.test("se confirma la propuesta de otro perfil que la pantalla muestra", async (t) => {
+    const c = await entrar(t, await pausar());
+    ok(await desde(accion.POST, { ruta: RUTA, params: { id: ID }, cuerpo: { confirmar_envio: true }, pagina }));
+    assert.equal(fila(c, "campaigns", uid("b2", MKT)).status, "pausada");
+  });
+  await t.test("contraprueba: si el pedido dice otro perfil, se sigue rechazando", async (t) => {
+    const c = await entrar(t, await pausar());
+    const antes = c.foto();
+    seRechaza(c, antes, await desde(accion.POST, { ruta: RUTA, params: { id: ID }, cuerpo: { confirmar_envio: true, perfil: "juridico" }, pagina }));
+  });
+});

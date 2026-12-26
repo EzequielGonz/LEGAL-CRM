@@ -5,7 +5,7 @@
 #   bash tests/laboratorio/levantar.sh base     → recrea la base y siembra los datos
 #   bash tests/laboratorio/levantar.sh api      → PostgREST + «Supabase» de mentira (queda corriendo)
 #   bash tests/laboratorio/levantar.sh compilar → compila (sin claves; solo baja las tipografías)
-#   bash tests/laboratorio/levantar.sh panel    → panel en http://127.0.0.1:3100 (queda corriendo; LAB_MODO=dev|start)
+#   bash tests/laboratorio/levantar.sh panel    → panel en http://localhost:3100 (queda corriendo; LAB_MODO=dev|start)
 # Todo junto: levantar.sh todo. Controles: levantar.sh salidas (cero salidas) y levantar.sh tareas (nada programado).
 # Necesita PostgreSQL 16 en LAB_PG (por defecto 127.0.0.1:55433) y PostgREST en LAB_POSTGREST.
 # Para tener dos a la vez, cada uno con su LAB_DB, LAB_DIR, LAB_PUERTO, LAB_API, LAB_REST y su propia carpeta de código.

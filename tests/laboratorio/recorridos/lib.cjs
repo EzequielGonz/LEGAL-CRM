@@ -2,7 +2,8 @@
 const { chromium } = require("playwright");
 const { execFileSync } = require("node:child_process");
 
-const BASE = process.env.LAB_URL ?? "http://127.0.0.1:3100";
+// Con «localhost»: por 127.0.0.1 Next arma la dirección como localhost y el control de rubro nunca compara la página.
+const BASE = process.env.LAB_URL ?? "http://localhost:3100";
 const PIN = process.env.LAB_PIN ?? "73195284";
 const PG = process.env.LAB_PG ?? "55433";
 const DB = process.env.LAB_DB ?? "crm_pruebas";

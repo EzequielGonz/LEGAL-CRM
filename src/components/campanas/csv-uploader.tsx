@@ -14,11 +14,13 @@ import { fechaAR } from "@/lib/fecha-ar";
  */
 export function CsvUploader({
   campaignId,
+  perfil,
   area,
   basesPath = null,
   basesCargadas = [],
 }: {
   campaignId: string;
+  perfil?: string;
   area: string;
   /** listado de bases del perfil, para enlazar el detalle (si existe) */
   basesPath?: string | null;
@@ -42,7 +44,7 @@ export function CsvUploader({
               </option>
             ))}
           </select>
-          {elegida ? <div className="mt-3"><AddBaseToCampaign key={elegida} baseId={elegida} campaignId={campaignId} /></div> : null}
+          {elegida ? <div className="mt-3"><AddBaseToCampaign key={elegida} perfil={perfil} baseId={elegida} campaignId={campaignId} /></div> : null}
         </div>
       )}
       <p className="mb-1 font-medium text-[var(--e-texto-2)]">{basesCargadas.length > 0 ? "O cargar una base nueva (CSV o Excel)" : "Cargar base (CSV o Excel)"}</p>
@@ -54,7 +56,7 @@ export function CsvUploader({
         areas={[{ value: area, label: area }]}
         basesPath={basesPath}
         openLabel="Elegir archivo"
-        after={(summary) => <AddBaseToCampaign baseId={summary.base_id} campaignId={campaignId} />}
+        after={(summary) => <AddBaseToCampaign perfil={perfil} baseId={summary.base_id} campaignId={campaignId} />}
       />
     </div>
   );

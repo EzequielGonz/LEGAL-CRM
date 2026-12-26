@@ -304,6 +304,7 @@ export async function CampaignDetailView({
       {!campaign.archived_at && (
         <div className="mb-6">
           <CsvUploader
+            perfil={rubroDe(backHref)}
             campaignId={campaign.id}
             area={campaign.area}
             basesPath={basesPath}
@@ -370,7 +371,7 @@ export async function CampaignDetailView({
                         <span className="block text-xs text-[var(--e-texto-2)]">{String(r.review_reason ?? r.error ?? "").slice(0, 240)}</span>
                         {/* 25/12 (B3): también en una archivada. Un caso sin resolver traba el teléfono para las demás, y resolverlo no envía ni reactiva nada. */}
                         {campaign.archived_at ? <span className="block text-xs text-[var(--e-texto-2)]">Resolverlo no envía nada: la campaña sigue archivada.</span> : null}
-                        <RecipientReview campaignId={campaign.id} recipientId={r.id} uncertain={!!r.send_uncertain} />
+                        <RecipientReview perfil={rubroDe(backHref)} campaignId={campaign.id} recipientId={r.id} uncertain={!!r.send_uncertain} />
                       </>
                     ) : null}
                   </td>

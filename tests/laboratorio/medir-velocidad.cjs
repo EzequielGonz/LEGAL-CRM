@@ -22,7 +22,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const { execFileSync } = require("node:child_process");
 
-const BASE = process.env.LAB_URL ?? "http://127.0.0.1:3100";
+const BASE = process.env.LAB_URL ?? "http://localhost:3100";
 const PIN = process.env.LAB_PIN ?? "73195284";
 const MUESTRAS = Math.max(1, Number(process.env.LAB_MUESTRAS ?? 20) || 20);
 const TOPE_MS = 15_000;
