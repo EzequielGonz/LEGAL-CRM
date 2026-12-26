@@ -87,6 +87,8 @@ body:has([data-parte="tarjeta-jarvis"]:not([hidden])) .jv-orbe2 { display: none;
 .ja-tarjeta[data-lugar="ficha"] { width: 100%; margin-top: 12px; }
 .ja-tarjeta[data-lugar="chat"] { position: absolute; inset: 0; z-index: 9; visibility: visible; }
 .cc-marco-chat:has([data-lugar="chat"]:not([hidden])) :is(.cc-cabecera-chat, .cc-hilo, .cc-compositor) { visibility: hidden; }
+/* Con «reducir movimiento» la hoja global deja una transición mínima en todo: por un cuadro la charla seguía escondida y no recibía el foco. */
+@media (prefers-reduced-motion: reduce) { .cc-marco-chat, .cc-marco-chat * { transition-property: none; } }
 /* La tarjeta se ubica contra el chat entero, no contra el cuadro de escribir. */
 .marco-inbox .cc-marco-chat:has([data-lugar="chat"]:not([hidden])) .cc-compositor { position: static; }
 @media (min-width: 1280px) {
