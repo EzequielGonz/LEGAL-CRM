@@ -12,7 +12,7 @@ window.armarSala=function(animExterior,animInterior){
   const OJO=[[1.0,1.78,1.75,46],[.95,1.74,1.8,46],[-.95,1.7,1.75,46],[-.78,1.62,1.62,46]];
   const local=([x,z,a],lx,y,lz)=>[x+lx*cos(a)+lz*sin(a),y,z-lx*sin(a)+lz*cos(a)];
   const vista={
-    general:()=>isTall?[4.3,2.75,6.6,.75,1.62,-1,70]:[4.75,2.62,6.45,-.35,1.62,-.95,46],
+    general:()=>isTall?[4.75,2.9,7.7,.55,1.5,-1,72]:[4.75,2.62,6.45,-.35,1.62,-.95,46],
     afuera:()=>isTall?[5.6,2.2,6.95,1.3,1.75,-1.6,58]:[5.7,1.95,6.9,-.9,1.9,-1.4,38],
     pared:()=>isTall?[1.6,1.95,2.6,1.6,1.55,-4,66]:[1.15,2.2,1.05,1.52,2.12,-4,45],
     puesto:i=>{const o=OJO[i],e=local(PUESTOS[i],...o),t=local(PUESTOS[i],0,isTall?.98:1.12,-.12);return [...e,...t,isTall?62:o[3]]}
@@ -92,10 +92,15 @@ window.armarSala=function(animExterior,animInterior){
     colocar();
   }
   const p3=new T.Vector3();
+  // Las chapas que se pisan se escalonan: la del escritorio de atrás sube y estira su hilo.
   function colocar(){
-    anclas.forEach((el,i)=>{
+    const cajas=anclas.map((el,i)=>{
       const q=local(PUESTOS[i],0,i===3?1.5:1.55,-.2);p3.set(...q).project(camera);
-      el.style.transform=`translate(${((p3.x*.5+.5)*ancho).toFixed(1)}px,${((-p3.y*.5+.5)*alto).toFixed(1)}px)`;
+      const b=el.firstChild;return {el,b,x:(p3.x*.5+.5)*ancho,y:(-p3.y*.5+.5)*alto,w:b.offsetWidth/2+5,h:b.offsetHeight+7};
+    }).sort((a,b)=>b.y-a.y);
+    cajas.forEach((c,k)=>{const y0=c.y;
+      for(let v=0;v<3;v++)for(const o of cajas.slice(0,k))if(Math.abs(c.x-o.x)<c.w+o.w&&c.y>o.y-o.h&&c.y-c.h<o.y)c.y=o.y-o.h;
+      c.el.style.transform=`translate(${c.x.toFixed(1)}px,${c.y.toFixed(1)}px)`;c.b.style.setProperty('--hilo',(16+y0-c.y).toFixed(0)+'px');
     });
   }
   const suave=u=>u*u*u*(u*(6*u-15)+10);
