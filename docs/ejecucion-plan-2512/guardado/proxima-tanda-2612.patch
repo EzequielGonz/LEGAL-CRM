@@ -1,0 +1,1515 @@
+From c70a5bb0be8ca68eb4f4294f6a7c279f98115a06 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 12:42:13 +0000
+Subject: [PATCH 1/6] =?UTF-8?q?L=C3=ADneas=20por=20QR:=20cuatro=20arreglos?=
+ =?UTF-8?q?=20antes=20de=20reconectarlas,=20y=20nadie=20cerrado=20queda=20?=
+ =?UTF-8?q?sin=20que=20se=20vea?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- Tras un corte, el presupuesto que quedó listo sale antes de que conteste el bot (también en el rescate de la línea oficial). No sale dos veces ni a quien dijo que no.
+- Sin crédito de Gemini, los chats siguen a la vista en vez de volver a un bot que no puede contestar.
+- Si vuelven varias líneas juntas, cada latido devuelve un solo chat, primero el que más esperó.
+- Modo prueba: con dos mensajes seguidos, el primer turno ya no le apaga el bot al segundo.
+- Quien estaba cerrado y escribe durante una pausa: contesta el bot o queda para una persona con aviso.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/ai-agent/rescate.ts                   | 10 ++-
+ src/lib/inbound.ts                            | 18 ++---
+ src/lib/marketing/presupuesto-al-escribir.ts  | 27 ++++++++
+ src/lib/wasender/entrada.ts                   | 41 ++++++++---
+ .../integracion/bot-linea-y-pausa.int.test.ts |  1 +
+ tests/integracion/lineas-qr-2612.int.test.ts  | 68 +++++++++++++++++++
+ .../presupuesto-otros-chats.int.test.ts       | 28 ++++++++
+ 7 files changed, 168 insertions(+), 25 deletions(-)
+ create mode 100644 src/lib/marketing/presupuesto-al-escribir.ts
+
+diff --git a/src/lib/ai-agent/rescate.ts b/src/lib/ai-agent/rescate.ts
+index 84ee2177..e88a7325 100644
+--- a/src/lib/ai-agent/rescate.ts
++++ b/src/lib/ai-agent/rescate.ts
+@@ -9,6 +9,7 @@
+  * 26/12: además, lo que entró durante una pausa de la IA ya levantada se
+  * contesta de a poco, hasta 23 horas después de escrito.
+  */
++import { resolverPresupuestoAlEscribir } from "@/lib/marketing/presupuesto-al-escribir";
+ import { createAdminClient } from "@/lib/supabase/admin";
+ import { anotar, contar, exigir, FallaDeBase } from "@/lib/base/resultado";
+ import { esRespuestaVacia } from "@/lib/webhooks/motivo-vacio";
+@@ -217,8 +218,6 @@ export async function rescatarConversacion(conversationId: string, ahora: Date,
+   const { data: conv } = await s.from("conversations").select("*, contacts(*)").eq("id", conversationId).maybeSingle();
+   const c: any = conv;
+   if (!c || !c.ai_enabled || !c.contacts) return null;
+-  // Un chat cerrado mientras duraba la pausa no se reabre solo.
+-  if (opts.trasPausa && c.status === "cerrado_perdido") return null;
+   // 3) Una sola vez por mensaje: se reserva con comparación (dos latidos juntos no lo rescatan dos veces).
+   const previo: string | null = c.turn_rescue_at ?? null;
+   if (previo && Date.parse(previo) >= Date.parse(u.created_at)) return null;
+@@ -252,7 +251,7 @@ export async function rescatarConversacion(conversationId: string, ahora: Date,
+     if (captado) return null;
+     // 26/12: a quien se cerró después de su mensaje (perdido, baja) no se le escribe. Si volvió a escribir ya cerrado, se le
+     // contesta (regla del 24/10), pero no horas después: ahí queda para una persona.
+-    if (bloqueo || opp.row?.capture_state === "perdido") {
++    if (bloqueo || opp.row?.capture_state === "perdido" || (opts.trasPausa && c.status === "cerrado_perdido")) {
+       const cierre = await cuandoSeCerro(s, bloqueo?.detentionId ?? null, opp.id);
+       if (cierre && Date.parse(cierre) >= Date.parse(u.created_at)) return null;
+       if (!cierre || edadMin > RESCATE.maxMin) {
+@@ -276,6 +275,11 @@ export async function rescatarConversacion(conversationId: string, ahora: Date,
+       if (porLaPausa) await liberar();
+       return null;
+     }
++    // 26/12: el presupuesto que quedó listo sale antes de que conteste el bot, igual que al recibir un mensaje. Si la línea no
++    // lleva «Agente», el chat va a una persona y no sale nada.
++    const salio = c.area === "marketing" && !bloqueo && opp.row?.capture_state !== "perdido" && !(await atenderLineaSinAgente(s, conversationId))
++      && (await resolverPresupuestoAlEscribir({ contactId: contact.id, conversationId, texto: u.body }));
++    if (sinLeer && salio) return conversationId;
+     if (sinLeer) {
+       // El mismo texto fijo que habría salido al recibirlo. Por una línea sin «Agente», a una persona.
+       if (await atenderLineaSinAgente(s, conversationId)) return null;
+diff --git a/src/lib/inbound.ts b/src/lib/inbound.ts
+index cfe5b8da..a493209a 100644
+--- a/src/lib/inbound.ts
++++ b/src/lib/inbound.ts
+@@ -13,9 +13,7 @@ import { runAgentTurn } from "@/lib/ai-agent/agent";
+ import type { TurnoPendiente } from "@/lib/webhooks/lote-retenidos";
+ import { errorDeBase, leerAntesDeGuardar, turnoTrasGuardar } from "@/lib/webhooks/recepcion";
+ import { onMarketingInbound } from "@/lib/marketing/leads";
+-import { entregarPresupuestoPendiente, retenerPresupuestoPorRechazo } from "@/lib/marketing/presupuestos";
+-import { puedePedirBaja } from "@/lib/hoy/baja";
+-import { descarteDe, diceAhoraNo } from "@/lib/hoy/descartes";
++import { resolverPresupuestoAlEscribir } from "@/lib/marketing/presupuesto-al-escribir";
+ import { getAutomationPause } from "@/lib/automation-pause";
+ import { contactBlockReason } from "@/lib/detention";
+ import { ensureOpportunity, logOpportunityEvent, setOpportunityState } from "@/lib/opportunities";
+@@ -549,17 +547,9 @@ async function afterInboundSaved({
+   // ahora que la ventana está abierta y la IA retoma la venta en esta misma respuesta (21/10). 25/12: va después del
+   // pedido de datos y del reclamo, y no sale si está detenida, si escribió enojada o si contestó que no.
+   let salioElPresupuesto = false;
+-  if (area === "marketing" && !block) {
+-    try {
+-      const rechazo = descarteDe(body)?.etiqueta ?? (esEnojoConNosotros(body) ? "Está enojada con el contacto" : puedePedirBaja(body) ? "Puede haber pedido que no le escriban" : diceAhoraNo(body) ? "Dijo que por ahora no" : null);
+-      if (rechazo) await retenerPresupuestoPorRechazo(contact.id, rechazo);
+-      else if (await entregarPresupuestoPendiente(conversation.id)) {
+-        (conversation as any).ai_enabled = true;
+-        salioElPresupuesto = true;
+-      }
+-    } catch (err) {
+-      console.error("[presupuesto] No se pudo resolver el presupuesto pendiente:", err);
+-    }
++  if (area === "marketing" && !block && (await resolverPresupuestoAlEscribir({ contactId: contact.id, conversationId: conversation.id, texto: body }))) {
++    (conversation as any).ai_enabled = true;
++    salioElPresupuesto = true;
+   }
+ 
+   // 26/12: si un captado pide que no le escriban o que no lo llamen, se frenan los avisos de la llamada. Va antes de leer el
+diff --git a/src/lib/marketing/presupuesto-al-escribir.ts b/src/lib/marketing/presupuesto-al-escribir.ts
+new file mode 100644
+index 00000000..ab26e618
+--- /dev/null
++++ b/src/lib/marketing/presupuesto-al-escribir.ts
+@@ -0,0 +1,27 @@
++import { esEnojoConNosotros } from "@/lib/agentes/crisis-y-enojo";
++import { puedePedirBaja } from "@/lib/hoy/baja";
++import { descarteDe, diceAhoraNo } from "@/lib/hoy/descartes";
++import { entregarPresupuestoPendiente, retenerPresupuestoPorRechazo } from "@/lib/marketing/presupuestos";
++
++/** Por qué no se le manda un presupuesto que está listo a quien escribió esto, o `null`. Pura. */
++export function rechazoAlEscribir(texto: string | null | undefined): string | null {
++  const t = texto ?? "";
++  return descarteDe(t)?.etiqueta ?? (esEnojoConNosotros(t) ? "Está enojada con el contacto" : puedePedirBaja(t) ? "Puede haber pedido que no le escriban" : diceAhoraNo(t) ? "Dijo que por ahora no" : null);
++}
++
++/**
++ * Marketing: si hay un presupuesto listo esperando (avisado con la plantilla o programado para más tarde), sale ahora que la
++ * persona escribió. Si contestó que no, queda retenido con el motivo. Devuelve si salió y sigue el asistente. Lo usan la
++ * recepción y, desde el 26/12, el rescate: tras un corte o una falla el bot decía que estaba en preparación. No sale dos
++ * veces: la entrega reserva el presupuesto en la base. Una falla se anota y no frena la respuesta.
++ */
++export async function resolverPresupuestoAlEscribir(d: { contactId: string; conversationId: string; texto: string | null | undefined }): Promise<boolean> {
++  try {
++    const rechazo = rechazoAlEscribir(d.texto);
++    if (!rechazo) return await entregarPresupuestoPendiente(d.conversationId);
++    await retenerPresupuestoPorRechazo(d.contactId, rechazo);
++  } catch (err) {
++    console.error("[presupuesto] No se pudo resolver el presupuesto pendiente:", err);
++  }
++  return false;
++}
+diff --git a/src/lib/wasender/entrada.ts b/src/lib/wasender/entrada.ts
+index 5ff8b212..0a9fb8c2 100644
+--- a/src/lib/wasender/entrada.ts
++++ b/src/lib/wasender/entrada.ts
+@@ -22,6 +22,7 @@ import { COLUMNAS_DE_ESPERA, salioSoloElPresupuesto, sinContenido, type MensajeD
+ import { compuertaDelRescate } from "@/lib/ai-agent/rescate";
+ import { DETALLE_SIN_NUMERO, DETALLE_SIN_SECRETO, DETALLE_FIRMA_DISTINTA, retenidoSinNumero } from "@/lib/wasender/retenidos";
+ import { DEVUELTO_AL_ASISTENTE } from "@/lib/atencion/chat";
++import { geminiFrenadoPorCredito } from "@/lib/ia/credito-servidor";
+ import { cuandoSePerdio } from "@/lib/opportunities";
+ import { esperaAUnaPersona, INCIDENCIAS_DE_UNA_PERSONA } from "@/lib/atencion/espera-persona";
+ import { contactBlockReason, detencionSinVerificar } from "@/lib/detention";
+@@ -152,7 +153,7 @@ type Devolucion = "procesado" | "ignorado" | "recibido";
+  * Una pasada por los chats que esperan. El rescate contesta uno por latido y con su compuerta (horario, agente, pausa):
+  * se devuelve de a uno y solo si ahora puede contestar. `sinLugar`: los demás siguen a la vista hasta la próxima.
+  */
+-interface PasadaCorte { sinLugar: boolean; botContesta: () => Promise<boolean> }
++interface PasadaCorte { sinLugar: boolean; devuelto: boolean; botContesta: () => Promise<boolean> }
+ 
+ /** Hasta qué edad del mensaje se devuelve un chat: deja un cuarto de hora de la franja del rescate para que llegue su turno. */
+ const ESPERA_MAX_CORTE_MIN = 45;
+@@ -161,9 +162,10 @@ const ESPERA_MAX_CORTE_MIN = 45;
+  * 26/12: la línea volvió. Devuelve al bot los chats que tomó el sistema por el corte; nunca los que tomó una persona,
+  * los que esperan a una ni los de quien está detenido o dio a entender que no quiere seguir. Con `conversationId` hay un
+  * mensaje nuevo que se va a contestar. Lo que no se puede leer queda pendiente, no frena a los demás y se lanza al final.
++ * Devuelve si le dio al bot un chat que tiene que contestar el rescate.
+  */
+-async function retomarTrasCorte(supabase: Db, linea: any, conversationId?: string, presupuestoMs = PRESUPUESTO_CORTE_MS): Promise<void> {
+-  if (!puedeRetomarTrasCorte(linea, wasenderHabilitado())) return;
++async function retomarTrasCorte(supabase: Db, linea: any, conversationId?: string, presupuestoMs = PRESUPUESTO_CORTE_MS): Promise<boolean> {
++  if (!puedeRetomarTrasCorte(linea, wasenderHabilitado())) return false;
+   const inicio = Date.now();
+   let consulta = (supabase.from("wasender_eventos" as any) as any).select("id, payload, resultado").eq("linea_id", linea.id).eq("evento", EVENTO_CORTE).in("resultado", conversationId ? ["recibido", "ignorado"] : ["recibido"]);
+   if (conversationId) consulta = consulta.eq("payload->>conversationId", conversationId);
+@@ -172,7 +174,9 @@ async function retomarTrasCorte(supabase: Db, linea: any, conversationId?: strin
+   let compuerta: Promise<boolean> | null = null;
+   const pasada: PasadaCorte = {
+     sinLugar: false,
+-    botContesta: () => (compuerta ??= compuertaDelRescate(linea.area as Area, linea.rubro_id, new Date()).then((d) => d.responder)),
++    devuelto: false,
++    // Sin crédito de Gemini el bot tampoco contesta: el chat sigue a la vista.
++    botContesta: () => (compuerta ??= compuertaDelRescate(linea.area as Area, linea.rubro_id, new Date()).then(async (d) => d.responder && !(await geminiFrenadoPorCredito()))),
+   };
+   for (const p of pendientes) {
+     if (pasada.sinLugar || Date.now() - inicio >= presupuestoMs) break;
+@@ -185,6 +189,7 @@ async function retomarTrasCorte(supabase: Db, linea: any, conversationId?: strin
+     }
+   }
+   if (falla) throw falla;
++  return pasada.devuelto;
+ }
+ 
+ /** El latido sigue lo que quedó pendiente: el aviso de reconexión llega una sola vez y puede no alcanzar o fallar. */
+@@ -195,13 +200,15 @@ export async function retomarCortesPendientes({ presupuestoMs = 5_000 } = {}, su
+     "leer las líneas con chats que esperan"
+   ) ?? []) as { linea_id: string | null }[];
+   let falla: unknown = null;
+-  for (const id of new Set(filas.map((f) => f.linea_id))) {
++  // Primero la línea con quien más esperó. El rescate contesta uno por latido entre todas: con uno devuelto, el resto sigue
++  // a la vista hasta la próxima.
++  for (const id of new Set(filas.map((f) => f.linea_id).reverse())) {
+     const resta = presupuestoMs - (Date.now() - inicio);
+     if (resta <= 0) break;
+     if (!id) continue;
+     try {
+       const linea = await lineaInterna(id, supabase);
+-      if (linea) await retomarTrasCorte(supabase, linea, undefined, resta);
++      if (linea && (await retomarTrasCorte(supabase, linea, undefined, resta))) break;
+     } catch (err) {
+       falla ??= err;
+     }
+@@ -265,11 +272,29 @@ async function devolverTrasCorte(supabase: Db, linea: any, conversationId: strin
+     "devolver el chat al bot tras el corte"
+   ) as { id: string }[] | null;
+   if (devueltos?.length) {
++    if (pasada && sinContestar) pasada.devuelto = true;
+     exigir(await supabase.from("conversations").update({ status: "en_conversacion" }).eq("id", conversationId).eq("status", "requiere_atencion_humana"), "sacar el chat de «espera a una persona»");
+   }
+   return "procesado";
+ }
+ 
++/**
++ * Modo prueba: al terminar, el chat queda para una persona. 26/12: si mientras tanto entró otro mensaje, este turno le cedió
++ * el lugar y lo contesta aquel, que lo toma al terminar; tomarlo acá le apagaba el bot en el medio y no contestaba nadie.
++ */
++async function tomarAlTerminar(supabase: Db, conversationId: string, claveId: string) {
++  const { data } = await supabase
++    .from("messages")
++    .select("external_message_id")
++    .eq("conversation_id", conversationId)
++    .eq("direction", "entrante")
++    .is("duplicate_of", null)
++    .order("created_at", { ascending: false })
++    .limit(20);
++  if ((data ?? []).findIndex((m) => m.external_message_id === claveId) > 0) return;
++  await tomarSiSigueConIa(supabase, conversationId, new Date());
++}
++
+ /** Mensaje de una persona por una línea de Wasender. */
+ async function procesarEntrante(supabase: Db, linea: any, ev: Extract<EventoWasender, { tipo: "mensaje" }>): Promise<string> {
+   if (!ev.telefono) {
+@@ -343,7 +368,7 @@ async function procesarEntrante(supabase: Db, linea: any, ev: Extract<EventoWase
+     r = await handleInboundMessage(entrante);
+   } catch (err) {
+     // En modo prueba el chat queda tomado aunque el turno haya fallado: si no, la línea seguiría contestando sola.
+-    if (despuesDeProcesar(!!linea.modo_prueba) === "tomar") await tomarSiSigueConIa(supabase, conversation.id, new Date());
++    if (despuesDeProcesar(!!linea.modo_prueba) === "tomar") await tomarAlTerminar(supabase, conversation.id, ev.claveId);
+     throw err;
+   }
+ 
+@@ -353,7 +378,7 @@ async function procesarEntrante(supabase: Db, linea: any, ev: Extract<EventoWase
+     // 12/11: Wasender entrega cada mensaje dos veces. La entrega repetida no toma el chat:
+     // si lo hiciera, apagaría la IA mientras la primera entrega todavía está respondiendo.
+     // 19/12 (tanda T3): va antes del archivo; si guardar el archivo falla, el chat igual queda tomado.
+-    if (r.status !== "duplicado" && despuesDeProcesar(!!linea.modo_prueba) === "tomar") await tomarSiSigueConIa(supabase, r.conversationId, new Date());
++    if (r.status !== "duplicado" && despuesDeProcesar(!!linea.modo_prueba) === "tomar") await tomarAlTerminar(supabase, r.conversationId, ev.claveId);
+   }
+   // 25/12: lo que no se reconoce se guarda como llegó, para poder recuperarlo.
+   if (r.status === "guardado" && ev.original) {
+diff --git a/tests/integracion/bot-linea-y-pausa.int.test.ts b/tests/integracion/bot-linea-y-pausa.int.test.ts
+index 2fda6132..ba658032 100644
+--- a/tests/integracion/bot-linea-y-pausa.int.test.ts
++++ b/tests/integracion/bot-linea-y-pausa.int.test.ts
+@@ -331,6 +331,7 @@ test("revisión 26/12: quien volvió a escribir ya cerrado: en una pausa corta c
+       hace(p.conv, "2 days");
+     }
+     await perder(perdido.conv);
++    sql(`update public.conversations set status = 'cerrado_perdido' where id = '${perdido.conv}'`); // como queda cuando lo cierra el bot
+     await registrarDetencion({ contactId: detenido.id, motivo: "no_contacto", actor: "operador", nota: "Prueba" });
+     for (const p of [perdido, detenido]) {
+       cerradoHace(p, "1 day");
+diff --git a/tests/integracion/lineas-qr-2612.int.test.ts b/tests/integracion/lineas-qr-2612.int.test.ts
+index a5f80c3d..7c818f5f 100644
+--- a/tests/integracion/lineas-qr-2612.int.test.ts
++++ b/tests/integracion/lineas-qr-2612.int.test.ts
+@@ -12,6 +12,7 @@ import { usarModeloAgente } from "@/lib/ai-agent/agent";
+ import { rescatarTurnosPerdidos } from "@/lib/ai-agent/rescate";
+ import { createAdminClient } from "@/lib/supabase/admin";
+ import { setOpportunityState } from "@/lib/opportunities";
++import { marcarCreditoIAOk, marcarSinCreditoIA } from "@/lib/ia/credito-servidor";
+ 
+ const JURIDICO = "11111111-1111-1111-1111-111111111111";
+ const SECRETO = "secreto-de-prueba";
+@@ -323,3 +324,70 @@ test("revisión 26/12: el presupuesto que sale solo durante el corte no cuenta c
+   assert.match(chat(solo), /^true\|/);
+   assert.match(chat(escrito), /^false\|/);
+ }));
++
++test("QR 2: sin crédito de Gemini, al volver la línea el chat sigue a la vista; con crédito, vuelve al bot", () => conBot(async () => {
++  const l = nuevaLinea({ estado: "disconnected" });
++  const t = await persona();
++  await escribe(l.id, t);
++  assert.equal(await marcarSinCreditoIA(Object.assign(new Error("402 RESOURCE_EXHAUSTED: prepayment credits are depleted"), { status: 402 })), true);
++  await sesion(l.id, "connected");
++  assert.equal(chat(t), "false|requiere_atencion_humana");
++  await marcarCreditoIAOk();
++  await retomarCortesPendientes();
++  assert.equal(chat(t), "true|en_conversacion");
++}));
++
++test("QR 3: con varias líneas que volvieron, cada latido devuelve un solo chat, primero el que más esperó", () => conBot(async () => {
++  sql(`update public.wasender_eventos set resultado = 'procesado' where evento = 'corte_toma' and resultado = 'recibido'`);
++  const lineas = [nuevaLinea({ estado: "disconnected" }), nuevaLinea({ estado: "disconnected" }), nuevaLinea({ estado: "disconnected" })];
++  const gente = [await persona(), await persona(), await persona()];
++  for (const [i, l] of lineas.entries()) {
++    await escribe(l.id, gente[i]);
++    envejecer(l.id, gente[i], 20 - i * 5);
++    sql(`update public.wasender_eventos set created_at = created_at - interval '${20 - i * 5} minutes' where linea_id = '${l.id}' and evento = 'corte_toma'`);
++  }
++  // Volvieron todas y ningún aviso llegó: queda para el latido.
++  sql(`update public.wasender_lineas set estado = 'connected' where id in (${lineas.map((l) => `'${l.id}'`).join(",")})`);
++  for (let vuelta = 1; vuelta <= 3; vuelta++) {
++    await retomarCortesPendientes();
++    assert.deepEqual(gente.map((g) => chat(g).startsWith("true")), [0, 1, 2].map((i) => i < vuelta), `latido ${vuelta}`);
++  }
++}));
++
++test("QR 4: en modo prueba, dos mensajes seguidos: contesta el segundo turno y el chat queda tomado al final", () => conBot(async () => {
++  const l = nuevaLinea({ modoPrueba: true });
++  const t = await persona();
++  const real = globalThis.fetch;
++  let salidas = 0;
++  globalThis.fetch = (async (i: any, o?: any) => {
++    const url = String(i?.url ?? i);
++    if (!url.includes("www.wasenderapi.com")) return real(i, o);
++    if (!url.includes("on-whatsapp")) salidas++;
++    return Response.json({ success: true, data: { exists: true, msgId: 123000 + salidas, status: "in_progress" } });
++  }) as typeof fetch;
++  let segundo: Promise<unknown> | null = null;
++  let soltar = () => {};
++  const primeroTermino = new Promise<void>((r) => (soltar = r));
++  let turno = 0;
++  usarModeloAgente(async () => {
++    if (++turno === 1) {
++      // Mientras piensa la primera respuesta entra otro mensaje, que tarda más que el primero en terminar.
++      segundo = escribe(l.id, t, "¿Y cuánto demora?");
++      while (Number(sql(`select count(*) from public.messages where conversation_id = '${idChat(t)}' and direction = 'entrante'`)) < 2) await new Promise((r) => setTimeout(r, 50));
++      return { parts: [{ text: "Hola, contame." }] };
++    }
++    await primeroTermino;
++    return { parts: [{ text: "Demora unos días." }] };
++  });
++  try {
++    await escribe(l.id, t, "Hola, quiero consultar");
++    soltar();
++    await segundo;
++    assert.equal(sql(`select string_agg(body, '|') from public.messages where conversation_id = '${idChat(t)}' and direction = 'saliente'`), "Demora unos días.");
++    assert.equal(salidas, 1);
++    assert.match(chat(t), /^false\|/, "en modo prueba queda para una persona al terminar");
++  } finally {
++    usarModeloAgente(null);
++    globalThis.fetch = real;
++  }
++}));
+diff --git a/tests/integracion/presupuesto-otros-chats.int.test.ts b/tests/integracion/presupuesto-otros-chats.int.test.ts
+index e2cf58ca..d4812b97 100644
+--- a/tests/integracion/presupuesto-otros-chats.int.test.ts
++++ b/tests/integracion/presupuesto-otros-chats.int.test.ts
+@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
+ import { RedSimulada, SIN_PAUSA, crearContacto, crearConversacion, db, esperarApi, fijarPausa, sql, telefonoFicticio } from "./soporte/entorno";
+ import { AVISO_EN_DUDA, entregarPresupuesto, entregarPresupuestoPendiente, enviarPresupuestosProgramados, reprogramarPresupuesto, retenerPresupuestoPorRechazo, retenidoPorRechazo, TEXTO_EN_DUDA } from "@/lib/marketing/presupuestos";
+ import { handleInboundMessage } from "@/lib/inbound";
++import { usarModeloAgente } from "@/lib/ai-agent/agent";
++import { rescatarConversacion } from "@/lib/ai-agent/rescate";
+ import { ensureOpportunity } from "@/lib/opportunities";
+ import { RUBRO_IDS } from "@/lib/rubros";
+ import { cifrar } from "@/lib/wasender/cifrado";
+@@ -276,3 +278,29 @@ test("lo mandás vos y el «no» llega justo antes: sale igual y el «no» queda
+   assert.deepEqual(tipos(cerrada.phone), ["template"]);
+   assert.ok(retenidoPorRechazo(await presupuestoDe(cerrada.budget)));
+ });
++
++/* ───────────── El rescate (26/12) ───────────── */
++
++test("el rescate manda el presupuesto que quedó listo y después contesta el bot; una sola vez aunque corran dos, y no si dijo que no", async (t) => {
++  sql(`insert into public.ai_agents (area, display_name, system_prompt, active) values ('marketing', 'Agente de prueba', 'Prueba', true) on conflict (area) do update set active = true`);
++  sql(`update public.rubros set brand_name = 'Marca de Prueba', agent_presentation_name = 'Asistente de Prueba', inbound_24h_enabled = true where id = '${RUBRO_IDS.marketing}'`);
++  usarModeloAgente(async () => ({ parts: [{ text: "Te lo dejé arriba, cualquier duda decime." }] }));
++  t.after(() => {
++    usarModeloAgente(null);
++    sql(`update public.ai_agents set active = false where area = 'marketing'`);
++    sql(`update public.rubros set inbound_24h_enabled = false where id = '${RUBRO_IDS.marketing}'`);
++  });
++  const si = await porWhatsApp(0.2);
++  await cambiar(si.conv, { ai_enabled: true });
++  await Promise.all([rescatarConversacion(si.conv, new Date()), rescatarConversacion(si.conv, new Date(Date.now() + 1))]);
++  await rescatarConversacion(si.conv, new Date());
++  assert.deepEqual(tipos(si.phone), ["document", "text"]);
++  assert.equal((await presupuestoDe(si.budget)).estado, "enviado");
++
++  const no = await porWhatsApp(3);
++  await cambiar(no.conv, { ai_enabled: true });
++  await escribio(no.conv, "No me interesa, gracias", 0.2);
++  await rescatarConversacion(no.conv, new Date());
++  assert.ok(!tipos(no.phone).includes("document"));
++  assert.equal((await presupuestoDe(no.budget)).estado, "listo");
++});
+-- 
+2.43.0
+
+
+From 07e2b7331ba32a7a8aa16160e9221683d0d72d28 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 12:18:08 +0000
+Subject: [PATCH 2/6] =?UTF-8?q?Campa=C3=B1as:=20si=20la=20l=C3=ADnea=20se?=
+ =?UTF-8?q?=20apaga=20o=20cambia=20despu=C3=A9s=20de=20reservar,=20no=20sa?=
+ =?UTF-8?q?le=20y=20la=20persona=20vuelve=20a=20la=20cola?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Pedido de Codex. Antes la última comprobación miraba la pausa, el estado y la baja, pero no la línea.
+El mensaje de campaña guarda además por qué línea salió.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/campaigns.ts                          | 16 +++++-
+ src/lib/campanas/cambio-de-linea.ts           | 25 +++++++++
+ .../campanas-canal-whatsapp.int.test.ts       | 56 +++++++++++++++++++
+ 3 files changed, 94 insertions(+), 3 deletions(-)
+ create mode 100644 src/lib/campanas/cambio-de-linea.ts
+
+diff --git a/src/lib/campaigns.ts b/src/lib/campaigns.ts
+index 59226d79..d816e3d0 100644
+--- a/src/lib/campaigns.ts
++++ b/src/lib/campaigns.ts
+@@ -27,6 +27,7 @@ import { notaSinVerificar } from "@/lib/envios/sin-verificar";
+ import { decidirAntesDeEnviar, QUE_ANALISIS, QUE_DETENCION, QUE_RESERVA } from "@/lib/campanas/reglas-motor";
+ import { motivoMismaPlantilla, QUE_MISMA_PLANTILLA } from "@/lib/campanas/misma-plantilla";
+ import { PREFIJO_DIFERIDO, reservarEnvio, textoConflicto } from "@/lib/campanas/reserva-telefono";
++import { motivoCambioDeLinea } from "@/lib/campanas/cambio-de-linea";
+ import { taparTelefono, taparTelefonosEnObjeto } from "@/lib/privacidad/registros";
+ import { pausarPorCalidadMeta } from "@/lib/whatsapp/calidad-servidor";
+ import { asegurarCanalCampana } from "@/lib/campanas/canal-whatsapp";
+@@ -614,10 +615,12 @@ async function tickLocked(
+ 
+   // Revalidación inmediatamente antes de llamar a Meta: pausa general,
+   // estado de la campaña y detención, leídos de nuevo.
+-  const [pauseNow, { data: fresh }, blockNow] = await Promise.all([
++  const [pauseNow, { data: fresh }, blockNow, lineaNow] = await Promise.all([
+     getAutomationPause(),
+-    supabase.from("campaigns").select("status, archived_at").eq("id", campaignId).maybeSingle(),
++    (supabase.from("campaigns") as any).select("status, archived_at, line_id, wasender_line_id").eq("id", campaignId).maybeSingle(),
+     contactBlockReason(claim.contact_id),
++    // La de Wasender la vuelve a mirar `enviarPorWasender`.
++    wa ? null : supabase.from("profile_lines").select("active, credential_key").eq("id", line!.id).maybeSingle(),
+   ]);
+   if (detencionSinVerificar(blockNow)) return cerrarSinVerificar(supabase, campaignId, claim.id, token, QUE_DETENCION);
+   const stopReason = pauseNow.outboundPaused
+@@ -633,6 +636,13 @@ async function tickLocked(
+     });
+     return { campaignId, action: "not_running", detail: `${stopReason}: no se envió` };
+   }
++  // 26/12 (pedido de Codex): entre la reserva y el envío pueden apagar la línea o cambiarle la línea a la campaña. No sale
++  // por la de antes: la persona vuelve a la cola con el motivo.
++  const cambioDeLinea = motivoCambioDeLinea({ campana: campaign as any, fresca: fresh as any, linea: line, lineaFresca: lineaNow });
++  if (cambioDeLinea) {
++    await finishClaim(supabase, claim.id, token, "pendiente", { error: cambioDeLinea });
++    return { campaignId, action: "not_running", detail: cambioDeLinea };
++  }
+ 
+   // Marca de inicio: a partir de acá, si la ejecución se corta, el caso va a
+   // revisión y nunca se reenvía solo.
+@@ -765,7 +775,7 @@ async function tickLocked(
+       external_message_id: messageId,
+       delivery_status: "enviado",
+       delivery_status_at: sentAt,
+-      metadata: { campaign_id: campaign.id, template: template!.name, template_id: template!.id, template_language: template!.language },
++      metadata: { campaign_id: campaign.id, template: template!.name, template_id: template!.id, template_language: template!.language, line_id: line!.id },
+       origin: "inicio_campana",
+     };
+     let { error: msgError } = await insertMessageRow(supabase, messageRow);
+diff --git a/src/lib/campanas/cambio-de-linea.ts b/src/lib/campanas/cambio-de-linea.ts
+new file mode 100644
+index 00000000..b41bb429
+--- /dev/null
++++ b/src/lib/campanas/cambio-de-linea.ts
+@@ -0,0 +1,25 @@
++import { PREFIJO_DIFERIDO } from "@/lib/campanas/reserva-telefono";
++
++type LineasDeCampana = { line_id?: string | null; wasender_line_id?: string | null };
++type Lectura = { data: { active: boolean | null; credential_key: string | null } | null; error: unknown };
++
++/**
++ * 26/12: qué cambió en la línea desde que se reservó al destinatario, o `null` si sigue siendo la misma. Con un motivo no se
++ * envía y la persona vuelve a la cola. `linea` y `lineaFresca` en `null`: sale por Wasender, que la vuelve a mirar al enviar. Pura.
++ */
++export function motivoCambioDeLinea(d: {
++  campana: LineasDeCampana;
++  fresca: LineasDeCampana;
++  linea: { label: string; credential_key: string } | null;
++  lineaFresca: Lectura | null;
++}): string | null {
++  const queda = "No se le envió y sigue en la cola.";
++  if ((d.campana.line_id ?? null) !== (d.fresca.line_id ?? null) || (d.campana.wasender_line_id ?? null) !== (d.fresca.wasender_line_id ?? null)) {
++    return `${PREFIJO_DIFERIDO}: le cambiaron la línea a la campaña justo antes de enviar. ${queda}`;
++  }
++  if (!d.linea || !d.lineaFresca) return null;
++  if (d.lineaFresca.error) return `${PREFIJO_DIFERIDO}: no se pudo volver a comprobar la línea «${d.linea.label}» antes de enviar. ${queda}`;
++  if (!d.lineaFresca.data?.active) return `${PREFIJO_DIFERIDO}: apagaron la línea «${d.linea.label}» justo antes de enviar. ${queda}`;
++  if (d.lineaFresca.data.credential_key !== d.linea.credential_key) return `${PREFIJO_DIFERIDO}: la línea «${d.linea.label}» cambió de conexión justo antes de enviar. ${queda}`;
++  return null;
++}
+diff --git a/tests/integracion/campanas-canal-whatsapp.int.test.ts b/tests/integracion/campanas-canal-whatsapp.int.test.ts
+index 7f60c0c0..855edfb5 100644
+--- a/tests/integracion/campanas-canal-whatsapp.int.test.ts
++++ b/tests/integracion/campanas-canal-whatsapp.int.test.ts
+@@ -314,3 +314,59 @@ test("el presupuesto de quien solo escribió por Instagram abre su hilo de Whats
+   // Sin mensajes por WhatsApp no hay ventana abierta: nada queda escrito en el hilo de la red.
+   assert.deepEqual(await ok(s.from("messages").select("id").eq("conversation_id", ig)), []);
+ });
++
++/** Corre `cambiar` justo después de reservar el teléfono, antes de la última comprobación. */
++async function alReservar(cambiar: () => void, hacer: () => Promise<unknown>) {
++  const real = globalThis.fetch;
++  let veces = 0;
++  globalThis.fetch = (async (input: any, init?: any) => {
++    const r = await real(input, init);
++    const url = String(input?.url ?? input);
++    if (/\/rpc\/[a-z_]*reserv/.test(url) && !veces++) cambiar();
++    return r;
++  }) as typeof fetch;
++  try {
++    await hacer();
++  } finally {
++    globalThis.fetch = real;
++  }
++  assert.equal(veces, 1, "la prueba no pasó por la reserva");
++}
++const estadoDe = (id: string) => sql(`select status || '|' || coalesce(error, '') from public.campaign_contacts where campaign_id = '${id}'`);
++
++test("la línea se apaga entre la reserva y el envío: no sale nada, la persona vuelve a la cola con el motivo y después sale una vez", async () => {
++  const c = await campana({ canal: "whatsapp", estado: "en_curso" });
++  await alReservar(() => sql(`update public.profile_lines set active = false where id = '${lineId}'`), () => tickCampaign(c.id, EN_HORARIO));
++  assert.equal(red.enviosA(c.persona.phone).length, 0);
++  assert.match(estadoDe(c.id), /^pendiente\|Diferido: apagaron la línea/);
++  sql(`update public.profile_lines set active = true where id = '${lineId}'`);
++  await tickCampaign(c.id, EN_HORARIO);
++  assert.equal(red.enviosA(c.persona.phone).length, 1);
++  assert.match(estadoDe(c.id), /^enviado\|/);
++});
++
++test("le cambian la línea a la campaña entre la reserva y el envío: no sale por la de antes", async () => {
++  const c = await campana({ canal: "whatsapp", estado: "en_curso" });
++  const otra = sql(`insert into public.profile_lines (rubro_id, area, label, credential_key, use_for_campaigns) values ('${JURIDICO}', 'civil', 'Otra de prueba', 'PRUEBA_CANAL_OTRA_${randomUUID().slice(0, 4).toUpperCase()}', true) returning id`).split("\n")[0];
++  await alReservar(() => sql(`update public.campaigns set line_id = '${otra}' where id = '${c.id}'`), () => tickCampaign(c.id, EN_HORARIO));
++  assert.equal(red.enviosA(c.persona.phone).length, 0);
++  assert.match(estadoDe(c.id), /^pendiente\|Diferido: le cambiaron la línea/);
++});
++
++test("caso de Codex: una ficha que habló por dos líneas del mismo rubro tiene un solo hilo, cada mensaje dice por cuál fue y se contesta por la última en que escribió", async () => {
++  const c = await campana({ canal: "whatsapp", estado: "en_curso" });
++  const otra = sql(`insert into public.profile_lines (rubro_id, area, label, credential_key) values ('${JURIDICO}', 'civil', 'Segunda de prueba', 'PRUEBA_CANAL_SEGUNDA_${randomUUID().slice(0, 4).toUpperCase()}') returning id`).split("\n")[0];
++  const escribe = (linea: string, numero: string, texto: string) =>
++    handleInboundMessage({ area: "civil", channelType: "whatsapp", externalUserId: c.persona.phone, phone: c.persona.phone, body: texto, lineId: linea, metadata: { phone_number_id: numero }, externalMessageId: `wamid.${randomUUID()}` } as any);
++  await escribe(otra, "100000000000099", "Hola, por la segunda");
++  await tickCampaign(c.id, EN_HORARIO);
++  assert.equal(red.enviosA(c.persona.phone).length, 1, "la campaña sale por su línea");
++  const hilo = () => sql(`select count(*) || '|' || min(line_id::text) from public.conversations where contact_id = '${c.persona.id}'`);
++  assert.equal(hilo(), `1|${otra}`, "un envío no cambia por dónde se le contesta");
++  await escribe(lineId, "100000000000077", "Respondo a la campaña");
++  assert.equal(hilo(), `1|${lineId}`);
++  assert.deepEqual(
++    sql(`select m.direction || ' ' || coalesce(m.metadata->>'phone_number_id', m.metadata->>'line_id') from public.messages m join public.conversations h on h.id = m.conversation_id where h.contact_id = '${c.persona.id}' order by m.created_at`).split("\n"),
++    ["entrante 100000000000099", `saliente ${lineId}`, "entrante 100000000000077"]
++  );
++});
+-- 
+2.43.0
+
+
+From 78a79acd234c01f053d3aedb14479e80260c2473 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 12:26:33 +0000
+Subject: [PATCH 3/6] =?UTF-8?q?Pruebas=20de=20la=20l=C3=ADnea=20que=20camb?=
+ =?UTF-8?q?ia:=20con=20la=20hora=20de=20prueba?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ tests/integracion/campanas-canal-whatsapp.int.test.ts | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/tests/integracion/campanas-canal-whatsapp.int.test.ts b/tests/integracion/campanas-canal-whatsapp.int.test.ts
+index 855edfb5..3b5567e4 100644
+--- a/tests/integracion/campanas-canal-whatsapp.int.test.ts
++++ b/tests/integracion/campanas-canal-whatsapp.int.test.ts
+@@ -336,11 +336,11 @@ const estadoDe = (id: string) => sql(`select status || '|' || coalesce(error, ''
+ 
+ test("la línea se apaga entre la reserva y el envío: no sale nada, la persona vuelve a la cola con el motivo y después sale una vez", async () => {
+   const c = await campana({ canal: "whatsapp", estado: "en_curso" });
+-  await alReservar(() => sql(`update public.profile_lines set active = false where id = '${lineId}'`), () => tickCampaign(c.id, EN_HORARIO));
++  await alReservar(() => sql(`update public.profile_lines set active = false where id = '${lineId}'`), () => tickCampaign(c.id, { now: EN_HORARIO }));
+   assert.equal(red.enviosA(c.persona.phone).length, 0);
+   assert.match(estadoDe(c.id), /^pendiente\|Diferido: apagaron la línea/);
+   sql(`update public.profile_lines set active = true where id = '${lineId}'`);
+-  await tickCampaign(c.id, EN_HORARIO);
++  await tickCampaign(c.id, { now: EN_HORARIO });
+   assert.equal(red.enviosA(c.persona.phone).length, 1);
+   assert.match(estadoDe(c.id), /^enviado\|/);
+ });
+@@ -348,7 +348,7 @@ test("la línea se apaga entre la reserva y el envío: no sale nada, la persona
+ test("le cambian la línea a la campaña entre la reserva y el envío: no sale por la de antes", async () => {
+   const c = await campana({ canal: "whatsapp", estado: "en_curso" });
+   const otra = sql(`insert into public.profile_lines (rubro_id, area, label, credential_key, use_for_campaigns) values ('${JURIDICO}', 'civil', 'Otra de prueba', 'PRUEBA_CANAL_OTRA_${randomUUID().slice(0, 4).toUpperCase()}', true) returning id`).split("\n")[0];
+-  await alReservar(() => sql(`update public.campaigns set line_id = '${otra}' where id = '${c.id}'`), () => tickCampaign(c.id, EN_HORARIO));
++  await alReservar(() => sql(`update public.campaigns set line_id = '${otra}' where id = '${c.id}'`), () => tickCampaign(c.id, { now: EN_HORARIO }));
+   assert.equal(red.enviosA(c.persona.phone).length, 0);
+   assert.match(estadoDe(c.id), /^pendiente\|Diferido: le cambiaron la línea/);
+ });
+@@ -359,7 +359,7 @@ test("caso de Codex: una ficha que habló por dos líneas del mismo rubro tiene
+   const escribe = (linea: string, numero: string, texto: string) =>
+     handleInboundMessage({ area: "civil", channelType: "whatsapp", externalUserId: c.persona.phone, phone: c.persona.phone, body: texto, lineId: linea, metadata: { phone_number_id: numero }, externalMessageId: `wamid.${randomUUID()}` } as any);
+   await escribe(otra, "100000000000099", "Hola, por la segunda");
+-  await tickCampaign(c.id, EN_HORARIO);
++  await tickCampaign(c.id, { now: EN_HORARIO });
+   assert.equal(red.enviosA(c.persona.phone).length, 1, "la campaña sale por su línea");
+   const hilo = () => sql(`select count(*) || '|' || min(line_id::text) from public.conversations where contact_id = '${c.persona.id}'`);
+   assert.equal(hilo(), `1|${otra}`, "un envío no cambia por dónde se le contesta");
+-- 
+2.43.0
+
+
+From 79a43398be2538a00bf66026b4341f83c2366f8f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 12:26:33 +0000
+Subject: [PATCH 4/6] =?UTF-8?q?Campa=C3=B1as:=20los=20tel=C3=A9fonos=20que?=
+ =?UTF-8?q?=20parecen=20fijos=20van=20al=20final=20de=20la=20cola?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+En 60 días, en Marketing llegó el 47 % de los que parecen fijos y el 82 % del resto; en Coberturas, 51 % y 72 %.
+En Jurídico no cambia nada: ahí manda la gravedad.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/campaign-recipients.ts                | 24 ++++++++++++++++++-
+ src/lib/phone.ts                              | 20 ++++++++++++++++
+ .../campanas-base-archivada.int.test.ts       | 20 +++++++++++++++-
+ tests/unitarias/parece-fijo-2612.test.ts      | 14 +++++++++++
+ 4 files changed, 76 insertions(+), 2 deletions(-)
+ create mode 100644 tests/unitarias/parece-fijo-2612.test.ts
+
+diff --git a/src/lib/campaign-recipients.ts b/src/lib/campaign-recipients.ts
+index 5f00f981..be6706f6 100644
+--- a/src/lib/campaign-recipients.ts
++++ b/src/lib/campaign-recipients.ts
+@@ -1,5 +1,6 @@
+ import { esUuid } from "@/lib/rutas/comprobar";
+ import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
++import { pareceFijo } from "@/lib/phone";
+ import { createAdminClient } from "@/lib/supabase/admin";
+ import { exigir } from "@/lib/base/resultado";
+ import { COLUMNAS_PARA_CAMPANA, motivoDeLaBase } from "@/lib/bases/utilizable";
+@@ -227,9 +228,30 @@ export function planConHistorial(
+   };
+ }
+ 
++/** Al final de la cola: los que parecen fijos, a los que casi siempre no les llega. Va después de cualquier otra prioridad. */
++export const PRIORIDAD_FIJO = 9;
++
++/**
++ * 26/12: quiénes parecen tener un teléfono fijo, para dejarlos al final. En Jurídico no: ahí manda la gravedad y casi no hay
++ * diferencia. Si no se puede leer, quedan en su orden: no es motivo para no armar la campaña.
++ */
++async function conTelefonoFijo(supabase: ReturnType<typeof createAdminClient>, ids: string[]): Promise<Set<string>> {
++  const fijos = new Set<string>();
++  for (const part of chunk(ids, ID_CHUNK)) {
++    const { data, error } = await supabase.from("contacts").select("id, phone, rubro_id").in("id", part).neq("rubro_id", AREA_TO_RUBRO_ID.civil);
++    if (error) {
++      console.error("[campañas] No se pudo mirar qué teléfonos parecen fijos:", error.message);
++      return new Set();
++    }
++    for (const c of data ?? []) if (pareceFijo(c.phone)) fijos.add(c.id);
++  }
++  return fijos;
++}
++
+ /** Agrega a la cola como pendientes. No lanza la campaña. */
+ export async function attachRecipients(campaignId: string, plan: RecipientPlan): Promise<number> {
+   const supabase = createAdminClient();
++  const fijos = await conTelefonoFijo(supabase, plan.elegibles);
+   let added = 0;
+   for (const part of chunk(plan.elegibles, 500)) {
+     const { data, error } = await supabase
+@@ -239,7 +261,7 @@ export async function attachRecipients(campaignId: string, plan: RecipientPlan):
+           campaign_id: campaignId,
+           contact_id,
+           status: "pendiente",
+-          priority: plan.priority.get(contact_id) ?? 1,
++          priority: fijos.has(contact_id) ? PRIORIDAD_FIJO : plan.priority.get(contact_id) ?? 1,
+         })),
+         { onConflict: "campaign_id,contact_id", ignoreDuplicates: true }
+       )
+diff --git a/src/lib/phone.ts b/src/lib/phone.ts
+index a66a7894..18bec03f 100644
+--- a/src/lib/phone.ts
++++ b/src/lib/phone.ts
+@@ -180,3 +180,23 @@ function interpretarTelefono(texto: string): TelefonoEditado {
+   // «15 2345-6789» es un celular sin código de área.
+   return r.phone && r.confidence === "alta" && EMPIEZA_COMO_ARGENTINO.test(r.phone.slice(3)) ? { phone: r.phone } : { error: TEXTO_TELEFONO_INVALIDO };
+ }
++
++/**
++ * Códigos de área argentinos de tres cifras. El 11 tiene dos y los demás, cuatro. Algunos de cuatro empiezan igual que uno
++ * de tres (343 y 3435): ahí se lee el de tres. Alcanza para una pista que solo cambia el orden.
++ */
++const AREAS_DE_TRES = new Set(
++  "220 221 223 230 236 237 249 260 261 263 264 266 280 291 294 297 298 299 336 341 342 343 345 348 351 353 358 362 364 370 376 379 380 381 383 385 387 388".split(" ")
++);
++
++/**
++ * ¿Parece un teléfono fijo? El número propio, después del código de área, empieza con 4. Es una pista, no una prueba: hay
++ * negocios con WhatsApp en el fijo. En 60 días (26/12), en Marketing llegó el 47 % de estos y el 82 % del resto; en
++ * Coberturas, 51 % y 72 %. Recibe el teléfono ya normalizado (549 + 10 cifras). Pura.
++ */
++export function pareceFijo(telefono: string | null | undefined): boolean {
++  const nacional = /^549(\d{10})$/.exec((telefono ?? "").replace(/\D/g, ""))?.[1];
++  if (!nacional) return false;
++  const area = nacional.startsWith("11") ? 2 : AREAS_DE_TRES.has(nacional.slice(0, 3)) ? 3 : 4;
++  return nacional[area] === "4";
++}
+diff --git a/tests/integracion/campanas-base-archivada.int.test.ts b/tests/integracion/campanas-base-archivada.int.test.ts
+index cfe411b3..3f31380c 100644
+--- a/tests/integracion/campanas-base-archivada.int.test.ts
++++ b/tests/integracion/campanas-base-archivada.int.test.ts
+@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
+ import { randomUUID } from "node:crypto";
+ import { RedSimulada, SIN_PAUSA, canalId, crearContacto, db, esperarApi, fijarPausa, pedido, prepararSesionDePrueba } from "./soporte/entorno";
+ import { AGENCIA, crearCampana } from "./soporte/campanas";
+-import { baseContacts, SeleccionInvalida } from "@/lib/campaign-recipients";
++import { attachRecipients, baseContacts, planRecipients, SeleccionInvalida } from "@/lib/campaign-recipients";
+ import { ejecutarBase } from "@/lib/marketing/ejecutar-base";
+ import { POST as crear } from "@/app/api/campaigns/route";
+ import { POST as planear } from "@/app/api/campaigns/plan/route";
+@@ -84,3 +84,21 @@ test("si no se puede leer la base, no se toma como activa", async (t) => {
+   );
+   await assert.rejects(baseContacts(randomUUID()), (e: Error) => !(e instanceof SeleccionInvalida));
+ });
++
++// 26/12: a los teléfonos que parecen fijos casi siempre no les llega. Van al final, salvo en Jurídico, donde manda la gravedad.
++test("al armar la cola, los que parecen fijos quedan al final; en Jurídico no cambia nada", async () => {
++  for (const area of ["agencia_0km", "civil"]) {
++    const { campaignId: id } = await crearCampana(`fijos ${area}`, 0);
++    const personas = [];
++    for (const primera of ["4", "5", "4", "6"]) {
++      const c = await crearContacto(area === "agencia_0km" ? { area, rubroId: AGENCIA } : { area });
++      const telefono = `549341${primera}${String(Math.floor(Math.random() * 1e6)).padStart(6, "0")}`;
++      assert.equal((await db().from("contacts").update({ phone: telefono }).eq("id", c.id)).error, null);
++      personas.push(c.id);
++    }
++    await attachRecipients(id, await planRecipients(personas, { campaignId: id, priority: new Map(personas.map((p) => [p, 1])) }));
++    const { data } = await db().from("campaign_contacts").select("contact_id, priority").eq("campaign_id", id);
++    const prioridad = new Map((data ?? []).map((f: any) => [f.contact_id, f.priority]));
++    assert.deepEqual(personas.map((p) => prioridad.get(p)), area === "civil" ? [1, 1, 1, 1] : [9, 1, 9, 1], area);
++  }
++});
+diff --git a/tests/unitarias/parece-fijo-2612.test.ts b/tests/unitarias/parece-fijo-2612.test.ts
+new file mode 100644
+index 00000000..71714118
+--- /dev/null
++++ b/tests/unitarias/parece-fijo-2612.test.ts
+@@ -0,0 +1,14 @@
++/** 26/12: los teléfonos que parecen fijos van al final de la cola. Números inventados. */
++import test from "node:test";
++import assert from "node:assert/strict";
++import { pareceFijo } from "@/lib/phone";
++
++test("mira la primera cifra después del código de área, tenga dos, tres o cuatro", () => {
++  for (const t of ["5491140000000", "5493414000000", "5492944400000", "5492901400000", "+54 9 341 400-0000"]) assert.equal(pareceFijo(t), true, t);
++  // Con la cifra 4 en el código de área y no en el número propio.
++  for (const t of ["5491150000000", "5493415000000", "5492495000000", "5492901500000", "5492954600000"]) assert.equal(pareceFijo(t), false, t);
++});
++
++test("lo que no es un número argentino completo no se toma por fijo", () => {
++  for (const t of [null, undefined, "", "4000000", "59894000000", "549114000000"]) assert.equal(pareceFijo(t), false, String(t));
++});
+-- 
+2.43.0
+
+
+From 4c1f866a6a3468a9ba351b42ec0068043ed28950 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 12:34:59 +0000
+Subject: [PATCH 5/6] =?UTF-8?q?Campa=C3=B1as:=20la=20lista=20dice=20cu?=
+ =?UTF-8?q?=C3=A1ndo=20una=20campa=C3=B1a=20en=20curso=20no=20puede=20envi?=
+ =?UTF-8?q?ar=20porque=20su=20l=C3=ADnea=20est=C3=A1=20apagada?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Decía «Enviando, con el ritmo configurado». Había dos de Jurídico con 565 personas esperando así.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ .../campanas/campanas-list-view.tsx           | 30 +++++++++++--------
+ src/lib/campanas/en-curso-sin-linea.ts        | 21 +++++++++++++
+ .../unitarias/en-curso-sin-linea-2612.test.ts | 20 +++++++++++++
+ 3 files changed, 58 insertions(+), 13 deletions(-)
+ create mode 100644 src/lib/campanas/en-curso-sin-linea.ts
+ create mode 100644 tests/unitarias/en-curso-sin-linea-2612.test.ts
+
+diff --git a/src/components/campanas/campanas-list-view.tsx b/src/components/campanas/campanas-list-view.tsx
+index fd7d73c6..bca471aa 100644
+--- a/src/components/campanas/campanas-list-view.tsx
++++ b/src/components/campanas/campanas-list-view.tsx
+@@ -15,6 +15,7 @@ import { textoDeAntes } from "@/lib/cifras/edad";
+ import { agendadosPorCampana } from "@/lib/campanas/agendados";
+ import { turnoDeCifras } from "@/lib/cifras/turnos";
+ import { CAMPAIGN_STATUS_LABEL } from "@/lib/campaign-status";
++import { enCursoSinLinea } from "@/lib/campanas/en-curso-sin-linea";
+ import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
+ import { opcionesWasender } from "@/lib/wasender/campanas";
+ import { cantidad, motivoPausaLegible } from "@/lib/textos/pantalla";
+@@ -78,7 +79,7 @@ function porcentajeEntero(n: number, d: number): number {
+  * Tarjeta de una campaña (22/11): estado en pastilla, dos anillos chicos (enviados y respuestas) y el
+  * botón «Dejar lista» en las que están preparándose. «Dejar lista» solo abre el detalle: nada se lanza desde acá.
+  */
+-export function TarjetaCampana({ c, f, m, basePath, rubro, texto, volver }: { c: any; f: any; m: any; basePath: string; rubro: SlugPerfil; texto: string; volver?: string }) {
++export function TarjetaCampana({ c, f, m, basePath, rubro, texto, volver, trabada }: { c: any; f: any; m: any; basePath: string; rubro: SlugPerfil; texto: string; volver?: string; trabada?: string | null }) {
+   // 25/12: al volver del detalle se conserva el filtro de la lista.
+   const detalle = (resto = "") => conVolver(`${basePath}/${c.id}${resto}`, volver);
+   const enviados = m?.enviados ?? f?.enviados ?? 0;
+@@ -98,7 +99,7 @@ export function TarjetaCampana({ c, f, m, basePath, rubro, texto, volver }: { c:
+         </h3>
+         <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+           <Pastilla>{c.proveedor === "wasender" ? "Wasender" : "Meta"}</Pastilla>
+-          <Pastilla estado={ESTADO_PASTILLA[c.status] ?? "neutro"}>{CAMPAIGN_STATUS_LABEL[c.status] ?? c.status}</Pastilla>
++          <Pastilla estado={trabada ? "atencion" : ESTADO_PASTILLA[c.status] ?? "neutro"}>{trabada ? "Sin línea activa" : CAMPAIGN_STATUS_LABEL[c.status] ?? c.status}</Pastilla>
+         </span>
+       </div>
+       {sinLeer ? (
+@@ -137,8 +138,8 @@ export function TarjetaCampana({ c, f, m, basePath, rubro, texto, volver }: { c:
+       </div>
+       )}
+       {deAntes ? <p className="cc-camp__linea">{deAntes}: la base está tardando en dar las de ahora.</p> : null}
+-      <p className={`cc-camp__linea${c.status === "pausada" && c.pause_reason ? " cc-camp__linea--aviso" : ""}`}>
+-        {texto}
++      <p className={`cc-camp__linea${trabada || (c.status === "pausada" && c.pause_reason) ? " cc-camp__linea--aviso" : ""}`}>
++        {trabada ?? texto}
+         {m?.fallidos ? (
+           <>
+             {" · "}
+@@ -193,7 +194,7 @@ export async function CampanasListView({
+   if (metodo !== "todas") filtros.set("metodo", metodo);
+   const volver = `${basePath}${filtros.size ? `?${filtros}` : ""}`;
+   const supabase = createClient();
+-  const [{ data: campaigns, error }, { data: channels }, { data: campaignLines }, { data: basesCargadas }, { data: rolesPerfil }] = await Promise.all([
++  const [{ data: campaigns, error }, { data: channels }, { data: lineasDelPerfil }, { data: basesCargadas }, { data: rolesPerfil }] = await Promise.all([
+     supabase
+       .from("campaigns")
+       .select("*")
+@@ -203,10 +204,8 @@ export async function CampanasListView({
+     supabase.from("channels").select("id, label").eq("area", channelArea).eq("type", "whatsapp"),
+     supabase
+       .from("profile_lines")
+-      .select("id, label")
++      .select("id, label, active, use_for_campaigns")
+       .eq("rubro_id", rubroId)
+-      .eq("active", true)
+-      .eq("use_for_campaigns", true)
+       .order("created_at"),
+     // 24/10: al preparar la campaña se elige una base ya cargada y el rol del bot.
+     // 25/12 (B1): una base a medias o que se está importando no se ofrece.
+@@ -229,12 +228,16 @@ export async function CampanasListView({
+   const funnels = new Map(
+     await Promise.all(ids.map(async (id) => [id, metricas.get(id) ? (agendados ? { agendados: agendados.get(id) ?? 0 } : null) : await conTope(turnoDeCifras(() => embudoEnMemoria(id)), TOPE_RESPALDO_MS, null)] as const))
+   );
+-  const cuenta = (estado: string) => (campaigns ?? []).filter((c: any) => c.status === estado).length;
++  const campaignLines = (lineasDelPerfil ?? []).filter((l) => l.active && l.use_for_campaigns);
++  const trabadas = new Map((campaigns ?? []).map((c: any) => [c.id as string, enCursoSinLinea(c, lineasDelPerfil)] as const));
++  const deEstado = (estado: string) => (campaigns ?? []).filter((c: any) => c.status === estado && !trabadas.get(c.id));
++  const cuenta = (estado: string) => deEstado(estado).length;
++  const sinLinea = (campaigns ?? []).filter((c: any) => trabadas.get(c.id));
+   const enCurso = cuenta("en_curso");
+   const rubroPerfil = perfilDe(basePath);
+   if (!rubroPerfil) notFound();
+   // La campaña que se muestra en el anillo grande: la que está enviando; si no, la última con envíos.
+-  const principal: any = (campaigns ?? []).find((c: any) => c.status === "en_curso") ?? (campaigns ?? []).find((c: any) => (metricas.get(c.id)?.enviados ?? 0) > 0) ?? null;
++  const principal: any = deEstado("en_curso")[0] ?? (campaigns ?? []).find((c: any) => (metricas.get(c.id)?.enviados ?? 0) > 0) ?? null;
+   const sinCifras = ids.some((id) => !metricas.get(id));
+   const mp = principal ? metricas.get(principal.id) : null;
+   const tasaPrincipal = mp ? porcentajeEntero(mp.personas_responden, mp.enviados) : 0;
+@@ -291,11 +294,12 @@ export async function CampanasListView({
+                   <span style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+                     {([
+                       ["en_curso", enCurso ? "ok" : "neutro", `${enCurso} enviando ahora`],
++                      ["sin_linea", "atencion", `${sinLinea.length} sin línea activa`],
+                       ["borrador", "info", cantidad(cuenta("borrador"), "preparada")],
+                       ["pausada", "atencion", cantidad(cuenta("pausada"), "pausada")],
+                     ] as const).map(([estado, tono, texto]) => {
+-                      const deEste = (campaigns ?? []).filter((c: any) => c.status === estado);
+-                      if (deEste.length === 0 && estado === "pausada") return null;
++                      const deEste = estado === "sin_linea" ? sinLinea : deEstado(estado);
++                      if (deEste.length === 0 && (estado === "pausada" || estado === "sin_linea")) return null;
+                       const href = deEste.length === 1 ? conVolver(`${basePath}/${deEste[0].id}`, volver) : "#lista-campanas";
+                       return deEste.length === 0 ? (
+                         <Pastilla key={estado} estado={tono}>{texto}</Pastilla>
+@@ -375,7 +379,7 @@ export async function CampanasListView({
+ 
+       {(() => {
+         const visibles = (campaigns ?? []).filter((c: any) => metodo === "todas" || (metodo === "wasender") === (c.proveedor === "wasender"));
+-        const tarjeta = (c: any) => <TarjetaCampana key={c.id} c={c} f={funnels.get(c.id)} m={metricas.get(c.id)} basePath={basePath} volver={volver} rubro={rubroPerfil} texto={queHace(c, metricas.get(c.id) ? metricas.get(c.id)!.pendientes + (metricas.get(c.id)!.a_revisar ?? 0) : null)} />;
++        const tarjeta = (c: any) => <TarjetaCampana key={c.id} c={c} f={funnels.get(c.id)} m={metricas.get(c.id)} trabada={trabadas.get(c.id)} basePath={basePath} volver={volver} rubro={rubroPerfil} texto={queHace(c, metricas.get(c.id) ? metricas.get(c.id)!.pendientes + (metricas.get(c.id)!.a_revisar ?? 0) : null)} />;
+         return (
+           <>
+             <ul id="lista-campanas" className="cc-camp scroll-mt-24" aria-label="Campañas">
+diff --git a/src/lib/campanas/en-curso-sin-linea.ts b/src/lib/campanas/en-curso-sin-linea.ts
+new file mode 100644
+index 00000000..35259288
+--- /dev/null
++++ b/src/lib/campanas/en-curso-sin-linea.ts
+@@ -0,0 +1,21 @@
++/**
++ * 26/12: una campaña «en curso» con la línea apagada no manda nada, y la lista decía «Enviando». Había dos de Jurídico con
++ * 565 personas esperando así. Devuelve qué decir, o null si no aplica o no se pudieron leer las líneas. Pura.
++ */
++export interface LineaDeLista {
++  id: string;
++  label: string;
++  active: boolean | null;
++}
++
++export function enCursoSinLinea(
++  campana: { status: string; proveedor?: string | null; line_id?: string | null },
++  lineas: readonly LineaDeLista[] | null | undefined
++): string | null {
++  // Las líneas por QR tienen su propio aviso.
++  if (campana.status !== "en_curso" || campana.proveedor === "wasender" || !lineas) return null;
++  if (!campana.line_id) return "En curso, pero no sale nada: no tiene una línea asignada. Abrila y elegí una.";
++  const linea = lineas.find((l) => l.id === campana.line_id);
++  if (!linea || linea.active) return null;
++  return `En curso, pero no sale nada: su línea «${linea.label}» está apagada. Abrila y asignale la que está activa, o pausala.`;
++}
+diff --git a/tests/unitarias/en-curso-sin-linea-2612.test.ts b/tests/unitarias/en-curso-sin-linea-2612.test.ts
+new file mode 100644
+index 00000000..e2c3b01a
+--- /dev/null
++++ b/tests/unitarias/en-curso-sin-linea-2612.test.ts
+@@ -0,0 +1,20 @@
++/** 26/12: la lista de campañas no puede decir «Enviando» si la línea está apagada. Datos inventados. */
++import test from "node:test";
++import assert from "node:assert/strict";
++import { enCursoSinLinea } from "@/lib/campanas/en-curso-sin-linea";
++
++const lineas = [{ id: "vieja", label: "Línea vieja", active: false }, { id: "nueva", label: "Línea nueva", active: true }];
++const c = (extra: Record<string, unknown> = {}) => ({ status: "en_curso", proveedor: "meta", line_id: "vieja", ...extra });
++
++test("en curso con la línea apagada o sin línea: lo dice, con el nombre y qué hacer", () => {
++  assert.match(enCursoSinLinea(c(), lineas)!, /no sale nada: su línea «Línea vieja» está apagada/);
++  assert.match(enCursoSinLinea(c({ line_id: null }), lineas)!, /no tiene una línea asignada/);
++});
++
++test("no aplica: línea activa, otro estado, por QR o sin poder leer las líneas", () => {
++  assert.equal(enCursoSinLinea(c({ line_id: "nueva" }), lineas), null);
++  assert.equal(enCursoSinLinea(c({ status: "pausada" }), lineas), null);
++  assert.equal(enCursoSinLinea(c({ proveedor: "wasender" }), lineas), null);
++  assert.equal(enCursoSinLinea(c(), null), null);
++  assert.equal(enCursoSinLinea(c({ line_id: "de otro perfil" }), lineas), null);
++});
+-- 
+2.43.0
+
+
+From 8372de6f2d44b8ea9252cd8de2cba3aeab8b69c3 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 12:49:27 +0000
+Subject: [PATCH 6/6] =?UTF-8?q?Antes=20de=20lanzar:=20avisa=20cu=C3=A1ntos?=
+ =?UTF-8?q?=20tel=C3=A9fonos=20parecen=20fijos=20y=20los=20aparta=20con=20?=
+ =?UTF-8?q?un=20toque?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Pasan a un borrador nuevo con la misma configuración: no se borra a nadie, no sale nada y no cuentan como fallas.
+Vale para todos los negocios.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/app/api/campaigns/[id]/fijos/route.ts     | 42 ++++++++++++++++
+ src/app/api/campaigns/[id]/previa/route.ts    |  3 +-
+ src/components/campanas/antes-de-lanzar.tsx   | 50 +++++++++++++++++++
+ src/lib/asistente/catalogo.ts                 |  1 +
+ src/lib/campanas/apartar-fijos.ts             | 47 +++++++++++++++++
+ src/lib/campanas/previa-fijos.ts              | 13 +++++
+ src/lib/campanas/previa-respuesta.ts          | 12 +++--
+ src/lib/campanas/previa.ts                    |  5 +-
+ tests/integracion/campanas-previa.int.test.ts | 34 +++++++++++++
+ tests/unitarias/control-rubros-envios.test.ts | 13 +++++
+ tests/unitarias/etapa0-entorno-rutas.test.ts  |  1 +
+ .../unitarias/etapa1b-previa-pantalla.test.ts | 11 +++-
+ tests/unitarias/etapa1b-previa-reglas.test.ts | 19 +++++++
+ .../unitarias/soporte/rubros-rutas-envios.ts  |  1 +
+ tests/unitarias/soporte/rubros-todas.ts       |  1 +
+ 15 files changed, 246 insertions(+), 7 deletions(-)
+ create mode 100644 src/app/api/campaigns/[id]/fijos/route.ts
+ create mode 100644 src/lib/campanas/apartar-fijos.ts
+ create mode 100644 src/lib/campanas/previa-fijos.ts
+
+diff --git a/src/app/api/campaigns/[id]/fijos/route.ts b/src/app/api/campaigns/[id]/fijos/route.ts
+new file mode 100644
+index 00000000..d752a59e
+--- /dev/null
++++ b/src/app/api/campaigns/[id]/fijos/route.ts
+@@ -0,0 +1,42 @@
++import { NextResponse } from "next/server";
++import { requireSession } from "@/lib/acceso/autorizacion";
++import { apartarFijos } from "@/lib/campanas/apartar-fijos";
++import { controlPerfilCampana, perfilDelPedido } from "@/lib/campanas/perfil-campana";
++import { esHuella } from "@/lib/campanas/previa-huella";
++import { conOlvido } from "@/lib/cifras/servidor";
++import { esUuid } from "@/lib/rutas/comprobar";
++import { createAdminClient } from "@/lib/supabase/admin";
++
++export const dynamic = "force-dynamic";
++export const maxDuration = 60;
++
++const error = (texto: string, status: number) => NextResponse.json({ error: texto }, { status });
++
++/**
++ * 26/12: aparta de la campaña a quienes parecen tener un teléfono fijo. Pasan a un borrador nuevo con la misma
++ * configuración: no se borra a nadie ni sale nada. POST { perfil, huella }: la huella es la de la lista que vio la persona.
++ */
++async function apartar(request: Request, props: { params: Promise<{ id: string }> }) {
++  const auth = await requireSession(request);
++  if (!auth.ok) return auth.response;
++  const { id } = await props.params;
++  const cuerpo = await request.json().catch(() => null);
++  if (!esUuid(id)) return error("Campaña no válida.", 400);
++  if (!esHuella(cuerpo?.huella)) return error("Volvé a calcular la lista antes de sacarlos.", 400);
++  const { data: campana, error: falla } = await createAdminClient().from("campaigns").select("id, area").eq("id", id).maybeSingle();
++  if (falla) return error("No se pudo leer la campaña. Probá de nuevo.", 503);
++  if (!campana) return error("Esa campaña no existe.", 404);
++  const fuera = controlPerfilCampana(campana.area, perfilDelPedido({ cuerpo, url: request.url, referer: request.headers.get("referer") }));
++  if (fuera) return error(fuera.error, fuera.status);
++  try {
++    const r = await apartarFijos(id, cuerpo.huella);
++    return r.ok ? NextResponse.json(r) : error(r.error, r.status);
++  } catch (e) {
++    console.error(`[campañas] fijos de ${id} sin apartar:`, (e as Error)?.message ?? e);
++    return error("No se pudieron sacar. Volvé a calcular para ver cómo quedó la lista.", 503);
++  }
++}
++
++export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
++  return conOlvido(apartar)(request, props);
++}
+diff --git a/src/app/api/campaigns/[id]/previa/route.ts b/src/app/api/campaigns/[id]/previa/route.ts
+index 9ca26061..332fa9d3 100644
+--- a/src/app/api/campaigns/[id]/previa/route.ts
++++ b/src/app/api/campaigns/[id]/previa/route.ts
+@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
+ import { requireSession } from "@/lib/acceso/autorizacion";
+ import { controlPerfilCampana, perfilDelPedido } from "@/lib/campanas/perfil-campana";
+ import { esMotivoPrevia } from "@/lib/campanas/previa";
++import { LISTA_DE_FIJOS } from "@/lib/campanas/previa-fijos";
+ import { listaDePrevia, resumenDePrevia } from "@/lib/campanas/previa-respuesta";
+ import { leerPreviaDeCampana } from "@/lib/campanas/previa-servidor";
+ import { esUuid } from "@/lib/rutas/comprobar";
+@@ -29,7 +30,7 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
+   if (!esUuid(id)) return responder({ error: "Campaña no válida." }, 400);
+   const q = new URL(request.url).searchParams;
+   const motivo = q.get("motivo");
+-  if (motivo !== null && !esMotivoPrevia(motivo)) return responder({ error: "Ese motivo no existe." }, 400);
++  if (motivo !== null && motivo !== LISTA_DE_FIJOS && !esMotivoPrevia(motivo)) return responder({ error: "Ese motivo no existe." }, 400);
+ 
+   const { data: campana, error } = await createAdminClient().from("campaigns").select("id, area").eq("id", id).maybeSingle();
+   if (error) return noSePudo(id, error);
+diff --git a/src/components/campanas/antes-de-lanzar.tsx b/src/components/campanas/antes-de-lanzar.tsx
+index a46bc164..39f65552 100644
+--- a/src/components/campanas/antes-de-lanzar.tsx
++++ b/src/components/campanas/antes-de-lanzar.tsx
+@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
+ import Link from "next/link";
+ import { Cargando, Esqueleto, Vacio } from "@/components/ui/diseno";
+ import { fraseDePrevia, listaDesactualizada, seguirPrevia, type ListaPrevia, type ResumenPrevia } from "@/lib/campanas/previa-respuesta";
++import { avisoDeFijos, LISTA_DE_FIJOS } from "@/lib/campanas/previa-fijos";
+ import { mensajeDeError } from "@/lib/errores-ui";
+ 
+ /**
+@@ -227,6 +228,43 @@ function Grupos({ datos, campaignId, perfil, alRecalcular }: { datos: ResumenPre
+   );
+ }
+ 
++type Apartados = { cantidad: number; campana: { id: string; nombre: string } };
++
++/** 26/12: a muchos teléfonos fijos no les llega. Se avisa antes de lanzar y se apartan con un toque, sin borrar a nadie. */
++function Fijos({ datos, campaignId, perfil, alRecalcular, alApartar }: { datos: ResumenPrevia; campaignId: string; perfil?: string; alRecalcular: () => void; alApartar: (a: Apartados) => void }) {
++  const [abierto, setAbierto] = useState(false);
++  const [sacando, setSacando] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++  const sacar = async () => {
++    if (sacando) return;
++    setSacando(true);
++    setError(null);
++    try {
++      const res = await fetch(`/api/campaigns/${campaignId}/fijos`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ perfil, huella: datos.huella }) });
++      const cuerpo = await res.json().catch(() => null);
++      if (!res.ok || !cuerpo) throw new Error(cuerpo?.error ?? "No se pudieron sacar. Probá de nuevo.");
++      alApartar(cuerpo as Apartados);
++    } catch (e) {
++      setError(mensajeDeError(e, "No se pudieron sacar. Probá de nuevo."));
++      setSacando(false);
++    }
++  };
++  return (
++    <div className="mt-3 rounded-lg border border-[var(--e-aviso)] p-3 text-sm text-[var(--e-texto)]">
++      <p>{avisoDeFijos(datos.fijos)}</p>
++      <p className="mt-1 text-[var(--e-texto-2)]">Si los sacás, pasan a un borrador aparte con la misma configuración. No se borra a nadie.</p>
++      <div className="mt-2 flex flex-wrap gap-2">
++        <button type="button" className="pm-boton pm-boton--secundario" aria-disabled={sacando} onClick={sacar}>{sacando ? "Sacándolos…" : datos.fijos === 1 ? "Sacarlo" : `Sacar los ${n(datos.fijos)}`}</button>
++        <button type="button" className="pm-boton pm-boton--fantasma" aria-expanded={abierto} aria-controls="lista-de-fijos" onClick={() => setAbierto((v) => !v)}>{abierto ? "Cerrar la lista" : "Ver quiénes son"}</button>
++      </div>
++      {error && <p role="alert" className="mt-2">{error}</p>}
++      <div id="lista-de-fijos" hidden={!abierto}>
++        {abierto && <ListaDeMotivo campaignId={campaignId} perfil={perfil} motivo={LISTA_DE_FIJOS} huella={datos.huella} cantidad={datos.fijos} alRecalcular={alRecalcular} />}
++      </div>
++    </div>
++  );
++}
++
+ /** El bloque según su estado. Aparte del pedido, para poder probarlo. */
+ export function VistaPrevia({ previa, campaignId, perfil, enCurso = false }: { previa: Previa; campaignId: string; perfil?: string; enCurso?: boolean }) {
+   // Al recalcular, el botón que se tocó desaparece mientras carga: el foco va al título, no al principio de la página.
+@@ -235,6 +273,11 @@ export function VistaPrevia({ previa, campaignId, perfil, enCurso = false }: { p
+     titulo.current?.focus();
+     previa.recalcular();
+   };
++  const [apartados, setApartados] = useState<Apartados | null>(null);
++  const alApartar = (a: Apartados) => {
++    setApartados(a);
++    recalcular();
++  };
+   return (
+     <section className="mb-6 rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] p-4 [box-shadow:var(--e-sombra)]" aria-labelledby="antes-de-lanzar" aria-busy={previa.estado === "cargando"}>
+       <div className="flex flex-wrap items-start justify-between gap-2">
+@@ -246,6 +289,11 @@ export function VistaPrevia({ previa, campaignId, perfil, enCurso = false }: { p
+           <button type="button" onClick={recalcular} className="pm-boton pm-boton--secundario">Volver a calcular</button>
+         )}
+       </div>
++      {apartados && (
++        <p role="status" className="mt-3 rounded-lg border border-[var(--e-borde)] p-3 text-sm text-[var(--e-texto)] [overflow-wrap:anywhere]">
++          {apartados.cantidad === 1 ? "Salió 1 persona" : `Salieron ${n(apartados.cantidad)} personas`} de esta campaña. Están en el borrador «{apartados.campana.nombre}», por si querés escribirles después.
++        </p>
++      )}
+       {previa.estado === "cargando" && (
+         <div className="mt-3 space-y-2">
+           <p className="text-sm text-[var(--e-texto-2)]"><Cargando texto="Calculando qué saldría…" /></p>
+@@ -277,6 +325,7 @@ export function VistaPrevia({ previa, campaignId, perfil, enCurso = false }: { p
+                 <strong className="font-semibold">{n(previa.datos.total)} por resolver:</strong> {fraseDePrevia(previa.datos)}
+                 {previa.datos.yaResueltos > 0 ? ` Otros ${n(previa.datos.yaResueltos)} ya tienen resultado y no se cuentan acá.` : ""}
+               </p>
++              {previa.datos.fijos > 0 && <Fijos key={previa.datos.huella} datos={previa.datos} campaignId={campaignId} perfil={perfil} alRecalcular={recalcular} alApartar={alApartar} />}
+               <Grupos datos={previa.datos} campaignId={campaignId} perfil={perfil} alRecalcular={recalcular} />
+             </>
+           )}
+@@ -305,6 +354,7 @@ export function ResumenParaConfirmar({ previa }: { previa: Previa }) {
+       {previa.estado === "listo" && (
+         <div className="mt-3 rounded-lg border border-[var(--e-borde)] p-3">
+           <p className="font-semibold">{previa.datos.total === 0 ? "No queda nadie por enviar." : fraseDePrevia(previa.datos)}</p>
++          {previa.datos.fijos > 0 && <p className="mt-1">{avisoDeFijos(previa.datos.fijos)}</p>}
+           <Ficha datos={previa.datos} />
+         </div>
+       )}
+diff --git a/src/lib/asistente/catalogo.ts b/src/lib/asistente/catalogo.ts
+index 4d63fe1f..240a4a8e 100644
+--- a/src/lib/asistente/catalogo.ts
++++ b/src/lib/asistente/catalogo.ts
+@@ -1330,6 +1330,7 @@ export const FUERA_DEL_CATALOGO: Record<string, string> = {
+   "campaigns": "Ya tiene herramienta propia (proponer_campana).",
+   "campaigns/[id]": "El borrado es en realidad archivar (está en el catálogo); la línea de Meta y el límite tienen herramienta propia.",
+   "campaigns/[id]/destinatarios/[ccId]": "Decidir un destinatario dudoso pide verlo en la pantalla de la campaña.",
++  "campaigns/[id]/fijos": "Se decide mirando la lista de «Antes de lanzar»: necesita la que vio la persona en la pantalla.",
+   "campaigns/[id]/launch": "Ya tiene herramienta propia (proponer_lanzamiento).",
+   "campaigns/[id]/pause": "Ya tiene herramienta propia (proponer_pausa_campana).",
+   "campaigns/[id]/reintentar-limitados": "Volver a la cola los limitados por Meta (131049) pide ver la campaña pausada y confirmar en su pantalla.",
+diff --git a/src/lib/campanas/apartar-fijos.ts b/src/lib/campanas/apartar-fijos.ts
+new file mode 100644
+index 00000000..03b1b1ac
+--- /dev/null
++++ b/src/lib/campanas/apartar-fijos.ts
+@@ -0,0 +1,47 @@
++import { anotar, exigir } from "@/lib/base/resultado";
++import { filasConFijo } from "@/lib/campanas/previa-fijos";
++import { leerPreviaDeCampana } from "@/lib/campanas/previa-servidor";
++import { createAdminClient } from "@/lib/supabase/admin";
++
++type Db = ReturnType<typeof createAdminClient>;
++
++/** Lo que hereda el borrador: a quién le escribe, por dónde, con qué texto y a qué ritmo. */
++const HEREDA = [
++  "area", "channel_id", "line_id", "template_id", "message_template_name", "proveedor", "wasender_line_id", "wasender_plantilla_id", "wasender_rotar_inicio",
++  "agent_role_id", "run_days", "min_send_delay_seconds", "max_send_delay_seconds", "daily_send_limit", "batch_size", "batch_pause_seconds", "send_window_start_hour",
++  "send_window_end_hour", "marketing_extraccion_id",
++] as const;
++const DE_A = 100;
++
++export type FijosApartados = { ok: true; cantidad: number; campana: { id: string; nombre: string } } | { ok: false; status: 404 | 409; error: string };
++
++/** Pasa a un borrador nuevo a quienes están en la cola y parecen tener un teléfono fijo. Lanza si la base falla. */
++export async function apartarFijos(campaignId: string, huella: string, s: Db = createAdminClient()): Promise<FijosApartados> {
++  const calculo = await leerPreviaDeCampana(campaignId, { supabase: s });
++  if (!calculo) return { ok: false, status: 404, error: "Esa campaña no existe." };
++  if (calculo.huella !== huella) return { ok: false, status: 409, error: "La lista cambió desde que la viste. Volvé a calcular y revisala." };
++  const ids = filasConFijo(calculo.previa).map((f) => f.id);
++  if (!ids.length) return { ok: false, status: 409, error: "No queda nadie con un teléfono que parezca fijo." };
++
++  const origen = exigir(await s.from("campaigns").select("*").eq("id", campaignId).single(), "leer la campaña") as Record<string, unknown>;
++  const nombre = `${String(origen.name).slice(0, 180)} · teléfonos fijos`;
++  const heredado = Object.fromEntries(HEREDA.filter((k) => origen[k] !== undefined).map((k) => [k, origen[k]]));
++  const nueva = exigir(await (s.from("campaigns") as any).insert({ ...heredado, name: nombre, status: "borrador" }).select("id").single(), "crear el borrador de los fijos") as { id: string };
++
++  let cantidad = 0;
++  try {
++    for (let i = 0; i < ids.length; i += DE_A) {
++      // Solo quien sigue en la cola: si el motor lo tomó en este instante, queda donde estaba.
++      const pasados = exigir(
++        await s.from("campaign_contacts").update({ campaign_id: nueva.id }).in("id", ids.slice(i, i + DE_A)).eq("campaign_id", campaignId).eq("status", "pendiente").select("id"),
++        "pasar a los fijos al borrador"
++      );
++      cantidad += pasados?.length ?? 0;
++    }
++  } finally {
++    // Un borrador vacío no se deja a la vista.
++    if (!cantidad) await anotar(s.from("campaigns").update({ archived_at: new Date().toISOString() }).eq("id", nueva.id), "archivar el borrador vacío");
++  }
++  if (!cantidad) return { ok: false, status: 409, error: "Ya no queda ninguno en la cola." };
++  return { ok: true, cantidad, campana: { id: nueva.id, nombre } };
++}
+diff --git a/src/lib/campanas/previa-fijos.ts b/src/lib/campanas/previa-fijos.ts
+new file mode 100644
+index 00000000..c5dd46ba
+--- /dev/null
++++ b/src/lib/campanas/previa-fijos.ts
+@@ -0,0 +1,13 @@
++/** Los teléfonos que parecen fijos en «Antes de lanzar» (26/12). Aparte y sin otras dependencias: lo usa también la pantalla. */
++import type { FilaPrevia, PreviaDeCampana } from "@/lib/campanas/previa";
++
++/** Pide la lista de quienes parecen tener un fijo: no es un motivo, porque a cada uno ya le toca el suyo. */
++export const LISTA_DE_FIJOS = "parecen_fijos";
++
++export const filasConFijo = (previa: Pick<PreviaDeCampana, "grupos">): FilaPrevia[] => previa.grupos.flatMap((g) => g.motivos.flatMap((m) => m.filas.filter((f) => f.fijo)));
++
++/** Medido el 26/12 sobre los envíos de 60 días. */
++export function avisoDeFijos(fijos: number): string | null {
++  if (!fijos) return null;
++  return `${fijos.toLocaleString("es-AR")} ${fijos === 1 ? "parece un teléfono fijo" : "parecen teléfonos fijos"}. A muchos no les llega: en Marketing le llegó al 47 % de estos y al 82 % del resto.`;
++}
+diff --git a/src/lib/campanas/previa-respuesta.ts b/src/lib/campanas/previa-respuesta.ts
+index ad6b77d7..59a5dad0 100644
+--- a/src/lib/campanas/previa-respuesta.ts
++++ b/src/lib/campanas/previa-respuesta.ts
+@@ -1,5 +1,6 @@
+ /** Lo que viaja a la pantalla de «Antes de lanzar». Puro, sin acceso a la base: lo usan la ruta y los componentes. */
+ import type { GrupoPrevia, MotivoPrevia, PreviaDeCampana } from "@/lib/campanas/previa";
++import { filasConFijo, LISTA_DE_FIJOS } from "@/lib/campanas/previa-fijos";
+ 
+ export interface FichaPrevia {
+   linea: string | null;
+@@ -21,6 +22,8 @@ export interface ResumenPrevia {
+   salenDespues: number;
+   /** Destinatarios de esta campaña que ya tienen resultado. No entran en los grupos. */
+   yaResueltos: number;
++  /** De los que van a salir, cuántos parecen tener un teléfono fijo (26/12). */
++  fijos: number;
+   ficha: FichaPrevia;
+   avisos: string[];
+   grupos: { clave: GrupoPrevia; cantidad: number; motivos: { clave: MotivoPrevia; titulo: string; explicacion: string; detalle: string | null; vuelveSolo: boolean; cantidad: number }[] }[];
+@@ -28,7 +31,7 @@ export interface ResumenPrevia {
+ 
+ export interface ListaPrevia {
+   huella: string;
+-  motivo: MotivoPrevia;
++  motivo: MotivoPrevia | typeof LISTA_DE_FIJOS;
+   total: number;
+   pagina: number;
+   paginas: number;
+@@ -56,6 +59,7 @@ export function resumenDePrevia(c: Calculo): ResumenPrevia {
+     dudosos: previa.dudosos,
+     salenDespues: previa.salenDespues,
+     yaResueltos: c.yaResueltos,
++    fijos: filasConFijo(previa).length,
+     ficha: c.ficha,
+     avisos: c.avisos,
+     grupos: previa.grupos.map((g) => ({
+@@ -72,8 +76,8 @@ export function resumenDePrevia(c: Calculo): ResumenPrevia {
+ }
+ 
+ /** Una página de la lista exacta de un motivo. */
+-export function listaDePrevia(c: Pick<Calculo, "previa" | "huella">, motivo: MotivoPrevia, pagina: number): ListaPrevia {
+-  const filas = c.previa.grupos.flatMap((g) => g.motivos).find((m) => m.clave === motivo)?.filas ?? [];
++export function listaDePrevia(c: Pick<Calculo, "previa" | "huella">, motivo: ListaPrevia["motivo"], pagina: number): ListaPrevia {
++  const filas = motivo === LISTA_DE_FIJOS ? filasConFijo(c.previa) : c.previa.grupos.flatMap((g) => g.motivos).find((m) => m.clave === motivo)?.filas ?? [];
+   const paginas = Math.max(1, Math.ceil(filas.length / FILAS_POR_PAGINA));
+   const actual = Math.min(Math.max(1, Math.trunc(pagina) || 1), paginas);
+   return {
+@@ -82,7 +86,7 @@ export function listaDePrevia(c: Pick<Calculo, "previa" | "huella">, motivo: Mot
+     total: filas.length,
+     pagina: actual,
+     paginas,
+-    filas: filas.slice((actual - 1) * FILAS_POR_PAGINA, actual * FILAS_POR_PAGINA).map(({ base: _base, ...f }) => f),
++    filas: filas.slice((actual - 1) * FILAS_POR_PAGINA, actual * FILAS_POR_PAGINA).map(({ base: _base, fijo: _fijo, ...f }) => f),
+   };
+ }
+ 
+diff --git a/src/lib/campanas/previa.ts b/src/lib/campanas/previa.ts
+index b4c97605..fac93418 100644
+--- a/src/lib/campanas/previa.ts
++++ b/src/lib/campanas/previa.ts
+@@ -10,6 +10,7 @@ import { DIAS_MISMA_PLANTILLA } from "@/lib/campanas/misma-plantilla";
+ import { decidirAntesDeEnviar } from "@/lib/campanas/reglas-motor";
+ import type { ContactBlock } from "@/lib/detention";
+ import { TEXTO_TOPE, TOPE_SIN_RESPUESTA } from "@/lib/contacto/tope";
++import { pareceFijo } from "@/lib/phone";
+ 
+ export type GrupoPrevia = "elegibles" | "excluidos" | "dudosos";
+ 
+@@ -98,6 +99,8 @@ export interface FilaPrevia {
+   detalle: string | null;
+   /** Motivo sin contar lo que cambia solo con la hora (pausa, horario, tope del día). Es lo que entra en la huella. */
+   base: MotivoPrevia;
++  /** 26/12: le va a salir, ahora o después, y el teléfono parece fijo (`pareceFijo`): a muchos no les llega. */
++  fijo: boolean;
+ }
+ 
+ export interface MotivoConFilas {
+@@ -183,7 +186,7 @@ export function previaDeCampana(personas: readonly PersonaPrevia[], condiciones:
+       else if (quedanHoy <= 0) final = { motivo: "tope_diario", detalle: detalleDelTope };
+       else quedanHoy--;
+     }
+-    const fila: FilaPrevia = { id: p.id, contactId: p.contactId, nombre: p.nombre, telefono: p.telefono, detalle: final.detalle, base: base.motivo };
++    const fila: FilaPrevia = { id: p.id, contactId: p.contactId, nombre: p.nombre, telefono: p.telefono, detalle: final.detalle, base: base.motivo, fijo: p.estado === "pendiente" && elegible && pareceFijo(p.telefono) };
+     const lista = porMotivo.get(final.motivo);
+     if (lista) lista.push(fila);
+     else porMotivo.set(final.motivo, [fila]);
+diff --git a/tests/integracion/campanas-previa.int.test.ts b/tests/integracion/campanas-previa.int.test.ts
+index 2f2a9cb3..175c3e4d 100644
+--- a/tests/integracion/campanas-previa.int.test.ts
++++ b/tests/integracion/campanas-previa.int.test.ts
+@@ -12,6 +12,7 @@ import { GET } from "@/app/api/campaigns/[id]/previa/route";
+ import { controlarHuella, leerPreviaDeCampana, leerSolapesDeContactos, type CalculoPrevia } from "@/lib/campanas/previa-servidor";
+ import { POST as lanzar } from "@/app/api/campaigns/[id]/launch/route";
+ import { POST as planear } from "@/app/api/campaigns/plan/route";
++import { POST as sacarFijos } from "@/app/api/campaigns/[id]/fijos/route";
+ import { POST as resolver } from "@/app/api/campaigns/[id]/destinatarios/[ccId]/route";
+ import { cifrar } from "@/lib/wasender/cifrado";
+ import { leerRespuestaReserva, textoConflicto, type OrigenEnvio } from "@/lib/campanas/reserva-telefono";
+@@ -501,3 +502,36 @@ test("un envío incierto en una campaña archivada se resuelve sin reactivarla,
+     assert.ok(!["reserva_activa", "reserva_incierta"].includes(await motivo()));
+   }
+ });
++
++test("teléfonos que parecen fijos (26/12): pasan a un borrador con la misma configuración, sin borrar ni enviar nada", async () => {
++  const { campaignId: id } = await crearCampana("con fijos", 0);
++  bien(await db().from("campaigns").update({ status: "pausada" }).eq("id", id));
++  const gente: Record<string, string> = {};
++  for (const [quien, primera] of [["fijoA", "4"], ["celular", "5"], ["fijoB", "4"], ["fijoYaEnviado", "4"]] as const) {
++    const c = await crearContacto({ area: "agencia_0km", rubroId: AGENCIA });
++    bien(await db().from("contacts").update({ phone: `549341${primera}${String(Math.floor(Math.random() * 1e6)).padStart(6, "0")}` }).eq("id", c.id));
++    gente[quien] = await sumar(id, c.id, quien === "fijoYaEnviado" ? { status: "enviado", sent_at: new Date().toISOString() } : {});
++  }
++  const pedirlo = (huella: unknown, perfil = "agencia_0km") => sacarFijos(pedido(`http://local/api/campaigns/${id}/fijos`, cuerpo({ perfil, huella })), { params: Promise.resolve({ id }) });
++  const donde = async () => Object.fromEntries(await Promise.all(Object.entries(gente).map(async ([k, fila]) => [k, sql(`select campaign_id from public.campaign_contacts where id = '${fila}'`)])));
++  const { huella } = (await leerPreviaDeCampana(id))!;
++  const envios = red.envios.length;
++
++  assert.equal((await pedirlo("0".repeat(64))).status, 409, "la lista cambió");
++  assert.equal((await pedirlo(undefined)).status, 400);
++  assert.ok((await pedirlo(huella, "marketing")).status >= 400, "desde otro perfil no");
++  assert.deepEqual(Object.values(await donde()), [id, id, id, id]);
++
++  const r = await pedirlo(huella);
++  const hecho = (await r.json()) as any;
++  assert.equal(r.status, 200, JSON.stringify(hecho));
++  assert.equal(hecho.cantidad, 2);
++  const nueva = hecho.campana.id;
++  assert.deepEqual(await donde(), { fijoA: nueva, celular: id, fijoB: nueva, fijoYaEnviado: id });
++  const [vieja, borrador] = await Promise.all([id, nueva].map(async (x) => bien(await db().from("campaigns").select("*").eq("id", x).single()).data as any));
++  assert.equal(borrador.status, "borrador");
++  assert.match(borrador.name, /· teléfonos fijos$/);
++  for (const k of ["area", "channel_id", "line_id", "template_id", "batch_size", "min_send_delay_seconds"]) assert.equal(borrador[k], vieja[k], k);
++  assert.equal(red.envios.length, envios);
++  assert.equal((await pedirlo((await leerPreviaDeCampana(id))!.huella)).status, 409, "ya no queda ninguno");
++});
+diff --git a/tests/unitarias/control-rubros-envios.test.ts b/tests/unitarias/control-rubros-envios.test.ts
+index 379baa86..4bb83671 100644
+--- a/tests/unitarias/control-rubros-envios.test.ts
++++ b/tests/unitarias/control-rubros-envios.test.ts
+@@ -12,6 +12,7 @@ import { test, type TestContext } from "node:test";
+ import * as campana from "@/app/api/campaigns/[id]/route";
+ import * as campanaArchivo from "@/app/api/campaigns/[id]/archivo/route";
+ import * as campanaLanzar from "@/app/api/campaigns/[id]/launch/route";
++import * as campanaFijos from "@/app/api/campaigns/[id]/fijos/route";
+ import * as campanaPausar from "@/app/api/campaigns/[id]/pause/route";
+ import * as campanaPrevia from "@/app/api/campaigns/[id]/previa/route";
+ import * as campanaReintentar from "@/app/api/campaigns/[id]/reintentar-limitados/route";
+@@ -146,6 +147,18 @@ const CASOS: Record<string, (t: TestContext) => Promise<void>> = {
+     }
+   },
+ 
++  "campaigns/[id]/fijos": async (t) => {
++    const c = await montar(t);
++    for (const { dueno, id } of CAMPANAS) {
++      const pedido = { ...sobreCampana(id, "/fijos"), cuerpo: { huella: "0".repeat(64) } };
++      await ningunOtroPuede(c, dueno, campanaFijos.POST, pedido, DE_CAMPANA);
++      // Con una lista vieja no mueve a nadie: responde que cambió, que ya es haber pasado el control.
++      const r = await c.pedir(campanaFijos.POST, { ...pedido, perfil: dueno });
++      assert.equal(r.status, 409, r.texto.slice(0, 300));
++      assert.match(r.texto, /La lista cambió/);
++    }
++  },
++
+   "campaigns/[id]/launch": async (t) => {
+     const c = await montar(t);
+     for (const { dueno, id } of CAMPANAS) {
+diff --git a/tests/unitarias/etapa0-entorno-rutas.test.ts b/tests/unitarias/etapa0-entorno-rutas.test.ts
+index 0e671410..dc52b6a9 100644
+--- a/tests/unitarias/etapa0-entorno-rutas.test.ts
++++ b/tests/unitarias/etapa0-entorno-rutas.test.ts
+@@ -146,6 +146,7 @@ const LIBRE: Record<string, string> = {
+   "campaigns": "crea en borrador",
+   "campaigns/plan": "vista previa",
+   "campaigns/[id]/archivo": "archivar pausa y recuperar no reanuda",
++  "campaigns/[id]/fijos": "pasa personas de la cola a un borrador: no suma envíos",
+   "campaigns/[id]/pause": FRENO,
+   "appointments/[id]": "no envía ni reprograma avisos",
+   "appointments/[id]/cancel": FRENO,
+diff --git a/tests/unitarias/etapa1b-previa-pantalla.test.ts b/tests/unitarias/etapa1b-previa-pantalla.test.ts
+index fa80c646..304c3739 100644
+--- a/tests/unitarias/etapa1b-previa-pantalla.test.ts
++++ b/tests/unitarias/etapa1b-previa-pantalla.test.ts
+@@ -11,7 +11,7 @@ import { controlarHuella } from "@/lib/campanas/previa-servidor";
+ const { ResumenParaConfirmar, VistaPrevia } = require("../../src/components/campanas/antes-de-lanzar") as typeof import("../../src/components/campanas/antes-de-lanzar");
+ 
+ const datos: ResumenPrevia = {
+-  calculadoAt: "2026-12-21T15:00:00.000Z", huella: "h", total: 7, elegibles: 4, excluidos: 2, dudosos: 1, salenDespues: 0, yaResueltos: 0, avisos: [],
++  calculadoAt: "2026-12-21T15:00:00.000Z", huella: "h", total: 7, elegibles: 4, excluidos: 2, dudosos: 1, salenDespues: 0, yaResueltos: 0, fijos: 0, avisos: [],
+   ficha: { linea: "Línea de prueba", plantilla: "prueba (es_AR)", horario: "Lunes a sábado, de 8 a 21 h", topeDiario: "Sin tope diario.", topePorPersona: "Hasta 3.", responsable: "Sin asignar." },
+   grupos: [
+     { clave: "elegibles", cantidad: 4, motivos: [{ clave: "sale", titulo: "Sin nada que revisar", explicacion: "Sale.", detalle: null, vuelveSolo: false, cantidad: 4 }] },
+@@ -66,3 +66,12 @@ test("la ruta es solo GET, pide sesión antes de leer y el lector no escribe", a
+   const lector = readFileSync("src/lib/campanas/previa-servidor.ts", "utf8");
+   assert.doesNotMatch(lector, /\.(insert|update|upsert|delete|rpc)\(/);
+ });
++
++test("teléfonos que parecen fijos (26/12): avisa cuántos, deja verlos y sacarlos, y sin ninguno no dice nada", () => {
++  const con = ver({ estado: "listo", datos: { ...datos, fijos: 2 }, recalcular });
++  for (const t of ["2 parecen teléfonos fijos", "47 %", "82 %", "Sacar los 2", "Ver quiénes son", "No se borra a nadie"]) assert.ok(con.includes(t), t);
++  assert.match(ver({ estado: "listo", datos: { ...datos, fijos: 1 }, recalcular }), /1 parece un teléfono fijo.*Sacarlo/);
++  assert.doesNotMatch(ver({ estado: "listo", datos, recalcular }), /fijo/);
++  const confirmar = renderToStaticMarkup(React.createElement(ResumenParaConfirmar, { previa: { estado: "listo", datos: { ...datos, fijos: 2 }, recalcular } }));
++  assert.match(confirmar, /2 parecen teléfonos fijos/);
++});
+diff --git a/tests/unitarias/etapa1b-previa-reglas.test.ts b/tests/unitarias/etapa1b-previa-reglas.test.ts
+index 6303e78c..d7e2e705 100644
+--- a/tests/unitarias/etapa1b-previa-reglas.test.ts
++++ b/tests/unitarias/etapa1b-previa-reglas.test.ts
+@@ -184,3 +184,22 @@ test("el resumen no lleva nombres ni teléfonos; la lista sí, exacta y de a pá
+   assert.equal(fraseDePrevia({ elegibles: 1, excluidos: 3, dudosos: 1, salenDespues: 2 }), "1 puede salir ahora · 2 salen después · 1 no sale · 1 dudoso.");
+   assert.ok(esMotivoPrevia("sale") && !esMotivoPrevia("toString") && !esMotivoPrevia(null));
+ });
++
++test("teléfonos que parecen fijos (26/12): cuentan solo los que van a salir, ahora o después, y tienen su lista", () => {
++  const fijo = "5491140000000";
++  const personas = [
++    persona({ telefono: fijo }),
++    persona({ telefono: "5493414000000", tambienEn: { campana: "«Otra»", recontacto: false, seguimiento: false } }),
++    persona({ telefono: "5491150000000" }),
++    persona({ telefono: "5491141111111", detencion: BAJA }),
++    persona({ telefono: "5491142222222", estado: "revisar" }),
++  ];
++  const resumir = (c: CondicionesPrevia) => {
++    const previa = previaDeCampana(personas, c);
++    const calculo = { previa, huella: "h", calculadoAt: "", yaResueltos: 0, ficha: {} as any, avisos: [] };
++    return { fijos: resumenDePrevia(calculo).fijos, lista: listaDePrevia(calculo, "parecen_fijos", 1).filas.map((f) => f.id) };
++  };
++  for (const c of [LIBRE, { ...LIBRE, espera: { detalle: "Abre a las 8." } }]) {
++    assert.deepEqual(resumir(c), { fijos: 2, lista: [personas[0].id, personas[1].id] });
++  }
++});
+diff --git a/tests/unitarias/soporte/rubros-rutas-envios.ts b/tests/unitarias/soporte/rubros-rutas-envios.ts
+index 47f5e6db..294a9a9c 100644
+--- a/tests/unitarias/soporte/rubros-rutas-envios.ts
++++ b/tests/unitarias/soporte/rubros-rutas-envios.ts
+@@ -14,6 +14,7 @@ import type { Perfil } from "./separacion";
+ export const CUBIERTAS: string[] = [
+   "campaigns/[id]",
+   "campaigns/[id]/archivo",
++  "campaigns/[id]/fijos",
+   "campaigns/[id]/launch",
+   "campaigns/[id]/pause",
+   "campaigns/[id]/previa",
+diff --git a/tests/unitarias/soporte/rubros-todas.ts b/tests/unitarias/soporte/rubros-todas.ts
+index c7d5282e..9a3ad32c 100644
+--- a/tests/unitarias/soporte/rubros-todas.ts
++++ b/tests/unitarias/soporte/rubros-todas.ts
+@@ -68,6 +68,7 @@ export const RUTAS_CONOCIDAS: string[] = [
+   "campaigns/[id]/agregar-base",
+   "campaigns/[id]/archivo",
+   "campaigns/[id]/destinatarios/[ccId]",
++  "campaigns/[id]/fijos",
+   "campaigns/[id]/launch",
+   "campaigns/[id]/pause",
+   "campaigns/[id]/preparacion",
+-- 
+2.43.0
+
