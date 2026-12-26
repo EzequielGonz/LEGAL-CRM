@@ -5,10 +5,22 @@
 | Especificado | Sí: `../planos/04-bandeja.md` |
 | Implementado | Sí, en `claude/bandeja-nueva-2512`, con lo publicado el 26/12 ya unido |
 | Probado | Sí, en el laboratorio y con Meta simulado |
-| Publicado | **No** |
-| Habilitado | **No** |
+| Publicado | Sí, 26/12 07:21 (`bcf0fa74`). Comprobado sin sesión: ingreso, latido, campañas y ningún envío de más. **Las pantallas reales y sus tiempos no se vieron desde acá** |
+| Habilitado | Sí: al publicarse es la pantalla de Chats de los cuatro negocios |
+| Después de publicar | El arreglo de abajo está en la rama, probado y **sin publicar**: necesita el OK del dueño |
 
-## Pruebas
+## Arreglo posterior, sin publicar: el presupuesto con una pregunta
+
+| Antes | Ahora |
+|---|---|
+| Si alguien preguntaba algo con su presupuesto listo, salía el documento y la pregunta quedaba sin respuesta | Sale el documento y se contesta la pregunta, una vez cada cosa |
+| Dos mensajes seguidos mientras salía el documento podían recibir dos respuestas | Contesta uno solo, que lee los dos |
+| Si el modelo fallaba después del documento, el rescate no veía la pregunta | La rescata, sin repetir el documento |
+| «Esperan respuesta», el formulario web y los retenidos tomaban ese documento por una respuesta del equipo | Solo cuenta lo que escribe el equipo |
+
+Pruebas: `tests/integracion/presupuesto-y-pregunta.int.test.ts` (19 casos; 12 fallan con el código publicado). Integración 504 de 504, unitarias 5.266 bien y 0 mal. Meta y el modelo, simulados.
+
+## Pruebas de la etapa publicada
 
 | Control | Resultado |
 |---|---|
@@ -38,7 +50,7 @@ Para repetir los 25 casos: `tests/laboratorio/LEEME.md`.
 - Meta, Instagram y las líneas por QR de verdad. La respuesta real del bot.
 - Un celular de verdad y el teclado del iPhone. Un lector de pantalla.
 - Mandar una foto o un archivo desde el chat contra el almacenamiento real.
-- La 0734 en uso: está aplicada en la base real, pero empieza a usarse al publicar. La versión de la API de datos de producción.
+- La 0734 en uso con mensajes reales. La versión de la API de datos de producción.
 
 ## Límites conocidos
 
@@ -50,7 +62,6 @@ Para repetir los 25 casos: `tests/laboratorio/LEEME.md`.
 
 | Dónde | Qué |
 |---|---|
-| Turno del bot (`agent.ts`) | Si al escribir la persona sale su presupuesto, el bot toma el documento como respuesta y no contesta lo que dijo. Ya pasaba antes de esta etapa |
 | Recepción (`inbound.ts`), después de leer la oportunidad | Sumar `if (opp.asistenteApagado) conversation.ai_enabled = false;`. Solo importa si la base falla al guardar la pausa |
 | Seguimiento automático | Mira solo el chat de la oportunidad: quien escribió por dos canales puede recibirlo por el viejo hasta que vuelva a escribir |
 | Plano 03 | Sacar las pestañas «Activos» e «Incidencias» |

@@ -1,7 +1,7 @@
-From ffc64fce67e5f22b278270541a912ba6a44474f2 Mon Sep 17 00:00:00 2001
+From 1e10ff1b583a1870e4d341e20ef6cc34bff5044f Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 10:21:49 +0000
-Subject: [PATCH 1/4] =?UTF-8?q?Meta:=20avisa=20al=20celular=20cuando=20se?=
+Subject: [PATCH 1/5] =?UTF-8?q?Meta:=20avisa=20al=20celular=20cuando=20se?=
  =?UTF-8?q?=20cae=20una=20l=C3=ADnea=20oficial=20y=20toma=20los=20botones?=
  =?UTF-8?q?=20que=20toca=20la=20gente?=
 MIME-Version: 1.0
@@ -763,10 +763,10 @@ index 00000000..9418f617
 2.43.0
 
 
-From 7e5ac25e7814ffb741ced052dcc5cab0f9a4a6db Mon Sep 17 00:00:00 2001
+From ed0ff5f1eb4779905745f5748b6d816f87395917 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 10:21:49 +0000
-Subject: [PATCH 2/4] =?UTF-8?q?L=C3=ADneas=20por=20QR:=20un=20corte=20cort?=
+Subject: [PATCH 2/5] =?UTF-8?q?L=C3=ADneas=20por=20QR:=20un=20corte=20cort?=
  =?UTF-8?q?o=20no=20deja=20el=20bot=20apagado=20y=20lo=20retenido=20se=20v?=
  =?UTF-8?q?e=20en=20Salud?=
 MIME-Version: 1.0
@@ -1667,10 +1667,10 @@ index 00000000..02bba093
 2.43.0
 
 
-From e0f147459220546a07ce02e21fc10167f34040d4 Mon Sep 17 00:00:00 2001
+From 4dc73ef0714284088f86756dcb28c9f2c0347780 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 10:21:49 +0000
-Subject: [PATCH 3/4] =?UTF-8?q?Bot:=20respeta=20=C2=ABAgente=C2=BB=20desti?=
+Subject: [PATCH 3/5] =?UTF-8?q?Bot:=20respeta=20=C2=ABAgente=C2=BB=20desti?=
  =?UTF-8?q?ldado=20y=20contesta=20lo=20que=20entr=C3=B3=20durante=20una=20?=
  =?UTF-8?q?pausa=20larga?=
 MIME-Version: 1.0
@@ -1741,7 +1741,7 @@ index 4cc34f3a..07eb2d03 100644
        after.ai_replies_paused || after.outbound_automations_paused
          ? "Pausa general activa por decisión desde el panel."
 diff --git a/src/lib/ai-agent/agent.ts b/src/lib/ai-agent/agent.ts
-index a808ffd3..97e54b7f 100644
+index 54121db9..04a7fb92 100644
 --- a/src/lib/ai-agent/agent.ts
 +++ b/src/lib/ai-agent/agent.ts
 @@ -27,6 +27,7 @@ import { analyzeLead } from "@/lib/marketing/analysis";
@@ -1761,7 +1761,7 @@ index a808ffd3..97e54b7f 100644
  import { esPostergaFirme, instruccionUltimaRespuesta } from "@/lib/agentes/plantillas-en-historial";
  import { motivoParaNoResponder, pareceContestador, TEXTO_SILENCIO_ANTE_CONTESTADOR, TEXTO_SIN_RESPUESTA } from "@/lib/agentes/automaticos";
  import { bloqueFichaNegocio, leerFichaNegocio } from "@/lib/agentes/ficha-negocio";
-@@ -359,6 +360,15 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { d
+@@ -375,6 +376,15 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { d
    const bloqueo = await contactBlockReason(contact.id);
    if (bloqueo && (bloqueo.minorReported || !bloqueo.detentionId)) return;
  
@@ -1777,7 +1777,7 @@ index a808ffd3..97e54b7f 100644
    // ¿Viene de una campaña? Se busca en campaign_contacts por contact_id (no
    // por contacts.campaign_id, que solo queda seteado en el flujo viejo de
    // importación directa a una campaña) la más reciente en la que participó.
-@@ -974,7 +984,6 @@ async function captacionSinRegistrar(ctx: ToolContext) {
+@@ -990,7 +1000,6 @@ async function captacionSinRegistrar(ctx: ToolContext) {
  }
  
  /** La baja que se lee en el mensaje, con los mismos datos que usa el descarte automático. */
@@ -1786,10 +1786,10 @@ index a808ffd3..97e54b7f 100644
  const INSTRUCCION_RESPUESTA: Record<string, string> = {
    disculpa_breve: "Respondé solo una disculpa breve y cordial, sin insistir ni ofrecer nada más.",
 diff --git a/src/lib/ai-agent/espera.ts b/src/lib/ai-agent/espera.ts
-index 1c8a14c7..0e789dc7 100644
+index 7821ade0..7802a4b0 100644
 --- a/src/lib/ai-agent/espera.ts
 +++ b/src/lib/ai-agent/espera.ts
-@@ -40,6 +40,16 @@ export function ultimoQueCuenta<T extends MensajeDelChat>(delMasNuevo: T[]): T |
+@@ -58,6 +58,16 @@ export function ultimoQueCuenta<T extends MensajeDelChat>(delMasNuevo: T[]): T |
    return delMasNuevo.find((m) => !noCambiaLaEspera(m)) ?? null;
  }
  
@@ -2167,7 +2167,7 @@ index 568440b3..d33b7173 100644
    chat_tomado: "Una persona tomó la conversación: la IA no responde",
    no_legible: "El mensaje no es legible para el agente (audio, imagen o archivo): queda para una persona",
 diff --git a/src/lib/inbound.ts b/src/lib/inbound.ts
-index 63b29cc4..5ab3cea7 100644
+index 8d4ae651..89506fe9 100644
 --- a/src/lib/inbound.ts
 +++ b/src/lib/inbound.ts
 @@ -30,7 +30,8 @@ import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
@@ -2180,7 +2180,7 @@ index 63b29cc4..5ab3cea7 100644
  import { audioDeAdjunto, transcribirEntrante, type AudioCrudo } from "@/lib/audios/transcribir";
  
  export interface InboundResult {
-@@ -617,6 +618,20 @@ async function afterInboundSaved({
+@@ -621,6 +622,20 @@ async function afterInboundSaved({
      }
    }
  
@@ -2201,7 +2201,7 @@ index 63b29cc4..5ab3cea7 100644
    // 4) Respuesta automática según el origen «respuesta a un entrante»: 24 h
    //    si el perfil la habilitó, el agente está activo, no hay pausa y el
    //    chat no está tomado; si no, el horario general (parche 2.0, 6.3).
-@@ -774,18 +789,25 @@ async function frenarLlamadaDeCaptado({ contactId, opportunityId, baja, now }: {
+@@ -780,18 +795,25 @@ async function frenarLlamadaDeCaptado({ contactId, opportunityId, baja, now }: {
  /**
   * Reserva del pedido de texto (una vez cada 30 min) con comparación y
   * reemplazo: si dos audios llegan juntos, solo uno cambia la marca y envía.
@@ -2678,10 +2678,10 @@ index 00000000..b49e5dac
 2.43.0
 
 
-From 4424079c33ce3a1354fa3b53975456f0110b6a54 Mon Sep 17 00:00:00 2001
+From eb7ec3b02aa3e5bfe22e0dcae05490ce5def8b8e Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 11:35:11 +0000
-Subject: [PATCH 4/4] =?UTF-8?q?Corte=20de=20una=20l=C3=ADnea=20por=20QR:?=
+Subject: [PATCH 4/5] =?UTF-8?q?Corte=20de=20una=20l=C3=ADnea=20por=20QR:?=
  =?UTF-8?q?=20el=20chat=20vuelve=20al=20bot=20solo=20si=20alguien=20le=20v?=
  =?UTF-8?q?a=20a=20contestar?=
 MIME-Version: 1.0
@@ -3026,6 +3026,86 @@ index 9418f617..53bb16ef 100644
  test("calidad baja: si no se puede guardar, el aviso de calidad sale igual y el de caída espera", async (t) => {
    const vuelta = escenario(t, {
      guardar: { tabla: "system_settings", metodo: "POST", falla: {} },
+-- 
+2.43.0
+
+
+From 1795464b580994981bac52670dcc064f8c029299 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 11:55:08 +0000
+Subject: [PATCH 5/5] =?UTF-8?q?Contestadores:=20reconoce=20el=20men=C3=BA?=
+ =?UTF-8?q?=20corto=20que=20pide=20=C2=ABel=20n=C3=BAmero=20de=20la=20opci?=
+ =?UTF-8?q?=C3=B3n=C2=BB?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Con dos opciones no lo reconocía: el bot le agradecía a una máquina y pasaba el chat a una
+persona. Pasó hoy en Marketing. Una persona que enumera dos cosas sigue siendo una persona.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/agentes/automaticos.ts          |  8 +++++++-
+ tests/unitarias/menu-corto-2612.test.ts | 23 +++++++++++++++++++++++
+ 2 files changed, 30 insertions(+), 1 deletion(-)
+ create mode 100644 tests/unitarias/menu-corto-2612.test.ts
+
+diff --git a/src/lib/agentes/automaticos.ts b/src/lib/agentes/automaticos.ts
+index 8901e7d2..81ee1cfe 100644
+--- a/src/lib/agentes/automaticos.ts
++++ b/src/lib/agentes/automaticos.ts
+@@ -97,6 +97,12 @@ const SENALES_AUTOMATICO_1511: RegExp[] = [
+   /\bresponderemos (?:em breve|o mais breve)\b|\bmensagem automatica\b/,
+ ];
+ 
++/**
++ * 26/12: menú corto. Con dos opciones numeradas sola no alcanza (una persona también enumera), pero junto con «escribí el
++ * número de la opción» es de máquina. Caso real: el bot le agradeció a un menú y lo pasó a una persona.
++ */
++const PIDE_EL_NUMERO_DE_OPCION = /\b(?:escrib|ingres|marc|respond|envi|digit|seleccion|indic|presion|tipe|elij|eleg)\w* (?:(?:solo|solamente|unicamente|con) )?(?:el|un) numero (?:de (?:la |tu |su )?opcion|de la lista|correspondiente|que correspond)/;
++
+ /** ¿El mensaje parece un contestador automático y no una persona? Pura. */
+ export function esRespuestaAutomatica(texto: string | null | undefined): boolean {
+   const t = normalizar(texto ?? "");
+@@ -106,7 +112,7 @@ export function esRespuestaAutomatica(texto: string | null | undefined): boolean
+   if (SENALES_AUTOMATICO_1511.some((re) => re.test(t))) return true;
+   // Menú numerado: tres o más opciones en líneas que empiezan con número o emoji de número.
+   const opciones = (texto ?? "").split(/\n/).filter((l) => /^\s*(?:\d{1,2}\s*[).:\-–]|[0-9]️?⃣)/.test(l));
+-  return opciones.length >= 3;
++  return opciones.length >= 3 || (opciones.length === 2 && PIDE_EL_NUMERO_DE_OPCION.test(t));
+ }
+ 
+ /**
+diff --git a/tests/unitarias/menu-corto-2612.test.ts b/tests/unitarias/menu-corto-2612.test.ts
+new file mode 100644
+index 00000000..5c313268
+--- /dev/null
++++ b/tests/unitarias/menu-corto-2612.test.ts
+@@ -0,0 +1,23 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++import { esRespuestaAutomatica, motivoParaNoResponder } from "@/lib/agentes/automaticos";
++
++// 26/12: con un menú de dos opciones el bot agradecía como a una persona y pasaba el chat a la cola humana.
++const MENU = "Escribe solo el número de la opción, por ejemplo, si deseas continuar con la sucursal de Salta escribe: 1\n\n1️⃣ Sí\n2️⃣ Deseo otra sucursal";
++const SALUDO = `¡Hola! Bienvenido a Neumáticos Ejemplo. Te estás comunicando con la sucursal de Salta. ¿Te gustaría continuar? ${MENU}`;
++
++test("un menú de dos opciones que pide el número es un contestador", () => {
++  for (const t of [MENU, SALUDO, "Marcá el número correspondiente:\n1) Ventas\n2) Taller", "Ingrese el número de su opción\n1. Turnos\n2. Precios"]) assert.equal(esRespuestaAutomatica(t), true, t);
++  const m = (direction: string, body: string, created_at: string) => ({ direction, body, created_at, sender_type: direction === "saliente" ? "agente_ia" : "prospecto" });
++  assert.equal(motivoParaNoResponder([m("saliente", "Hola, ¿te muestro la propuesta?", "2026-12-26T11:46:03Z"), m("entrante", SALUDO, "2026-12-26T11:47:00Z")], new Date("2026-12-26T11:47:06Z")), "respuesta_automatica");
++});
++
++test("una persona que enumera o habla de un menú no es un contestador", () => {
++  for (const t of [
++    "1) sí\n2) no me queda claro",
++    "Tengo dos dudas:\n1. cuánto tarda\n2. si es por mes",
++    "Escribí el número de la opción y no me contesta nadie",
++    "te escribo el número de mi socio\n1. Juan\n2. Ana",
++    "Quiero la opción 2",
++  ]) assert.equal(esRespuestaAutomatica(t), false, t);
++});
 -- 
 2.43.0
 
