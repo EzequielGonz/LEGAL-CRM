@@ -12,13 +12,11 @@
 
 | Control | Resultado |
 |---|---|
-| Unitarias | 5.251 bien, 0 mal |
+| Unitarias | 5.263 bien, 0 mal |
 | Integración contra la base de pruebas | 485 de 485 |
 | Tipos y estilo | Sin errores ni avisos |
-| Armado de producción | Sin errores (`5547588e`) |
-| Los 25 casos, sobre el panel compilado | 25 de 25 en oscuro (1440×900, 1366×768, 390×844; algunos también en 360×640). En claro: 6, 8, 20 y 25; el 23 mira los dos temas |
-
-Los últimos tres ajustes (`presupuestos.ts`, `opportunities.ts` y `freno.ts`) son posteriores a ese armado: los cubren las unitarias y la integración.
+| Armado de producción | Sin errores (`15a5e008`) |
+| Los 25 casos, sobre el panel compilado | 25 de 25 en oscuro (1440×900, 1366×768, 390×844; algunos también en 360×640). En claro, en un armado anterior del mismo día: 6, 8, 20 y 25; el 23 mira los dos temas |
 
 Capturas con datos inventados: `capturas/computadora.webp` y `capturas/celular.webp`.
 
