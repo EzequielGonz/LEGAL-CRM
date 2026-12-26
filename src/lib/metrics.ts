@@ -5,6 +5,7 @@ import { ESPERAN_A_UNA_PERSONA } from "@/lib/definiciones/cifras";
 import { crearMemoriaCorta } from "@/lib/cifras/memoria";
 import { conEsperan, type ConteoEsperan } from "@/lib/cifras/metricas-esperan";
 import { turnoDeCifras } from "@/lib/cifras/turnos";
+import { esFallaDeBase } from "@/lib/base/resultado";
 
 /**
  * Cifras del perfil (bloque 1.5): un solo cálculo en la base
@@ -94,7 +95,8 @@ async function leerConCache(rubroId: string): Promise<ProfileMetrics> {
   try {
     return await metricasEnCache(rubroId);
   } catch (e) {
-    if (e instanceof ErrorMetricas) throw e;
+    // Si falló la base, o los turnos están descansando, no se repite.
+    if (e instanceof ErrorMetricas || esFallaDeBase(e)) throw e;
     // Fuera de una petición de Next (pruebas, tareas): sin la caché de datos, con la memoria de la instancia.
     return leerProfileMetrics(rubroId);
   }

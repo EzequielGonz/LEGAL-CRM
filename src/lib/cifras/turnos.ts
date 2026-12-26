@@ -1,18 +1,55 @@
+import { FallaDeBase, esFallaDeBase } from "@/lib/base/resultado";
+
 /**
  * Turnos para las cifras pesadas (26/12). La base es chica: si una pantalla le pide veinte de una vez, tardan todas y
  * se atrasa el latido, que es el que envía. Pasan de a pocas por instancia del servidor y el resto espera su turno, en
  * orden: el total tarda lo mismo o menos, porque no compiten entre ellas.
+ *
+ * Con la base llena no se insiste: si corta dos seguidas, por `descansoMs` las que esperan fallan enseguida y la pantalla
+ * dice que no pudo leer. Una lectura colgada suelta su lugar a los `maximoMs` (la base ya la cortó a los 8 s).
+ * Solo para mostrar cifras: nunca para un tope, un freno o un envío.
  */
-export function crearTurnos(aLaVez: number) {
+const SIN_RESPUESTA = "sin_respuesta";
+const BASE_LLENA = ["57014", "PGRST003", SIN_RESPUESTA];
+const SEGUIDAS_PARA_DESCANSAR = 2;
+
+const codigoDe = (e: unknown) => (esFallaDeBase(e) ? e.codigo : (e as { code?: string } | null | undefined)?.code);
+
+export function crearTurnos(aLaVez: number, { descansoMs = 10_000, maximoMs = 12_000, ahora = Date.now }: { descansoMs?: number; maximoMs?: number; ahora?: () => number } = {}) {
   let corriendo = 0;
+  let seguidas = 0;
+  let descansaHasta = 0;
   const cola: (() => void)[] = [];
+
+  /** Cuenta los cortes seguidos por base llena, vengan lanzados o en `error` (así contesta Supabase). */
+  const anotarResultado = (falla: unknown) => {
+    if (!BASE_LLENA.includes(codigoDe(falla) ?? "")) {
+      if (!falla) seguidas = 0;
+      return;
+    }
+    if (++seguidas < SEGUIDAS_PARA_DESCANSAR) return;
+    seguidas = 0;
+    descansaHasta = ahora() + descansoMs;
+  };
+
   return async function conTurno<T>(hacer: () => PromiseLike<T>): Promise<T> {
     if (corriendo < aLaVez) corriendo++;
     // Quien termina le pasa su lugar al que sigue: por eso acá no se suma.
     else await new Promise<void>((pasar) => cola.push(pasar));
+    let reloj: ReturnType<typeof setTimeout> | undefined;
     try {
-      return await hacer();
+      if (ahora() < descansaHasta) throw new FallaDeBase("leer cifras de pantalla", { message: "la base está ocupada, se vuelve a pedir en unos segundos" });
+      const limite = new Promise<never>((_, falla) => {
+        reloj = setTimeout(() => falla(new FallaDeBase("leer cifras de pantalla", { code: SIN_RESPUESTA, message: "la base no contestó a tiempo" })), maximoMs);
+      });
+      const r = await Promise.race([hacer(), limite]);
+      anotarResultado((r as { error?: unknown } | null | undefined)?.error);
+      return r;
+    } catch (e) {
+      anotarResultado(e);
+      throw e;
     } finally {
+      clearTimeout(reloj);
       const sigue = cola.shift();
       if (sigue) sigue();
       else corriendo--;
