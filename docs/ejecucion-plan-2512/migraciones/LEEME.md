@@ -10,6 +10,7 @@ Acá van las migraciones nuevas (0720 en adelante) **hasta que el dueño dé el 
 | Migración | En la base real |
 | --- | --- |
 | 0720 a 0723 | Sin aplicar |
+| 0746 (va después de la 0721) | Sin aplicar |
 | 0724 | **Aplicada el 26/12 06:01** (orden 50). El archivo se queda acá para no crear una base de prueba paga |
 | 0734 | **Aplicada el 26/12 06:44** (orden 54). El archivo se queda acá por lo mismo |
 

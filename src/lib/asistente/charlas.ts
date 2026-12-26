@@ -1,4 +1,7 @@
 import { SLUGS_PERFIL, type SlugPerfil } from "@/lib/marca";
+import { taparDatosPersonales } from "@/lib/bandeja-claude";
+import { ESFUERZOS } from "@/lib/claude/modelos";
+import { taparClaves } from "@/lib/seguridad/claves";
 
 /**
  * Charlas guardadas del asistente (20/11, pedido de la Bandeja para Claude).
@@ -19,7 +22,8 @@ export const CHARLAS_EN_LISTA = 30;
 /** Tope del cuerpo de cada pedido de guardado (bytes). */
 export const MAX_CUERPO = 4_500_000;
 
-export type AmbitoCharla = { ambito: "general"; perfil: null } | { ambito: "laboratorio"; perfil: SlugPerfil };
+/** «perfil»: Jarvis dentro de un negocio (26/12, migración 0746). */
+export type AmbitoCharla = { ambito: "general"; perfil: null } | { ambito: "laboratorio" | "perfil"; perfil: SlugPerfil };
 
 export interface MensajeGuardado {
   rol: "usuario" | "asistente";
@@ -38,8 +42,48 @@ export function ambitoDe(perfil: unknown): AmbitoCharla | { error: string } {
   return { error: "Perfil no válido." };
 }
 
+const UUIDS = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/gi;
+
+/** Claves y datos de contacto fuera de lo que se guarda. Los identificadores quedan: tienen forma de número largo. */
+export function taparTexto(texto: string): string {
+  return taparClaves(texto)
+    .split(UUIDS)
+    .map((parte, i) => (i % 2 ? parte : taparDatosPersonales(parte)))
+    .join("");
+}
+
+export function taparProfundo<T>(v: T, prof = 0): T {
+  if (typeof v === "string") return taparTexto(v) as unknown as T;
+  if (prof > 8 || v === null || typeof v !== "object") return v;
+  if (Array.isArray(v)) return v.map((x) => taparProfundo(x, prof + 1)) as unknown as T;
+  return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, taparProfundo(x, prof + 1)])) as T;
+}
+
+/**
+ * Ajustes de una charla con los nombres de columna de la 0746. Solo lo que vino y es válido; lo demás se ignora y la
+ * charla queda como estaba.
+ */
+export function sanearAjustes(v: unknown): Record<string, string | boolean | null> {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const r: Record<string, string | boolean | null> = {};
+  const texto = (clave: string, max: number, limpiar = (t: string) => t) => {
+    const x = o[clave];
+    if (x === null || x === "") r[clave] = null;
+    else if (typeof x === "string") r[clave] = limpiar(x.trim()).slice(0, max) || null;
+  };
+  texto("modelo", 100);
+  texto("estilo", 40);
+  texto("instrucciones", 4000, taparTexto);
+  if (o.esfuerzo === null || o.esfuerzo === "") r.esfuerzo = null;
+  else if ((ESFUERZOS as readonly unknown[]).includes(o.esfuerzo)) r.esfuerzo = o.esfuerzo as string;
+  const web = o.busquedaWeb ?? o.busqueda_web;
+  if (typeof web === "boolean") r.busqueda_web = web;
+  if (typeof o.conexiones === "boolean") r.conexiones = o.conexiones;
+  return r;
+}
+
 /** Solo enlaces internos del panel («/algo»), nunca a otros sitios. */
-function enlacesSeguros(v: unknown): MensajeGuardado["enlaces"] {
+export function enlacesSeguros(v: unknown): MensajeGuardado["enlaces"] {
   if (!Array.isArray(v)) return [];
   return v
     .filter((e) => e && typeof e.href === "string" && typeof e.texto === "string" && /^\/(?!\/)[^\s\\]*$/.test(e.href) && !e.href.startsWith("/api/") && e.href.length <= 300 && e.texto.trim())
@@ -48,7 +92,7 @@ function enlacesSeguros(v: unknown): MensajeGuardado["enlaces"] {
 }
 
 /** Propuestas como se mostraron: tienen que tener id de propuesta y entrar en el tope de tamaño. */
-function propuestasSeguras(v: unknown): Record<string, unknown>[] {
+export function propuestasSeguras(v: unknown): Record<string, unknown>[] {
   if (!Array.isArray(v)) return [];
   const validas = v
     .filter((p) => p && typeof p === "object" && esIdCharla((p as any).id) && typeof (p as any).tipo === "string")
