@@ -23,6 +23,7 @@ import { etapaDe, ETIQUETA_ETAPA } from "@/lib/oficina/reglas";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { taparClavesProfundo } from "@/lib/seguridad/claves";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { perfilDeRubroId, perfilQuePide, rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -30,15 +31,25 @@ export const maxDuration = 30;
 const CAMBIO = "Ese pendiente ya cambió: actualizá la pantalla.";
 const SIN_0690 = "Todavía falta activar los pendientes del Cerebro (migración 0690). Avisale a Claude.";
 
+/**
+ * Cada rubro separado (25/12): la pantalla del Cerebro junta los cuatro y no dice un perfil. Cuando el pedido
+ * sí lo dice, entra solo lo de ese perfil y lo general (sin rubro).
+ */
+function delPerfilQuePide(request: Request) {
+  const pide = perfilQuePide(request);
+  return (x: { rubro_id: string | null }) => !pide || !x.rubro_id || perfilDeRubroId(x.rubro_id) === pide;
+}
+
 /** Pendientes del Cerebro (base) y lo que Claude tiene abierto en la Oficina. */
 export async function GET(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   const [pendientes, tareas] = await Promise.all([leerPendientes(), leerTareasAbiertas()]);
+  const visible = delPerfilQuePide(request);
   return NextResponse.json({
     disponible: pendientes.disponible,
-    items: pendientes.items,
-    claude: tareas.map((t) => ({ id: t.id, titulo: t.titulo, rubro_id: t.rubro_id, etapa: ETIQUETA_ETAPA[etapaDe(t)] })),
+    items: pendientes.items.filter(visible),
+    claude: tareas.filter(visible).map((t) => ({ id: t.id, titulo: t.titulo, rubro_id: t.rubro_id, etapa: ETIQUETA_ETAPA[etapaDe(t)] })),
   });
 }
 
@@ -48,6 +59,9 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response;
   const v = validarNuevoPendiente(await request.json().catch(() => ({})));
   if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
+  // Acá el `perfil` del cuerpo es de quién es el pendiente: desde dónde se pide sale de la página y la dirección.
+  const ajeno = rechazoDeOtroPerfil(request, { rubroId: v.valor.rubro_id });
+  if (ajeno) return ajeno;
   const { data, error } = await createAdminClient().from("cerebro_pendientes" as any).insert({ ...v.valor, origen: "panel" }).select(COLUMNAS_SQL_PENDIENTE).single();
   if (error) {
     const falta = /does not exist|relation|schema cache/i.test(error.message);
@@ -69,7 +83,8 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
-  const v = validarAccion(await request.json().catch(() => ({})));
+  const cuerpo = await request.json().catch(() => ({}));
+  const v = validarAccion(cuerpo);
   if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
   const freno = v.valor.accion === "delegar" ? respuestaDiferidoFrenado("delegar en la Oficina") : null;
   if (freno) return freno;
@@ -81,6 +96,10 @@ export async function PATCH(request: Request) {
   }
   const p = filaAPendiente(fila);
   if (!p) return NextResponse.json({ error: "Pendiente no encontrado." }, { status: 404 });
+  // El pendiente y, al delegar, los rubros de destino tienen que ser del perfil que pide.
+  const destinos = v.valor.alcance?.tipo === "rubros" ? v.valor.alcance.rubros : [];
+  const ajeno = rechazoDeOtroPerfil(request, [{ rubroId: p.rubro_id }, ...destinos.map((perfil) => ({ perfil }))], cuerpo);
+  if (ajeno) return ajeno;
   if (!accionPermitida(p.estado, v.valor.accion)) return NextResponse.json({ error: CAMBIO }, { status: 409 });
 
   // Rubros separados: un pendiente de un rubro solo se delega a ese rubro.

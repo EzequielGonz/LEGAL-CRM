@@ -110,7 +110,8 @@ async function sinComparacionGeneral() {
 // Resumen
 // ---------------------------------------------------------------------------
 
-export async function resumenLaboratorio() {
+/** Con `soloPerfil`, solo lo de ese rubro (y lo común a todos): versiones, pruebas, aplicaciones y sus cuentas. */
+export async function resumenLaboratorio(soloPerfil: Rubro | null = null) {
   const s = createAdminClient();
   const [vers, lab, asig, conteo, pruebas, apl, prov, exp] = await Promise.all([
     s.from("bot_knowledge_versions" as any).select("version, nombre, descripcion, created_at").order("version"),
@@ -124,12 +125,14 @@ export async function resumenLaboratorio() {
   ]);
   for (const r of [vers, lab, asig, conteo, pruebas, apl, prov]) if (r.error) throw r.error;
   const ahora = new Date();
-  const asignaciones = ((asig.data as any[]) ?? []) as { rubro: Rubro; version: number; comparar_con: number | null; porcentaje: number; desde: string }[];
-  const listaPruebas = ((pruebas.data as any[]) ?? []).map((p) => ({ ...p, campana: p.campaigns?.name ?? "Campaña", vigente: pruebaVigente(p, ahora) }));
+  const delPerfil = (x: { rubro?: unknown }) => !soloPerfil || x.rubro === soloPerfil;
+  const asignaciones = (((asig.data as any[]) ?? []) as { rubro: Rubro; version: number; comparar_con: number | null; porcentaje: number; desde: string }[]).filter(delPerfil);
+  const listaPruebas = ((pruebas.data as any[]) ?? []).filter(delPerfil).map((p) => ({ ...p, campana: p.campaigns?.name ?? "Campaña", vigente: pruebaVigente(p, ahora) }));
   const vigentes = listaPruebas.filter((p) => p.vigente);
   const porVersion = new Map<number, any>(((lab.data as any[]) ?? []).map((v) => [v.version, v]));
-  const items = (conteo.data as any[]) ?? [];
-  const versiones = ((vers.data as any[]) ?? []).map((v) => {
+  const items = ((conteo.data as any[]) ?? []).filter((i) => delPerfil(i) || i.rubro === "comun" || i.rubro == null);
+  const suyas = ((vers.data as any[]) ?? []).filter((v) => !soloPerfil || ((porVersion.get(v.version)?.rubros ?? RUBROS) as Rubro[]).includes(soloPerfil));
+  const versiones = suyas.map((v) => {
     const l = porVersion.get(v.version) ?? null;
     const propios = items.filter((i) => i.version === v.version && i.activo);
     return {
@@ -148,7 +151,7 @@ export async function resumenLaboratorio() {
       estado: estadoVersion(v.version, { archivada: !!l?.archived_at, asignaciones, pruebasVigentes: vigentes }),
     };
   });
-  const aplicaciones = ((apl.data as any[]) ?? []).map((a) => ({
+  const aplicaciones = ((apl.data as any[]) ?? []).filter(delPerfil).map((a) => ({
     id: a.id,
     tipo: a.tipo,
     rubro: a.rubro,
