@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cierreClaroDe, descarteDe } from "@/lib/hoy/descartes";
+import { cierreClaroDe, cierreDeTanda, descarteDe } from "@/lib/hoy/descartes";
 
 const CIERRAN = [
   "Hola no gracias ya tengo abogado",
@@ -140,4 +140,30 @@ test("tener obra social no cierra a nadie: es lo que contesta quien se quiere ca
 
 test("dejarlo para después no es un «no»", () => {
   for (const t of ["ahora no, más tarde", "ahora no, a la noche", "por ahora no, en unos días", "no gracias, más tarde", "no quiero más esto", "ya se arregló el auto"]) assert.equal(cierreClaroDe(t), null, t);
+});
+
+// 26/12: con la regla del 25, «por ahora no» cerraba como desinterés a quien contestaba «¿ya tenés abogado?», y «no tengo
+// abogado» se leía como «tengo abogado» desde antes: el bot se despedía de alguien que justo buscaba uno.
+test("«por ahora no» y «no tengo abogado» no cierran ni se muestran como descarte", () => {
+  for (const t of [
+    "Por ahora no", "No, por ahora no", "Hola, por ahora no", "Por el momento no", "Buenas tardes, por el momento no", "Ahora no", "Ahora no, gracias", "Por el momento no, gracias",
+    "No tengo abogado", "No, no tengo abogado", "Hola, no tengo abogado", "No tenemos abogado", "Todavía no contraté un abogado", "no tengo abogado gracias", "no tengo ningún abogado", "No estoy con abogado",
+    "No contraté a nadie todavía", "No tengo obra social", "No tengo prepaga", "Sin obra social", "No es número equivocado", "No está equivocado",
+  ]) assert.equal(descarteDe(t), null, t);
+});
+
+test("lo que sí es un no sigue cerrando aunque diga «ahora» o empiece con «no»", () => {
+  for (const [t, motivo] of [
+    ["Por ahora no me interesa", "desinteres"], ["No me interesa por ahora", "desinteres"], ["Por ahora no gracias", "desinteres"], ["Gracias pero no", "desinteres"],
+    ["No, tengo abogado", "abogado_existente"], ["No, ya tengo abogado", "abogado_existente"], ["No tengo interés, ya tengo abogado", "abogado_existente"],
+  ] as const) assert.equal(cierreClaroDe(t)?.motivoAtencion, motivo, t);
+  assert.equal(cierreDeTanda(["No me interesa", "por ahora no"])?.motivoAtencion, "desinteres");
+});
+
+test("«no me escriban más, ya tengo abogado» es una baja: queda registrada, no solo cerrada", () => {
+  for (const t of ["No me escriban más, ya tengo abogado", "No me escriban, ya cobré", "No me llamen, ya lo resolví", "Ya contraté un estudio, no me contacten"]) {
+    assert.deepEqual([cierreClaroDe(t)?.tipo, cierreClaroDe(t)?.detencion], ["baja", "no_contacto"], t);
+  }
+  // Cuenta que no lo llamaron: no pide que no le escriban.
+  assert.notEqual(cierreClaroDe("No me llamaron, ya tengo abogado")?.tipo, "baja");
 });

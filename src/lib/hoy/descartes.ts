@@ -27,7 +27,7 @@ const REGLAS: { clave: Descarte["clave"]; etiqueta: string; patron: RegExp }[] =
     patron: /\b(?:ya (?:tengo|tenemos|estoy con|contrate|consegui)|contrate) (?:a )?(?:un |una |mi |otro |otra )?(?:abogad[oa]s?|estudio|asesor[a]?|gestor[a]?|agencia|concesionari[ao]|prepaga|obra social|cobertura|alguien|quien)\b|\b(?:tengo|tenemos|estoy con) (?:un |una |mi |otro |otra )?(?:abogad[oa]s?|prepaga|obra social|cobertura)\b/,
   },
   { clave: "ya_resuelto", etiqueta: "Ya lo resolvió", patron: /\b(?:ya (?:esta|fue|quedo|se) (?:todo )?(?:resuelto|solucionado|soluciono|cerrado|arreglado|arreglo|resolvio)|ya (?:lo |la )?(?:resolvi|resolvimos|solucione|solucionamos|cerre|arregle|arreglamos)|ya (?:lo |la )cobre|caso (?:ya )?(?:esta )?(?:resuelto|cerrado)|ya cobre|ya me pagaron|ya (?:lo |me )?compre)\b/ },
-  { clave: "no_interesa", etiqueta: "No le interesa", patron: /\bno me interesan?(?: (?:hacer )?nada)?\b|\bno estoy interesad[oa]\b|\bno (?:muchas )?gracias\b|^no$|^(?:ya )?no quiero(?: (?:mas )?nada)?(?: (?:muchas )?gracias)?$|\bpor (?:ahora|el momento) no\b|\b(?:ahora|gracias pero) no\b/ },
+  { clave: "no_interesa", etiqueta: "No le interesa", patron: /\bno me interesan?(?: (?:hacer )?nada)?\b|\bno estoy interesad[oa]\b|\bno (?:muchas )?gracias\b|^no$|^(?:ya )?no quiero(?: (?:mas )?nada)?(?: (?:muchas )?gracias)?$|\bpor (?:ahora|el momento) no\b(?! me\b)|\b(?:ahora|gracias pero) no\b(?! me\b)/ },
 ];
 
 /**
@@ -43,8 +43,24 @@ const ACOMPANA =
 /** «Ya compré el auto». «Ya se arregló el auto» puede ser la novedad de un choque. */
 const EL_AUTO = /\b(?:el |un |mi |otro |una |la )?(?:auto|coche|vehiculo|camioneta|moto|cero|0 ?km)\b/g;
 
+/**
+ * «Por ahora no» suelto no es un «no me interesa» (26/12): contesta «¿ya tenés abogado?» o es un «después», y cerrarlo perdía
+ * a quien justo buscaba uno.
+ */
+const POR_AHORA_NO =
+  /^(?:(?:hola|holis|buen(?:as?|os)?(?: (?:dias?|tardes?|noches?))?|ok|bueno|dale|no|nop) )*(?:(?:por )?ahora no|(?:ahora|por el momento) no(?: (?:muchas )?gracias)?)$/;
+
+/** «No tengo abogado» es lo contrario de «ya tengo abogado» (26/12). «No, tengo abogado» sí cierra: se mira cada parte. */
+const NO_TIENE =
+  /\b(?:no|nunca|ni|tampoco|sin) (?:tengo|tenemos|estoy con|contrate|consegui) (?:a )?(?:un |una |ningun |ninguna |mi |otro |otra )?(?:abogad|estudio|asesor|gestor|agencia|concesionari|prepaga|obra social|cobertura|alguien|quien|nadie)|\bno (?:es|esta|soy) (?:un |el )?(?:numero )?equivocad|\bno (?:me|se|te) equivo/;
+
+/** «No me escriban más, ya tengo abogado»: además de cerrar, pide que no le escriban. */
+const QUE_NO_LE_ESCRIBAN = /\bno me (?:llam(?:en|es?)|contact(?:en|es?)|escrib(?:an|as?))\b/;
+
+const enPartes = (dicho: string) => dicho.split(/[.,;:!\n]+| y /i);
+
 function soloCierra(dicho: string, clave: Descarte["clave"]): boolean {
-  return dicho.split(/[.,;:!\n]+| y /i).every((parte) => {
+  return enPartes(dicho).every((parte) => {
     const t = normalizar(parte);
     const sinCierre = t.replace(FRASES_DE_CIERRE, " ");
     // El acompañamiento vale pegado al cierre. A «no soy yo» y a «no me interesa» no se les suma nada: «no me interesa el
@@ -54,15 +70,19 @@ function soloCierra(dicho: string, clave: Descarte["clave"]): boolean {
   });
 }
 
+const BAJA: Descarte = { clave: "no_escribir", etiqueta: "Pidió que no le escriban" };
+
 /** Motivo de descarte del último mensaje de la persona, o null si no es un descarte claro. */
 export function descarteDe(texto: string | null | undefined): Descarte | null {
-  if (pideBaja(texto)) return { clave: "no_escribir", etiqueta: "Pidió que no le escriban" };
+  if (pideBaja(texto)) return { ...BAJA };
   const dicho = loQueDijo(texto);
   const t = normalizar(dicho);
   // Una pregunta o un «pero» indican que la charla sigue: no es descarte.
   if (!t || t.length > 160 || dicho.includes("?") || /\b(?:(?<!agradezco )pero(?! no\b| gracias)|aunque|cuanto|como seria|quisiera|me interesa saber)\b/.test(t)) return null;
-  for (const r of REGLAS) if (r.patron.test(t)) return soloCierra(dicho, r.clave) ? { clave: r.clave, etiqueta: r.etiqueta } : null;
-  return null;
+  if (POR_AHORA_NO.test(t) || enPartes(dicho).some((parte) => NO_TIENE.test(normalizar(parte)))) return null;
+  const r = REGLAS.find((regla) => regla.patron.test(t));
+  if (!r || !soloCierra(dicho, r.clave)) return null;
+  return QUE_NO_LE_ESCRIBAN.test(t) ? { ...BAJA } : { clave: r.clave, etiqueta: r.etiqueta };
 }
 
 /**
