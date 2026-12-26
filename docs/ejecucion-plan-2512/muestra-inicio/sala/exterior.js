@@ -149,6 +149,29 @@ window.mejorarExterior = function mejorarExterior({ THREE: T, scene, renderer })
       }
     }
   });
+  // Las mismas fachadas de día: revoque claro, vidrio que refleja el cielo y cortinas a medio correr.
+  let sd=77;const azar=()=>(sd=(sd*16807)%2147483647)/2147483647;
+  const atlasDia=canvasTexture(1024,512,(ctx)=>{
+    for(let cell=0;cell<8;cell++) {
+      const left=cell*128, floors=15+(cell%4)*4, columns=cell%4===1?4:6+cell%3;
+      ctx.fillStyle=['#a9b3b8','#c3b8a6','#8f9ea8','#b4a08d','#bcc2c1','#9aa6ab','#cbbfa9','#a3aeb4'][cell];ctx.fillRect(left,0,128,512);
+      for(let i=0;i<260;i++){ctx.fillStyle=azar()<.5?'rgba(255,255,255,.05)':'rgba(40,46,52,.05)';ctx.fillRect(left+azar()*128,azar()*512,1+azar()*5,4+azar()*26)}
+      for(let row=0;row<floors;row++) {
+        const y=Math.floor(row*512/floors), rh=Math.floor(512/floors);
+        ctx.fillStyle='rgba(38,44,52,.4)';ctx.fillRect(left,y,128,2);ctx.fillStyle='rgba(255,250,238,.3)';ctx.fillRect(left,y+2,128,1);
+        for(let col=0;col<columns;col++) {
+          const x=left+col*128/columns+2, cw=128/columns-3;
+          ctx.fillStyle='#4d5a64';ctx.fillRect(x-1,y+3,cw+2,rh-4);
+          const g=ctx.createLinearGradient(0,y+4,0,y+rh-3),n=azar();
+          g.addColorStop(0,n<.2?'#a9c6d8':'#7b9db4');g.addColorStop(1,n<.2?'#6d8da4':'#46647b');
+          ctx.fillStyle=g;ctx.fillRect(x+1,y+5,cw-2,rh-8);
+          ctx.fillStyle='rgba(18,28,38,.45)';ctx.fillRect(x+1,y+5,cw-2,2);
+          if(azar()<.34){ctx.fillStyle='rgba(226,218,202,.6)';ctx.fillRect(x+1,y+6,cw-2,2+azar()*rh*.4);}
+          ctx.fillStyle='rgba(255,252,244,.4)';ctx.fillRect(x-1,y+rh-2,cw+2,1);
+        }
+      }
+    }
+  });
   const lightBearings=[];
   const liveWindows=[];
   function building(x,z,width,depth,height,angle,index) {
@@ -218,7 +241,8 @@ window.mejorarExterior = function mejorarExterior({ THREE: T, scene, renderer })
   facades.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));
   facades.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   facades.setIndex(indices);
-  add(facades,basic(0xffffff,{map:atlas,vertexColors:true,side:T.DoubleSide}));
+  const fachada=basic(0xffffff,{map:atlas,vertexColors:true,side:T.DoubleSide});
+  fachada.userData={noche:atlas,dia:atlasDia};add(facades,fachada);
 
   const clock={value:0};
   const reflectionTexture=canvasTexture(1024,8,(ctx,w,h)=>{

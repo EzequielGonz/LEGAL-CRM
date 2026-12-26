@@ -407,7 +407,7 @@ window.mejorarInterior = function ({ THREE: T, scene, renderer, camera }) {
   }
   const stoneware=finish(mat(0),0xd9c7ac,surface(256,128,(u,v)=>180+44*Math.sin(54*u*turn)+10*field(u,v,16,8)),.44,.0039)
   for(const o of scene.children)if(o.material===plaster&&o.geometry?.type==='CylinderGeometry')o.material=stoneware
-  for(const [x,z,s] of [[-5.89,-3.05,1.17],[-1.26,-3.63,.92],[3.67,-3.01,.72],[5.53,2.66,1.25],[-4.21,3.24,.98]]){
+  for(const [x,z,s] of [[-5.89,-3.05,1.17],[-1.26,-3.63,.92],[3.67,-3.01,.72],[6.35,2.3,1.25],[-4.21,3.24,.98]]){
     const planter=group(x,0,z,details);planter.scale.setScalar(s)
     cyl(0,.024,0,.31,.045,bronze,planter,1.016)
     torus(0,.549,0,.374,.007,brass,planter)

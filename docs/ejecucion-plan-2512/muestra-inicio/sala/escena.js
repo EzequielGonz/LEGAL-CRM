@@ -132,7 +132,7 @@ function plant(x,y,z,s,p=scene,tall=false){
  for(let j=0;j<(tall?14:4);j++){let q=j*2.4,rad=tall?.23+rnd()*.39:.19,f=.68+.31*rnd(),tip=[xx*f+rad*cos(q),h*f+.1,zz*f+rad*sin(q)]
  line(trunk.geometry.parameters.path.getPoint(.56+(f-.68)*.92).toArray(),tip,.009,darkOak,pot,.55)
  for(let k=0;k<(tall?6:4);k++){let scale=tall?.19+rnd()*.18:.37+rnd()*.35,leaf=mesh(leafG,plantCols[Math.floor(rnd()*5)],...tip,pot);leaf.rotation.order='YXZ';leaf.rotation.set(.4+rnd()*1.57,k*2.4+j,rnd()*.6);leaf.scale.set(scale*(tall?1.08:1.33),scale,scale)}}}}
-plant(-5.89,0,-3.05,1.17,scene,true);plant(-1.26,0,-3.63,.92);plant(3.67,0,-3.01,.72);plant(5.53,0,2.66,1.25,scene,true);plant(-4.21,0,3.24,.98)
+plant(-5.89,0,-3.05,1.17,scene,true);plant(-1.26,0,-3.63,.92);plant(3.67,0,-3.01,.72);plant(6.35,0,2.3,1.25,scene,true);plant(-4.21,0,3.24,.98)
 const tapetes=[0x24406e,0xb4541f,0x1f6a55,0x767f86].map(c=>textured(c,fabricTex,.85,.006))
 const faces=[],gestures=[],armAngles=[-.144,.18,-.12,.09]
 function loft(rows,m,p){let positions=[],uv=[],idx=[],n=24

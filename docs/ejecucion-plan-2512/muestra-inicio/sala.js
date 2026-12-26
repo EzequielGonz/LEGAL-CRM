@@ -33,7 +33,8 @@ window.armarSala=function(animExterior,animInterior){
     const sube=(a,b)=>{const u=Math.min(1,Math.max(0,(hr-a)/(b-a)));return u*u*(3-2*u)};
     const d=sube(5.6,7.6)*(1-sube(18.6,20.6)),c=Math.min(1,Math.max(0,1-Math.abs(hr-6.6)/1.3)+Math.max(0,1-Math.abs(hr-19.6)/1.4));
     dia={d,c};outside.material.map=d+c>.02?cieloDe(d,c):cieloNoche;outside.material.needsUpdate=true;
-    const f=new T.Color(1,1,1).lerp(new T.Color(2.5,2.45,2.4),d).lerp(new T.Color(1.75,1.35,1.2),c*.6);afueraM.forEach(m=>m.color.copy(f));
+    const f=new T.Color(1,1,1).lerp(new T.Color(1.85,1.82,1.78),d).lerp(new T.Color(1.75,1.35,1.2),c*.6);afueraM.forEach(m=>{const u=m.userData;m.color.copy(f);
+      if(u.dia){m.map=d>.45?u.dia:u.noche;if(d>.45)m.color.setRGB(1.02,1,.97).lerp(new T.Color(1.02,.78,.66),c*.7)}});
     agua.uniforms.uDia.value=Math.max(d,c*.75);agua.uniforms.uTono.value.set(.13+.12*c,.25,.35-.06*c);
     key.color.setHex(0x91bfff).lerp(new T.Color(0xffe3bd),d).lerp(new T.Color(0xffa766),c*.8);
     muelle.traverse(o=>{if(o.userData.farol)o.visible=d<.6});pendiente=true;
