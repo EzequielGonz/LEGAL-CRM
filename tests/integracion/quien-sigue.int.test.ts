@@ -6,7 +6,7 @@
 import test, { after, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { RedSimulada, SIN_PAUSA, CON_PAUSA, crearContacto, crearConversacion, db, esperarApi, fijarPausa, pedido, prepararSesionDePrueba, sql } from "./soporte/entorno";
+import { RedSimulada, SIN_PAUSA, CON_PAUSA, crearContacto, crearConversacion, db, esperarApi, fijarPausa, pedido, prepararSesionDePrueba, sql, sqlAparte } from "./soporte/entorno";
 import { runAgentTurn, usarModeloAgente } from "@/lib/ai-agent/agent";
 import { rescatarConversacion } from "@/lib/ai-agent/rescate";
 import { handleInboundMessage } from "@/lib/inbound";
@@ -584,10 +584,7 @@ test("la toma protege lo mismo que claim_manual_send: espera el candado del asis
   assert.deepEqual([gate, acuse], ["chat_pausado", "sin acuse"]);
   // Con la fila bloqueada, como la deja `claim_ai_send` mientras decide, la toma espera.
   const d = await caso({ previo: DEL_ASISTENTE });
-  const [cmd, ...args] = process.env.PRUEBAS_PSQL!.split(/\s+/);
-  const { spawn } = await import("node:child_process");
-  const candado = spawn(cmd, [...args, "-X", "-c", `begin; select id from public.conversations where id = '${d.conv}' for update; select pg_sleep(1.5); commit;`]);
-  const soltado = new Promise<number>((r) => candado.on("close", () => r(Date.now())));
+  const soltado = sqlAparte(`begin; select id from public.conversations where id = '${d.conv}' for update; select pg_sleep(1.5); commit;`).then(() => Date.now());
   await new Promise((r) => setTimeout(r, 500));
   const salio = new Promise<number>((r) => { red.alRecibirEnvio = (e) => { if (e.to === d.phone) r(Date.now()); }; });
   await mandar(d, "persona");

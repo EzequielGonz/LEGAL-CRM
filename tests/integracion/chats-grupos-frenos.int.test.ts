@@ -37,6 +37,8 @@ before(async () => {
   });
 });
 after(() => {
+  // Encendido, el agente le contesta a la persona de la prueba que siga en esta misma base.
+  sql(`update public.ai_agents set active = false where area = 'civil'; update public.rubros set inbound_24h_enabled = false where id = '${JURIDICO}'`);
   usarModeloAgente(null);
   red.restaurar();
 });
