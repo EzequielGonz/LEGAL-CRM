@@ -7,6 +7,8 @@ import { FallaDeBase, esFallaDeBase } from "@/lib/base/resultado";
  *
  * Con la base llena no se insiste: si corta dos seguidas, por `descansoMs` las que esperan fallan enseguida y la pantalla
  * dice que no pudo leer. Una lectura colgada suelta su lugar a los `maximoMs` (la base ya la cortó a los 8 s).
+ * Con `antes`, pasa primera entre las que esperan: son las cifras de un negocio, que no pueden quedar detrás de las de
+ * treinta campañas.
  * Solo para mostrar cifras: nunca para un tope, un freno o un envío.
  */
 const SIN_RESPUESTA = "sin_respuesta";
@@ -32,10 +34,10 @@ export function crearTurnos(aLaVez: number, { descansoMs = 10_000, maximoMs = 12
     descansaHasta = ahora() + descansoMs;
   };
 
-  return async function conTurno<T>(hacer: () => PromiseLike<T>): Promise<T> {
+  return async function conTurno<T>(hacer: () => PromiseLike<T>, { antes = false }: { antes?: boolean } = {}): Promise<T> {
     if (corriendo < aLaVez) corriendo++;
     // Quien termina le pasa su lugar al que sigue: por eso acá no se suma.
-    else await new Promise<void>((pasar) => cola.push(pasar));
+    else await new Promise<void>((pasar) => (antes ? cola.unshift(pasar) : cola.push(pasar)));
     let reloj: ReturnType<typeof setTimeout> | undefined;
     try {
       if (ahora() < descansaHasta) throw new FallaDeBase("leer cifras de pantalla", { message: "la base está ocupada, se vuelve a pedir en unos segundos" });
