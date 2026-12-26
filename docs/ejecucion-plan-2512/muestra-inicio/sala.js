@@ -121,7 +121,7 @@ window.armarSala=function(animExterior,animInterior){
   function ciclo(now){
     requestAnimationFrame(ciclo);
     const dt=Math.min(.12,(now-last)/1000);last=now;
-    if(!activo||document.hidden){medir=0;return}
+    if(document.hidden||(!activo&&!pendiente)){medir=0;return} // en reposo, un dato nuevo se dibuja una vez
     const acerca=(v,h,q)=>Math.abs(h-v)<.0006?h:v+(h-v)*Math.min(1,dt*q);
     const quieta=!move&&luz===luzHasta&&corrimiento===corrHasta&&bajada===bajHasta;
     if(!reduced)animTime+=dt;

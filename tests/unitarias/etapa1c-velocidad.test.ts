@@ -309,7 +309,7 @@ test("perfiles: sin tope (Resumen, teléfono) se espera la lectura entera, como 
 });
 
 test("perfiles: la pantalla y su sondeo son los que ponen el tope", () => {
-  for (const f of ["src/app/perfiles/page.tsx", "src/app/api/perfiles/estado/route.ts"]) {
+  for (const f of ["src/app/perfiles/page.tsx", "src/app/perfiles/detalle/page.tsx", "src/app/api/perfiles/estado/route.ts"]) {
     const s = readFileSync(f, "utf8");
     assert.match(s, /loadPerfiles\(rubros, \{[^}]*topeMs: TOPE_RUBRO_MS/, f);
     assert.match(s, /semanaDePerfil\(/, f);

@@ -74,6 +74,7 @@ export function MenuAcciones({ p, onPausar, modo = "pc" }: { p: PerfilStats; onP
     };
     const esc = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      e.preventDefault(); // la tecla ya se usó acá: que no cierre también lo de abajo
       setAbierto(false);
       disparador.current?.focus();
     };
