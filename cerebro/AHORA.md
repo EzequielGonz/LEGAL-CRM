@@ -5,7 +5,7 @@ actualizado: 2026-12-26
 
 # Ahora: cada frente
 
-**26/12 20:42 AR — CIERRE DEL DÍA DE ENVÍOS** (orden 56, en Velocidad; solo lectura). Campañas: 398 mensajes; llegaron 247, fallaron 130 y 21 sin confirmar. Nadie recibió dos campañas el mismo día. Meta frenó CIVIL por spam a las 08:07 (8 campañas pausadas) y a las 09:00 el Cerebro lanzó otra por la misma línea: el arreglo está en `guardado/freno-automatico-2612.patch`, **sin publicar**; sin él puede repetirse el 27/12 a las 09:00. Quedan 11 chats de Marketing esperando a una persona, 3 captados. No corrieron las revisiones de las 11:17, 12:17 y 13:17.
+**26/12 20:42 AR — CIERRE DEL DÍA DE ENVÍOS** (orden 56, en Velocidad; solo lectura). Campañas: 398 mensajes; llegaron 247, fallaron 130 y 21 sin confirmar. Nadie recibió dos campañas el mismo día. Meta frenó CIVIL por spam a las 08:07 (8 campañas pausadas) y a las 09:00 el Cerebro lanzó otra por la misma línea: el arreglo está en `guardado/freno-automatico-2612.patch`, **sin publicar**; sin él puede repetirse el lunes 28/12 a las 09:00 (el 27/12 es domingo y el Cerebro no lanza). Quedan 11 chats de Marketing esperando a una persona, 3 captados. No corrieron las revisiones de las 11:17, 12:17 y 13:17.
 
 **26/12 06:40 AR — PUBLICADAS las pantallas de velocidad.** `main` y Vercel en `0f10307b` (`dpl_4TpzNDoZeLeBxNWQmq6fAvyacufK`). Con la base ocupada cada pantalla sigue y dice «sin dato». Sin tocar la base. Volver atrás: Vercel a `dpl_BSDznoybeEUAv1jpgxMm8LpefckE`; código en `respaldo/main-20261226-0637` (`621a846d`). Falta mirarlo con campañas enviando. Los errores de las 06:38 son del cambio de tamaño de la base (cerca de un minuto sin responder), no de esta versión.
 
