@@ -412,9 +412,9 @@ html[data-jarvis="ficha"] #cc-panel-ficha { display: none; }
 :is(html[data-jarvis="columna"], html[data-jarvis="ficha"]) .jv-modo-scroll { flex: none; overflow: visible; padding: 0.75rem; }
 :is(html[data-jarvis="columna"], html[data-jarvis="ficha"]) .jv-modo-lado { flex: none; overflow: visible; padding: 0 0.75rem 0.75rem; }
 :is(html[data-jarvis="columna"], html[data-jarvis="ficha"]) .jv-modo-pie { position: sticky; bottom: 0; padding: 0.5rem 0.75rem 0.75rem; }
-:is(html[data-jarvis="columna"], html[data-jarvis="ficha"]) .jv-form2 { flex-wrap: wrap; }
-:is(html[data-jarvis="columna"], html[data-jarvis="ficha"]) .jv-form2 textarea { flex: 1 1 100%; }
-:is(html[data-jarvis="columna"], html[data-jarvis="ficha"]) .jv-form2 .jv-redondo-enviar { margin-left: auto; }
+:is(html[data-jarvis="columna"], html[data-jarvis="ficha"], html[data-jarvis="entera"]) .jv-form2 { flex-wrap: wrap; }
+:is(html[data-jarvis="columna"], html[data-jarvis="ficha"], html[data-jarvis="entera"]) .jv-form2 textarea { flex: 1 1 100%; }
+:is(html[data-jarvis="columna"], html[data-jarvis="ficha"], html[data-jarvis="entera"]) .jv-form2 .jv-redondo-enviar { margin-left: auto; }
 
 /* Celular: el alto es el visible, así el teclado no tapa «Enviar». */
 html[data-jarvis="entera"] .jv-modo { top: var(--jarvis-arriba, 0); bottom: auto; height: var(--jarvis-alto, 100dvh); }
