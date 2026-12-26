@@ -43,12 +43,6 @@ export function frenoVigente(f: FrenoSpam | null | undefined, ahora: Date): f is
   return !!f && ahora.getTime() - Date.parse(f.at) < HORAS_AVISO_SPAM * 3_600_000;
 }
 
-/** 26/12: por qué el Cerebro no arma ni lanza solo por una línea frenada. El dueño sí puede, con el aviso de la pantalla. */
-export function motivoLineaFrenada(f: FrenoSpam | null | undefined, ahora: Date): string | null {
-  if (!frenoVigente(f, ahora)) return null;
-  return `Meta limitó por spam (${CODIGO_FRENO_SPAM}) la línea ${f.label} el ${cuandoFue(new Date(f.at))}: el Cerebro no manda nada por ahí durante ${HORAS_AVISO_SPAM} horas.`;
-}
-
 /** Aviso de la pantalla al lanzar o reanudar. null si no hubo freno en las últimas 24 horas. */
 export function avisoAlReanudarPorSpam(f: FrenoSpam | null | undefined, ahora: Date): string | null {
   if (!frenoVigente(f, ahora)) return null;

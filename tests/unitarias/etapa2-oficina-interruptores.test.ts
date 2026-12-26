@@ -256,26 +256,3 @@ test("la ruta pide sesión y código: sin alguno de los dos no cambia nada", asy
 test("la empresa no puede proponer código que toque sus propios permisos", () => {
   for (const f of ["interruptores", "interruptores-servidor"]) assert.ok((RUTAS_PROTEGIDAS as readonly string[]).includes(`src/lib/oficina/empresa/${f}.ts`));
 });
-
-test("línea frenada por spam: el Cerebro no arma una campaña nueva, y si no puede leer el freno tampoco (26/12)", async (t) => {
-  callar(t);
-  const freno = (horas: number) => ({ key: "freno_spam:l", value: { at: new Date(Date.now() - horas * 3_600_000).toISOString(), label: "CIVIL", rubroId: RUBRO_IDS.juridico, pausadas: [] } });
-  const correr = async (tipo: string, regla: Omit<ReglaFetch, "tabla">) => {
-    const { pedidos } = fetchFalso(t, [
-      { tabla: "empresa_arnes_rubro", filas: [TODO] },
-      { tabla: "profile_lines", filas: [{ id: "l", label: "CIVIL", area: "civil", credential_key: "PRUEBA", rubro_id: RUBRO_IDS.juridico, active: true, use_for_campaigns: true }] },
-      { tabla: "system_settings", ...regla },
-    ]);
-    const r = await ejecutarOrdenDeCampana({ clave: "k", tipo, rubro: "juridico", lineaId: "l", cantidad: 5, aprobadaAt: AHORA.toISOString() } as any, AHORA);
-    assert.ok(!pedidos.some((p) => p.metodo !== "GET" && p.tabla === "campaigns"), tipo);
-    return r;
-  };
-  for (const tipo of ["recontactar", "lanzar_campana"]) {
-    const r = await correr(tipo, { filas: [freno(1)] });
-    assert.equal(r.estado, "rechazada");
-    assert.match(r.texto, /131048.*el Cerebro no manda nada por ahí/);
-  }
-  assert.match((await correr("recontactar", { falla: {} })).texto, /No se pudo leer si Meta frenó la línea/);
-  // Pasadas las 24 horas, este freno ya no es el motivo.
-  assert.doesNotMatch((await correr("recontactar", { filas: [freno(25)] })).texto, /131048|frenó la línea/);
-});
