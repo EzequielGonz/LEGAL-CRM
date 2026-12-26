@@ -1,5 +1,6 @@
 import { perfilActivo } from "@/lib/perfil-activo";
 import Link from "next/link";
+import { conTope } from "@/lib/cifras/memoria";
 import { Suspense } from "react";
 import { GraficoPeriodo } from "@/components/resultados/grafico-periodo";
 import { EmbudoPeriodo } from "@/components/resultados/embudo-periodo";
@@ -58,6 +59,9 @@ const VACIO: Record<ClaveResultado, string> = {
  * Quién, cuándo, de dónde vino, quién lo hizo y por qué, con la ficha y el
  * chat a un clic. Solo lectura.
  */
+/** 26/12: lo que se espera la lista antes de decir que no se pudo leer. */
+const TOPE_RESULTADOS_MS = 6_000;
+
 export default async function Pagina(
   props: { searchParams: Promise<{ perfil?: string; ver?: string; periodo?: string; pagina?: string }> }
 ) {
@@ -76,10 +80,10 @@ export default async function Pagina(
   const rango = rangoResultado(periodo);
   const href = (v: string, p: string) => `/resultados?perfil=${slug}&ver=${v}&periodo=${p}`;
   const aqui = href(ver, periodo) + (pagina > 1 ? `&pagina=${pagina}` : "");
-  const r = await leerResultados({ rubroId, areas: AREAS_DE_PERFIL[slug], ver, periodo, pagina }).catch((error: unknown) => {
+  const r = await conTope(leerResultados({ rubroId, areas: AREAS_DE_PERFIL[slug], ver, periodo, pagina }).catch((error: unknown) => {
     console.error("[resultados]", error);
     return null;
-  });
+  }), TOPE_RESULTADOS_MS, null);
   // 20/12: el aviso va dentro del marco del perfil; fuera de `.marco-panel` los tokens --e-* no existen.
   if (!r) return (
     <MarcoPerfil slug={slug}>

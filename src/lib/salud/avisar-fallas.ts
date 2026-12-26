@@ -51,7 +51,7 @@ export async function avisarFallasDelSistema(ahora: Date = new Date()): Promise<
   let revisadas = 0;
   const yaDelSistema = new Set<string>();
   for (const slug of PERFILES) {
-    const fallas = fallasParaAvisar(await leerFallas(slug, ahora).catch(() => []));
+    const fallas = fallasParaAvisar(await leerFallas(slug, ahora, { loQueSePueda: true }).catch(() => []));
     for (const f of fallas) {
       const clave = claveDeAviso(slug, f, ahora);
       // Las fallas de todo el sistema aparecen en los cuatro perfiles: se avisan una vez.

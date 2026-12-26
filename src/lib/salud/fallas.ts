@@ -11,6 +11,7 @@ import { RUBRO_IDS } from "@/lib/rubros";
 import { FILTRO_POSIBLE_CLIENTE, filtroRetenidosDelPerfil } from "@/lib/definiciones/retenidos";
 import { rutaDePerfil } from "@/lib/perfil-ruta";
 import { enlaceEsperan } from "@/lib/cifras";
+import { FallaDeBase, contarSiExiste } from "@/lib/base/resultado";
 import type { SlugPerfil } from "@/lib/marca";
 
 export interface Falla {
@@ -48,11 +49,11 @@ export function armarFallas(slug: SlugPerfil, c: { fallidos24h: number; seguimie
 }
 
 /** Mensajes salientes fallidos de un perfil en las últimas 24 horas. Una sola cuenta: la usan Salud y Hoy. */
-export async function contarFallidos24h(areas: string[], ahora: Date = new Date()): Promise<number> {
+export async function contarFallidos24h(areas: string[], ahora: Date = new Date()): Promise<number | null> {
   const s = createAdminClient();
   const desde = new Date(ahora.getTime() - 24 * 3_600_000).toISOString();
   const r: any = await (s.from("messages") as any).select("id, conversations!inner(area)", { count: "exact", head: true }).eq("direction", "saliente").eq("delivery_status", "fallido").gte("created_at", desde).in("conversations.area", areas);
-  return r.error ? 0 : r.count ?? 0;
+  return r.error ? null : r.count ?? 0;
 }
 
 /**
@@ -72,16 +73,23 @@ export async function contarFallidos24hDeCampana(campaignId: string, ahora: Date
   return r.error ? null : r.count ?? 0;
 }
 
-export async function leerFallas(slug: SlugPerfil, ahora: Date = new Date()): Promise<Falla[]> {
+/**
+ * 26/12: un conteo que no se pudo leer ya no cuenta 0 («todo bien»): lanza, y Salud dice que no pudo leer las fallas.
+ * Con `loQueSePueda` (los avisos al dueño) sigue con las que sí leyó, para no callar las demás.
+ */
+export async function leerFallas(slug: SlugPerfil, ahora: Date = new Date(), { loQueSePueda = false }: { loQueSePueda?: boolean } = {}): Promise<Falla[]> {
   const s = createAdminClient();
   const rubroId = RUBRO_IDS[slug];
   const desde = new Date(ahora.getTime() - 24 * 3_600_000).toISOString();
-  const cuenta = async (q: PromiseLike<{ count: number | null; error: unknown }>) => {
+  const cuenta = async (q: PromiseLike<{ count: number | null; error: any }>) => {
     const r = await q;
-    return r.error ? 0 : r.count ?? 0;
+    return loQueSePueda && r.error ? 0 : contarSiExiste(r, "contar las fallas");
   };
   const [fallidos24h, seguimientos, bot24h, archivos, retenidos, audios24h, wasender24h, mensajesDeCita] = await Promise.all([
-    contarFallidos24h(AREAS[slug], ahora),
+    contarFallidos24h(AREAS[slug], ahora).then((n) => {
+      if (n === null && !loQueSePueda) throw new FallaDeBase("contar los mensajes que no salieron", {});
+      return n ?? 0;
+    }),
     cuenta((s.from("followup_tasks") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).in("status", ["fallida", "a_revisar", "conflicto", "pendiente"])),
     cuenta((s.from("agent_turn_logs") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("resultado", "error").gte("created_at", desde)),
     cuenta((s.from("message_attachments") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).in("status", ["pendiente", "error"])),

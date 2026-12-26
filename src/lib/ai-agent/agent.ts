@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { conEvaluacion } from "@/lib/ai-agent/notas";
 import { sumarMetadataMensaje } from "@/lib/mensajes-metadata";
 import { destinoSinTexto, ERROR_RESPUESTA_VACIA } from "@/lib/ai-agent/respuesta-vacia";
 import { calloPorDecision, errorRespuestaVacia, esRespuestaVacia, motivoSinTexto } from "@/lib/webhooks/motivo-vacio";
@@ -1116,14 +1117,19 @@ async function executeTool(
 
     case "evaluar_calificacion": {
       if (ctx.postergo) return { output: { ok: false, nota: NOTA_AHORA_NO } };
+      // 26/12: se suma a las notas; antes las pisaba y se perdían la consulta de la web y lo que anotó el equipo. Se leen de
+      // nuevo porque pudieron cambiar durante el turno. Si no se pudieron leer, no se tocan.
+      const { data: actual, error: sinNotas } = await supabase.from("contacts").select("notes").eq("id", ctx.contact.id).maybeSingle();
+      const notes = sinNotas || !actual ? null : conEvaluacion(actual.notes, input.justificacion);
       await supabase
         .from("contacts")
         .update({
           meets_criteria: input.cumple_criterios,
           status: input.cumple_criterios ? "calificado" : "no_califica",
-          notes: input.justificacion,
+          ...(notes ? { notes } : {}),
         })
         .eq("id", ctx.contact.id);
+      if (notes) ctx.contact.notes = notes;
       return { output: { ok: true } };
     }
 
