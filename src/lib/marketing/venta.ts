@@ -295,9 +295,8 @@ export function guiaVenta(input: {
       `Ya recibió el presupuesto${p.monto != null && p.moneda ? ` (total ${p.moneda} ${p.monto.toLocaleString("es-AR")})` : ""}${p.alcance ? `; alcance: ${p.alcance}` : ""}${p.plazo ? `; plazo de entrega: ${p.plazo}` : ""}. Tu objetivo es cerrarlo: respondé dudas, recordá el valor y preguntá si lo aprobamos. Si lo aprueba, usá presupuesto_aprobado. No cambies montos ni condiciones: si pide cambios, usá escalar_a_humano.`
     );
   }
-  if (estado === "rechazado" || estado === "anulado" || estado === "sin_respuesta") {
-    l.push("El presupuesto anterior ya no está vigente: no lo ofrezcas ni repitas su monto. Si vuelve a interesarse, preguntale si quiere que le preparemos uno nuevo.");
-  }
+  // Rechazado, anulado o sin respuesta: ya no se le dice que hay uno para cerrar. No se suma ninguna indicación nueva: los
+  // textos del bot los decide el dueño (orden 32).
   l.push(
     "Cierre: cuando haya interés, preguntá SIEMPRE si quiere que le preparemos un presupuesto. Si dice que sí, usá pedir_presupuesto y decile que va a estar listo en menos de 24 horas. Nunca armes ni estimes el presupuesto vos.",
     "El presupuesto deja a la persona como «Interesado», no captado. Para captar, proponé una llamada o una reunión corta con el equipo; si la pide o la acepta, usá captar con su frase textual en cita_textual.",
