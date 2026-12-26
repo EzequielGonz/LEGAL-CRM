@@ -7,7 +7,7 @@ actualizado: 2026-12-26
 
 **25/12 23:00 AR — los equipos ya están unidos en una sola versión (`claude/epic-mendel-0i3lia`, PR 119). Del panel no se publicó nada.** Cortes de cupo: 09:18 a 12:20 y 18:50 a 22:20; el próximo, cerca de las 03:20 (retoma programada 03:25).
 
-**Corte antes de las 8 del 26/12.** El dueño pidió en el taller una prueba real de punta a punta desde las 8:00, con campañas y contactos reales (orden 45): la lanza el taller. Dirección le preguntó a las 22:52 si se publica esta noche lo unido, con todo en verde, para probar sobre lo nuevo. **Sin su OK directo no se publica;** publica quien lo reciba, siempre el corte que Dirección deje probado.
+**Corte antes de las 8 del 26/12.** El dueño pidió en el taller una prueba real de punta a punta desde las 8:00, con campañas y contactos reales (orden 45): la lanza el taller. **El dueño dio el OK en Dirección a las 23:02 («dale») para publicar esta noche lo unido si todo da bien** (orden 46): con respaldo, sin tocar la base y con la orden 44 adentro. Publica Dirección; el taller no toca main.
 
 | Paso del corte | Estado |
 | --- | --- |
@@ -16,6 +16,8 @@ actualizado: 2026-12-26
 | Campañas de Jurídico guardadas en el hilo de Instagram desde el 22/12, y lo que Codex dejó resuelto en la PC | En el taller |
 | Base real contra la copia de pruebas | Idénticas: 134 tablas y las funciones de envío (solo lectura, 25/12 22:55). `PRUEBAS_SIN_PENDIENTES=1` arma una base igual |
 | Qué pasa en el panel real al publicar (primer latido, gente, gasto, vuelta atrás, accesos) | En revisión |
+| Integración completa sobre una base igual a la real | 310 pruebas: solo fallan las 55 que exigen las tablas nuevas, revisadas una por una. Ninguna rotura |
+| Carga de bases: el 25/12 a las 10:00 una de 1.502 filas de Jurídico se cortó dos veces por tiempo | Arreglado: guarda en tandas que se achican solas. Quedaron dos bases a medias (`89b28041` y `efeab4d7`); sus personas ya están en campañas. Archivarlas espera el OK del dueño |
 | Tres mejoras del motor (solo actúan con la 0720) | En curso, no frenan |
 | Bandeja nueva | Fuera de este corte |
 

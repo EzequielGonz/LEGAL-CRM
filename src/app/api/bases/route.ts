@@ -2,13 +2,10 @@ import { NextResponse } from "next/server";
 import { importBase, RepeatedImportError } from "@/lib/bases/import";
 import type { Area } from "@/lib/supabase/database.types";
 import { requireSession } from "@/lib/acceso/autorizacion";
-import { respuestaErrorInterno } from "@/lib/error-publico";
 import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
-// Margen de seguridad: con el importador en lotes (ver src/lib/bases/import.ts)
-// esto no debería hacer falta ni de cerca, pero por las dudas le damos más
-// tiempo del default a esta función en particular.
-export const maxDuration = 60;
+// 26/12: con la base lenta, 5.000 filas en tandas chicas pueden pasar el minuto.
+export const maxDuration = 300;
 
 const AREAS: Area[] = ["civil", "penal", "agencia_0km", "coberturas_medicas", "marketing"];
 
@@ -99,6 +96,7 @@ export async function POST(request: Request) {
         { status: 409 }
       );
     }
-    return respuestaErrorInterno(err, "bases", 500);
+    console.error("[api] bases:", err?.message ?? err);
+    return NextResponse.json({ error: "La carga no terminó. Volvé a cargar el mismo archivo: los contactos que ya entraron no se duplican. La base que quedó a medias no se usa para campañas; podés archivarla." }, { status: 500 });
   }
 }
