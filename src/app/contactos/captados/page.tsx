@@ -147,7 +147,7 @@ function Seguimiento({ rec, ahora, ficha, nombre }: { rec: Recordatorio | null; 
   if (!ficha) return null;
   return (
     <p className="ct-tenue ct-etapa">
-      <Link prefetch={false} href={ficha} className="underline underline-offset-2">
+      <Link prefetch={false} href={ficha} className="inline-flex min-h-11 items-center underline underline-offset-2">
         Anotar recordatorio<span className="ct-solo-lector"> para {nombre}</span>
       </Link>
     </p>
