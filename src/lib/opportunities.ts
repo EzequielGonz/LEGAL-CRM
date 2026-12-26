@@ -73,6 +73,57 @@ export async function logOpportunityEvent(input: {
   return !error;
 }
 
+/** Canales donde a la persona se le puede contestar. El formulario web solo recibe. */
+export const CANALES_DE_MENSAJERIA = ["whatsapp", "instagram", "facebook"] as const;
+
+export const esDeMensajeria = (tipo: string | null | undefined): boolean => (CANALES_DE_MENSAJERIA as readonly string[]).includes(tipo ?? "");
+
+/**
+ * Quien dejó el formulario web y después escribe por WhatsApp, Instagram o Facebook sigue en ese chat (25/12): la
+ * oportunidad pasa ahí, porque los grupos, la ficha y «Te escribieron» miran su chat. Solo del formulario a un chat de
+ * la misma persona donde ella haya escrito; nunca entre dos de mensajería ni porque le escribimos nosotros.
+ * El mensaje ya está guardado, y la base no lo anotó porque la oportunidad apuntaba al otro chat: las fechas y la
+ * última palabra se toman del chat nuevo, en la misma escritura. Devuelve lo que cambió; si algo falla queda como
+ * estaba (la bandeja igual mira el otro chat, ver `cifras/formulario-web`).
+ */
+async function pasarDelFormularioAlChat(opp: { id: string; contact_id: string; conversation_id: string; followup_state?: string | null }, chatId: string): Promise<Record<string, unknown>> {
+  const supabase = createAdminClient();
+  try {
+    const chats = (exigir(
+      await supabase.from("conversations").select("id, channels(type)").eq("contact_id", opp.contact_id).in("id", [opp.conversation_id, chatId]),
+      "leer los chats de la oportunidad"
+    ) ?? []) as unknown as { id: string; channels: { type: string } | null }[];
+    const tipo = (id: string) => chats.find((c) => c.id === id)?.channels?.type;
+    if (tipo(opp.conversation_id) !== "landing" || !esDeMensajeria(tipo(chatId))) return {};
+
+    const ultimo = async (direction: "entrante" | "saliente") =>
+      (exigir(
+        await supabase.from("messages").select("created_at").eq("conversation_id", chatId).eq("direction", direction).is("duplicate_of", null).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+        "leer el último mensaje del chat"
+      ) as { created_at: string } | null)?.created_at ?? null;
+    const [entro, salio] = await Promise.all([ultimo("entrante"), ultimo("saliente")]);
+    if (!entro) return {};
+
+    const cambios = {
+      conversation_id: chatId,
+      last_inbound_at: entro,
+      last_outbound_at: salio,
+      ultima_palabra: salio && Date.parse(salio) > Date.parse(entro) ? "nosotros" : "persona",
+      // Como hace la base con cada mensaje entrante: quien había caído y vuelve a escribir, vuelve a la conversación.
+      ...(["caido", "completado"].includes(opp.followup_state ?? "") ? { followup_state: "ninguno", followup_reason: null } : {}),
+      updated_at: new Date().toISOString(),
+    };
+    const movidas = exigir(
+      await (supabase.from("opportunities") as any).update(cambios).eq("id", opp.id).eq("conversation_id", opp.conversation_id).select("id"),
+      "pasar la oportunidad al chat de mensajería"
+    ) as { id: string }[] | null;
+    return movidas?.length ? cambios : {};
+  } catch (err) {
+    console.error(`[oportunidad] ${opp.id}: quedó en el chat del formulario:`, (err as Error)?.message ?? err);
+    return {};
+  }
+}
+
 /** Oportunidad vigente del contacto (la más reciente). La crea si no existe. */
 export async function ensureOpportunity(input: {
   contactId: string;
@@ -100,6 +151,8 @@ export async function ensureOpportunity(input: {
         .update({ conversation_id: input.conversationId, updated_at: new Date().toISOString() })
         .eq("id", existing.id);
       existing.conversation_id = input.conversationId;
+    } else if (input.conversationId && existing.conversation_id !== input.conversationId) {
+      Object.assign(existing, await pasarDelFormularioAlChat(existing, input.conversationId));
     }
     return { id: existing.id, created: false, row: existing };
   }

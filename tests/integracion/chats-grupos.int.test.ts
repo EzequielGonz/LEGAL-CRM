@@ -3,6 +3,8 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { RedSimulada, SIN_PAUSA, crearContacto, crearConversacion, db, esperarApi, fijarPausa, pedido, prepararSesionDePrueba, sql } from "./soporte/entorno";
+import { randomUUID } from "node:crypto";
+import { POST as formulario } from "@/app/api/landing/route";
 import { GET as grupos } from "@/app/api/chats/grupos/route";
 import { POST as responderManual } from "@/app/api/conversations/[id]/messages/route";
 import { TEXTO_SIN_RESPUESTA } from "@/lib/agentes/automaticos";
@@ -11,7 +13,10 @@ import { olvidarCifras } from "@/lib/cifras/memoria";
 import { leerQuienesEsperan } from "@/lib/cifras/servidor";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import type { FilaGrupo, RespuestaConteos, RespuestaGrupo } from "@/lib/chats/tipos";
+import { handleInboundMessage } from "@/lib/inbound";
 import { SLUGS_PERFIL, type SlugPerfil } from "@/lib/marca";
+import { TEXTO_EN_DUDA } from "@/lib/marketing/presupuestos";
+import { ensureOpportunity } from "@/lib/opportunities";
 import { RUBRO_IDS } from "@/lib/rubros";
 
 const AREA = { juridico: "civil", coberturas_medicas: "coberturas_medicas", agencia_0km: "agencia_0km", marketing: "marketing" } as const;
@@ -83,7 +88,8 @@ before(async () => {
     for (let i = 0; i < POR_DERIVAR; i++) await sembrar(p, `captado-${i}`, { cambios: `capture_state = 'captado', captured_at = '${hace(i ? 1 : 30)}', ultima_palabra = 'nosotros'` });
     const { contacto, chat } = casos[p].nadie;
     sql(`insert into public.recordatorios (rubro_id, contact_id, conversation_id, texto, vence_at) select '${RUBRO_IDS[p]}', '${contacto}', '${chat}', 'Recordatorio ' || n, now() + n * interval '1 hour' from generate_series(1, 43) n`);
-    sql(`insert into public.incidences (rubro_id, contact_id, conversation_id, kind) values ('${RUBRO_IDS[p]}', '${contacto}', '${chat}', 'amenaza_legal')`);
+    // En alguien que no está en Prioritarios: una amenaza abierta cambia el motivo.
+    sql(`insert into public.incidences (rubro_id, contact_id, conversation_id, kind) values ('${RUBRO_IDS[p]}', '${casos[p].revisado.contacto}', '${casos[p].revisado.chat}', 'amenaza_legal')`);
     sql(`insert into public.contact_detentions (rubro_id, contact_id, motive, source) values ('${RUBRO_IDS[p]}', '${casos[p].silencio.contacto}', 'desinteres', 'operador')`);
   }
   await sembrar("juridico", "penal", { ia: false, area: "penal" });
@@ -222,6 +228,210 @@ test("sin poder leer los turnos: error de Prioritarios, también con auto; conte
     const { cuerpo } = await pedir<RespuestaConteos>("perfil=marketing&conteos=1");
     assert.deepEqual([cuerpo.conteos.prioritarios, cuerpo.proximos], [null, null]);
     assert.ok(cuerpo.conteos.captados! > 0);
+  } finally {
+    globalThis.fetch = deLaRed;
+    olvidarCifras();
+  }
+});
+
+/* 25/12, segunda revisión: alguien espera y no figuraba. */
+
+/** Dónde figura esa persona ahora: grupo → [motivo, chat que abre]. */
+async function dondeEsta(perfil: SlugPerfil, contacto: string) {
+  olvidarCifras();
+  const r: Record<string, [string, string | null][]> = {};
+  for (const g of ["captados", "prioritarios", "esperan"]) {
+    const suyas = (await todas(perfil, `grupo=${g}`)).filas.filter((f) => f.contactId === contacto);
+    if (suyas.length) r[g] = suyas.map((f) => [f.motivo, f.conversationId]);
+  }
+  return r;
+}
+const mensaje = async (chat: string, horas: number, cambios: Record<string, unknown> = {}) => {
+  const { error } = await db().from("messages").insert({ conversation_id: chat, sender_type: "prospecto", direction: "entrante", body: "¿Me contestan?", created_at: hace(horas), ...cambios } as never);
+  if (error) throw new Error(error.message);
+};
+const TUYO = { sender_type: "admin", direction: "saliente", origin: "atencion_humana", delivery_status: "entregado" };
+const PLANTILLA = { sender_type: "agente_ia", direction: "saliente", origin: "inicio_campana", delivery_status: "entregado" };
+
+/** Alguien que entró por el formulario web, con su chat de WhatsApp aparte y la oportunidad todavía en el del formulario. */
+async function malAtado(caso: string, o: { web: number; ia?: boolean; cambios?: string }) {
+  const c = await crearContacto({ area: "civil", rubroId: RUBRO_IDS.juridico, nombre: `Prueba ${caso}` });
+  const web = await crearConversacion(c.id, { area: "civil", type: "landing" });
+  await mensaje(web, o.web, { body: "Consulta desde la web" });
+  const chat = await crearConversacion(c.id, { area: "civil", aiEnabled: o.ia ?? false });
+  sql(`update public.conversations set last_message_at = now() where id = '${chat}'`);
+  if (o.cambios) sql(`update public.opportunities set ${o.cambios} where contact_id = '${c.id}'`);
+  return { contacto: c.id, web, chat };
+}
+const oportunidad = (contacto: string) => sql(`select conversation_id || '|' || ultima_palabra || '|' || (last_inbound_at > now() - interval '1 minute') from public.opportunities where contact_id = '${contacto}'`);
+
+test("quien dejó el formulario y después escribe por WhatsApp pasa a ese chat, y contestarle ahí lo saca", async () => {
+  const telefono = "5491100555001";
+  const alta = await formulario(new Request("http://local/api/landing", { method: "POST", headers: { "x-forwarded-for": "10.9.0.1" }, body: JSON.stringify({ area: "civil", full_name: "Persona Web", phone: telefono, consulta: "Tuve un accidente" }) }));
+  assert.equal(alta.status, 200);
+  const contacto = sql(`select id from public.contacts where phone = '${telefono}'`);
+  const web = sql(`select id from public.conversations where contact_id = '${contacto}'`);
+  sql(`update public.messages set created_at = now() - interval '8 days' where conversation_id = '${web}'; update public.opportunities set last_inbound_at = now() - interval '8 days', followup_state = 'caido' where contact_id = '${contacto}'`);
+
+  const escribe = (externalMessageId: string, channelType: "whatsapp" | "instagram" = "whatsapp") => handleInboundMessage({ area: "civil", channelType, externalUserId: telefono, phone: telefono, body: "Hola, soy el del formulario", externalMessageId });
+  const { conversationId: chat } = await escribe("wamid.web.1");
+  assert.notEqual(chat, web);
+  assert.equal(oportunidad(contacto), `${chat}|persona|true`);
+  assert.equal(sql(`select followup_state from public.opportunities where contact_id = '${contacto}'`), "ninguno", "volvió a escribir: deja de estar caído");
+
+  sql(`update public.conversations set ai_enabled = false, human_takeover_at = now() where id = '${chat}'`);
+  assert.deepEqual(await dondeEsta("juridico", contacto), { prioritarios: [["Te contestó: lo atendés vos", chat]], esperan: [["Te escribió", chat]] });
+  const r = await responderManual(pedido("http://local/api", { method: "POST", body: JSON.stringify({ body: "Hola, te ayudo yo.", clave: randomUUID() }) }), { params: Promise.resolve({ id: chat! }) });
+  assert.equal(r.status, 200, await r.clone().text());
+  assert.deepEqual(await dondeEsta("juridico", contacto), {});
+});
+
+test("la oportunidad no se mueve por un mensaje nuestro ni entre dos chats de mensajería", async () => {
+  const { contacto, web, chat } = await malAtado("solo plantilla", { web: 2, ia: true });
+  await mensaje(chat, 1, PLANTILLA);
+  await ensureOpportunity({ contactId: contacto, conversationId: chat });
+  assert.equal(sql(`select conversation_id from public.opportunities where contact_id = '${contacto}'`), web);
+
+  await mensaje(chat, 0);
+  await ensureOpportunity({ contactId: contacto, conversationId: chat });
+  assert.equal(oportunidad(contacto), `${chat}|persona|true`);
+  const instagram = await crearConversacion(contacto, { area: "civil", type: "instagram" });
+  await mensaje(instagram, 0);
+  await ensureOpportunity({ contactId: contacto, conversationId: instagram });
+  assert.equal(sql(`select conversation_id from public.opportunities where contact_id = '${contacto}'`), chat);
+
+  const ajeno = casos.juridico.vos.chat;
+  const otro = await malAtado("chat ajeno", { web: 2 });
+  await ensureOpportunity({ contactId: otro.contacto, conversationId: ajeno });
+  assert.equal(sql(`select conversation_id from public.opportunities where contact_id = '${otro.contacto}'`), otro.web, "un chat de otra persona, nunca");
+});
+
+test("los que ya quedaron en el chat del formulario figuran por lo que pasó en el otro chat", async () => {
+  const espera = await malAtado("web espera", { web: 200 });
+  await mensaje(espera.chat, 3);
+  assert.deepEqual(await dondeEsta("juridico", espera.contacto), { prioritarios: [["Te contestó: lo atendés vos", espera.chat]], esperan: [["Te escribió", espera.chat]] });
+
+  const conAsistente = await malAtado("web con asistente", { web: 5, ia: true });
+  await mensaje(conAsistente.chat, 3);
+  assert.deepEqual(await dondeEsta("juridico", conAsistente.contacto), { prioritarios: [["Nadie le contestó", conAsistente.chat]], esperan: [["Te escribió", conAsistente.chat]] });
+
+  const contestado = await malAtado("web contestado", { web: 5 });
+  await mensaje(contestado.chat, 3);
+  await mensaje(contestado.chat, 2, TUYO);
+  assert.deepEqual(await dondeEsta("juridico", contestado.contacto), {});
+
+  const vieja = await malAtado("web hace 9 días", { web: 400 });
+  await mensaje(vieja.chat, 9 * 24 + 1);
+  assert.deepEqual(await dondeEsta("juridico", vieja.contacto), { prioritarios: [["Te contestó hace 9 días", vieja.chat]] });
+
+  const plantilla = await malAtado("web con plantilla", { web: 5, ia: true });
+  await mensaje(plantilla.chat, 4, PLANTILLA);
+  assert.deepEqual(await dondeEsta("juridico", plantilla.contacto), { prioritarios: [["Nadie le contestó", plantilla.chat]], esperan: [["Te escribió", plantilla.chat]] }, "la plantilla automática no es una respuesta");
+
+  const pidio = await malAtado("web pidió persona", { web: 5, cambios: `${PIDE}, attention_reason = 'pide_persona'` });
+  await mensaje(pidio.chat, 3);
+  assert.deepEqual((await dondeEsta("juridico", pidio.contacto)).prioritarios, [[TRATAMIENTO_ATENCION.pide_persona.label, pidio.chat]]);
+  await mensaje(pidio.chat, 2, TUYO);
+  assert.deepEqual(await dondeEsta("juridico", pidio.contacto), {});
+
+  const captado = await malAtado("web captado", { web: 5, cambios: `capture_state = 'captado', captured_at = '${hace(1)}'` });
+  await mensaje(captado.chat, 3);
+  await mensaje(captado.chat, 2, TUYO);
+  assert.deepEqual(await dondeEsta("juridico", captado.contacto), { captados: [["Sin llamada agendada", captado.chat]] });
+
+  const interes = await malAtado("web interesado", { web: 30, cambios: interesado("operador", 20) });
+  await mensaje(interes.chat, 10, TUYO);
+  assert.deepEqual(await dondeEsta("juridico", interes.contacto), {}, "le contestaste por WhatsApp después de que se interesó");
+});
+
+test("un captado que atendés vos sigue en Prioritarios después de 7 días sin contestar", async () => {
+  for (const [caso, cambios] of [["captado 8 días", ""], ["derivado 8 días", ", derivation_state = 'derivado'"]] as const) {
+    const { contacto, chat } = await sembrar("marketing", caso, { hace: 8 * 24 + 1, ia: false, cambios: `capture_state = 'captado', captured_at = '${hace(300)}'${cambios}` });
+    assert.deepEqual((await dondeEsta("marketing", contacto)).prioritarios, [["Te contestó hace 8 días", chat]], caso);
+  }
+});
+
+test("un contacto de otro negocio no sale aunque la oportunidad o el chat digan otra cosa", async () => {
+  const cruzar = async (caso: string, cambios: string) => {
+    const c = await crearContacto({ area: "marketing", rubroId: RUBRO_IDS.marketing, nombre: `Prueba ${caso}` });
+    const chat = await crearConversacion(c.id, { area: "agencia_0km", aiEnabled: false });
+    await mensaje(chat, 1);
+    sql(`update public.opportunities set rubro_id = '${RUBRO_IDS.agencia_0km}', area = 'agencia_0km', ${cambios} where contact_id = '${c.id}'`);
+    return { contacto: c.id, chat };
+  };
+  const captado = await cruzar("cruzado captado", `capture_state = 'captado', captured_at = '${hace(1)}'`);
+  const posible = await cruzar("cruzado posible", "posible_captacion = true, ultima_palabra = 'nosotros'");
+  const fallido = await cruzar("cruzado fallido", "capture_state = 'en_conversacion'");
+  await mensaje(fallido.chat, 0, { ...TUYO, delivery_status: "fallido" });
+  for (const { contacto } of [captado, posible, fallido]) assert.deepEqual(await dondeEsta("agencia_0km", contacto), {});
+});
+
+test("dos oportunidades de la misma persona: la perdida no tapa a la abierta y dos captadas son una fila", async () => {
+  const otra = (contacto: string, chat: string, cambios: string) =>
+    sql(`insert into public.opportunities (rubro_id, area, contact_id, conversation_id) values ('${RUBRO_IDS.marketing}', 'marketing', '${contacto}', '${chat}'); update public.opportunities set ${cambios} where contact_id = '${contacto}' and ultima_palabra is null`);
+  const abierta = await sembrar("marketing", "perdida y abierta", { ia: false });
+  otra(abierta.contacto, abierta.chat, "capture_state = 'perdido'");
+  assert.deepEqual(await dondeEsta("marketing", abierta.contacto), { prioritarios: [["Te contestó: lo atendés vos", abierta.chat]], esperan: [["Te escribió", abierta.chat]] });
+
+  const fallido = await sembrar("marketing", "perdida, abierta y mensaje que no salió", { ia: false });
+  otra(fallido.contacto, fallido.chat, "capture_state = 'perdido'");
+  await mensaje(fallido.chat, 0, { ...TUYO, delivery_status: "fallido" });
+  assert.deepEqual((await dondeEsta("marketing", fallido.contacto)).prioritarios, [["Tu mensaje no salió", fallido.chat]]);
+
+  const dos = await sembrar("marketing", "dos captadas", { cambios: `capture_state = 'captado', captured_at = '${hace(90)}', derivation_state = 'derivado'` });
+  otra(dos.contacto, dos.chat, `capture_state = 'captado', captured_at = '${hace(200)}'`);
+  assert.deepEqual((await dondeEsta("marketing", dos.contacto)).captados, [["Sin llamada agendada", dos.chat]], "queda la que falta derivar");
+});
+
+test("una crisis o una amenaza gana al presupuesto que salió solo, y la disculpa automática no la da por contestada", async () => {
+  const alEscribir = { ...TUYO, metadata: { presupuesto_al_escribir: true } };
+  const automatico = { sender_type: "agente_ia", direction: "saliente", origin: "respuesta_entrante", delivery_status: "entregado" };
+  for (const [kind, motivo] of [["crisis", "Persona en crisis (urgente)"], ["amenaza_legal", "Amenaza o denuncia"]]) {
+    const { contacto, chat } = await sembrar("marketing", `grave ${kind}`, { hace: 5, ia: false, cambios: PIDE });
+    sql(`insert into public.incidences (rubro_id, contact_id, conversation_id, kind) values ('${RUBRO_IDS.marketing}', '${contacto}', '${chat}', '${kind}')`);
+    const donde = async () => (await dondeEsta("marketing", contacto)).prioritarios;
+    assert.deepEqual(await donde(), [[motivo, chat]], `${kind}: antes del presupuesto`);
+    await mensaje(chat, 4, alEscribir);
+    assert.deepEqual(await donde(), [[motivo, chat]], `${kind}: salió el presupuesto`);
+    await mensaje(chat, 3, automatico);
+    assert.deepEqual(await donde(), [[motivo, chat]], `${kind}: salió la disculpa automática`);
+    await mensaje(chat, 2, TUYO);
+    assert.equal(await donde(), undefined, `${kind}: le contestaste vos`);
+  }
+});
+
+test("un presupuesto que no se sabe si salió lleva a la persona a Prioritarios de Marketing", async () => {
+  const dudoso = (contacto: string, chat: string) =>
+    sql(`insert into public.marketing_budgets (contact_id, conversation_id, detalle_pedido, estado, archivo_path, envio_reservado_at, programado_error) values ('${contacto}', '${chat}', 'x', 'listo', 'x/1.pdf', now() - interval '1 hour', '${TEXTO_EN_DUDA}')`);
+  const filas = async (contacto: string) => {
+    olvidarCifras();
+    return (await todas("marketing", "grupo=prioritarios")).filas.filter((f) => f.contactId === contacto).map((f) => [f.motivo, f.conversationId, f.accion?.href]);
+  };
+  const HREF = "/panel/marketing/presupuestos?volver=%2Fpanel%2Fmarketing%2Fchats%3Fgrupo%3Dprioritarios";
+  const tranquilo = await sembrar("marketing", "presupuesto en duda", { cambios: "ultima_palabra = 'nosotros'" });
+  dudoso(tranquilo.contacto, tranquilo.chat);
+  dudoso(tranquilo.contacto, tranquilo.chat);
+  assert.deepEqual(await filas(tranquilo.contacto), [["No se sabe si le llegó el presupuesto", tranquilo.chat, HREF]], "dos presupuestos, una fila");
+  sql(`update public.marketing_budgets set programado_error = null where contact_id = '${tranquilo.contacto}'`);
+  assert.deepEqual(await filas(tranquilo.contacto), [], "resuelto en Presupuestos");
+
+  const espera = await sembrar("marketing", "presupuesto en duda y espera", { ia: false });
+  dudoso(espera.contacto, espera.chat);
+  assert.deepEqual(await filas(espera.contacto), [["Te contestó: lo atendés vos", espera.chat, HREF]], "gana lo más urgente y no se pierde la acción");
+  const perdido = await sembrar("marketing", "presupuesto en duda perdido", { cambios: "capture_state = 'perdido'" });
+  dudoso(perdido.contacto, perdido.chat);
+  assert.deepEqual(await filas(perdido.contacto), []);
+});
+
+test("sin poder leer los presupuestos o las incidencias, Prioritarios es «—» y nunca cero", async () => {
+  const deLaRed = globalThis.fetch;
+  try {
+    for (const tabla of ["marketing_budgets", "incidences"]) {
+      globalThis.fetch = (async (e: RequestInfo | URL, i?: RequestInit) => (String(e).includes(`/${tabla}?`) ? new Response(JSON.stringify({ message: "falla de prueba" }), { status: 500 }) : deLaRed(e, i))) as typeof fetch;
+      olvidarCifras();
+      assert.equal((await pedir<RespuestaConteos>("perfil=marketing&conteos=1")).cuerpo.conteos.prioritarios, null, tabla);
+      assert.equal((await pedir("perfil=marketing&grupo=prioritarios")).status, 500, tabla);
+    }
   } finally {
     globalThis.fetch = deLaRed;
     olvidarCifras();

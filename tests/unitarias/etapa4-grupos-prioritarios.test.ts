@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { TEXTO_SIN_RESPUESTA } from "@/lib/agentes/automaticos";
-import { calloAProposito, deudaEnTuChat, filasDeEsperan, filasPrioritarias, interesadoSinAtender, leerPrioritarios, type DeudaTuya, type FuentesDePrioritarios, type MensajeDeChatTuyo, type OportunidadPrioritaria } from "@/lib/chats/prioritarios";
+import { calloAProposito, deudaEnTuChat, filasDeEsperan, filasPrioritarias, interesadoSinAtender, leerPrioritarios, motivoGrave, type DeudaTuya, type FuentesDePrioritarios, type MensajeDeChatTuyo, type OportunidadPrioritaria } from "@/lib/chats/prioritarios";
 import type { PersonaQueEspera } from "@/lib/cifras/esperan";
 import { olvidarCifras } from "@/lib/cifras/memoria";
 import { SLUGS_PERFIL } from "@/lib/marca";
@@ -42,7 +42,7 @@ const vos = { ai_enabled: false, area: "civil" };
 
 function armar(e: Partial<Omit<FuentesDePrioritarios, "oportunidades">> & { oportunidades?: OportunidadPrioritaria[] }) {
   return filasPrioritarias(
-    { lista: [], turnos: new Map(), deudas: [], posibles: [], interesados: [], sinContestar: [], ultimos: new Map(), ...e, oportunidades: new Map((e.oportunidades ?? []).map((o) => [o.id, o])) },
+    { lista: [], turnos: new Map(), graves: new Map(), deudas: [], posibles: [], interesados: [], sinContestar: [], ultimos: new Map(), ...e, oportunidades: new Map((e.oportunidades ?? []).map((o) => [o.id, o])) },
     AHORA
   );
 }
@@ -192,9 +192,10 @@ test("solo Marketing busca presupuestos: los otros tres negocios no hacen esa le
     assert.equal(deMensajes.filter((p) => p.url.searchParams.get("delivery_status") === "eq.fallido").length, 1, perfil);
     assert.equal(deMensajes.length, perfil === "marketing" ? 2 : 1, perfil);
     assert.equal(pedidos.some((p) => p.url.search.includes("presupuesto_al_escribir")), perfil === "marketing", perfil);
+    assert.equal(pedidos.some((p) => p.tabla === "marketing_budgets"), perfil === "marketing", perfil);
     lecturas[perfil] = pedidos.length;
   }
-  assert.deepEqual(lecturas, { juridico: lecturas.juridico, coberturas_medicas: lecturas.juridico, agencia_0km: lecturas.juridico, marketing: lecturas.juridico + 1 });
+  assert.deepEqual(lecturas, { juridico: lecturas.juridico, coberturas_medicas: lecturas.juridico, agencia_0km: lecturas.juridico, marketing: lecturas.juridico + 2 });
 });
 
 test("si no se puede leer alguna de las dos, o los mensajes de esos chats, Prioritarios da error", async (t) => {
@@ -210,4 +211,33 @@ test("si no se puede leer alguna de las dos, o los mensajes de esos chats, Prior
   await assert.rejects(lee([{ ...candidatos("metadata->>presupuesto_al_escribir", "eq.true"), falla: {} }]));
   await assert.rejects(lee([{ ...candidatos("delivery_status", "eq.fallido"), filas: [chat] }, { tabla: "messages", falla: {} }]));
   await assert.rejects(lee([{ ...candidatos("delivery_status", "eq.fallido"), filas: [chat] }, { tabla: "opportunities", cuando: (p) => p.url.searchParams.has("contact_id"), falla: {} }]));
+});
+
+test("lo grave gana a cualquier motivo, por la incidencia abierta o por lo que acaba de escribir", () => {
+  assert.equal(motivoGrave([], "Hola", false), null);
+  assert.equal(motivoGrave(["queja_cliente_captado", "crisis", "amenaza_legal"], null, false), "Persona en crisis (urgente)");
+  assert.equal(motivoGrave([], "Los voy a denunciar", false), "Amenaza o denuncia", "la incidencia todavía no se anotó");
+  assert.equal(motivoGrave([], "me quiero matar", false), "Persona en crisis (urgente)");
+
+  const turnos = new Map([["v-n", [{ resultado: "sin_texto", error: null, created_at: hace(1) }]]]);
+  const filas = armar({ lista: [espera("p", ["pidio_persona"]), espera("n", ["te_escribio"], { desde: hace(1.5) })], oportunidades: [opp("p"), opp("n")], turnos, graves: new Map([["p", ["crisis"]], ["n", ["amenaza_legal"]]]) });
+  assert.deepEqual(motivos(filas), [["p", "Persona en crisis (urgente)"], ["n", "Amenaza o denuncia"]]);
+});
+
+test("con algo grave, la disculpa automática no contesta: tenés que contestar vos", () => {
+  const disculpa = mensaje(3, { sender_type: "agente_ia", origin: "respuesta_entrante" });
+  assert.equal(deudaEnTuChat([suyo(5), documento(4), disculpa]), null);
+  assert.deepEqual(deudaEnTuChat([suyo(5), documento(4), disculpa], true), SALIO);
+  assert.equal(deudaEnTuChat([suyo(5), documento(4), mensaje(3)], true), null, "le contestaste");
+});
+
+test("un presupuesto en duda es una fila de nivel 1; si ya está por otra cosa, queda su motivo y se suma la acción", () => {
+  const accion = { texto: "Ver en Presupuestos", href: "/panel/marketing/presupuestos" };
+  const duda = (id: string): DeudaTuya => ({ clave: `c:${id}`, contactId: id, conversationId: `v-${id}`, oportunidadId: `o-${id}`, nombre: `Persona ${id}`, desde: hace(1), texto: null, motivo: "No se sabe si le llegó el presupuesto", accion, chat: opp(id) });
+  const filas = armar({ lista: [espera("a", ["pidio_persona"]), espera("n", ["te_escribio"], { desde: hace(9) })], oportunidades: [opp("a"), opp("n")], deudas: [duda("a"), duda("n"), duda("z")] });
+  assert.deepEqual(filas.map((f) => [f.contactId, f.motivo, f.accion]), [
+    ["a", "Pide hablar con una persona", accion],
+    ["n", "No se sabe si le llegó el presupuesto", accion],
+    ["z", "No se sabe si le llegó el presupuesto", accion],
+  ]);
 });

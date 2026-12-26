@@ -76,3 +76,13 @@ test("resumen: con 10 sin derivar y uno solo de ayer, hay 1 de más de 24 horas"
   assert.deepEqual(resumenDeCaptados(filas, AHORA), { total: 11, sinDerivar: 10, sinDerivarMas24h: 1, sinDerivarDesde: haceHoras(30) });
   assert.deepEqual(resumenDeCaptados([], AHORA), { total: 0, sinDerivar: 0, sinDerivarMas24h: 0, sinDerivarDesde: null });
 });
+
+test("dos oportunidades captadas de la misma persona son una fila: la que falta derivar", () => {
+  const filas = filasDeCaptados("juridico", [
+    captado("derivada", { contact_id: "c", derivation_state: "derivado" }),
+    captado("vieja", { contact_id: "c", captured_at: haceHoras(90) }),
+    captado("otra-persona"),
+  ]);
+  assert.deepEqual(ids(filas), ["otra-persona", "vieja"]);
+  assert.equal(resumenDeCaptados(filas, AHORA).total, 2);
+});

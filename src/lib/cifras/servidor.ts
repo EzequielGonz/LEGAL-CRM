@@ -7,6 +7,7 @@ import { ESPERAN_A_UNA_PERSONA } from "@/lib/definiciones/cifras";
 import { colasDeHoy, ultimosMensajesDe, type FilaConNombre } from "@/lib/hoy/colas";
 import { personasQueEsperan, siguenEsperando, type EntradaEspera, type PersonaQueEspera, type RespuestaHumana } from "@/lib/cifras/esperan";
 import { cifrasDeEspera, type CifrasRubro } from "@/lib/cifras";
+import { corregirConElOtroChat, leerFormulariosConChat } from "@/lib/cifras/formulario-web";
 import { crearMemoriaCorta, olvidarCifras } from "@/lib/cifras/memoria";
 import { enTandas, leerTodasLasPaginas } from "@/lib/cifras/paginar";
 
@@ -78,15 +79,23 @@ async function pidieronSinRespuesta(rubroId: string): Promise<EntradaEspera[]> {
 }
 
 async function leerSinMemoria(rubroId: string, areas: string[]): Promise<QuienesEsperan> {
-  const [colas, pidieron] = await Promise.all([colasDeHoy(rubroId, areas).catch(() => null), pidieronSinRespuesta(rubroId).catch(() => null)]);
+  const [colas, pidieron, formularios] = await Promise.all([
+    colasDeHoy(rubroId, areas).catch(() => null),
+    pidieronSinRespuesta(rubroId).catch(() => null),
+    // 25/12: quien dejó el formulario web y sigue por WhatsApp se mira en ese chat, no en el del formulario.
+    leerFormulariosConChat(rubroId).catch(() => null),
+  ]);
   if (!colas && !pidieron) return { lista: null, descartes: [], captadosSinDerivar: null };
-  const lista = personasQueEsperan({
+  const fuentes = {
     escribieron: (colas?.esperan ?? []).map((f) => ({ contactId: f.contactId, conversationId: f.conversationId, nombre: f.nombre, desde: f.desde, texto: f.texto ? `«${f.texto}»` : null, oportunidadId: f.oportunidadId, sinRespuesta: !!f.sinRespuesta })),
     pidieron: pidieron ?? [],
+  };
+  const lista = personasQueEsperan({
+    ...corregirConElOtroChat(fuentes, formularios ?? []),
     descartadas: (colas?.descartes ?? []).map((d) => d.conversationId),
   });
-  // Si una de las dos fuentes falló, la cifra no es completa: se avisa como «sin leer» en vez de mostrar menos.
-  return { lista: colas && pidieron ? lista : null, descartes: colas?.descartes ?? [], captadosSinDerivar: colas?.captadosSinDerivar ?? null };
+  // Si una de las fuentes falló, la cifra no es completa: se avisa como «sin leer» en vez de mostrar menos.
+  return { lista: colas && pidieron && formularios ? lista : null, descartes: colas?.descartes ?? [], captadosSinDerivar: colas?.captadosSinDerivar ?? null };
 }
 
 const memoria = crearMemoriaCorta<QuienesEsperan>(20_000, Date.now, { deCifras: true });

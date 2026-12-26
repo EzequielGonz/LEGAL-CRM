@@ -165,10 +165,10 @@ export async function colasDeHoy(rubroId: string, areas: string[]): Promise<Cola
   const conBot = new Set(((convs ?? []) as any[]).filter((c) => c.ai_enabled).map((c) => c.id as string));
   const margen = Date.now() - GRACIA_BOT_MIN * 60_000;
   const lista: ChatDeCola[] = candidatos.filter((c) => !(conBot.has(c.id) && c.last_message_at && Date.parse(c.last_message_at) > margen));
-  const excluidos = new Set<string>(
-    ((opps ?? []) as any[]).filter((o) => o.attention_category === "detencion" || o.capture_state === "perdido").map((o) => o.conversation_id as string)
-  );
-  const oppDe = new Map(((opps ?? []) as any[]).map((o) => [o.conversation_id as string, o]));
+  // 25/12: los candidatos ya vienen sin perdidas; si el chat tiene otra oportunidad perdida, no tapa a la abierta.
+  const excluidos = new Set<string>(((opps ?? []) as any[]).filter((o) => o.attention_category === "detencion").map((o) => o.conversation_id as string));
+  const oppDe = new Map<string, any>();
+  for (const o of (opps ?? []) as any[]) if (o.capture_state !== "perdido" && oppDe.get(o.conversation_id)?.capture_state !== "captado") oppDe.set(o.conversation_id as string, o);
   const nombreDe = new Map<string, string | null>();
   for (const o of (opps0 ?? []) as any[]) if (o.contact_id) nombreDe.set(o.contact_id as string, (o.contacts?.full_name as string | null) ?? null);
   // 05/12: sin el recorte a 60: la cifra «Esperan respuesta» es el largo de esta lista y tiene que ser completa.

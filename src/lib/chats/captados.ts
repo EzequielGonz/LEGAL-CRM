@@ -3,13 +3,14 @@
  * lo decide el evento de captación, no esta lista. Solo lectura, en el servidor.
  */
 import { elegirLlamada, estadoLlamada, eventoVigente, type CitaLlamada, type EventoCaptacion } from "@/lib/captacion/lista-reglas";
+import { claveDePersona } from "@/lib/cifras/esperan";
 import { leerTodasLasPaginas } from "@/lib/cifras/paginar";
 import { captadoEsperaDeMas } from "@/lib/hoy/colas";
 import type { SlugPerfil } from "@/lib/marca";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { atiendeChat, conVueltaAlGrupo, nombreDeFila, textoDeFila } from "./seguimiento";
-import { columnasOportunidad, enlaceDeFila, esPenal, type LecturaDeGrupo, type OportunidadLeida } from "./servidor-tipos";
+import { atiendeChat, conVueltaAlGrupo, nombreDeFila, soloDelNegocio, textoDeFila } from "./seguimiento";
+import { columnasOportunidad, conSuChat, enlaceDeFila, esPenal, type LecturaDeGrupo, type OportunidadLeida } from "./servidor-tipos";
 import type { FilaGrupo, ResumenDeGrupos } from "./tipos";
 
 export const POR_DERIVAR = "Por derivar";
@@ -26,7 +27,10 @@ export interface CaptadoLeido extends OportunidadLeida {
   appointments: (CitaLlamada & { kind: string })[];
 }
 
-/** Primero los que falta derivar; en cada tramo, lo más nuevo arriba y sin fecha al final. Pura. */
+/**
+ * Primero los que falta derivar; en cada tramo, lo más nuevo arriba y sin fecha al final. Una fila por persona: con dos
+ * oportunidades captadas queda la primera en ese orden. Pura.
+ */
 export function filasDeCaptados(perfil: SlugPerfil, captados: CaptadoLeido[]): FilaGrupo[] {
   const filas = captados.map((o): FilaGrupo => {
     const derivado = o.derivation_state === "derivado";
@@ -52,7 +56,12 @@ export function filasDeCaptados(perfil: SlugPerfil, captados: CaptadoLeido[]): F
     };
   });
   const cuando = (f: FilaGrupo) => (f.desde ? Date.parse(f.desde) : 0);
-  return filas.sort((a, b) => Number(a.tramo === DERIVADOS) - Number(b.tramo === DERIVADOS) || cuando(b) - cuando(a) || a.clave.localeCompare(b.clave));
+  const ordenadas = filas.sort((a, b) => Number(a.tramo === DERIVADOS) - Number(b.tramo === DERIVADOS) || cuando(b) - cuando(a) || a.clave.localeCompare(b.clave));
+  const vistas = new Set<string>();
+  return ordenadas.filter((f) => {
+    const persona = claveDePersona(f) ?? f.clave;
+    return !vistas.has(persona) && vistas.add(persona);
+  });
 }
 
 /** Las 24 horas se cuentan desde la captación; sin esa fecha no se puede decir que pasaron. Pura. */
@@ -85,5 +94,5 @@ export async function leerCaptados(perfil: SlugPerfil): Promise<LecturaDeGrupo> 
     { tope: TOPE }
   );
   if (!r.completa) throw new Error(`Más de ${TOPE} captados: la lista no se puede leer completa.`);
-  return { filas: filasDeCaptados(perfil, r.filas), sinLeer: [] };
+  return { filas: filasDeCaptados(perfil, soloDelNegocio(perfil, "Captados", r.filas).map(conSuChat)), sinLeer: [] };
 }

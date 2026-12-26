@@ -1,6 +1,7 @@
 /**
  * Piezas comunes de las lecturas de los grupos (25/12, plano 04 · 4A). Solo del servidor; sin lecturas acá.
  */
+import { chatParaContestar, chatsDelContacto, type ChatDelContacto } from "@/lib/cifras/formulario-web";
 import { listaDeChats } from "@/lib/hoy/piden-persona";
 import { estaMarcadaPenal } from "@/lib/juridico/rama-penal";
 import type { SlugPerfil } from "@/lib/marca";
@@ -15,15 +16,21 @@ export interface LecturaDeGrupo {
 
 /** La parte de la oportunidad que usan Captados y Prioritarios. El teléfono no se lee. `!inner`: solo las que tienen chat. */
 export const columnasOportunidad = (chat: "" | "!inner" = "") =>
-  `id, contact_id, conversation_id, area, contacts!inner(full_name, qualification_data), conversations!opportunities_conversation_id_fkey${chat}(ai_enabled, area)`;
+  `id, contact_id, conversation_id, area, contacts!inner(full_name, qualification_data, area, ${chatsDelContacto()}), conversations!opportunities_conversation_id_fkey${chat}(ai_enabled, area, channels(type))`;
 
 export interface OportunidadLeida {
   id: string;
   contact_id: string | null;
   conversation_id: string | null;
   area: string | null;
-  contacts: { full_name: string | null; qualification_data: Record<string, unknown> | null } | null;
-  conversations: { ai_enabled: boolean; area: string | null } | null;
+  contacts: { full_name: string | null; qualification_data: Record<string, unknown> | null; area?: string | null; chats?: ChatDelContacto[] } | null;
+  conversations: { ai_enabled: boolean; area: string | null; channels?: { type: string } | null } | null;
+}
+
+/** La oportunidad con el chat donde se le contesta: si quedó en el del formulario web y hay otro, ese. Pura. */
+export function conSuChat<T extends OportunidadLeida>(o: T): T {
+  const chat = chatParaContestar(o);
+  return chat ? { ...o, conversation_id: chat.id, conversations: chat } : o;
 }
 
 /** Una consulta penal puede entrar por la línea de Civil: vale el área o la marca del contacto. */

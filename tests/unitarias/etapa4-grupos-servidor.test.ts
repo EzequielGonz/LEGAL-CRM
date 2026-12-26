@@ -69,7 +69,8 @@ test("pedir dos grupos no lee los otros dos", async () => {
   const r = await resumenDeGrupos("juridico", ["captados", "prioritarios"]);
   assert.deepEqual(Object.keys(r).sort(), ["captados", "perfil", "prioritarios"]);
   assert.ok(pedidos.length > 0);
-  for (const tabla of ["recordatorios", "followup_tasks", "incidences", "webhook_quarantine", "message_attachments"]) assert.ok(!pedidos.some((u) => u.includes(`/${tabla}?`)), tabla);
+  // `incidences` no va: Prioritarios la lee para saber si hay una crisis o una amenaza.
+  for (const tabla of ["recordatorios", "followup_tasks", "webhook_quarantine", "message_attachments"]) assert.ok(!pedidos.some((u) => u.includes(`/${tabla}?`)), tabla);
 });
 
 test("la cifra es el largo de la lista y `sinDerivar`, el total de tramo=por-derivar", async () => {
