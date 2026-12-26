@@ -1,0 +1,422 @@
+From fd2f04bc9002eb2bd436af5ae8923872e71f4e90 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 12:41:24 +0000
+Subject: [PATCH] =?UTF-8?q?Freno=20por=20spam:=20nada=20autom=C3=A1tico=20?=
+ =?UTF-8?q?sale=20por=20una=20l=C3=ADnea=20frenada=20hasta=20que=20el=20du?=
+ =?UTF-8?q?e=C3=B1o=20la=20retome?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+El freno pausaba lo que estaba en curso, pero el Cerebro lanzó otra campaña por la misma línea a la hora.
+Campañas del Cerebro, seguimientos, primer mensaje a formularios y reapertura de terminadas hacen la misma pregunta.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnhRodE9JFNJbcABNwN
+---
+ src/lib/cerebro/manos/campanas-servidor.ts    | 12 ++-
+ src/lib/envios/freno-spam.ts                  | 19 +++++
+ src/lib/envios/reintento-131049-servidor.ts   |  7 +-
+ src/lib/landing-seguimiento.ts                | 10 ++-
+ src/lib/seguimiento/motor.ts                  |  7 ++
+ src/lib/whatsapp/freno-spam-servidor.ts       | 43 ++++++++++-
+ .../seguimientos-marketing.int.test.ts        | 22 ++++++
+ .../spam-y-reintentos-2612.int.test.ts        | 77 ++++++++++++++++++-
+ .../etapa2-oficina-interruptores.test.ts      | 23 ++++++
+ 9 files changed, 212 insertions(+), 8 deletions(-)
+
+diff --git a/src/lib/cerebro/manos/campanas-servidor.ts b/src/lib/cerebro/manos/campanas-servidor.ts
+index 86a90272..13e9f8c9 100644
+--- a/src/lib/cerebro/manos/campanas-servidor.ts
++++ b/src/lib/cerebro/manos/campanas-servidor.ts
+@@ -36,6 +36,7 @@ import { permisoPara, type PermisosRubro } from "@/lib/oficina/empresa/interrupt
+ import { motivoDiferidoFrenado } from "@/lib/entorno/diferidos";
+ import { problemaDeConfirmacion } from "./reserva";
+ import { DETALLE_SIN_LEER } from "@/lib/base/resultado";
++import { avisarNoLanzada, motivoFrenoAutomatico } from "@/lib/whatsapp/freno-spam-servidor";
+ 
+ const db = () => createAdminClient() as any;
+ 
+@@ -185,6 +186,13 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
+       return { estado: "rechazada", texto: motivo };
+     }
+     if (!areasDelRubro(rubro).includes(fila.area)) return { estado: "rechazada", texto: "La línea es de un área que no corresponde al rubro." };
++    // 26/12: línea limitada por spam (o freno ilegible): no se arma nada.
++    const frenada = await motivoFrenoAutomatico(o.lineaId, db(), ahora);
++    if (frenada) {
++      await anotarAccion({ accion, rubro, linea: o.lineaId, permitida: false, motivo: frenada, referencia: o.clave }, ahora);
++      await avisarNoLanzada(o.lineaId, db());
++      return { estado: "rechazada", texto: frenada };
++    }
+     // 19/12: sin el conteo de lo que ya salió hoy no se sabe el cupo: no sale nada (antes una falla contaba 0).
+     const envios = await enviosDeLaEmpresa(rubro, ahora).catch((err) => {
+       console.error("[cerebro] no se pudieron contar los envíos de la empresa:", err?.message ?? err);
+@@ -268,14 +276,16 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
+     };
+     const problema = problemaDeConfirmacion(o, { lineaId: linea.lineaId, destinatarios: plan.elegibles.length }, new Date(ahora.getTime() + (Date.now() - arranque)));
+     if (problema) return frenar(problema);
+-    const [permisoAhora, pausaAhora, repetida] = await Promise.all([
++    const [permisoAhora, pausaAhora, repetida, frenadaAhora] = await Promise.all([
+       autonomiaDelRubro(rubro),
+       getAutomationPause(),
+       db().from("campaigns").select("id").in("area", areasDelRubro(rubro)).eq("name", nombreCampana).limit(1),
++      motivoFrenoAutomatico(linea.lineaId, db(), ahora),
+     ]);
+     const sigue = permisoPara(permisoAhora, accion);
+     if (!sigue.ok) return frenar(sigue.motivo);
+     if (pausaAhora.outboundPaused) return frenar("La pausa general está activa.");
++    if (frenadaAhora) return frenar(frenadaAhora);
+     if (repetida.error) return frenar("No se pudo comprobar si la campaña de hoy ya existe: por las dudas no sale.");
+     if ((repetida.data ?? []).length) return { estado: "sin_efecto", texto: "La campaña de hoy de este rubro ya existe: no se crea otra." };
+     const campana = await insertarCampanaBorrador({
+diff --git a/src/lib/envios/freno-spam.ts b/src/lib/envios/freno-spam.ts
+index ae3c1cd5..5c480021 100644
+--- a/src/lib/envios/freno-spam.ts
++++ b/src/lib/envios/freno-spam.ts
+@@ -43,6 +43,25 @@ export function frenoVigente(f: FrenoSpam | null | undefined, ahora: Date): f is
+   return !!f && ahora.getTime() - Date.parse(f.at) < HORAS_AVISO_SPAM * 3_600_000;
+ }
+ 
++/**
++ * 26/12: por qué algo automático no sale por una línea que Meta frenó. `esperaAlDueno`: quedan campañas pausadas por ese
++ * freno y el dueño no reanudó ni lanzó ninguna a mano después. Pasadas las 24 horas eso sigue frenando: el freno fue
++ * 08:07 y el Cerebro lanza a las 09:00. Lo que lanza o reanuda el dueño no pasa por acá.
++ */
++export function motivoLineaFrenada(f: FrenoSpam | null | undefined, ahora: Date, esperaAlDueno: boolean): string | null {
++  if (!f || (!frenoVigente(f, ahora) && !esperaAlDueno)) return null;
++  const hasta = esperaAlDueno
++    ? `Nada automático sale por ahí hasta que reanudes o lances vos una campaña de esa línea, y nunca antes de ${HORAS_AVISO_SPAM} horas.`
++    : `Nada automático sale por ahí durante ${HORAS_AVISO_SPAM} horas.`;
++  return `Meta limitó por spam (${CODIGO_FRENO_SPAM}) la línea ${f.label} el ${cuandoFue(new Date(f.at))}. ${hasta}`;
++}
++
++/** El Cerebro lanza su campaña apenas la crea: eso no es el dueño reanudando. */
++const MARGEN_LANZADA_SOLA_MS = 5 * 60_000;
++export function laLanzoUnaPersona(c: { name: string | null; created_at: string; reanudada_at: string }, prefijoCerebro: string): boolean {
++  return !String(c.name ?? "").startsWith(prefijoCerebro) || Date.parse(c.reanudada_at) - Date.parse(c.created_at) > MARGEN_LANZADA_SOLA_MS;
++}
++
+ /** Aviso de la pantalla al lanzar o reanudar. null si no hubo freno en las últimas 24 horas. */
+ export function avisoAlReanudarPorSpam(f: FrenoSpam | null | undefined, ahora: Date): string | null {
+   if (!frenoVigente(f, ahora)) return null;
+diff --git a/src/lib/envios/reintento-131049-servidor.ts b/src/lib/envios/reintento-131049-servidor.ts
+index be1adae5..759c71a8 100644
+--- a/src/lib/envios/reintento-131049-servidor.ts
++++ b/src/lib/envios/reintento-131049-servidor.ts
+@@ -10,7 +10,7 @@
+  */
+ import { createAdminClient } from "@/lib/supabase/admin";
+ import { getAutomationPause } from "@/lib/automation-pause";
+-import { frenosSpamVigentes } from "@/lib/whatsapp/freno-spam-servidor";
++import { motivoFrenoAutomatico } from "@/lib/whatsapp/freno-spam-servidor";
+ import { ARNES } from "@/lib/oficina/empresa/arnes";
+ import type { Slug } from "@/lib/alcance";
+ import { consumoHoyDelPerfil, PREFIJO_CAMPANA_CEREBRO } from "@/lib/cerebro/manos/linea-servidor";
+@@ -113,8 +113,9 @@ export async function reintentarLimitadosSolos(ahora: Date = new Date()): Promis
+ 
+   // 26/12: una campaña terminada no se reabre sola sobre una línea frenada por spam (volvería a enviar sin que nadie
+   // la reanude). Sus filas siguen en «fallo» y vuelven en otra tanda.
+-  const frenadas = reabrir.size ? await frenosSpamVigentes(ahora, db) : {};
+-  const enLineaFrenada = (id: string) => reabrir.has(id) && (campana.get(id)!.line_id ?? "") in frenadas;
++  const lineasAReabrir = [...new Set([...reabrir].map((id) => campana.get(id)!.line_id).filter((l): l is string => !!l))];
++  const frenadas = new Set((await Promise.all(lineasAReabrir.map(async (l) => ((await motivoFrenoAutomatico(l, db, ahora)) ? l : null)))).filter(Boolean));
++  const enLineaFrenada = (id: string) => reabrir.has(id) && frenadas.has(campana.get(id)!.line_id ?? null);
+ 
+   // Cupo de hoy de cada perfil con campañas de la empresa en la tanda (cada rubro por su lado).
+   const posibles = candidatas.filter((c) => !enLineaFrenada(c.campanaId));
+diff --git a/src/lib/landing-seguimiento.ts b/src/lib/landing-seguimiento.ts
+index ef7fb80f..b5f68da0 100644
+--- a/src/lib/landing-seguimiento.ts
++++ b/src/lib/landing-seguimiento.ts
+@@ -14,7 +14,7 @@ import { reaplicarEstadosGuardados } from "@/lib/delivery-status";
+ import { sendWhatsAppTemplate } from "@/lib/whatsapp/client";
+ import { classifySendFailure } from "@/lib/envios/errores";
+ import { CODIGO_FRENO_SPAM } from "@/lib/envios/freno-spam";
+-import { frenarAlEnviar } from "@/lib/whatsapp/freno-spam-servidor";
++import { frenarAlEnviar, motivoFrenoAutomatico } from "@/lib/whatsapp/freno-spam-servidor";
+ import type { Area } from "@/lib/supabase/database.types";
+ 
+ /**
+@@ -225,6 +225,14 @@ export async function contactarFormulariosDeLanding(ahora = new Date(), limite =
+       }
+       linea = destino.line;
+     }
++    // 26/12: tampoco por una línea que Meta limitó por spam. Sin reserva: vuelve a probar en los próximos latidos.
++    if (linea) {
++      const frenada = await motivoFrenoAutomatico(linea.id, s);
++      if (frenada) {
++        pendientes.push(`Formulario de ${c.area} sin primer mensaje: ${frenada}`);
++        continue;
++      }
++    }
+     // 4/12 · auditoría: el mensaje se guarda ANTES de llamar a Meta. Ese registro es la reserva: aunque después
+     // falle algo, el próximo latido ya lo ve y no vuelve a mandar la plantilla (antes podía repetirse cada minuto).
+     let reservaId: string | null = null;
+diff --git a/src/lib/seguimiento/motor.ts b/src/lib/seguimiento/motor.ts
+index e62a5546..08143cc0 100644
+--- a/src/lib/seguimiento/motor.ts
++++ b/src/lib/seguimiento/motor.ts
+@@ -18,6 +18,7 @@ import { classifySendFailure, failureNote, resultadoFallaSeguimiento } from "@/l
+ import { setOpportunityState, logOpportunityEvent } from "@/lib/opportunities";
+ import { getProfile } from "@/lib/profiles";
+ import { lineaDeEnvio, pasarChatALinea } from "@/lib/linea-de-envio";
++import { motivoFrenoAutomatico } from "@/lib/whatsapp/freno-spam-servidor";
+ import type { Area } from "@/lib/supabase/database.types";
+ import { salidaDeConversacion } from "@/lib/wasender/proveedor";
+ import { enviarPorWasender } from "@/lib/wasender/envio";
+@@ -852,6 +853,12 @@ async function processTask(supabase: Db, task: any, now: Date, calendar: Contact
+     await markPending(supabase, task, motivo);
+     return { taskId: id, action: "pendiente", detail: motivo };
+   }
++  // 26/12: por una línea que Meta limitó por spam no sale ninguna plantilla sola. Corre su hora para no tapar al resto.
++  const frenoSpam = await motivoFrenoAutomatico(line.id, supabase);
++  if (frenoSpam) {
++    await markPending(supabase, task, frenoSpam, reintentoDelRecontacto(task, clock()));
++    return { taskId: id, action: "pendiente", detail: frenoSpam };
++  }
+   const aparte = await canalAparte(supabase, conversation, line.area, "meta");
+   if (aparte && !aparte.ok) {
+     // Corre su hora: una pendiente que no se destraba sola no puede quedar tapando al resto.
+diff --git a/src/lib/whatsapp/freno-spam-servidor.ts b/src/lib/whatsapp/freno-spam-servidor.ts
+index 6ac72c3e..2e01063a 100644
+--- a/src/lib/whatsapp/freno-spam-servidor.ts
++++ b/src/lib/whatsapp/freno-spam-servidor.ts
+@@ -4,11 +4,12 @@
+  * escribe, ni otras líneas, ni campañas por QR (otro número). Nada se reanuda solo. No envía mensajes.
+  */
+ import { createAdminClient } from "@/lib/supabase/admin";
+-import { anotar, exigir } from "@/lib/base/resultado";
++import { anotar, DETALLE_SIN_LEER, exigir } from "@/lib/base/resultado";
+ import { sendToDevices } from "@/lib/push";
+ import { NOMBRE_PERFIL } from "@/lib/agentes/rubro";
+ import { slugDeRubro } from "@/lib/rubros";
+-import { CODIGO_FRENO_SPAM, frenoVigente, HORAS_AVISO_SPAM, motivoPausaSpam, type FrenoSpam } from "@/lib/envios/freno-spam";
++import { PREFIJO_CAMPANA_CEREBRO } from "@/lib/cerebro/manos/linea-servidor";
++import { CODIGO_FRENO_SPAM, frenoVigente, HORAS_AVISO_SPAM, laLanzoUnaPersona, motivoLineaFrenada, motivoPausaSpam, type FrenoSpam } from "@/lib/envios/freno-spam";
+ 
+ type Db = ReturnType<typeof createAdminClient>;
+ 
+@@ -28,6 +29,44 @@ export async function frenosSpamVigentes(ahora = new Date(), s: Db = createAdmin
+   );
+ }
+ 
++/** ¿Quedan campañas pausadas por este freno sin que el dueño haya reanudado o lanzado ninguna por la línea después? */
++async function esperaAlDueno(lineId: string, freno: FrenoSpam, s: Db): Promise<boolean> {
++  const [pausadas, retomadas] = await Promise.all([
++    s.from("campaigns").select("id").eq("line_id", lineId).eq("proveedor", "meta").eq("status", "pausada").is("archived_at", null).like("pause_reason", `%(${CODIGO_FRENO_SPAM})%`).limit(1),
++    (s.from("campaigns") as any).select("name, created_at, reanudada_at").eq("line_id", lineId).eq("proveedor", "meta").gt("reanudada_at", freno.at).limit(100),
++  ]);
++  if (!(exigir(pausadas, "leer las campañas pausadas por spam") ?? []).length) return false;
++  const despues = (exigir(retomadas, "leer las campañas retomadas después del freno") ?? []) as unknown as { name: string | null; created_at: string; reanudada_at: string }[];
++  return !despues.some((c) => laLanzoUnaPersona(c, PREFIJO_CAMPANA_CEREBRO));
++}
++
++/**
++ * La pregunta de todo lo que arranca un envío sin una persona (campañas del Cerebro, seguimientos, primer mensaje a los
++ * formularios): ¿por qué no puede salir por esta línea? null = puede. Si el freno no se puede leer, no sale nada.
++ * 26/12: el freno pausaba lo que estaba en curso, pero a la hora el Cerebro lanzó otra campaña por la misma línea.
++ */
++export async function motivoFrenoAutomatico(lineId: string, s: Db = createAdminClient(), ahora = new Date()): Promise<string | null> {
++  try {
++    const freno = await leerFreno(lineId, s);
++    return freno ? motivoLineaFrenada(freno, ahora, await esperaAlDueno(lineId, freno, s)) : null;
++  } catch (err) {
++    console.error("[spam] No se pudo leer el freno de la línea:", (err as Error)?.message ?? err);
++    return `No se pudo comprobar si Meta limitó la línea por spam: ${DETALLE_SIN_LEER}.`;
++  }
++}
++
++/** Le dice al dueño que el Cerebro no lanzó por el freno. Una vez por freno, aunque lo intente en cada latido. Nunca lanza. */
++export async function avisarNoLanzada(lineId: string, s: Db = createAdminClient()): Promise<void> {
++  try {
++    const freno = await leerFreno(lineId, s);
++    if (!freno) return;
++    const perfil = slugDeRubro(freno.rubroId);
++    await sendToDevices({ title: `Campaña sin lanzar · ${NOMBRE_PERFIL[perfil]}`, body: `La línea ${freno.label} sigue limitada por spam: el Cerebro no lanzó su campaña. Vuelve a lanzar cuando reanudes o lances vos una de esa línea.`, url: `/salud?perfil=${perfil}`, tag: `spam-sin-lanzar:${lineId}`, kind: "aviso", eventKey: `spam-sin-lanzar:${lineId}:${freno.at}`, rubroId: freno.rubroId });
++  } catch (err) {
++    console.error("[spam] No se pudo avisar que no se lanzó:", (err as Error)?.message ?? err);
++  }
++}
++
+ /** Campañas de la línea que están en pausa por este freno (las pausó este aviso u otro que llegó a la vez). */
+ async function enPausaPorSpam(lineId: string, s: Db, ahora: Date): Promise<string[]> {
+   const filas = exigir(
+diff --git a/tests/integracion/seguimientos-marketing.int.test.ts b/tests/integracion/seguimientos-marketing.int.test.ts
+index 0beea30e..90b9be45 100644
+--- a/tests/integracion/seguimientos-marketing.int.test.ts
++++ b/tests/integracion/seguimientos-marketing.int.test.ts
+@@ -659,3 +659,25 @@ test("antibucle (16/12 y 19/12): plantilla rechazada, cuenta bloqueada y falla t
+   assert.equal(despues.status, "programada");
+   assert.equal(despues.status_reason, "Reintento pedido desde el panel");
+ });
++
++test("26/12: por una línea frenada por spam el seguimiento no sale, lo anota una vez y sale cuando el freno vence", async () => {
++  const freno = (horas: number) => sql(`insert into system_settings (key, value) values ('freno_spam:${lineA}', '${JSON.stringify({ at: new Date(Date.now() - horas * H).toISOString(), label: "Línea de seguimiento", rubroId: MARKETING, pausadas: [] })}')
++    on conflict (key) do update set value = excluded.value`);
++  const c = await interrumpida(art("2026-10-13", 3, 0), { nombre: "Freno Prueba" });
++  await planFollowups({ now: art("2026-10-13", 4, 0) });
++  const [antes] = await tareas(c.opp);
++  const hora = new Date(new Date(antes.scheduled_at).getTime() + 5 * 60_000);
++  freno(1);
++  await runDueFollowups({ now: hora, max: 50 });
++  await runDueFollowups({ now: new Date(hora.getTime() + 50 * 60_000), max: 50 });
++  assert.equal(red.enviosA(c.phone).length, 0);
++  const [t] = await tareas(c.opp);
++  assert.equal(t.status, "pendiente");
++  assert.match(t.status_reason, /131048/);
++  const anotados: any = await ok(db().from("opportunity_events").select("id").eq("opportunity_id", c.opp).like("reason", "%131048%") as any, "eventos");
++  assert.equal(anotados.length, 1);
++  freno(25);
++  await runDueFollowups({ now: new Date(hora.getTime() + 100 * 60_000), max: 50 });
++  assert.equal(red.enviosA(c.phone).length, 1);
++  sql(`delete from system_settings where key = 'freno_spam:${lineA}'`);
++});
+diff --git a/tests/integracion/spam-y-reintentos-2612.int.test.ts b/tests/integracion/spam-y-reintentos-2612.int.test.ts
+index 8ae03b69..27f09a25 100644
+--- a/tests/integracion/spam-y-reintentos-2612.int.test.ts
++++ b/tests/integracion/spam-y-reintentos-2612.int.test.ts
+@@ -7,6 +7,7 @@ import { RedSimulada, SIN_PAUSA, canalId, crearContacto, crearConversacion, db,
+ import { AGENCIA, EN_HORARIO, WABA, crearCampana, estadoDestinatarios, lineaYPlantilla } from "./soporte/campanas";
+ import { GET as preparacion } from "@/app/api/campaigns/[id]/preparacion/route";
+ import { tickCampaign } from "@/lib/campaigns";
++import { ejecutarOrdenDeCampana } from "@/lib/cerebro/manos/campanas-servidor";
+ import { enviarReapertura } from "@/lib/chat/reapertura-servidor";
+ import { applyDeliveryStatus } from "@/lib/delivery-status";
+ import { reintentarLimitadosSolos } from "@/lib/envios/reintento-131049-servidor";
+@@ -114,6 +115,11 @@ test("Marketing elige al mejor lead: el reintento igual va detrás de quien nunc
+ /** Deja vencidas las marcas de freno, como si hubieran pasado 25 horas (sin borrar nada). */
+ const vencerFrenos = () =>
+   sql(`update system_settings set value = jsonb_set(value::jsonb, '{at}', to_jsonb('${new Date(Date.now() - 25 * 3_600_000).toISOString()}'::text)) where key like 'freno_spam:%'`);
++/** El dueño reanuda a mano la última que pausó el freno: es lo que destraba lo automático pasadas las 24 horas. */
++const retomaElDueno = () =>
++  sql(`update campaigns set status = 'en_curso', pause_reason = null, reanudada_at = now() where id = (select id from campaigns where status = 'pausada' and pause_reason like '%(131048)%' order by created_at desc limit 1)`);
++/** Otros archivos dejan líneas de Autos activas y sin credenciales en este proceso. */
++const soloEstaLinea = async () => sql(`update profile_lines set active = false where area = 'agencia_0km' and id <> '${(await lineaYPlantilla()).lineId}'`);
+ 
+ test("con la línea frenada por spam, el reintento de 131049 no reabre una campaña terminada", async () => {
+   const c = await crearCampana("terminada en linea frenada", 1);
+@@ -127,9 +133,16 @@ test("con la línea frenada por spam, el reintento de 131049 no reabre una campa
+   assert.equal((await estadoCampana(c.campaignId)).status, "finalizada");
+   assert.equal((await estadoDestinatarios(c.campaignId)).get(limitada.ccId)!.status, "fallo");
+ 
+-  // Pasadas las 24 horas, en otra tanda, vuelve como siempre.
++  // Pasadas las 24 horas sigue esperando al dueño; cuando él reanuda una de la línea, vuelve como siempre.
++  await crearCampana("la que espera al dueño", 1);
++  await frenarLineaPorSpam((await lineaYPlantilla()).lineId);
++  // Las que otras pruebas lanzaron hace segundos no son del dueño retomando esta línea.
++  sql("update campaigns set reanudada_at = null where line_id is not null");
+   vencerFrenos();
+   await reintentarLimitadosSolos();
++  assert.equal((await estadoCampana(c.campaignId)).status, "finalizada");
++  retomaElDueno();
++  await reintentarLimitadosSolos();
+   assert.equal((await estadoCampana(c.campaignId)).status, "en_curso");
+   assert.equal((await estadoDestinatarios(c.campaignId)).get(limitada.ccId)!.status, "pendiente");
+ });
+@@ -157,6 +170,8 @@ test("131048 al reabrir un chat a mano: se pausan las campañas de la línea", a
+ 
+ test("131048 al escribirle a un formulario de la web: se pausan las campañas de la línea", async () => {
+   vencerFrenos();
++  retomaElDueno();
++  await soloEstaLinea();
+   const c = await crearCampana("mientras entra un formulario", 1);
+   sql(`insert into whatsapp_templates (waba_id, meta_template_id, name, language, category, status)
+     select '${WABA}', 'prueba-form-spam', 'form_recibido_autos', 'es_AR', 'UTILITY', 'APPROVED'
+@@ -170,3 +185,63 @@ test("131048 al escribirle a un formulario de la web: se pausan las campañas de
+   assert.equal(red.enviosA(contacto.phone).length, 1, "se intentó el envío");
+   assert.equal((await estadoCampana(c.campaignId)).status, "pausada");
+ });
++
++test("con la línea frenada, un formulario de la web espera sin reserva y sale cuando el freno vence", async () => {
++  await soloEstaLinea();
++  const { lineId } = await lineaYPlantilla();
++  const contacto = await crearContacto({ area: "agencia_0km", nombre: "Bea" });
++  sql(`update contacts set source = 'landing', created_at = '${new Date(EN_HORARIO.getTime() - 3600_000).toISOString()}' where id = '${contacto.id}'`);
++  await frenarLineaPorSpam(lineId);
++
++  const r = await contactarFormulariosDeLanding(EN_HORARIO);
++  assert.equal(red.enviosA(contacto.phone).length, 0);
++  assert.ok(r.pendientes.some((p) => /131048.*Nada automático/.test(p)), r.pendientes.join(" | "));
++
++  vencerFrenos();
++  retomaElDueno();
++  await contactarFormulariosDeLanding(EN_HORARIO);
++  assert.equal(red.enviosA(contacto.phone).length, 1);
++});
++
++test("con la línea frenada, lo que lanza el dueño a mano sale y nadie lo vuelve a frenar", async () => {
++  const { lineId } = await lineaYPlantilla();
++  const c = await crearCampana("la reanuda el dueño", 1);
++  await frenarLineaPorSpam(lineId);
++  assert.equal((await estadoCampana(c.campaignId)).status, "pausada");
++  await ok(db().from("campaigns").update({ status: "en_curso", pause_reason: null }).eq("id", c.campaignId).select("id"));
++  await contactarFormulariosDeLanding(EN_HORARIO);
++  assert.equal((await tickCampaign(c.campaignId, { now: EN_HORARIO })).action, "sent");
++  assert.equal((await estadoCampana(c.campaignId)).pause_reason, null);
++  vencerFrenos();
++});
++
++test("caso real: freno 08:07 con campañas pausadas; el Cerebro no lanza a las 09:00 de ese día ni del siguiente, y vuelve cuando el dueño reanuda una", async (t) => {
++  const { lineId } = await lineaYPlantilla();
++  const antes = sql("select coalesce(row_to_json(r)::text, '') from empresa_arnes_rubro r where rubro = 'agencia_0km'");
++  sql("insert into empresa_arnes_rubro (rubro, encendida) values ('agencia_0km', true) on conflict (rubro) do update set encendida = true");
++  sql("update empresa_arnes_rubro set salidas = true, salidas_vence_at = null where rubro = 'agencia_0km'");
++  t.after(() => sql(`update empresa_arnes_rubro set encendida = ${antes ? JSON.parse(antes).encendida : false}, salidas = ${antes ? JSON.parse(antes).salidas : false} where rubro = 'agencia_0km'`));
++  const uno = await crearCampana("pausada por spam uno", 1);
++  await crearCampana("pausada por spam dos", 1);
++  const enArgentina = (dia: number, hora: number, min = 0) => new Date(Date.UTC(2026, 9, dia, hora + 3, min));
++  await frenarLineaPorSpam(lineId, db() as any, enArgentina(6, 8, 7));
++  sql(`update campaigns set reanudada_at = null where line_id = '${lineId}'`);
++  // La que el Cerebro ya había lanzado sola a las 09:00 no cuenta como que el dueño retomó la línea.
++  const sola = await crearCampana("del cerebro", 1);
++  sql(`update campaigns set name = 'Cerebro · Recontacto de prueba', created_at = '2026-10-06T12:00:10Z', reanudada_at = '2026-10-06T12:00:12Z' where id = '${sola.campaignId}'`);
++  const creadas = () => Number(sql(`select count(*) from campaigns where line_id = '${lineId}'`));
++  const total = creadas();
++  const lanzar = (dia: number) =>
++    ejecutarOrdenDeCampana({ clave: "k", tipo: "recontactar", rubro: "agencia_0km", lineaId: lineId, cantidad: 5, aprobadaAt: enArgentina(dia, 9).toISOString() } as any, enArgentina(dia, 9));
++
++  for (const dia of [6, 7]) {
++    const r = await lanzar(dia);
++    assert.equal(r.estado, "rechazada", `día ${dia}`);
++    assert.match(r.texto, /131048.*hasta que reanudes o lances vos una campaña de esa línea/, `día ${dia}`);
++  }
++  assert.equal(creadas(), total);
++
++  sql(`update campaigns set status = 'en_curso', pause_reason = null, reanudada_at = '2026-10-06T20:00:00Z' where id = '${uno.campaignId}'`);
++  assert.match((await lanzar(6)).texto, /durante 24 horas/, "antes de las 24 horas no, aunque él ya haya reanudado");
++  assert.doesNotMatch((await lanzar(7)).texto, /131048/);
++});
+diff --git a/tests/unitarias/etapa2-oficina-interruptores.test.ts b/tests/unitarias/etapa2-oficina-interruptores.test.ts
+index 5ab662c9..22e7b6db 100644
+--- a/tests/unitarias/etapa2-oficina-interruptores.test.ts
++++ b/tests/unitarias/etapa2-oficina-interruptores.test.ts
+@@ -256,3 +256,26 @@ test("la ruta pide sesión y código: sin alguno de los dos no cambia nada", asy
+ test("la empresa no puede proponer código que toque sus propios permisos", () => {
+   for (const f of ["interruptores", "interruptores-servidor"]) assert.ok((RUTAS_PROTEGIDAS as readonly string[]).includes(`src/lib/oficina/empresa/${f}.ts`));
+ });
++
++test("línea frenada por spam: el Cerebro no arma una campaña nueva, y si no puede leer el freno tampoco (26/12)", async (t) => {
++  callar(t);
++  const freno = (horas: number) => ({ key: "freno_spam:l", value: { at: new Date(AHORA.getTime() - horas * 3_600_000).toISOString(), label: "CIVIL", rubroId: RUBRO_IDS.juridico, pausadas: [] } });
++  const correr = async (tipo: string, regla: Omit<ReglaFetch, "tabla">) => {
++    const { pedidos } = fetchFalso(t, [
++      { tabla: "empresa_arnes_rubro", filas: [TODO] },
++      { tabla: "profile_lines", filas: [{ id: "l", label: "CIVIL", area: "civil", credential_key: "PRUEBA", rubro_id: RUBRO_IDS.juridico, active: true, use_for_campaigns: true }] },
++      { tabla: "system_settings", ...regla },
++    ]);
++    const r = await ejecutarOrdenDeCampana({ clave: "k", tipo, rubro: "juridico", lineaId: "l", cantidad: 5, aprobadaAt: AHORA.toISOString() } as any, AHORA);
++    assert.ok(!pedidos.some((p) => p.metodo !== "GET" && p.tabla === "campaigns"), tipo);
++    return r;
++  };
++  for (const tipo of ["recontactar", "lanzar_campana"]) {
++    const r = await correr(tipo, { filas: [freno(1)] });
++    assert.equal(r.estado, "rechazada");
++    assert.match(r.texto, /131048.*Nada automático sale por ahí/);
++  }
++  assert.match((await correr("recontactar", { falla: {} })).texto, /No se pudo comprobar si Meta limitó la línea/);
++  // Pasadas las 24 horas, este freno ya no es el motivo.
++  assert.doesNotMatch((await correr("recontactar", { filas: [freno(25)] })).texto, /131048|limitó la línea/);
++});
+-- 
+2.43.0
+
