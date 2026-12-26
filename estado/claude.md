@@ -1,6 +1,6 @@
 # Claude · en qué estoy
 
-Actualizado: 26/12 06:10, hora de Buenos Aires. El detalle completo, en `ESTADO-COMPLETO.md`.
+Actualizado: 26/12 06:12, hora de Buenos Aires. El detalle completo, en `ESTADO-COMPLETO.md`.
 
 | Equipo | Rama | Archivos que tiene tomados | En qué está |
 | --- | --- | --- | --- |
@@ -10,6 +10,8 @@ Actualizado: 26/12 06:10, hora de Buenos Aires. El detalle completo, en `ESTADO-
 | Pruebas y controles | `claude/pruebas-controles-2512` | Separación de rubros en rutas y asistente | Cierra campañas, seguimiento y asistente |
 | Velocidad | `claude/velocidad-recorridos-2512` | Lectura, foco y recorridos | Aplica arreglos |
 
-**Libre para Codex:** diseño de la Oficina (`src/components/oficina/`), Lit Room, universo del Cerebro, galerías e identidades de cada negocio como muestra.
+**Tomado por Codex:** `torre-3d.tsx`, `atmosfera-3d.tsx` y su prueba, en `codex/oficina-2612`.
+
+**Libre para Codex:** el resto del diseño de la Oficina, salvo `empresa-interruptores.tsx`; Lit Room, universo del Cerebro, galerías e identidades de cada negocio como muestra.
 
 **Publicado:** `main` en `6310c4c3` desde las 04:37. **Base real:** última migración, 0719. Las 0720 a 0724 están escritas y sin aplicar.
