@@ -2,21 +2,23 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { sondearEquipo } from "@/components/inicio/sonda-equipo";
 import { LogoutButton } from "@/components/acceso/logout-button";
 import { abrirBuscador, verRecorrido } from "@/components/ayuda/eventos";
 import { EditarPerfil, MenuAcciones, usePerfilesEnVivo, type MarcaTarjeta } from "@/components/perfiles/perfil-selector";
-import { CLAVE_3D, CLAVE_VISTA, useMotor } from "@/components/sala/usar-motor";
+import { CLAVE_3D, CLAVE_TRABA, CLAVE_VISTA, useMotor } from "@/components/sala/usar-motor";
 import type { ResumenCifras } from "@/lib/cartera-servidor";
-import { textoDeAntes, type CifrasEnPantalla } from "@/lib/cifras/anterior";
+import { conservarCifras, conservarPerfiles, type CifrasEnPantalla } from "@/lib/cifras/anterior";
 import { avisoTextoLargo, MAX_MENSAJE_JARVIS } from "@/lib/jarvis/largo";
 import { temaDe, type SlugPerfil } from "@/lib/marca";
 import { hrefDeAviso, hrefDeCifra } from "@/lib/perfil-accesos";
+import { conVolver } from "@/lib/navegacion";
 import { destinoConPerfil, enlaceDePerfil } from "@/lib/perfil-ruta";
 import type { PerfilStats } from "@/lib/perfiles-stats";
 import { dejarPedido } from "@/lib/portada/pedido";
 import { esquinasDePared, matrizHacia } from "@/lib/portada/encuadre";
-import { IDEAS, ideaDePregunta, negociosDeSala, respuestaDeIdea, saludo, textoEsperan, type ClaveIdea, type NegocioSala } from "@/lib/portada/sala";
+import { avisoViejo, IDEAS, ideaDePregunta, negociosDeSala, pendientesDe, respuestaDeIdea, saludo, type ClaveIdea, type NegocioSala } from "@/lib/portada/sala";
 import { tieneClaves } from "@/lib/seguridad/claves";
 import "./sala.css";
 
@@ -27,7 +29,7 @@ export interface PrimeraLectura {
 /** Lo más urgente de «Depende de vos», para verlo de entrada donde la columna no entra. */
 export type Urgente = { cuantas: number; titulo: string; frena: boolean } | null;
 /** Qué hay abierto. Va en el historial: «atrás» lo cierra y volver de un chat lo encuentra como estaba. */
-type Abierto = { negocio: number } | { idea: ClaveIdea } | null;
+type Abierto = { negocio: number } | { idea: ClaveIdea } | { decisiones: true } | null;
 
 const VACIO: PerfilStats[] = [];
 const ACCESOS = [
@@ -41,6 +43,9 @@ const ACCESOS = [
   { href: "/perfiles/detalle#central", texto: "Buscar en la memoria con IA" },
   { href: "/perfiles/detalle#empresa", texto: "Actividad de la empresa" },
 ];
+
+/** «Depende de vos» va al costado, sin tapar nada, solo en una pantalla grande y con la sala a la vista. */
+const CON_COLUMNA = "(min-width: 1380px) and (min-height: 700px)";
 
 function leerPreferencia(clave: string): string | null {
   try {
@@ -65,7 +70,7 @@ const esPrimeraVez = () => {
     return false;
   }
 };
-const listaDe = (n: NegocioSala, que: "esperan" | "sin_derivar" | "escribieron") => (que === "escribieron" ? hrefDeCifra(n.slug, "escribieron") : hrefDeAviso(n.slug, que));
+const listaDe = (n: NegocioSala, que: "esperan" | "sin_derivar" | "escribieron" | "captados") => (que === "esperan" || que === "sin_derivar" ? hrefDeAviso(n.slug, que) : hrefDeCifra(n.slug, que));
 
 /**
  * Lo que un efecto cambia mientras la página se activa, React lo deja para «cuando no haya otra cosa»: la fecha y las
@@ -105,14 +110,19 @@ export function SalaInicio({
   const tele = useRef<HTMLCanvasElement>(null);
   const caja = useRef<HTMLElement>(null);
   const campo = useRef<HTMLInputElement>(null);
+  const botonDecisiones = useRef<HTMLButtonElement>(null);
+  const columna = useRef<HTMLDivElement>(null);
 
-  const { perfiles, setPerfiles, aviso, avisoError, pausar, cifras: vivas, datosViejos, reintentar } = usePerfilesEnVivo<Record<string, ResumenCifras | null>>(VACIO, { cifras: {} });
-  const [primeras, setPrimeras] = useState<PrimeraLectura["cifras"]>({});
+  const { perfiles, setPerfiles, aviso, avisoError, pausar, cifras: vivas, datosViejos, reintentar, ultimoOk } = usePerfilesEnVivo<Record<string, ResumenCifras | null>>(VACIO, { cifras: {} });
+  const [primeras, setPrimeras] = useState<{ cifras: PrimeraLectura["cifras"]; leida: string }>({ cifras: {}, leida: "" });
   const [leyendo, setLeyendo] = useState(true);
   const [marcas, setMarcas] = useState(marcasIniciales);
   const [abierto, setAbierto] = useState<Abierto>(null);
   const [lista, setLista] = useState(false);
   const [quieto, setQuieto] = useState(false);
+  /** Qué ofrece el menú sobre el 3D: nada si el navegador no lo abre. */
+  const [menu3d, setMenu3d] = useState({ puede: false, forzado: false });
+  const [masAbierto, setMasAbierto] = useState(false);
   const [verDecisiones, setVerDecisiones] = useState<boolean | null>(null);
   const [editando, setEditando] = useState(false);
   const [avisoJarvis, setAvisoJarvis] = useState("");
@@ -126,15 +136,18 @@ export function SalaInicio({
       (d) =>
         alTerminar(() => {
           if (!sigue) return;
-          setPerfiles((antes) => (antes.length ? antes : d.perfiles));
-          setPrimeras(d.cifras);
+          // Si la consulta automática llegó antes con un hueco, esta lectura lo completa.
+          const leida = new Date().toISOString();
+          if (d.perfiles.length) ultimoOk.current ??= Date.now();
+          setPerfiles((antes) => (antes.length ? conservarPerfiles(d.perfiles, antes, leida) : d.perfiles));
+          setPrimeras({ cifras: d.cifras, leida });
         }),
       () => {} // la consulta periódica ya lo está pidiendo de nuevo
     );
     return () => {
       sigue = false;
     };
-  }, [lectura, setPerfiles]);
+  }, [lectura, setPerfiles, ultimoOk]);
   useEffect(() => {
     let sigue = true;
     urgenteAlAbrir.then((u) => alTerminar(() => sigue && setUrgente(u)), () => {});
@@ -147,26 +160,30 @@ export function SalaInicio({
   }, [perfiles, datosViejos]);
 
   const negocios = useMemo(() => {
-    const c: Record<string, CifrasEnPantalla | null> = {};
-    for (const p of perfiles) c[p.id] = vivas?.[p.id] ?? primeras[p.id] ?? null;
+    const c: Record<string, CifrasEnPantalla | null> = { ...primeras.cifras, ...conservarCifras(primeras.cifras, vivas ?? {}, primeras.leida) };
     return negociosDeSala(perfiles, c, marcas);
   }, [perfiles, vivas, primeras, marcas]);
   const logos = useMemo(() => Object.fromEntries(Object.entries(marcas).map(([s, m]) => [s, m?.logo])), [marcas]);
-  const { estado, motor } = useMotor({ mundo, negocios, logos, quieto, tapada: lista, listo: !leyendo });
+  const { estado, motor, trabado } = useMotor({ mundo, negocios, logos, quieto, tapada: lista, listo: !leyendo });
   const sala = motor?.sala ?? null;
 
+  const decidiendo = !!abierto && "decisiones" in abierto;
   const elegido = abierto && "negocio" in abierto ? abierto.negocio : null;
   const idea = abierto && "idea" in abierto ? abierto.idea : null;
-  const respuesta = useMemo(() => (idea ? respuestaDeIdea(idea, negocios) : null), [idea, negocios]);
+  const respuesta = useMemo(() => (idea ? respuestaDeIdea(idea, negocios, leyendo) : null), [idea, negocios, leyendo]);
   const dicho = saludo(negocios, hora, leyendo);
-  const antes = perfiles.map((p) => p.deAntes).filter((x): x is string => !!x).sort()[0];
+
+  /** Si lo abierto sumó un paso al historial. Va acá porque recargar los datos borra la marca de `history.state`. */
+  const paso = useRef(false);
+  /** Cuándo se tocó el negocio: un segundo toque enseguida no cae en la ficha recién abierta. */
+  const abrioA = useRef(-1000);
 
   // Preferencias, reloj y direcciones viejas (/perfiles#central y #empresa viven ahora en el detalle).
   useEffect(() => {
     if (window.location.hash === "#central" || window.location.hash === "#empresa") return window.location.replace(`/perfiles/detalle${window.location.hash}`); // router.replace no llega a tiempo en la primera carga
     const marcar = () => {
       setHora(horaArgentina(new Date()));
-      setReloj(new Date().toLocaleString("es-AR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hour12: false }));
+      setReloj(new Date().toLocaleString("es-AR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Argentina/Buenos_Aires" }));
     };
     const preferencias = alTerminar(() => {
       setLista(leerPreferencia("sala-lista") === "1");
@@ -174,7 +191,9 @@ export function SalaInicio({
       setQuieto(guardada ? guardada === "1" : matchMedia("(prefers-reduced-motion: reduce)").matches);
       marcar();
       const guardado = (window.history.state as { sala?: Abierto } | null)?.sala;
+      paso.current = !!guardado;
       if (guardado) setAbierto(guardado);
+      setMenu3d({ puede: sondearEquipo().webgl, forzado: leerPreferencia(CLAVE_3D) === "si" });
     });
     const cada = setInterval(marcar, 10_000);
     return () => {
@@ -187,21 +206,23 @@ export function SalaInicio({
   const cerrando = useRef(false);
   useEffect(() => {
     const alVolver = (e: PopStateEvent) => {
+      const queda = (e.state as { sala?: Abierto } | null)?.sala ?? null;
       cerrando.current = false;
-      setAbierto((e.state as { sala?: Abierto } | null)?.sala ?? null);
+      paso.current = !!queda;
+      setAbierto(queda);
     };
     window.addEventListener("popstate", alVolver);
     return () => window.removeEventListener("popstate", alVolver);
   }, []);
   const abrir = useCallback((que: NonNullable<Abierto>) => {
-    const previo = window.history.state as { sala?: Abierto } | null;
-    window.history[previo?.sala ? "replaceState" : "pushState"]({ ...previo, sala: que }, "");
+    window.history[paso.current ? "replaceState" : "pushState"]({ ...window.history.state, sala: que }, "");
+    paso.current = true;
     setAvisoJarvis("");
     setAbierto(que);
   }, []);
   const cerrar = useCallback(() => {
     if (cerrando.current) return;
-    if ((window.history.state as { sala?: Abierto } | null)?.sala) {
+    if (paso.current) {
       cerrando.current = true;
       window.history.back();
     }
@@ -210,7 +231,7 @@ export function SalaInicio({
   useEffect(() => {
     if (!abierto) return;
     const alSalir = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open], [popover]:popover-open, [role=dialog]")) cerrar();
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector(`dialog[open], [role=dialog]${CSS.supports("selector(:popover-open)") ? ", [popover]:popover-open" : ""}`)) cerrar();
     };
     window.addEventListener("keydown", alSalir);
     return () => window.removeEventListener("keydown", alSalir);
@@ -221,26 +242,55 @@ export function SalaInicio({
   useEffect(() => {
     const de = previo.current;
     previo.current = abierto;
-    if (abierto) caja.current?.querySelector<HTMLElement>("[data-foco]")?.focus({ preventScroll: true });
+    if (abierto && "decisiones" in abierto) columna.current?.focus({ preventScroll: true });
+    else if (abierto) caja.current?.querySelector<HTMLElement>("[data-foco]")?.focus({ preventScroll: true });
     else if (de && "negocio" in de) (lista ? cuadros.current[de.negocio]?.closest("a") : chapas.current[de.negocio]?.querySelector("a"))?.focus({ preventScroll: true });
+    else if (de && "decisiones" in de) botonDecisiones.current?.focus({ preventScroll: true });
     else if (de) campo.current?.focus({ preventScroll: true });
     // Solo cuando se abre o se cierra algo.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [abierto]);
 
   // Al llegar el 3D: la primera vez de la sesión se entra desde afuera y se prenden las luces; después ya está ahí.
-  const entro = useRef(false);
+  const esperaCamara = useRef(1);
   useEffect(() => {
-    if (!sala) return void (entro.current = false);
+    if (!sala) return;
     sala.anclas.splice(0, sala.anclas.length, ...chapas.current.filter((c): c is HTMLDivElement => !!c));
     const primera = esPrimeraVez() && !quieto;
     sala.luz(primera ? 0 : 1, true);
     sala.luz(1);
-    entro.current = true;
-    void sala.ir(sala.vista.general, primera ? 2600 : 1);
+    esperaCamara.current = primera ? 2600 : 1;
     // `quieto` se mira solo al entrar.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sala]);
+
+  // Los cuatro negocios pasan de la fila a su escritorio cuando la cámara llegó y nadie los está por tocar.
+  const [anclado, setAnclado] = useState(false);
+  const desde = useRef<(DOMRect | undefined)[]>([]);
+  useEffect(() => {
+    if (!sala) return setAnclado(false);
+    let llego = false;
+    // El efecto de arriba ya mandó la cámara: este espera a que llegue.
+    void sala.ir(sala.vista.general, esperaCamara.current).then(() => (llego = true));
+    const cada = setInterval(() => {
+      const botones = chapas.current.map((c) => c?.querySelector("a"));
+      if (!llego || !chapas.current[0]?.style.transform || botones.some((b) => b?.matches(":hover, :focus"))) return;
+      clearInterval(cada);
+      desde.current = botones.map((b) => b?.getBoundingClientRect());
+      setAnclado(true);
+    }, 120);
+    return () => clearInterval(cada);
+  }, [sala]);
+  useLayoutEffect(() => {
+    if (!anclado || quieto || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    chapas.current.forEach((c, i) => {
+      const [b, antes] = [c?.querySelector("a"), desde.current[i]];
+      const ahora = b?.getBoundingClientRect();
+      if (b && antes?.width && ahora?.width) b.animate([{ translate: `${antes.x - ahora.x}px ${antes.y - ahora.y}px` }, { translate: "0 0" }], { duration: 300, easing: "ease-out" });
+    });
+    // Solo al pasar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anclado]);
 
   // La cámara va a lo que está abierto.
   const quieta = useRef(true);
@@ -286,13 +336,19 @@ export function SalaInicio({
   // La lista muestra las mismas pantallas de los escritorios.
   useEffect(() => {
     if (!motor || !lista) return;
-    cuadros.current.forEach((c, i) => {
-      const de = motor.pantallas[i + 1];
+    let turno: ReturnType<typeof setTimeout>;
+    // De a una y dejando respirar a la página: dibujarlas juntas trababa el celular.
+    const copiar = (i: number) => {
+      const [c, de] = [cuadros.current[i], motor.pantallas[i + 1]];
       if (!c || !de) return;
+      if (!motor.sala) motor.Puesto.dibujar(i, false);
       c.width = de.width;
       c.height = de.height;
       c.getContext("2d")?.drawImage(de, 0, 0);
-    });
+      turno = setTimeout(copiar, 30, i + 1);
+    };
+    turno = setTimeout(copiar, 0, 0);
+    return () => clearTimeout(turno);
   }, [motor, lista, negocios]);
 
   // Jarvis puede crecer (un aviso, una respuesta): los negocios se corren para arriba y no quedan tapados.
@@ -316,8 +372,21 @@ export function SalaInicio({
   }, [datosViejos]);
 
   const resaltar = (i: number, si: boolean) => {
-    motor?.Puesto.dibujar(i, si);
-    motor?.sala?.repintar();
+    if (!motor?.sala) return;
+    motor.Puesto.dibujar(i, si);
+    motor.sala.repintar();
+  };
+  const alternarDecisiones = () => {
+    if (decidiendo) return cerrar();
+    if (lista || !matchMedia(CON_COLUMNA).matches) return abrir({ decisiones: true });
+    setVerDecisiones((v) => !(v ?? !!columna.current?.getClientRects().length));
+  };
+  const cambiar3d = (si: boolean) => {
+    guardarPreferencia(CLAVE_3D, si ? "si" : "");
+    try {
+      sessionStorage.removeItem(CLAVE_TRABA);
+    } catch {}
+    window.location.reload();
   };
   const entrada = (n: NegocioSala) => (destino ? destinoConPerfil(destino, n.slug) : `/panel/${n.slug}`);
 
@@ -340,17 +409,19 @@ export function SalaInicio({
   const n = elegido === null ? null : negocios[elegido];
   const p = n ? (perfiles.find((x) => temaDe(x.slug) === n.slug) ?? null) : null;
   const logoDe = (x: NegocioSala) => marcas[x.slug]?.logo ?? `/logos/${x.slug}-panel.png`;
-  const cifra = (v: number | null) => (v === null ? "—" : v.toLocaleString("es-AR"));
+  const cifra = (v: number | null) => (v === null ? (leyendo ? "…" : "—") : v.toLocaleString("es-AR"));
+  const campana = p ? (vivas?.[p.id] ?? primeras.cifras[p.id])?.ultimaBase : null;
+  const enviando = campana?.tipo === "campana" && campana.campanaId && (campana.estado === "en_curso" || campana.estado === "pausada") ? campana : null;
 
   return (
-    <main ref={mundo} id="perfiles" className="sv" data-estado={estado} data-vista={lista ? "lista" : "sala"} data-quieto={quieto || undefined} data-abierto={elegido !== null ? "negocio" : idea ? "jarvis" : undefined} data-foto={hora >= 7 && hora < 19 ? "dia" : "noche"}>
+    <main ref={mundo} id="perfiles" className="sv" data-estado={estado} data-vista={lista ? "lista" : "sala"} data-quieto={quieto || undefined} data-anclado={anclado || undefined} data-abierto={elegido !== null ? "negocio" : idea ? "jarvis" : undefined} data-foto={hora >= 7 && hora < 19 ? "dia" : "noche"} onClick={(e) => decidiendo && !(e.target as Element).closest("#sv-decisiones, .sv-cabeza, #sv-mas, dialog, [role=dialog]") && cerrar()}>
       <canvas ref={tele} width={1050} height={578} className="sv-tele" aria-hidden="true" />
       <div className="sv-velo" aria-hidden="true" />
 
       <header className="sv-cabeza">
         <p className="sv-marca">Panel central</p>
         <p className="sv-reloj">{reloj}</p>
-        <button type="button" className="sv-boton sv-ver-decisiones" aria-expanded={verDecisiones ?? undefined} aria-controls="sv-decisiones" onClick={() => setVerDecisiones((v) => !(v ?? document.getElementById("sv-decisiones")?.checkVisibility()))}>
+        <button ref={botonDecisiones} type="button" className="sv-boton sv-ver-decisiones" aria-expanded={decidiendo || (verDecisiones ?? undefined)} aria-controls="sv-decisiones" onClick={alternarDecisiones}>
           <span className="sv-largo">Depende de vos</span>
           <span className="sv-corto">Decisiones</span>
           {urgente ? <b>{urgente.cuantas}</b> : null}
@@ -366,17 +437,19 @@ export function SalaInicio({
             guardarPreferencia("sala-lista", lista ? "" : "1");
             setLista(!lista);
             setVerDecisiones(null);
+            if (decidiendo) cerrar();
           }}
         >
           <span className="sv-largo">Ver como lista</span>
           <span className="sv-corto">Lista</span>
         </button>
-        <button type="button" className="sv-boton" popoverTarget="sv-mas">
+        {/* Sin «popover» (iOS 16, Chrome 109) se abre y se cierra a mano. */}
+        <button type="button" className="sv-boton" popoverTarget="sv-mas" onClick={() => !("popover" in HTMLElement.prototype) && setMasAbierto((v) => !v)}>
           Más
         </button>
       </header>
 
-      <div id="sv-mas" popover="auto" className="sv-madera sv-mas">
+      <div id="sv-mas" popover="auto" className="sv-madera sv-mas" data-abierto={masAbierto || undefined}>
         <nav aria-label="Más pantallas">
           <ul>
             {ACCESOS.map((a) => (
@@ -406,16 +479,10 @@ export function SalaInicio({
               Quitar movimiento
             </button>
           </li>
-          {estado === "sin-3d" ? (
+          {menu3d.puede && (estado === "sin-3d" || menu3d.forzado) ? (
             <li>
-              <button
-                type="button"
-                onClick={() => {
-                  guardarPreferencia(CLAVE_3D, "si");
-                  window.location.reload();
-                }}
-              >
-                Probar el 3D igual
+              <button type="button" onClick={() => cambiar3d(estado === "sin-3d")}>
+                {estado === "sin-3d" ? "Probar el 3D igual" : "Volver a la foto"}
               </button>
             </li>
           ) : null}
@@ -436,9 +503,8 @@ export function SalaInicio({
             <span className="font-serif">{destino ? "¿Con qué negocio seguís?" : dicho.titulo}</span>
           </h1>
           <p>{destino ? `Elegí uno para abrir ${destino.split("?")[0]}.` : dicho.texto}</p>
-          {antes && !datosViejos ? <p className="sv-chico">{textoDeAntes(antes)}</p> : null}
           {urgente && !destino ? (
-            <button type="button" className="sv-boton sv-urgente" aria-controls="sv-decisiones" onClick={() => setVerDecisiones(true)}>
+            <button type="button" className="sv-boton sv-urgente" aria-controls="sv-decisiones" onClick={alternarDecisiones}>
               <span>
                 {urgente.frena ? "Frena: " : "Para decidir: "}
                 {urgente.titulo}
@@ -471,10 +537,11 @@ export function SalaInicio({
             </button>
           </p>
         ) : null}
+        {trabado ? <p role="status">El 3D andaba trabado en este equipo: quedó la foto, con lo mismo.</p> : null}
         {marcasSinLeer ? <p role="status">No se pudieron leer los nombres y logos propios: se ven los de siempre.</p> : null}
       </div>
 
-      <nav aria-label="Tus cuatro negocios" className="sv-puestos" hidden={lista || elegido !== null || !!idea}>
+      <nav aria-label="Tus cuatro negocios" className="sv-puestos" hidden={lista || elegido !== null || !!idea} inert={decidiendo}>
         {negocios.map((x, i) => (
           <div
             key={x.slug}
@@ -488,10 +555,11 @@ export function SalaInicio({
               className="sv-chapa"
               data-n={x.slug}
               style={{ ["--t" as string]: x.tinta }}
-              aria-label={`${x.nombre}: ${textoEsperan(x.esperan, leyendo).toLowerCase()}${x.esperan ? " respuesta" : ""}`}
+              aria-label={`${x.nombre}: ${pendientesDe(x, leyendo).join(", ").toLowerCase().replaceAll("—", "sin dato de")}`}
               onClick={(e) => {
                 if (destino || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                 e.preventDefault();
+                abrioA.current = e.timeStamp;
                 abrir({ negocio: i });
               }}
               onPointerEnter={() => resaltar(i, true)}
@@ -502,20 +570,30 @@ export function SalaInicio({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={logoDe(x)} alt="" width={36} height={36} />
               <b>{x.corto}</b>
-              <span>{textoEsperan(x.esperan, leyendo)}</span>
+              {pendientesDe(x, leyendo).map((t) => (
+                <span key={t}>{t}</span>
+              ))}
             </Link>
           </div>
         ))}
       </nav>
 
-      <div id="sv-decisiones" className="sv-madera sv-decisiones" data-ver={verDecisiones === null ? undefined : verDecisiones ? "si" : "no"} hidden={elegido !== null || !!idea} onClickCapture={() => setVerDecisiones(true)}>
+      <div ref={columna} id="sv-decisiones" tabIndex={-1} className="sv-madera sv-decisiones" data-ver={decidiendo ? "si" : verDecisiones === null ? undefined : verDecisiones ? "si" : "no"} hidden={elegido !== null || !!idea} onClickCapture={() => !decidiendo && setVerDecisiones(true)}>
         {decisiones}
       </div>
 
       <section className="sv-lista" hidden={!lista || elegido !== null || !!idea} aria-labelledby="sv-lista-t">
         <h2 id="sv-lista-t" className="font-serif">
-          Tus cuatro negocios
+          {destino ? `Elegí uno para abrir ${destino.split("?")[0]}` : "Tus cuatro negocios"}
         </h2>
+        {urgente && !destino ? (
+          <button type="button" className="sv-boton sv-lista-urgente" aria-controls="sv-decisiones" onClick={alternarDecisiones}>
+            <span>
+              {urgente.frena ? "Frena: " : "Para decidir: "}
+              {urgente.titulo}
+            </span>
+          </button>
+        ) : null}
         <ul>
           {negocios.map((x, i) => (
             <li key={x.slug}>
@@ -528,10 +606,16 @@ export function SalaInicio({
                 />
                 {motor ? null : (
                   <span className="sv-lista-texto">
-                    {textoEsperan(x.esperan, leyendo)} · {cifra(x.captados)} sin derivar
+                    {pendientesDe(x, leyendo).join(" · ")}
                   </span>
                 )}
-                <span>Abrir {x.corto}</span>
+                <span className="sv-lista-pie">
+                  <b>Abrir {x.corto}</b>
+                  <span>
+                    {cifra(x.semana.escribieron)} escribieron · {cifra(x.semana.captados)} {x.semana.captados === 1 ? "captado" : "captados"} en la semana
+                  </span>
+                  {avisoViejo([x]) ? <span>{avisoViejo([x])}</span> : null}
+                </span>
               </Link>
             </li>
           ))}
@@ -539,7 +623,7 @@ export function SalaInicio({
       </section>
 
       {n ? (
-        <aside ref={caja} className="sv-madera sv-ficha" data-n={n.slug} style={{ ["--t" as string]: n.tinta }} aria-labelledby="sv-ficha-t">
+        <aside ref={caja} className="sv-madera sv-ficha" data-n={n.slug} style={{ ["--t" as string]: n.tinta }} aria-labelledby="sv-ficha-t" onClickCapture={(e) => e.timeStamp - abrioA.current < 400 && (e.preventDefault(), e.stopPropagation())}>
           <div className="sv-ficha-arriba">
             <button type="button" className="sv-boton" onClick={cerrar}>
               {lista ? "Volver a la lista" : "Volver a la sala"}
@@ -564,6 +648,7 @@ export function SalaInicio({
                 ["esperan", n.esperan, n.esperan === 1 ? "espera respuesta" : "esperan respuesta"],
                 ["sin_derivar", n.captados, n.captados === 1 ? "captado sin derivar" : "captados sin derivar"],
                 ["escribieron", n.semana.escribieron, n.semana.escribieron === 1 ? "escribió esta semana" : "escribieron esta semana"],
+                ["captados", n.semana.captados, n.semana.captados === 1 ? "captado esta semana" : "captados esta semana"],
               ] as const
             ).map(([que, v, texto]) => (
               <li key={que}>
@@ -571,12 +656,18 @@ export function SalaInicio({
                   <b>{cifra(v)}</b>
                   <span>
                     {texto}
-                    {v === null ? <span className="sr-only">, sin dato</span> : null}
+                    {v === null ? <span className="sr-only">{leyendo ? ", leyendo" : ", sin dato"}</span> : null}
                   </span>
                 </Link>
               </li>
             ))}
           </ul>
+          {avisoViejo([n]) ? <p className="sv-chico">{avisoViejo([n])}</p> : null}
+          {enviando ? (
+            <Link href={conVolver(enlaceDePerfil(n.slug, "campanas", enviando.campanaId!), "/perfiles")} prefetch={false} className="sv-campana">
+              {enviando.estado === "en_curso" ? "Campaña enviando" : "Campaña pausada"}: <b>{enviando.nombre}</b>
+            </Link>
+          ) : null}
           <Link href={`/panel/${n.slug}`} prefetch={false} className="sv-boton sv-bronce sv-entrar" data-foco>
             Entrar a {n.corto}
           </Link>
@@ -597,7 +688,7 @@ export function SalaInicio({
         </aside>
       ) : null}
 
-      <section ref={jarvis} className="sv-jarvis" aria-label="Jarvis" hidden={elegido !== null}>
+      <section ref={jarvis} className="sv-jarvis" aria-label="Jarvis" hidden={elegido !== null} inert={decidiendo}>
         {respuesta ? (
           <section ref={caja} className="sv-madera sv-dice" aria-label="Respuesta de Jarvis">
             <p role="status">{respuesta.dice}</p>

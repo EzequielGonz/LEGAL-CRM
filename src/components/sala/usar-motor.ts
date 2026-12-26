@@ -9,12 +9,15 @@ export type EstadoMotor = "cargando" | "3d" | "sin-3d";
 /** Preferencia guardada: «si» abre el 3D aunque el equipo no tenga placa de video. */
 export const CLAVE_3D = "sala-3d";
 export const CLAVE_VISTA = "panel-sala-vista";
+/** En esta pestaña el 3D anduvo trabado: no se vuelve a intentar hasta que lo pidan. */
+export const CLAVE_TRABA = "sala-3d-trabada";
 
 /** Sin placa la sala anda a los saltos: se queda la foto, que hace lo mismo. */
 function tieneVideo(): boolean {
   const e = sondearEquipo();
   let forzado = false;
   try {
+    if (sessionStorage.getItem(CLAVE_TRABA)) return false;
     forzado = localStorage.getItem(CLAVE_3D) === "si";
   } catch {}
   return e.webgl && (forzado || (!e.gpuSoftware && !e.ahorroDatos));
@@ -32,7 +35,11 @@ async function cargarLogo(propio: string | null | undefined, slug: string): Prom
   return (propio ? abrir(propio).catch(() => abrir(deFabrica)) : abrir(deFabrica)).catch(() => new Image());
 }
 
-const horaDe = (d: Date) => d.getHours() + d.getMinutes() / 60;
+/** Hora de Argentina, la misma del saludo y de la foto. */
+const horaDe = (d: Date) => {
+  const [h, m] = d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Argentina/Buenos_Aires" }).split(":").map(Number);
+  return h + m / 60;
+};
 
 /**
  * Carga la sala después de que la pantalla ya se puede usar y le pasa los datos cada vez que cambian. Si el equipo no
@@ -41,6 +48,7 @@ const horaDe = (d: Date) => d.getHours() + d.getMinutes() / 60;
 export function useMotor({ mundo, negocios, logos, quieto, tapada, listo }: { mundo: RefObject<HTMLElement | null>; negocios: NegocioSala[]; logos: Partial<Record<string, string | null>>; quieto: boolean; /** La vista de lista la cubre: no se dibuja. */ tapada: boolean; /** Ya hay cifras (o se sabe que no): recién ahí se arma, para no demorarlas. */ listo: boolean }) {
   const [estado, setEstado] = useState<EstadoMotor>("cargando");
   const [motor, setMotor] = useState<Motor | null>(null);
+  const [trabado, setTrabado] = useState(false);
   /** El motor guarda este arreglo: se le cambian los valores, nunca el arreglo. */
   const datos = useRef(negocios.map((n) => ({ ...n })));
   const logosAlAbrir = useRef(logos);
@@ -84,6 +92,15 @@ export function useMotor({ mundo, negocios, logos, quieto, tapada, listo }: { mu
       const sala = m.sala!;
       // Si la placa corta el 3D, queda la foto con las mismas funciones.
       stage.addEventListener("webglcontextlost", () => { if (!signal.aborted) en2d(plano); }, { signal: corte3d.signal });
+      sala.siSeTraba(() => {
+        if (signal.aborted) return;
+        try {
+          sessionStorage.setItem(CLAVE_TRABA, "1");
+          localStorage.removeItem(CLAVE_3D);
+        } catch {}
+        setTrabado(true);
+        en2d(plano);
+      });
       sala.quieto(quietoAlAbrir.current);
       sala.ponerHora(horaDe(new Date()));
       const cada = setInterval(() => sala.ponerHora(horaDe(new Date())), 600_000);
@@ -105,9 +122,9 @@ export function useMotor({ mundo, negocios, logos, quieto, tapada, listo }: { mu
 
   useEffect(() => {
     negocios.forEach((n, i) => Object.assign(datos.current[i], n));
-    if (!motor) return;
+    if (!motor?.sala) return; // sin 3D, los escritorios se dibujan recién al abrir la lista
     datos.current.forEach((_, i) => motor.Puesto.dibujar(i, false));
-    motor.sala?.repintar();
+    motor.sala.repintar();
   }, [motor, negocios]);
 
   useEffect(() => {
@@ -137,5 +154,5 @@ export function useMotor({ mundo, negocios, logos, quieto, tapada, listo }: { mu
     };
   }, [motor, tapada]);
 
-  return { estado, motor };
+  return { estado, motor, trabado };
 }

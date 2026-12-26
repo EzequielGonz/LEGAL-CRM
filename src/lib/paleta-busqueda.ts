@@ -112,7 +112,7 @@ export function accionesDePaleta(slug: SlugPerfil | null, tutorialActivo: boolea
     { id: "accion:tutorial", tipo: "accion", titulo: tutorialActivo ? "Apagar el modo tutorial" : "Prender el modo tutorial", detalle: "Explica cada pantalla paso a paso", accion: "tutorial", palabras: "ayuda tour guia recorrido" },
     { id: "accion:recorrido", tipo: "accion", titulo: "Ver el recorrido de esta pantalla", detalle: "Modo tutorial", accion: "recorrido", palabras: "ayuda tour guia explicar" },
     // 11/12: el título dice a qué modo pasa (antes «Cambiar entre modo oscuro y claro»).
-    { id: "accion:modo", tipo: "accion", titulo: modoColor === "oscuro" ? "Pasar a modo claro" : "Pasar a modo oscuro", accion: "modo", palabras: "tema oscuro claro colores cambiar" },
+    { id: "accion:modo", tipo: "accion", titulo: modoColor === "oscuro" ? "Pasar a modo claro" : "Pasar a modo oscuro", detalle: "El inicio queda siempre oscuro", accion: "modo", palabras: "tema oscuro claro colores cambiar" },
   );
   return lista;
 }

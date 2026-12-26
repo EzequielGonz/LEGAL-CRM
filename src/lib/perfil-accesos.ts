@@ -52,7 +52,8 @@ export function nombreAcceso(texto: string, perfil: string): string {
 export const TEXTO_NO_SE_PUDO_CONTAR = "No se pudo contar quién espera respuesta. Se vuelve a intentar sola en un minuto.";
 
 /** Aviso cuando falló la actualización automática: cuánto hace que son los datos que se ven. */
-export function textoDatosViejos(desdeMs: number, ahoraMs: number): string {
+export function textoDatosViejos(desdeMs: number | null, ahoraMs: number): string {
+  if (desdeMs === null) return "No se pudo actualizar."; // todavía no hubo ninguna lectura
   const min = Math.max(0, Math.floor((ahoraMs - desdeMs) / 60000));
   const hace = min < 1 ? "hace menos de un minuto" : min === 1 ? "hace 1 minuto" : `hace ${min} minutos`;
   return `No se pudo actualizar. Estos datos son de ${hace}.`;

@@ -4,7 +4,7 @@
  * lista. null = no se pudo leer: se muestra «—», nunca cero ni un total que parezca completo.
  */
 import type { PerfilStats } from "@/lib/perfiles-stats";
-import type { CifrasEnPantalla } from "@/lib/cifras/anterior";
+import { desdeCuando, masVieja, momento, type CifrasEnPantalla } from "@/lib/cifras/anterior";
 import { temaDe, type SlugPerfil } from "@/lib/marca";
 
 export interface NegocioSala {
@@ -16,6 +16,13 @@ export interface NegocioSala {
   captados: number | null;
   esperan: number | null;
   semana: { escribieron: number | null; captados: number | null };
+  /** Cuándo se leyó lo pendiente y la semana, si no es de ahora (ISO). Con un dato viejo nunca se afirma «al día». */
+  deAntes: string | null;
+  semanaDeAntes: string | null;
+  /** «de las 09:04», para los dibujos; null si lo pendiente es de ahora. */
+  viejo: string | null;
+  /** Desactivado en la base: no es una falla de lectura. */
+  inactivo: boolean;
 }
 export interface RespuestaPared {
   titulo: string;
@@ -44,26 +51,35 @@ export function negociosDeSala(
 ): NegocioSala[] {
   return ESCRITORIOS.map((e) => {
     const p = perfiles.find((x) => temaDe(x.slug) === e.slug);
-    const semana = p ? cifras[p.id]?.semana : undefined;
+    const c = p ? cifras[p.id] : null;
+    const semana = c?.semana;
     return {
       ...e,
       nombre: nombres[e.slug]?.nombre || e.nombre,
       captados: p?.accion.sin_derivar ?? null,
       esperan: p?.accion.humano ?? null,
       semana: { escribieron: semana?.respuestas ?? null, captados: semana?.captados ?? null },
+      deAntes: p?.deAntes ?? null,
+      semanaDeAntes: c?.deAntes ?? null,
+      viejo: p?.deAntes ? desdeCuando(p.deAntes) : null,
+      inactivo: perfiles.length > 0 && !p,
     };
   });
 }
 
+/** Con punto de miles, igual que en las fichas. */
+const num = (n: number) => n.toLocaleString("es-AR");
 const plural = (n: number, uno: string, varios: string) => (n === 1 ? uno : varios);
 const sumar = (ns: NegocioSala[], de: (n: NegocioSala) => number | null) => {
-  const leidos = ns.map(de).filter((v): v is number => v !== null);
-  return { total: leidos.reduce((s, v) => s + v, 0), completo: leidos.length === ns.length, alguno: leidos.length > 0 };
+  const activos = ns.filter((n) => !n.inactivo);
+  const leidos = activos.map(de).filter((v): v is number => v !== null);
+  return { total: leidos.reduce((s, v) => s + v, 0), completo: leidos.length === activos.length, alguno: leidos.length > 0 };
 };
 const juntar = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} y ${xs[xs.length - 1]}`);
+const unir = (...partes: string[]) => partes.filter(Boolean).join(" ");
 /** «No pude leer Marketing.» o nada. */
 const sinLeer = (ns: NegocioSala[], de: (n: NegocioSala) => number | null) => {
-  const faltan = ns.filter((n) => de(n) === null).map((n) => n.corto);
+  const faltan = ns.filter((n) => !n.inactivo && de(n) === null).map((n) => n.corto);
   return faltan.length ? `No pude leer ${juntar(faltan)}.` : "";
 };
 /** El que más tiene; con empate, el primero en el orden de los negocios. */
@@ -74,9 +90,24 @@ export function hola(hora: number): string {
   return hora < 6 || hora >= 20 ? "Buenas noches" : hora < 13 ? "Buen día" : "Buenas tardes";
 }
 
-export function textoEsperan(n: number | null, leyendo = false): string {
-  if (n === null) return leyendo ? "Leyendo" : "Sin dato";
-  return n === 0 ? "Al día" : `${n} ${plural(n, "espera", "esperan")}`;
+/**
+ * Los renglones de cada negocio: quién espera y qué falta derivar. «Al día» solo con las dos cifras leídas ahora y en
+ * cero; lo que no se leyó va con «—» y lo viejo, con su hora.
+ */
+export function pendientesDe(n: NegocioSala, leyendo = false): string[] {
+  if (n.inactivo) return ["Inactivo"];
+  const { esperan: e, captados: c } = n;
+  if (e === null && c === null) return [leyendo ? "Leyendo" : "Sin dato"];
+  const renglones = [e === null ? "— esperan" : e > 0 ? `${num(e)} ${plural(e, "espera", "esperan")}` : "", c === null ? "— sin derivar" : c > 0 ? `${num(c)} sin derivar` : ""].filter(Boolean);
+  if (e === 0 && c === null) renglones.unshift("Nadie espera");
+  if (!renglones.length && !n.viejo) return ["Al día"];
+  if (!renglones.length) renglones.push("Sin pendientes");
+  return n.viejo ? [...renglones, n.viejo] : renglones;
+}
+/** «Los datos de VITA son de las 09:04: todavía no se pudieron actualizar.» o nada. */
+export function avisoViejo(ns: NegocioSala[], de: (n: NegocioSala) => string | null = (n) => masVieja(n.deAntes ?? undefined, n.semanaDeAntes ?? undefined) ?? null): string {
+  const viejos = ns.filter(de);
+  return viejos.length ? `Los datos de ${juntar(viejos.map((n) => n.corto))} son ${desdeCuando(masVieja(...viejos.map((n) => de(n)!))!)}: todavía no se pudieron actualizar.` : "";
 }
 
 export function saludo(ns: NegocioSala[], hora: number, leyendo = false): { titulo: string; texto: string } {
@@ -86,17 +117,21 @@ export function saludo(ns: NegocioSala[], hora: number, leyendo = false): { titu
   if (leyendo) return { titulo: h, texto: "Estoy leyendo los cuatro negocios. Ya podés entrar a cualquiera." };
   if (!alguno) return { titulo: h, texto: "No pude leer quién espera respuesta. Se vuelve a intentar sola en un minuto." };
   const falta = sinLeer(ns, esperan);
+  const viejo = avisoViejo(ns, (n) => n.deAntes);
   if (total === 0) {
-    if (!completo) return { titulo: "Falta leer una parte", texto: `En lo que pude ver no espera nadie. ${falta}` };
+    const desde = masVieja(...ns.map((n) => n.deAntes ?? undefined));
+    const titulo = desde ? `Nadie esperaba ${momento(desde).startsWith("las") ? "a " : ""}${momento(desde)}` : "Nadie espera tu respuesta";
+    if (!completo) return { titulo: "Falta leer una parte", texto: unir("En lo que pude ver no espera nadie.", falta, viejo) };
     const d = sumar(ns, (n) => n.captados);
     const quien = elQueMas(ns, (n) => n.captados);
-    if (d.total > 0) return { titulo: "Nadie espera tu respuesta", texto: `${h}. Quedan ${d.total} ${plural(d.total, "captado", "captados")} sin derivar; empezá por ${ns[quien].corto}.` };
-    return { titulo: "Nadie espera tu respuesta", texto: d.completo ? `${h}. Quedaste al día.` : `${h}. ${sinLeer(ns, (n) => n.captados)}` };
+    const faltan = sinLeer(ns, (n) => n.captados);
+    const quedan = d.total > 0 ? `${plural(d.total, "Queda 1 captado", `Quedan ${num(d.total)} captados`)} sin derivar; empezá por ${ns[quien].corto}.` : "";
+    return { titulo, texto: unir(`${h}.`, quedan, faltan, viejo) + (quedan || faltan || viejo ? "" : " Quedaste al día.") };
   }
   const primero = ns[elQueMas(ns, esperan)];
   return {
-    titulo: `${total} ${plural(total, "persona espera", "personas esperan")} tu respuesta`,
-    texto: `${h}. Empezá por ${primero.corto}: ahí ${plural(primero.esperan!, "espera", "esperan")} ${primero.esperan}.${falta ? ` ${falta}` : ""}`,
+    titulo: `${num(total)} ${plural(total, "persona espera", "personas esperan")} tu respuesta`,
+    texto: unir(`${h}. Empezá por ${primero.corto}: ahí ${plural(primero.esperan!, "espera", "esperan")} ${num(primero.esperan!)}.`, falta, viejo),
   };
 }
 
@@ -109,21 +144,24 @@ export const IDEAS = [
 export type ClaveIdea = (typeof IDEAS)[number]["clave"];
 
 const filasDe = (ns: NegocioSala[], de: (n: NegocioSala) => number | null) =>
-  ns.map((n, negocio) => ({ negocio, etiqueta: n.corto, valor: de(n) })).sort((a, b) => (b.valor ?? -1) - (a.valor ?? -1));
+  ns.map((n, negocio) => ({ negocio, etiqueta: n.corto, valor: de(n) })).filter((f) => !ns[f.negocio].inactivo).sort((a, b) => (b.valor ?? -1) - (a.valor ?? -1));
 
-export function respuestaDeIdea(clave: ClaveIdea, ns: NegocioSala[]): RespuestaJarvis {
-  const unir = (...partes: string[]) => partes.filter(Boolean).join(" ");
+const TITULOS: Record<ClaveIdea, string> = { esperan: "Esperan respuesta", semana: "Escribieron esta semana", derivar: "Captados sin derivar" };
+
+export function respuestaDeIdea(clave: ClaveIdea, ns: NegocioSala[], leyendo = false): RespuestaJarvis {
+  if (leyendo) return { pared: { titulo: TITULOS[clave], filas: filasDe(ns, () => null) }, dice: "Estoy leyendo los cuatro negocios.", abrir: null };
   if (clave === "semana") {
     const e = sumar(ns, (n) => n.semana.escribieron);
     const c = sumar(ns, (n) => n.semana.captados);
     const falta = sinLeer(ns, (n) => (n.semana.escribieron === null || n.semana.captados === null ? null : 0));
     const i = elQueMas(ns, (n) => n.semana.escribieron);
     return {
-      pared: { titulo: "Escribieron esta semana", filas: filasDe(ns, (n) => n.semana.escribieron), nota: c.alguno ? `${c.total} ${plural(c.total, "captado", "captados")} desde el lunes` : undefined },
+      pared: { titulo: TITULOS.semana, filas: filasDe(ns, (n) => n.semana.escribieron), nota: c.alguno && c.completo ? `${num(c.total)} ${plural(c.total, "captado", "captados")} desde el lunes` : undefined },
       dice: unir(
-        e.alguno ? `Desde el lunes ${plural(e.total, "escribió 1 persona", `escribieron ${e.total} personas`)}.` : "",
-        c.alguno ? `${plural(c.total, "Quedó 1 captado", `Quedaron ${c.total} captados`)}.` : "",
-        falta
+        e.alguno ? `Desde el lunes ${plural(e.total, "escribió 1 persona", `escribieron ${num(e.total)} personas`)}.` : "",
+        c.alguno ? `${plural(c.total, "Quedó 1 captado", `Quedaron ${num(c.total)} captados`)}.` : "",
+        falta,
+        avisoViejo(ns, (n) => n.semanaDeAntes)
       ),
       abrir: i < 0 ? null : { negocio: i, que: "escribieron", texto: `Ver los de ${ns[i].corto}` },
     };
@@ -133,19 +171,21 @@ export function respuestaDeIdea(clave: ClaveIdea, ns: NegocioSala[]): RespuestaJ
   const i = elQueMas(ns, de);
   const falta = sinLeer(ns, de);
   const filas = filasDe(ns, de);
+  const viejo = avisoViejo(ns, (n) => n.deAntes);
   if (clave === "esperan") {
     return {
-      pared: { titulo: "Esperan respuesta", filas, nota: i < 0 ? undefined : `Primero ${ns[i].corto}` },
+      pared: { titulo: TITULOS.esperan, filas, nota: i < 0 ? undefined : `Primero ${ns[i].corto}` },
       dice: unir(
-        total > 0 ? `${plural(total, "Hay 1 persona", `Hay ${total} personas`)} esperando y ${ns[i].esperan} ${plural(ns[i].esperan!, "es", "son")} de ${ns[i].corto}.` : alguno && completo ? "No espera nadie. Está todo contestado." : "",
-        falta
+        total > 0 ? `${plural(total, "Hay 1 persona", `Hay ${num(total)} personas`)} esperando y ${num(ns[i].esperan!)} ${plural(ns[i].esperan!, "es", "son")} de ${ns[i].corto}.` : alguno && completo ? (viejo ? "No esperaba nadie." : "No espera nadie. Está todo contestado.") : "",
+        falta,
+        viejo
       ),
       abrir: i < 0 ? null : { negocio: i, que: "esperan", texto: `Responder en ${ns[i].corto}` },
     };
   }
   return {
-    pared: { titulo: "Captados sin derivar", filas, nota: total > 0 ? "Derivás vos, desde su lista" : undefined },
-    dice: unir(total > 0 ? `${plural(total, "Hay 1 captado", `Hay ${total} captados`)} sin derivar. Abrí la lista y los pasás vos.` : alguno && completo ? "No queda ningún captado sin derivar." : "", falta),
+    pared: { titulo: TITULOS.derivar, filas, nota: total > 0 ? "Derivás vos, desde su lista" : undefined },
+    dice: unir(total > 0 ? `${plural(total, "Hay 1 captado", `Hay ${num(total)} captados`)} sin derivar. Abrí la lista y los pasás vos.` : alguno && completo ? `No ${viejo ? "quedaba" : "queda"} ningún captado sin derivar.` : "", falta, viejo),
     abrir: i < 0 ? null : { negocio: i, que: "sin_derivar", texto: `Derivar los de ${ns[i].corto}` },
   };
 }

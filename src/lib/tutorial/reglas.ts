@@ -17,7 +17,8 @@ export function pantallaTutorialDeRuta(pathname: string, hash = ""): PantallaTut
   if (p === "/asistente") return "jarvis";
   if (p.startsWith("/bandeja")) return "bandeja";
   if (p === "/laboratorio") return "laboratorio";
-  if (p === "/perfiles") return "perfiles";
+  if (p === "/perfiles") return "inicio";
+  if (p === "/perfiles/detalle") return "perfiles";
   const es = (ruta: string) => sinPerfil === ruta || sinPerfil.startsWith(`${ruta}/`);
   if (sinPerfil === "/hoy" || sinPerfil === "/inicio") return "hoy";
   if (es("/contactos/captados")) return "captados";

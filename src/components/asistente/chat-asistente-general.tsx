@@ -155,12 +155,17 @@ export function ChatAsistenteGeneral({
   const [adjuntos, setAdjuntos] = useState<Adjunto[]>([]);
   const [planillas, setPlanillas] = useState<Planilla[]>([]);
   const [aviso, setAviso] = useState<string | null>(null);
+  /** El pedido vino del inicio: se muestra la caja, con el cursor puesto, y se avisa que falta mandarlo. */
+  const [llego, setLlego] = useState(false);
   // 25/12: el botón que abre Jarvis no manda un pedido cortado; si no entra entero, llega este aviso.
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("pedido_largo") === "1") setAviso("El pedido no entra entero en un mensaje y no se cortó. Quedó copiado: pegalo acá y mandalo en partes.");
     // 26/12: lo escrito en el inicio queda en la caja para revisarlo y mandarlo.
     const delInicio = ruta === "/asistente" ? tomarPedido() : "";
-    if (delInicio) setTexto(delInicio);
+    if (delInicio && !pedidoInicial) {
+      setTexto(delInicio);
+      setLlego(true);
+    }
     // Solo al abrir.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -170,6 +175,24 @@ export function ChatAsistenteGeneral({
   const lista = useRef<HTMLDivElement>(null);
   const entrada = useRef<HTMLTextAreaElement>(null);
   const ids = useId();
+  useEffect(() => {
+    const caja = entrada.current;
+    if (!llego || !caja) return;
+    caja.style.height = `${caja.scrollHeight + 2}px`; // entero, sin renglones cortados
+    caja.focus({ preventScroll: true });
+    const mostrar = () => caja.scrollIntoView({ block: "center" });
+    mostrar();
+    // Lo de arriba (la semana) termina de cargar después y la empuja: se vuelve a centrar hasta que la persona toque algo.
+    const crece = new ResizeObserver(mostrar);
+    crece.observe(document.body);
+    const soltar = () => crece.disconnect();
+    const eventos = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    eventos.forEach((e) => window.addEventListener(e, soltar, { once: true, passive: true }));
+    return () => {
+      soltar();
+      eventos.forEach((e) => window.removeEventListener(e, soltar));
+    };
+  }, [llego]);
   // Planes de campañas que quedaron sin confirmar, a medio hacer o con un paso que falló
   // (por ejemplo, si se cerró la pestaña o la sesión a mitad): se pueden retomar acá.
   const [pendientes, setPendientes] = useState<Propuesta[]>([]);
@@ -440,6 +463,8 @@ export function ChatAsistenteGeneral({
       setAdjuntos([]);
       setMensajes(historial);
       setTexto((t) => cajaTrasEnviar(t, contenido));
+      setLlego(false);
+      if (entrada.current) entrada.current.style.height = "";
       setPensando(true);
       try {
         const res = await fetch("/api/asistente/general", {
@@ -721,6 +746,11 @@ export function ChatAsistenteGeneral({
               {aviso && (
                 <p role="alert" className="mb-2 text-sm text-red-700">
                   {aviso}
+                </p>
+              )}
+              {llego && (
+                <p role="status" className={jv ? "jv-nota-chica" : "mb-2 text-sm text-slate-700"}>
+                  Tu pedido del inicio todavía no se mandó. Revisalo y tocá Enviar.
                 </p>
               )}
               <LimitesVigentes limites={limitesDe(mensajes)} className={jv ? "jv-nota-chica" : "mb-2 text-xs text-slate-600"} />

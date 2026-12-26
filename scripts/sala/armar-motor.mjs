@@ -19,7 +19,7 @@ let pantallas = cambiar(leer("pantallas.js"), `'"Inter Tight", Arial, sans-serif
 const carga = pantallas.indexOf("  if (document.fonts && document.fonts.load) {");
 const fin = pantallas.indexOf("  // El reloj de la pared", carga);
 if (carga < 0 || fin < 0) throw new Error("No encuentro la carga de la letra.");
-pantallas = pantallas.slice(0, carga) + "  document.fonts?.ready.then(() => { if (vivo()) todo(); }).catch(() => {});\n" + pantallas.slice(fin);
+pantallas = pantallas.slice(0, carga) + "  if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(() => { if (vivo()) todo(); }).catch(() => {});\n" + pantallas.slice(fin);
 
 let escena = cambiar(leer("sala/escena.js"), "$=id=>document.getElementById(id)", "$=id=>op.nodos[id]");
 escena = cambiar(escena, "preserveDrawingBuffer:true", "preserveDrawingBuffer:false");
@@ -72,14 +72,14 @@ await respiro(3);
 return { sala: G.SALA, Pared: G.Pared, Puesto: G.Puesto, pantallas: charts.map((m) => m.map.image) };
 }
 
-/** Sin 3D: las mismas pantallas de cada negocio, dibujadas en 2D. */
+/** Sin 3D: la pared y, cuando se piden, las pantallas de cada negocio, en 2D. */
 export function soloPantallas(op) {
 const G = { DATOS: { negocios: op.negocios }, LOGOS_IMG: op.logos };
 const vivo = () => !op.senal.aborted;
 const setInterval = () => 0;
 const T = { CanvasTexture: function (c) { this.image = c; }, MeshBasicMaterial: function (o) { Object.assign(this, o); } };
 ${cuerpo[0]}
-const mats = G.pantallas({ T });
+const mats = G.pantallas({ T, plano: true });
 return { sala: null, Pared: G.Pared, Puesto: G.Puesto, pantallas: mats.map((m) => m.map.image) };
 }
 `;

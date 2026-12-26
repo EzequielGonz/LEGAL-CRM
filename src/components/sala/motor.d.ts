@@ -12,6 +12,8 @@ export interface Motor {
     correr(x: number, y?: number): void;
     pensar(si: boolean): void;
     cadaCuadro(f: (t: number) => void): void;
+    /** Avisa una vez si el equipo queda por debajo de 5 cuadros por segundo. */
+    siSeTraba(f: () => void): void;
     repintar(): void;
     pausar(si: boolean): void;
     quieto(si: boolean): void;

@@ -17,12 +17,16 @@ const setInterval = (f, ms) => { const id = globalThis.setInterval(f, ms); op.se
 
 // Pantallas de la sala: la de pared y las cuatro bandejas de escritorio (canvas 2D).
 // Datos inventados para la muestra (vienen de datos.js). Ver CONTRATO.md.
-G.pantallas = ({ T }) => {
+// `plano`: solo la pared, a media medida y sin las texturas caras (para ponerla sobre la foto, sin 3D). Los escritorios
+// se dibujan recién cuando se piden.
+G.pantallas = ({ T, plano = false }) => {
   const N = G.DATOS.negocios;
   const W = 2100, H = 1155, w = 1400, h = 770;
   const MARFIL = '#f6ead6', APAGADO = '#c3b49e', BRONCE = '#d39a62', MENTA = '#8de4c8';
   const FUENTE = op.letra;
-  const ver = (v) => (v == null ? '—' : v); // sin dato no es cero
+  const ver = (v) => (v == null ? '—' : typeof v === 'number' ? v.toLocaleString('es-AR') : v); // sin dato no es cero
+  const ZONA = 'America/Argentina/Buenos_Aires';
+  const horaMinuto = (d) => d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: ZONA });
   const quieto = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
   // ---------- utilidades ----------
@@ -144,13 +148,14 @@ G.pantallas = ({ T }) => {
       c.fillRect(x, y, l, .6 + azar() * 1.4);
     }
   }
-  const texturas = [cuero, trama, tejido, (c, a, b) => cepillado(c, a, b, false)].map((pintar) => {
-    const t = lienzo(w, h); pintar(t.getContext('2d'), w, h); return t;
-  });
-  const aluminio = lienzo(w, 250); cepillado(aluminio.getContext('2d'), w, 250, true);
+  const pintores = [cuero, trama, tejido, (c, a, b) => cepillado(c, a, b, false)], hechas = [];
+  const unaVez = (k, alto, pintar) => { if (!hechas[k]) { hechas[k] = lienzo(w, alto); pintar(hechas[k].getContext('2d'), w, alto); } return hechas[k]; };
+  const textura = (i) => unaVez(i, h, pintores[i]);
+  const aluminio = () => unaVez(4, 250, (c, a, b) => cepillado(c, a, b, true));
 
   // ---------- salida ----------
-  const salidas = [lienzo(W, H), lienzo(w, h), lienzo(w, h), lienzo(w, h), lienzo(w, h)];
+  const escala = plano ? .5 : 1;
+  const salidas = [lienzo(W * escala, H * escala), lienzo(w, h), lienzo(w, h), lienzo(w, h), lienzo(w, h)];
   const mats = salidas.map((cv) => {
     const map = new T.CanvasTexture(cv);
     map.colorSpace = T.SRGBColorSpace; map.anisotropy = 8;
@@ -167,7 +172,7 @@ G.pantallas = ({ T }) => {
     const c = salidas[i + 1].getContext('2d');
     const acento = n.tinta;
     c.clearRect(0, 0, w, h);
-    c.drawImage(texturas[i], 0, 0);
+    c.drawImage(textura(i), 0, 0);
     luz(c, 250, -60, 1000, `rgba(255,224,180,${resaltado ? .27 : .15})`);
     vineta(c, w, h, resaltado ? .3 : .5);
 
@@ -189,7 +194,7 @@ G.pantallas = ({ T }) => {
       c.lineWidth = 6; c.strokeStyle = 'rgba(0,0,0,.55)'; forma(c, 27, 29, w - 50, h - 50, 30); c.stroke();
       c.strokeStyle = '#9fd9ba'; forma(c, 25, 25, w - 50, h - 50, 30); c.stroke(); c.restore();
     } else { // banda de aluminio con tornillos
-      placa(c, -10, -10, w + 20, 255, 0, '#aab', { canto: .5, pinta: () => c.drawImage(aluminio, 0, -5, w, 260) });
+      placa(c, -10, -10, w + 20, 255, 0, '#aab', { canto: .5, pinta: () => c.drawImage(aluminio(), 0, -5, w, 260) });
       [[w - 60, 55], [w - 60, 180]].forEach(([x, y]) => {
         c.fillStyle = degrade(c, x - 16, y - 16, x + 16, y + 16, ['#f4f6f8', '#59616b']); c.beginPath(); c.arc(x, y, 16, 0, 7); c.fill();
         c.strokeStyle = '#333a42'; c.lineWidth = 4; c.beginPath(); c.moveTo(x - 9, y + 5); c.lineTo(x + 9, y - 5); c.stroke();
@@ -263,21 +268,21 @@ G.pantallas = ({ T }) => {
 
   // ---------- pared ----------
   const pared = salidas[0], P = pared.getContext('2d');
-  const fondo = lienzo(W, H);
+  const fondo = lienzo(W * escala, H * escala);
+  P.scale(escala, escala);
   (() => {
-    const c = fondo.getContext('2d');
+    const c = fondo.getContext('2d'); c.scale(escala, escala);
     c.fillStyle = degrade(c, 0, 0, W * .4, H, ['#211d1a', '#151413', '#0d1412']); c.fillRect(0, 0, W, H);
     luz(c, 380, -140, 1250, 'rgba(232,166,96,.17)');
     luz(c, W, H + 100, 1100, 'rgba(40,120,108,.2)');
     for (let x = 0; x < W; x += 6) { c.fillStyle = `rgba(255,228,190,${azar() * .016})`; c.fillRect(x, 0, 2, H); } // veta vertical
-    grano(c, W, H, .06, 2);
+    grano(c, W, H, .06, plano ? 5 : 2);
     vineta(c, W, H, .5);
     c.strokeStyle = degrade(c, 0, 0, W, H, ['#f0c590', '#7d532f', '#d39a62', '#5b3a22']);
     c.lineWidth = 10; forma(c, 16, 16, W - 32, H - 32, 22); c.stroke();
   })();
   let modo = 'hoy', minuto = '', ultima = null, copia = null;
-  const limpiar = () => { P.clearRect(0, 0, W, H); P.drawImage(fondo, 0, 0); };
-  const dosCifras = (v) => String(v).padStart(2, '0');
+  const limpiar = () => { P.clearRect(0, 0, W, H); P.drawImage(fondo, 0, 0, W, H); };
 
   // Barra metálica en una canaleta.
   function barra(c, x, y, largo, alto, fraccion, color) {
@@ -295,7 +300,8 @@ G.pantallas = ({ T }) => {
     placa(c, x, y, lado, lado, lado * .2, '#171513', {
       sombra: 18, canto: .55,
       pinta: () => {
-        c.drawImage(texturas[i], 500, 260, lado * 2, lado * 2, x, y, lado, lado);
+        if (plano) { c.fillStyle = ['#1b2c4d', '#23211f', '', '#343a41'][i]; c.fillRect(x, y, lado, lado); }
+        else c.drawImage(textura(i), 500, 260, lado * 2, lado * 2, x, y, lado, lado);
         if (i === 2) { c.fillStyle = '#f1ead9'; c.fillRect(x, y, lado, lado); }
       }
     });
@@ -305,12 +311,13 @@ G.pantallas = ({ T }) => {
   function hoy() {
     modo = 'hoy';
     const d = new Date();
-    minuto = dosCifras(d.getHours()) + ':' + dosCifras(d.getMinutes());
+    minuto = horaMinuto(d);
     limpiar();
     const c = P;
-    const leidos = N.filter((n) => n.esperan != null), total = leidos.length ? leidos.reduce((s, n) => s + n.esperan, 0) : null;
+    const leidos = N.filter((n) => n.esperan != null), faltan = N.some((n) => n.esperan == null && !n.inactivo);
+    const suma = leidos.reduce((s, n) => s + n.esperan, 0), total = !leidos.length || (faltan && !suma) ? null : suma; // «0» solo si se leyeron todos
     texto(c, minuto, 100, 340, 330, MARFIL, 700, 800);
-    const fecha = d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', '');
+    const fecha = d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: ZONA }).replace(',', '');
     texto(c, fecha.charAt(0).toUpperCase() + fecha.slice(1), 112, 425, 58, APAGADO, 500, 780);
     placa(c, 960, 76, 1064, 372, 30, '#2a1d15', {
       pinta: () => { // nogal
@@ -321,14 +328,15 @@ G.pantallas = ({ T }) => {
     const an = texto(c, ver(total), 1020, 362, 300, MENTA, 800, 380);
     const tx = 1020 + an + 48;
     texto(c, total === 1 ? 'persona espera' : 'personas esperan', tx, 250, 90, MARFIL, 700, 1990 - tx);
-    texto(c, 'respuesta', tx, 352, 90, MARFIL, 700, 1990 - tx);
+    texto(c, faltan ? 'falta leer una parte' : 'respuesta', tx, 352, 90, faltan ? BRONCE : MARFIL, 700, 1990 - tx);
 
     const max = Math.max(...N.map((n) => n.esperan || 0), 1);
     N.forEach((n, i) => {
       const y = 492 + i * 156;
       placa(c, 76, y, 1948, 140, 24, 'rgba(38,33,29,1)', { sombra: 22, canto: .2 });
       ficha(c, i, 100, y + 14, 112);
-      texto(c, n.corto, 252, y + 94, 68, MARFIL, 650, 500);
+      texto(c, n.corto, 252, y + (n.viejo ? 70 : 94), 68, MARFIL, 650, 500);
+      if (n.viejo) texto(c, n.viejo, 252, y + 122, 42, APAGADO, 500, 500);
       barra(c, 790, y + 45, 980, 50, (n.esperan || 0) / max, n.tinta);
       texto(c, ver(n.esperan), 1976, y + 112, 118, n.tinta, 800, 190, 'right');
     });
@@ -466,17 +474,17 @@ G.pantallas = ({ T }) => {
   G.Puesto = { dibujar: puesto };
 
   const todo = () => {
-    N.forEach((_, i) => puesto(i, resaltados[i]));
+    if (!plano) N.forEach((_, i) => puesto(i, resaltados[i]));
     base = null;
     if (modo === 'pensando') pensando(0); else if (modo !== 'apagada') (ultima || hoy)();
   };
-  todo();
+  if (!plano) todo();
   // La tipografía puede llegar después: se vuelve a dibujar una vez.
-  document.fonts?.ready.then(() => { if (vivo()) todo(); }).catch(() => {});
+  if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(() => { if (vivo()) todo(); }).catch(() => {});
   // El reloj de la pared sigue la hora real.
   setInterval(() => {
     const d = new Date();
-    if (modo === 'hoy' && minuto !== dosCifras(d.getHours()) + ':' + dosCifras(d.getMinutes())) hoy();
+    if (modo === 'hoy' && minuto !== horaMinuto(d)) hoy();
   }, 5000);
 
   return mats;
@@ -1913,7 +1921,7 @@ G.armarSala=function(animExterior,animInterior){
   let pulso=0,pulsoHasta=0;
   const presupuesto=[560000,1050000,1840000,3400000];
   let ancho=1,alto=1,corrimiento=0,corrHasta=0,bajada=0,bajHasta=0,puntero=[0,0],par=[0,0];
-  let move=null,activo=true,last=performance.now(),ultima=0,medir=0,marcas=0,rapidas=0,pendiente=false,lentos=0;
+  let move=null,activo=true,last=performance.now(),ultima=0,medir=0,marcas=0,rapidas=0,pendiente=false,lentos=0,malas=0,primeros=0,desdeT=0,dibujos=0,alTrabarse=null;
   nivel=innerWidth<700?1:2;
   if(matchMedia('(pointer: coarse)').matches)nivel=1;
   const nodo=$('mundo'),anclas=[];
@@ -1967,11 +1975,20 @@ G.armarSala=function(animExterior,animInterior){
     if(nivel<antes)lentos=1;
     if(nivel!==antes){mirror.visible=nivel>0;resize()}
   }
+  // Dos medidas seguidas por debajo de 5 cuadros por segundo, o una por debajo de 1: el equipo no da. Cuenta también
+  // durante la entrada, salvo los tres primeros cuadros, que preparan los materiales.
+  function vigilar(now){
+    if(primeros<3){primeros++;return}
+    if(!desdeT||now-desdeT>30000){desdeT=now;dibujos=0;return}
+    dibujos++;if(now-desdeT<2500)return;
+    const fps=dibujos*1000/(now-desdeT);malas=fps<1?2:fps<5?malas+1:0;desdeT=now;dibujos=0;
+    if(malas>1)alTrabarse?.();
+  }
   let cuadro=()=>{};
   function ciclo(now){
     requestAnimationFrame(ciclo);
     const dt=Math.min(.12,(now-last)/1000);last=now;
-    if(document.hidden||(!activo&&!pendiente)){medir=0;return} // en reposo, un dato nuevo se dibuja una vez
+    if(document.hidden||(!activo&&!pendiente)){medir=desdeT=0;return} // en reposo, un dato nuevo se dibuja una vez
     const acerca=(v,h,q)=>Math.abs(h-v)<.0006?h:v+(h-v)*Math.min(1,dt*q);
     const quieta=!move&&luz===luzHasta&&corrimiento===corrHasta&&bajada===bajHasta;
     if(!reduced)animTime+=dt;
@@ -1983,6 +2000,7 @@ G.armarSala=function(animExterior,animInterior){
     // En reposo, 30 cuadros por segundo alcanzan; en viaje, todos los que dé el equipo.
     if(quieta&&!pendiente&&(reduced||now-ultima<31))return;
     if(quieta&&!reduced)calidad(now);
+    if(!reduced)vigilar(now);
     ultima=now;pendiente=false;cuadro(animTime);dibujar();
   }
   addEventListener('resize',resize);
@@ -1993,8 +2011,9 @@ G.armarSala=function(animExterior,animInterior){
     correr(x,y=0){corrHasta=x;bajHasta=y;pendiente=true},
     pensar(v){pulsoHasta=v?1:0;pendiente=true},
     cadaCuadro(f){cuadro=f},
+    siSeTraba(f){alTrabarse=f},
     repintar(){pendiente=true},
-    pausar(v){activo=!v;last=performance.now();medir=0},
+    pausar(v){activo=!v;last=performance.now();medir=desdeT=0},
     quieto(v){reduced=v;if(move){pose=move.a;move.ok();move=null}pendiente=true},
     foto(){const c=document.createElement('canvas');c.width=96;c.height=54;const g=c.getContext('2d');g.drawImage($('stage'),0,0,96,54);return c.toDataURL('image/jpeg',.8)},
     prueba(){return {nivel,pose:pose.slice(),luz,move:!!move,llamadas:renderer.info.render.calls}}
@@ -2103,7 +2122,7 @@ await respiro(3);
 return { sala: G.SALA, Pared: G.Pared, Puesto: G.Puesto, pantallas: charts.map((m) => m.map.image) };
 }
 
-/** Sin 3D: las mismas pantallas de cada negocio, dibujadas en 2D. */
+/** Sin 3D: la pared y, cuando se piden, las pantallas de cada negocio, en 2D. */
 export function soloPantallas(op) {
 const G = { DATOS: { negocios: op.negocios }, LOGOS_IMG: op.logos };
 const vivo = () => !op.senal.aborted;
@@ -2111,12 +2130,16 @@ const setInterval = () => 0;
 const T = { CanvasTexture: function (c) { this.image = c; }, MeshBasicMaterial: function (o) { Object.assign(this, o); } };
 // Pantallas de la sala: la de pared y las cuatro bandejas de escritorio (canvas 2D).
 // Datos inventados para la muestra (vienen de datos.js). Ver CONTRATO.md.
-G.pantallas = ({ T }) => {
+// `plano`: solo la pared, a media medida y sin las texturas caras (para ponerla sobre la foto, sin 3D). Los escritorios
+// se dibujan recién cuando se piden.
+G.pantallas = ({ T, plano = false }) => {
   const N = G.DATOS.negocios;
   const W = 2100, H = 1155, w = 1400, h = 770;
   const MARFIL = '#f6ead6', APAGADO = '#c3b49e', BRONCE = '#d39a62', MENTA = '#8de4c8';
   const FUENTE = op.letra;
-  const ver = (v) => (v == null ? '—' : v); // sin dato no es cero
+  const ver = (v) => (v == null ? '—' : typeof v === 'number' ? v.toLocaleString('es-AR') : v); // sin dato no es cero
+  const ZONA = 'America/Argentina/Buenos_Aires';
+  const horaMinuto = (d) => d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: ZONA });
   const quieto = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
   // ---------- utilidades ----------
@@ -2238,13 +2261,14 @@ G.pantallas = ({ T }) => {
       c.fillRect(x, y, l, .6 + azar() * 1.4);
     }
   }
-  const texturas = [cuero, trama, tejido, (c, a, b) => cepillado(c, a, b, false)].map((pintar) => {
-    const t = lienzo(w, h); pintar(t.getContext('2d'), w, h); return t;
-  });
-  const aluminio = lienzo(w, 250); cepillado(aluminio.getContext('2d'), w, 250, true);
+  const pintores = [cuero, trama, tejido, (c, a, b) => cepillado(c, a, b, false)], hechas = [];
+  const unaVez = (k, alto, pintar) => { if (!hechas[k]) { hechas[k] = lienzo(w, alto); pintar(hechas[k].getContext('2d'), w, alto); } return hechas[k]; };
+  const textura = (i) => unaVez(i, h, pintores[i]);
+  const aluminio = () => unaVez(4, 250, (c, a, b) => cepillado(c, a, b, true));
 
   // ---------- salida ----------
-  const salidas = [lienzo(W, H), lienzo(w, h), lienzo(w, h), lienzo(w, h), lienzo(w, h)];
+  const escala = plano ? .5 : 1;
+  const salidas = [lienzo(W * escala, H * escala), lienzo(w, h), lienzo(w, h), lienzo(w, h), lienzo(w, h)];
   const mats = salidas.map((cv) => {
     const map = new T.CanvasTexture(cv);
     map.colorSpace = T.SRGBColorSpace; map.anisotropy = 8;
@@ -2261,7 +2285,7 @@ G.pantallas = ({ T }) => {
     const c = salidas[i + 1].getContext('2d');
     const acento = n.tinta;
     c.clearRect(0, 0, w, h);
-    c.drawImage(texturas[i], 0, 0);
+    c.drawImage(textura(i), 0, 0);
     luz(c, 250, -60, 1000, `rgba(255,224,180,${resaltado ? .27 : .15})`);
     vineta(c, w, h, resaltado ? .3 : .5);
 
@@ -2283,7 +2307,7 @@ G.pantallas = ({ T }) => {
       c.lineWidth = 6; c.strokeStyle = 'rgba(0,0,0,.55)'; forma(c, 27, 29, w - 50, h - 50, 30); c.stroke();
       c.strokeStyle = '#9fd9ba'; forma(c, 25, 25, w - 50, h - 50, 30); c.stroke(); c.restore();
     } else { // banda de aluminio con tornillos
-      placa(c, -10, -10, w + 20, 255, 0, '#aab', { canto: .5, pinta: () => c.drawImage(aluminio, 0, -5, w, 260) });
+      placa(c, -10, -10, w + 20, 255, 0, '#aab', { canto: .5, pinta: () => c.drawImage(aluminio(), 0, -5, w, 260) });
       [[w - 60, 55], [w - 60, 180]].forEach(([x, y]) => {
         c.fillStyle = degrade(c, x - 16, y - 16, x + 16, y + 16, ['#f4f6f8', '#59616b']); c.beginPath(); c.arc(x, y, 16, 0, 7); c.fill();
         c.strokeStyle = '#333a42'; c.lineWidth = 4; c.beginPath(); c.moveTo(x - 9, y + 5); c.lineTo(x + 9, y - 5); c.stroke();
@@ -2357,21 +2381,21 @@ G.pantallas = ({ T }) => {
 
   // ---------- pared ----------
   const pared = salidas[0], P = pared.getContext('2d');
-  const fondo = lienzo(W, H);
+  const fondo = lienzo(W * escala, H * escala);
+  P.scale(escala, escala);
   (() => {
-    const c = fondo.getContext('2d');
+    const c = fondo.getContext('2d'); c.scale(escala, escala);
     c.fillStyle = degrade(c, 0, 0, W * .4, H, ['#211d1a', '#151413', '#0d1412']); c.fillRect(0, 0, W, H);
     luz(c, 380, -140, 1250, 'rgba(232,166,96,.17)');
     luz(c, W, H + 100, 1100, 'rgba(40,120,108,.2)');
     for (let x = 0; x < W; x += 6) { c.fillStyle = `rgba(255,228,190,${azar() * .016})`; c.fillRect(x, 0, 2, H); } // veta vertical
-    grano(c, W, H, .06, 2);
+    grano(c, W, H, .06, plano ? 5 : 2);
     vineta(c, W, H, .5);
     c.strokeStyle = degrade(c, 0, 0, W, H, ['#f0c590', '#7d532f', '#d39a62', '#5b3a22']);
     c.lineWidth = 10; forma(c, 16, 16, W - 32, H - 32, 22); c.stroke();
   })();
   let modo = 'hoy', minuto = '', ultima = null, copia = null;
-  const limpiar = () => { P.clearRect(0, 0, W, H); P.drawImage(fondo, 0, 0); };
-  const dosCifras = (v) => String(v).padStart(2, '0');
+  const limpiar = () => { P.clearRect(0, 0, W, H); P.drawImage(fondo, 0, 0, W, H); };
 
   // Barra metálica en una canaleta.
   function barra(c, x, y, largo, alto, fraccion, color) {
@@ -2389,7 +2413,8 @@ G.pantallas = ({ T }) => {
     placa(c, x, y, lado, lado, lado * .2, '#171513', {
       sombra: 18, canto: .55,
       pinta: () => {
-        c.drawImage(texturas[i], 500, 260, lado * 2, lado * 2, x, y, lado, lado);
+        if (plano) { c.fillStyle = ['#1b2c4d', '#23211f', '', '#343a41'][i]; c.fillRect(x, y, lado, lado); }
+        else c.drawImage(textura(i), 500, 260, lado * 2, lado * 2, x, y, lado, lado);
         if (i === 2) { c.fillStyle = '#f1ead9'; c.fillRect(x, y, lado, lado); }
       }
     });
@@ -2399,12 +2424,13 @@ G.pantallas = ({ T }) => {
   function hoy() {
     modo = 'hoy';
     const d = new Date();
-    minuto = dosCifras(d.getHours()) + ':' + dosCifras(d.getMinutes());
+    minuto = horaMinuto(d);
     limpiar();
     const c = P;
-    const leidos = N.filter((n) => n.esperan != null), total = leidos.length ? leidos.reduce((s, n) => s + n.esperan, 0) : null;
+    const leidos = N.filter((n) => n.esperan != null), faltan = N.some((n) => n.esperan == null && !n.inactivo);
+    const suma = leidos.reduce((s, n) => s + n.esperan, 0), total = !leidos.length || (faltan && !suma) ? null : suma; // «0» solo si se leyeron todos
     texto(c, minuto, 100, 340, 330, MARFIL, 700, 800);
-    const fecha = d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', '');
+    const fecha = d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: ZONA }).replace(',', '');
     texto(c, fecha.charAt(0).toUpperCase() + fecha.slice(1), 112, 425, 58, APAGADO, 500, 780);
     placa(c, 960, 76, 1064, 372, 30, '#2a1d15', {
       pinta: () => { // nogal
@@ -2415,14 +2441,15 @@ G.pantallas = ({ T }) => {
     const an = texto(c, ver(total), 1020, 362, 300, MENTA, 800, 380);
     const tx = 1020 + an + 48;
     texto(c, total === 1 ? 'persona espera' : 'personas esperan', tx, 250, 90, MARFIL, 700, 1990 - tx);
-    texto(c, 'respuesta', tx, 352, 90, MARFIL, 700, 1990 - tx);
+    texto(c, faltan ? 'falta leer una parte' : 'respuesta', tx, 352, 90, faltan ? BRONCE : MARFIL, 700, 1990 - tx);
 
     const max = Math.max(...N.map((n) => n.esperan || 0), 1);
     N.forEach((n, i) => {
       const y = 492 + i * 156;
       placa(c, 76, y, 1948, 140, 24, 'rgba(38,33,29,1)', { sombra: 22, canto: .2 });
       ficha(c, i, 100, y + 14, 112);
-      texto(c, n.corto, 252, y + 94, 68, MARFIL, 650, 500);
+      texto(c, n.corto, 252, y + (n.viejo ? 70 : 94), 68, MARFIL, 650, 500);
+      if (n.viejo) texto(c, n.viejo, 252, y + 122, 42, APAGADO, 500, 500);
       barra(c, 790, y + 45, 980, 50, (n.esperan || 0) / max, n.tinta);
       texto(c, ver(n.esperan), 1976, y + 112, 118, n.tinta, 800, 190, 'right');
     });
@@ -2560,21 +2587,21 @@ G.pantallas = ({ T }) => {
   G.Puesto = { dibujar: puesto };
 
   const todo = () => {
-    N.forEach((_, i) => puesto(i, resaltados[i]));
+    if (!plano) N.forEach((_, i) => puesto(i, resaltados[i]));
     base = null;
     if (modo === 'pensando') pensando(0); else if (modo !== 'apagada') (ultima || hoy)();
   };
-  todo();
+  if (!plano) todo();
   // La tipografía puede llegar después: se vuelve a dibujar una vez.
-  document.fonts?.ready.then(() => { if (vivo()) todo(); }).catch(() => {});
+  if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(() => { if (vivo()) todo(); }).catch(() => {});
   // El reloj de la pared sigue la hora real.
   setInterval(() => {
     const d = new Date();
-    if (modo === 'hoy' && minuto !== dosCifras(d.getHours()) + ':' + dosCifras(d.getMinutes())) hoy();
+    if (modo === 'hoy' && minuto !== horaMinuto(d)) hoy();
   }, 5000);
 
   return mats;
 };
-const mats = G.pantallas({ T });
+const mats = G.pantallas({ T, plano: true });
 return { sala: null, Pared: G.Pared, Puesto: G.Puesto, pantallas: mats.map((m) => m.map.image) };
 }

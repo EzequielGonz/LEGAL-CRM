@@ -214,7 +214,7 @@ test("tutorial: cada pantalla pedida tiene pasos cortos y con dónde señalar", 
   const pedidas: PantallaTutorial[] = [
     "hoy", "chats", "ficha", "captados", "campanas", "bot", "oficina", "cerebro", "mapa", "jarvis", "bandeja",
     "conversacion", "ficha_marketing", "etapas", "citas", "seguimiento", "prospectos", "presupuestos", "por_base", "bases", "extraer",
-    "resultados", "salud", "configuracion", "lineas", "plantillas", "perfil_whatsapp", "wasender", "redes", "laboratorio", "perfiles",
+    "resultados", "salud", "configuracion", "lineas", "plantillas", "perfil_whatsapp", "wasender", "redes", "laboratorio", "inicio", "perfiles",
   ];
   assert.deepEqual(Object.keys(PASOS).sort(), [...pedidas].sort());
   for (const p of pedidas) {

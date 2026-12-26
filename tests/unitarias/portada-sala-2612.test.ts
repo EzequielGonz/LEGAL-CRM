@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { destinoSeguro } from "@/lib/perfil-ruta";
 import { FOTO_ALTA, FOTO_ANCHA, esquinasDePared, fotoPara, matrizHacia } from "@/lib/portada/encuadre";
 import type { PerfilStats } from "@/lib/perfiles-stats";
-import { ESCRITORIOS, IDEAS, ideaDePregunta, negociosDeSala, respuestaDeIdea, saludo, textoEsperan } from "@/lib/portada/sala";
+import { ESCRITORIOS, IDEAS, ideaDePregunta, negociosDeSala, pendientesDe, respuestaDeIdea, saludo } from "@/lib/portada/sala";
 
 const perfil = (slug: string, humano: number | null, sin_derivar: number | null) => ({ id: `id-${slug}`, slug, accion: { humano, sin_derivar, revision: 0 } }) as unknown as PerfilStats;
 const semana = (respuestas: number | null, captados: number | null) => ({ semana: { desde: "", respuestas, captados, citas: 0, derivados: 0 } }) as never;
@@ -18,12 +18,54 @@ test("sala: el orden es el de la orden 1, venga como venga de la base", () => {
 });
 
 test("sala: un negocio que no llegó queda sin dato, nunca en cero", () => {
-  const ns = negociosDeSala([perfil("juridico", 2, 1)]);
+  const ns = negociosDeSala([perfil("juridico", 2, 1), perfil("marketing", null, null)]);
   assert.equal(ns[1].esperan, null);
   assert.equal(ns[0].semana.escribieron, null);
-  assert.equal(textoEsperan(ns[1].esperan), "Sin dato");
-  assert.equal(textoEsperan(null, true), "Leyendo");
-  assert.equal(textoEsperan(0), "Al día");
+  assert.deepEqual(pendientesDe(ns[1]), ["Sin dato"]);
+  assert.deepEqual(pendientesDe(ns[1], true), ["Leyendo"]);
+  // Desactivado en la base: no es una falla de lectura.
+  assert.deepEqual(pendientesDe(ns[2]), ["Inactivo"]);
+  assert.equal(negociosDeSala([])[2].inactivo, false);
+  assert.match(saludo(ns, 9).texto, /No pude leer Marketing\.$/);
+});
+
+test("sala: cada negocio dice quién espera y qué falta derivar; «al día» solo con las dos en cero", () => {
+  const dice = (e: number | null, c: number | null) => pendientesDe(armar([e, 0, 0, 0], [c, 0, 0, 0])[0]).join(" | ");
+  assert.equal(dice(10, 4), "10 esperan | 4 sin derivar");
+  assert.equal(dice(1, 0), "1 espera");
+  assert.equal(dice(0, 2), "2 sin derivar");
+  assert.equal(dice(0, 0), "Al día");
+  assert.equal(dice(0, null), "Nadie espera | — sin derivar");
+  assert.equal(dice(null, 4), "— esperan | 4 sin derivar");
+  assert.equal(dice(1234, 0), "1.234 esperan");
+});
+
+test("sala: con un dato de antes nada afirma que está al día, y se dice la hora", () => {
+  const vieja = new Date(Date.now() - 60_000).toISOString();
+  const hora = new Date(vieja).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Argentina/Buenos_Aires" });
+  const conVieja = (e: number, c: number) => negociosDeSala(ESCRITORIOS.map((x, i) => ({ ...perfil(x.slug, i ? 0 : e, i ? 0 : c), ...(i ? {} : { deAntes: vieja }) })) as PerfilStats[], Object.fromEntries(ESCRITORIOS.map((x) => [`id-${x.slug}`, semana(0, 0)])));
+  const ns = conVieja(0, 0);
+  const s = saludo(ns, 9);
+  assert.doesNotMatch(s.titulo + s.texto, /al día|Nadie espera /);
+  assert.ok(s.texto.includes(hora) && s.texto.includes("VITA"), s.texto);
+  assert.deepEqual(pendientesDe(ns[1]), ["Al día"]);
+  assert.equal(pendientesDe(ns[0])[0], "Sin pendientes");
+  assert.ok(pendientesDe(ns[0])[1].includes(hora));
+  for (const clave of ["esperan", "derivar"] as const) {
+    const { dice } = respuestaDeIdea(clave, ns);
+    assert.doesNotMatch(dice, /Está todo contestado|No queda ningún/);
+    assert.ok(dice.includes(hora), dice);
+  }
+  // Con gente esperando también se avisa.
+  assert.ok(saludo(conVieja(3, 0), 9).texto.includes(hora));
+});
+
+test("Jarvis: mientras lee no afirma nada ni ofrece un botón", () => {
+  for (const { clave } of IDEAS) {
+    const r = respuestaDeIdea(clave, negociosDeSala([]), true);
+    assert.equal(r.dice, "Estoy leyendo los cuatro negocios.");
+    assert.equal(r.abrir, null);
+  }
 });
 
 test("sala: el saludo suma lo leído, manda al que más espera y nombra lo que falta", () => {
@@ -98,6 +140,9 @@ test("sala: lo que se le pide a Jarvis nunca viaja en la dirección y se usa una
     assert.equal(dejarPedido("resumen de la semana"), true);
     assert.equal(tomarPedido(), "resumen de la semana");
     assert.equal(tomarPedido(), "");
+    // Si venció la sesión en el medio, no le aparece a quien entra después.
+    dejarPedido("viejo", 1_000);
+    assert.equal(tomarPedido(1_000 + 3 * 60_000), "");
     Object.defineProperty(globalThis, "sessionStorage", { configurable: true, get: () => { throw new Error("bloqueado"); } });
     assert.equal(dejarPedido("x"), false);
     assert.equal(tomarPedido(), "");

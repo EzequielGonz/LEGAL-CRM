@@ -1,11 +1,15 @@
 // Pantallas de la sala: la de pared y las cuatro bandejas de escritorio (canvas 2D).
 // Datos inventados para la muestra (vienen de datos.js). Ver CONTRATO.md.
-window.pantallas = ({ T }) => {
+// `plano`: solo la pared, a media medida y sin las texturas caras (para ponerla sobre la foto, sin 3D). Los escritorios
+// se dibujan recién cuando se piden.
+window.pantallas = ({ T, plano = false }) => {
   const N = window.DATOS.negocios;
   const W = 2100, H = 1155, w = 1400, h = 770;
   const MARFIL = '#f6ead6', APAGADO = '#c3b49e', BRONCE = '#d39a62', MENTA = '#8de4c8';
   const FUENTE = '"Inter Tight", Arial, sans-serif';
-  const ver = (v) => (v == null ? '—' : v); // sin dato no es cero
+  const ver = (v) => (v == null ? '—' : typeof v === 'number' ? v.toLocaleString('es-AR') : v); // sin dato no es cero
+  const ZONA = 'America/Argentina/Buenos_Aires';
+  const horaMinuto = (d) => d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: ZONA });
   const quieto = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
   // ---------- utilidades ----------
@@ -127,13 +131,14 @@ window.pantallas = ({ T }) => {
       c.fillRect(x, y, l, .6 + azar() * 1.4);
     }
   }
-  const texturas = [cuero, trama, tejido, (c, a, b) => cepillado(c, a, b, false)].map((pintar) => {
-    const t = lienzo(w, h); pintar(t.getContext('2d'), w, h); return t;
-  });
-  const aluminio = lienzo(w, 250); cepillado(aluminio.getContext('2d'), w, 250, true);
+  const pintores = [cuero, trama, tejido, (c, a, b) => cepillado(c, a, b, false)], hechas = [];
+  const unaVez = (k, alto, pintar) => { if (!hechas[k]) { hechas[k] = lienzo(w, alto); pintar(hechas[k].getContext('2d'), w, alto); } return hechas[k]; };
+  const textura = (i) => unaVez(i, h, pintores[i]);
+  const aluminio = () => unaVez(4, 250, (c, a, b) => cepillado(c, a, b, true));
 
   // ---------- salida ----------
-  const salidas = [lienzo(W, H), lienzo(w, h), lienzo(w, h), lienzo(w, h), lienzo(w, h)];
+  const escala = plano ? .5 : 1;
+  const salidas = [lienzo(W * escala, H * escala), lienzo(w, h), lienzo(w, h), lienzo(w, h), lienzo(w, h)];
   const mats = salidas.map((cv) => {
     const map = new T.CanvasTexture(cv);
     map.colorSpace = T.SRGBColorSpace; map.anisotropy = 8;
@@ -150,7 +155,7 @@ window.pantallas = ({ T }) => {
     const c = salidas[i + 1].getContext('2d');
     const acento = n.tinta;
     c.clearRect(0, 0, w, h);
-    c.drawImage(texturas[i], 0, 0);
+    c.drawImage(textura(i), 0, 0);
     luz(c, 250, -60, 1000, `rgba(255,224,180,${resaltado ? .27 : .15})`);
     vineta(c, w, h, resaltado ? .3 : .5);
 
@@ -172,7 +177,7 @@ window.pantallas = ({ T }) => {
       c.lineWidth = 6; c.strokeStyle = 'rgba(0,0,0,.55)'; forma(c, 27, 29, w - 50, h - 50, 30); c.stroke();
       c.strokeStyle = '#9fd9ba'; forma(c, 25, 25, w - 50, h - 50, 30); c.stroke(); c.restore();
     } else { // banda de aluminio con tornillos
-      placa(c, -10, -10, w + 20, 255, 0, '#aab', { canto: .5, pinta: () => c.drawImage(aluminio, 0, -5, w, 260) });
+      placa(c, -10, -10, w + 20, 255, 0, '#aab', { canto: .5, pinta: () => c.drawImage(aluminio(), 0, -5, w, 260) });
       [[w - 60, 55], [w - 60, 180]].forEach(([x, y]) => {
         c.fillStyle = degrade(c, x - 16, y - 16, x + 16, y + 16, ['#f4f6f8', '#59616b']); c.beginPath(); c.arc(x, y, 16, 0, 7); c.fill();
         c.strokeStyle = '#333a42'; c.lineWidth = 4; c.beginPath(); c.moveTo(x - 9, y + 5); c.lineTo(x + 9, y - 5); c.stroke();
@@ -246,21 +251,21 @@ window.pantallas = ({ T }) => {
 
   // ---------- pared ----------
   const pared = salidas[0], P = pared.getContext('2d');
-  const fondo = lienzo(W, H);
+  const fondo = lienzo(W * escala, H * escala);
+  P.scale(escala, escala);
   (() => {
-    const c = fondo.getContext('2d');
+    const c = fondo.getContext('2d'); c.scale(escala, escala);
     c.fillStyle = degrade(c, 0, 0, W * .4, H, ['#211d1a', '#151413', '#0d1412']); c.fillRect(0, 0, W, H);
     luz(c, 380, -140, 1250, 'rgba(232,166,96,.17)');
     luz(c, W, H + 100, 1100, 'rgba(40,120,108,.2)');
     for (let x = 0; x < W; x += 6) { c.fillStyle = `rgba(255,228,190,${azar() * .016})`; c.fillRect(x, 0, 2, H); } // veta vertical
-    grano(c, W, H, .06, 2);
+    grano(c, W, H, .06, plano ? 5 : 2);
     vineta(c, W, H, .5);
     c.strokeStyle = degrade(c, 0, 0, W, H, ['#f0c590', '#7d532f', '#d39a62', '#5b3a22']);
     c.lineWidth = 10; forma(c, 16, 16, W - 32, H - 32, 22); c.stroke();
   })();
   let modo = 'hoy', minuto = '', ultima = null, copia = null;
-  const limpiar = () => { P.clearRect(0, 0, W, H); P.drawImage(fondo, 0, 0); };
-  const dosCifras = (v) => String(v).padStart(2, '0');
+  const limpiar = () => { P.clearRect(0, 0, W, H); P.drawImage(fondo, 0, 0, W, H); };
 
   // Barra metálica en una canaleta.
   function barra(c, x, y, largo, alto, fraccion, color) {
@@ -278,7 +283,8 @@ window.pantallas = ({ T }) => {
     placa(c, x, y, lado, lado, lado * .2, '#171513', {
       sombra: 18, canto: .55,
       pinta: () => {
-        c.drawImage(texturas[i], 500, 260, lado * 2, lado * 2, x, y, lado, lado);
+        if (plano) { c.fillStyle = ['#1b2c4d', '#23211f', '', '#343a41'][i]; c.fillRect(x, y, lado, lado); }
+        else c.drawImage(textura(i), 500, 260, lado * 2, lado * 2, x, y, lado, lado);
         if (i === 2) { c.fillStyle = '#f1ead9'; c.fillRect(x, y, lado, lado); }
       }
     });
@@ -288,12 +294,13 @@ window.pantallas = ({ T }) => {
   function hoy() {
     modo = 'hoy';
     const d = new Date();
-    minuto = dosCifras(d.getHours()) + ':' + dosCifras(d.getMinutes());
+    minuto = horaMinuto(d);
     limpiar();
     const c = P;
-    const leidos = N.filter((n) => n.esperan != null), total = leidos.length ? leidos.reduce((s, n) => s + n.esperan, 0) : null;
+    const leidos = N.filter((n) => n.esperan != null), faltan = N.some((n) => n.esperan == null && !n.inactivo);
+    const suma = leidos.reduce((s, n) => s + n.esperan, 0), total = !leidos.length || (faltan && !suma) ? null : suma; // «0» solo si se leyeron todos
     texto(c, minuto, 100, 340, 330, MARFIL, 700, 800);
-    const fecha = d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', '');
+    const fecha = d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: ZONA }).replace(',', '');
     texto(c, fecha.charAt(0).toUpperCase() + fecha.slice(1), 112, 425, 58, APAGADO, 500, 780);
     placa(c, 960, 76, 1064, 372, 30, '#2a1d15', {
       pinta: () => { // nogal
@@ -304,14 +311,15 @@ window.pantallas = ({ T }) => {
     const an = texto(c, ver(total), 1020, 362, 300, MENTA, 800, 380);
     const tx = 1020 + an + 48;
     texto(c, total === 1 ? 'persona espera' : 'personas esperan', tx, 250, 90, MARFIL, 700, 1990 - tx);
-    texto(c, 'respuesta', tx, 352, 90, MARFIL, 700, 1990 - tx);
+    texto(c, faltan ? 'falta leer una parte' : 'respuesta', tx, 352, 90, faltan ? BRONCE : MARFIL, 700, 1990 - tx);
 
     const max = Math.max(...N.map((n) => n.esperan || 0), 1);
     N.forEach((n, i) => {
       const y = 492 + i * 156;
       placa(c, 76, y, 1948, 140, 24, 'rgba(38,33,29,1)', { sombra: 22, canto: .2 });
       ficha(c, i, 100, y + 14, 112);
-      texto(c, n.corto, 252, y + 94, 68, MARFIL, 650, 500);
+      texto(c, n.corto, 252, y + (n.viejo ? 70 : 94), 68, MARFIL, 650, 500);
+      if (n.viejo) texto(c, n.viejo, 252, y + 122, 42, APAGADO, 500, 500);
       barra(c, 790, y + 45, 980, 50, (n.esperan || 0) / max, n.tinta);
       texto(c, ver(n.esperan), 1976, y + 112, 118, n.tinta, 800, 190, 'right');
     });
@@ -449,11 +457,11 @@ window.pantallas = ({ T }) => {
   window.Puesto = { dibujar: puesto };
 
   const todo = () => {
-    N.forEach((_, i) => puesto(i, resaltados[i]));
+    if (!plano) N.forEach((_, i) => puesto(i, resaltados[i]));
     base = null;
     if (modo === 'pensando') pensando(0); else if (modo !== 'apagada') (ultima || hoy)();
   };
-  todo();
+  if (!plano) todo();
   // La tipografía puede llegar después: se vuelve a dibujar una vez.
   if (document.fonts && document.fonts.load) {
     Promise.all([500, 600, 650, 700, 750, 800].map((p) => document.fonts.load(`${p} 80px "Inter Tight"`))).then(todo).catch(() => {});
@@ -461,7 +469,7 @@ window.pantallas = ({ T }) => {
   // El reloj de la pared sigue la hora real.
   setInterval(() => {
     const d = new Date();
-    if (modo === 'hoy' && minuto !== dosCifras(d.getHours()) + ':' + dosCifras(d.getMinutes())) hoy();
+    if (modo === 'hoy' && minuto !== horaMinuto(d)) hoy();
   }, 5000);
 
   return mats;
