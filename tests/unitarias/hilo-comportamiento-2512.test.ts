@@ -664,3 +664,17 @@ test("adjuntar: no se ofrece en Instagram ni Facebook, y la línea oficial no of
   await t.test("QR", async (t2) => assert.match((await abrir(t2, { entroPor: QR })).uno('input[type="file"]').getAttribute("accept"), /webp/));
   await t.test("si no se pudo leer el canal, el botón queda", async (t2) => assert.ok((await abrir(t2, { canal: null, entroPor: null })).uno('input[type="file"]')));
 });
+
+test("26/12: el sondeo vuelve a pedir los últimos minutos y ordena lo que llegó tarde; repetido no es novedad", async (t) => {
+  const h = await abrir(t);
+  const ultimo = RECIENTE[RECIENTE.length - 1];
+  await h.pasar(5_000);
+  const pedido = h.pedidos.find((p) => p.includes("after="))!;
+  assert.equal(new URL(pedido.replace("GET ", ""), "https://panel.invalid").searchParams.get("after"), new Date(Date.parse(ultimo.created_at) - 120_000).toISOString());
+  h.red.nuevos = [{ ...ultimo, id: "documento", body: "Documento que salió antes", created_at: new Date(Date.parse(ultimo.created_at) - 1_000).toISOString() }, ultimo];
+  await h.pasar(20_000);
+  const texto = h.texto();
+  assert.ok(texto.includes("Documento que salió antes"));
+  assert.ok(texto.indexOf("Documento que salió antes") < texto.lastIndexOf(ultimo.body));
+  assert.equal(texto.split(ultimo.body).length, 2, "el que ya estaba no se repite");
+});

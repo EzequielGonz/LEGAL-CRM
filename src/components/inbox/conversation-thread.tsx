@@ -13,7 +13,7 @@ import type { Area, Message } from "@/lib/supabase/database.types";
 import { AreaBadge, PenalBadge, SourceBadge, StatusBadge } from "@/components/ui/badge";
 import { datosLegibles, etiquetaPenal } from "@/lib/juridico/marca-penal-vista";
 import { borrarBorrador, guardarBorrador, leerBorrador, sigueEnDuda } from "@/lib/inbox/borrador-chat";
-import { mergeAudios, mergePoll, type AudioUpdate, type DeliveryUpdate } from "@/lib/inbox/estados";
+import { mergeAudios, mergePoll, SOLAPE_SONDEO_MS, type AudioUpdate, type DeliveryUpdate } from "@/lib/inbox/estados";
 import { useSondeo } from "@/lib/sondeo/use-sondeo";
 import { archivosDelMensaje, publicacionesCompartidas } from "@/lib/adjuntos/en-hilo";
 import { AudioTexto } from "@/components/inbox/audio-texto";
@@ -235,6 +235,7 @@ export function ConversationThread({
   const lastAtRef = useRef<string | null>(
     initialMessages.length ? initialMessages[initialMessages.length - 1].created_at : null
   );
+  const conocidos = useRef(new Set(initialMessages.map((m) => m.id)));
 
   // Lecturas del lado del servidor (la clave pública ya no lee tablas):
   // se piden los mensajes posteriores al último que se ve en pantalla y el
@@ -250,7 +251,7 @@ export function ConversationThread({
   const [cortado, setCortado] = useState<"sin_sesion" | "otro_negocio" | null>(null);
   const traerNuevos = useCallback(async () => {
     const qs = new URLSearchParams({ perfil });
-    if (lastAtRef.current) qs.set("after", lastAtRef.current);
+    if (lastAtRef.current) qs.set("after", new Date(Date.parse(lastAtRef.current) - SOLAPE_SONDEO_MS).toISOString());
     qs.set("bot", "1");
     const cambios = atencion.current.cambios;
     // Solo una lectura que salió después de quedar la duda la puede resolver.
@@ -279,7 +280,10 @@ export function ConversationThread({
       setMessages((prev) => mergeAudios(mergePoll(prev, recibidos, data.estados ?? []), data.audios ?? []));
       // Conservá el cursor para volver a consultar los cambios con la misma ventana.
       if (!data.parcial && recibidos.length) lastAtRef.current = recibidos[recibidos.length - 1].created_at;
-      return recibidos.length > 0;
+      // Los últimos minutos se piden de nuevo cada vez: hay novedad solo si alguno no estaba.
+      const nuevos = recibidos.filter((m) => !conocidos.current.has(m.id));
+      for (const m of nuevos) conocidos.current.add(m.id);
+      return nuevos.length > 0;
     } catch {
       // sin conexión: se reintenta en el próximo ciclo
       return false;
