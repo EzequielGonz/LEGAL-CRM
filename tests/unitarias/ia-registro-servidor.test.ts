@@ -80,6 +80,15 @@ test("automático: lo sencillo va a Gemini y, si falló, al Claude rápido; dif�
   assert.equal(elegido(await sinClaude.elegirModelo(pedir({ dificultad: "dificil" }))), "gemini:modelo-gemini");
 });
 
+test("sin el permiso del dueño, «Automático» no sale de Gemini: ni en lo difícil ni si falló", async () => {
+  const { g } = armar();
+  const solo = (o: Partial<PedidoElegir>) => g.elegirModelo({ ...pedir(o), otrosProveedores: undefined });
+  assert.equal(elegido(await solo({ dificultad: "dificil" })), "gemini:modelo-gemini");
+  assert.match(elegido(await solo({ excluidos: ["gemini:modelo-gemini"] })), /^sin_modelo/);
+  // Elegirlo a mano sigue valiendo: eso ya es una decisión suya.
+  assert.equal(elegido(await solo({ elegidoAMano: "claude:o" })), "claude:o");
+});
+
 test("elegido a mano no disponible: se dice por qué y no se pasa a otro", async () => {
   const { g } = armar({ registro: registro({ gasto: async (p) => (p === "claude" ? gasto(120, 120) : gasto(1, 30)) }) });
   const r = await g.elegirModelo(pedir({ elegidoAMano: "claude:o" }));

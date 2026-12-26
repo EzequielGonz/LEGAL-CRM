@@ -76,10 +76,8 @@ export function TarjetaJarvis(props: PropsTarjetaJarvis) {
           <h3 id={idTitulo} ref={titulo} tabIndex={-1} className={`rounded ${FOCO}`}>
             Jarvis
           </h3>
-          <p>
-            {props.nombre ? `Mirando la charla con ${props.nombre}` : "Mirando esta charla"}
-            {lectura ? `, hasta las ${hora(lectura.leidoA)}` : ""}
-          </p>
+          <p>{props.nombre ? `Mirando a ${props.nombre}` : "Mirando esta charla"}</p>
+          {lectura ? <p>Leyó hasta las {hora(lectura.leidoA)}</p> : null}
         </div>
         <span className="flex shrink-0">
           {lectura ? <Boton variante="icono" etiqueta="Releer" title="Releer la charla" icono={<Releer />} cargando={cargando === "leer"} onClick={() => alPedir("leer")} /> : null}

@@ -357,7 +357,7 @@
 .jv-form2-escucha { border-color: rgb(255 77 109 / 0.7); }
 .jv-texto2 { flex: 1; min-width: 0; resize: none; max-height: 8rem; min-height: 2.75rem; padding: 0.6rem 0; border: 0; outline: none; background: transparent; color: var(--jv-texto); font: inherit; font-size: 1rem; line-height: 1.45; }
 .jv-texto2::placeholder { color: var(--jv-texto-3); }
-.jv-modo textarea.jv-texto2, .jv-modo textarea.jv-texto2:focus, .jv-modo textarea.jv-texto2:focus-visible { border: 0 !important; box-shadow: none !important; outline: none !important; background: transparent !important; }
+.jv-modo textarea.jv-texto2:not(#papel) { border: 0 !important; box-shadow: none !important; outline: none !important; background: transparent !important; }
 .jv-onda { flex: none; width: 6.5rem; height: 2rem; color: var(--e-error); }
 @media (max-width: 479px) { .jv-onda { width: 4.5rem; } }
 .jv-redondo {

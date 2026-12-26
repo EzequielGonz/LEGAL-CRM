@@ -67,21 +67,36 @@ const mensajesDe = (id) => sql(`select count(*) from messages where conversation
       const campo = p.getByRole("textbox", { name: "Mensaje", exact: true });
       const enviar = p.getByRole("button", { name: "Enviar", exact: true });
       const alto = opciones.viewport.height;
-      const cajas = await Promise.all([campo.boundingBox(), enviar.boundingBox(), tarjeta.boundingBox()]);
       const entero = (c) => c && c.y >= 0 && c.y + c.height <= alto + 0.5;
-      ok(`${v}: el campo y «Enviar» quedan enteros`, entero(cajas[0]) && entero(cajas[1]), JSON.stringify(cajas));
-      // La tarjeta se desplaza por dentro: lo que cuenta es que su encabezado se vea y se pueda tocar.
+      const alLado = opciones.viewport.width >= 1280;
       const releer = await tarjeta.getByRole("button", { name: "Releer" }).boundingBox();
-      ok(`${v}: el encabezado de la tarjeta se ve, arriba del campo`, entero(releer) && releer.y + releer.height <= cajas[0].y, JSON.stringify([releer, cajas]));
+      const caja = await tarjeta.boundingBox();
+      ok(`${v}: la tarjeta entra entera y su encabezado se puede tocar`, entero(caja) && entero(releer), JSON.stringify([caja, releer]));
+      if (alLado) {
+        const cajas = await Promise.all([campo.boundingBox(), enviar.boundingBox()]);
+        ok(`${v}: al lado de la charla, sin tapar el campo ni «Enviar»`, cajas.every((c) => entero(c) && c.x + c.width <= caja.x), JSON.stringify([cajas, caja]));
+      } else ok(`${v}: pantalla propia: lo de atrás no se alcanza`, !(await campo.isVisible()) && !(await enviar.isVisible()));
+      const reabrir = async () => {
+        if (await tarjeta.isVisible()) return;
+        ok(`${v}: al volver a la charla, el campo y «Enviar» quedan enteros`, entero(await campo.boundingBox()) && entero(await enviar.boundingBox()));
+        await boton.click();
+      };
       ok(`${v}: sin desborde a lo ancho`, await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 
+      if (!alLado) await tarjeta.getByRole("button", { name: "Cerrar" }).click();
       await campo.fill("Buenas.");
+      await reabrir();
       await tarjeta.getByRole("button", { name: "Pasar al mensaje" }).click();
       ok(`${v}: la respuesta se suma a lo escrito`, (await campo.inputValue()) === "Buenas. Hola, ¿te sirve que hablemos mañana a las 16?", await campo.inputValue());
+      await reabrir();
       await tarjeta.getByRole("button", { name: `«${cita}»` }).click();
       ok(`${v}: la cita lleva a su mensaje`, await p.locator(`[data-mensaje="${ultimo}"]`).evaluate((e) => document.activeElement === e));
-      await tarjeta.getByRole("button", { name: "Recordarme" }).click();
+      await reabrir();
+      await tarjeta.getByRole("button", { name: "Otro momento" }).click();
       ok(`${v}: el recordatorio viene escrito y no se guarda solo`, (await tarjeta.getByRole("textbox", { name: "Qué hay que hacer y cuándo" }).inputValue()) === "llamar mañana 16 h" && !pedidos.includes("/api/recordatorios"));
+      await tarjeta.getByRole("button", { name: "Mañana 9:00" }).click();
+      ok(`${v}: la tecla deja la frase escrita`, (await tarjeta.getByRole("textbox", { name: "Qué hay que hacer y cuándo" }).inputValue()) === "Retomar la charla mañana 9 h");
+      ok(`${v}: el relevo a Claude está a la vista y apagado`, (await tarjeta.getByRole("switch", { name: "Si Gemini falla, seguir con Claude" }).getAttribute("aria-checked")) === "false");
       await tarjeta.getByRole("button", { name: "Cerrar" }).press("Escape");
       ok(`${v}: Escape cierra y el foco vuelve al botón`, !(await tarjeta.isVisible()) && (await boton.evaluate((e) => document.activeElement === e)));
       ok(`${v}: no salió ningún mensaje`, mensajesDe(id) === antes && !pedidos.some((x) => /\/messages|\/plantilla/.test(x)), pedidos.join(" "));

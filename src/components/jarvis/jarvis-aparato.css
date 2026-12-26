@@ -53,23 +53,24 @@ html[data-modo] .jv-aparato .pm-boton--primario {
   --relieve: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 3px 0 #5a3c20, 0 5px 8px rgb(0 0 0 / 0.4);
   font-weight: 600;
 }
-html[data-modo] .jv-aparato .ja-papel, html[data-modo] .jv-aparato [data-parte="recordar"] input[type="text"] {
-  color: #211a13; background: #f4ebda url("/texturas/papel.webp"); border: 1px solid #0c0a09; border-radius: var(--e-radio-control);
+/* `:not(#papel)` solo suma peso: la hoja global viste los campos con reglas muy específicas. */
+.jv-aparato :is(.ja-papel, [data-parte="recordar"] input[type="text"]):not(#papel) {
+  color: #211a13 !important; background: #f4ebda url("/texturas/papel.webp") !important; border: 1px solid #0c0a09 !important; border-radius: var(--e-radio-control);
   box-shadow: inset 0 2px 4px rgb(70 45 20 / 0.35), 0 1px 0 rgb(255 244 225 / 0.18);
 }
-html[data-modo] .jv-aparato .ja-papel::placeholder, html[data-modo] .jv-aparato [data-parte="recordar"] input[type="text"]::placeholder { color: #665541; opacity: 1; }
+.jv-aparato :is(.ja-papel, [data-parte="recordar"] input[type="text"], .jv-texto2):not(#papel)::placeholder { color: #665541; opacity: 1; }
 
 /* ------------------------------------------------------ tarjeta del chat */
 .ja-tarjeta { display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; font-size: 0.875rem; line-height: 1.45; overflow-wrap: anywhere; }
 .ja-tarjeta[hidden] { display: none; }
 .ja-cabeza { display: flex; align-items: center; gap: 12px; padding: 10px 8px 10px 14px; z-index: 1; }
 .ja-cabeza h3 { margin: 0; font-size: 1.125rem; font-weight: 600; line-height: 1.2; color: var(--e-texto); }
-.ja-cabeza p { margin: 0; font-size: 0.8125rem; line-height: 1.3; color: #e6d6bf; text-shadow: 0 1px 2px #000; }
+.ja-cabeza p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; line-height: 1.3; color: #e6d6bf; text-shadow: 0 1px 2px #000; }
 .ja-cuerpo { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 14px 14px; scrollbar-width: thin; scrollbar-color: #7d5733 transparent; }
 .ja-cuerpo > section { padding: 12px 0; border-bottom: 1px solid rgb(0 0 0 / 0.6); box-shadow: 0 1px 0 rgb(255 244 225 / 0.08); }
 .ja-cuerpo > section:last-of-type { border: 0; box-shadow: none; }
-.ja-cuerpo h4, .ja-rotulo { display: block; margin: 0 0 4px; font-size: 0.8125rem; font-weight: 600; color: var(--e-oro-texto); }
-.ja-paso { margin: 0; font-size: 1.0625rem; font-weight: 600; line-height: 1.3; color: var(--e-ok); }
+.ja-cuerpo :is(h4, .ja-rotulo):not(#papel) { display: block; margin: 0 0 4px; font-size: 0.875rem; font-weight: 600; color: var(--e-oro-texto); }
+.ja-paso { margin: 0; font-size: 1.125rem; font-weight: 600; line-height: 1.3; color: var(--e-ok); }
 .ja-motivo { margin: 2px 0 0; color: var(--e-texto-2); }
 .ja-frena { margin: 0 0 8px; padding: 8px 12px; border-radius: 8px; background: #2a1d12; box-shadow: inset 3px 0 0 var(--e-aviso); font-weight: 600; }
 .ja-teclas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 8px; }
@@ -80,10 +81,14 @@ html[data-modo] .jv-aparato .ja-papel::placeholder, html[data-modo] .jv-aparato 
 }
 @keyframes ja-llega { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
+/* Con la tarjeta abierta, la entrada general sobra y la tapaba. */
+body:has([data-parte="tarjeta-jarvis"]:not([hidden])) .jv-orbe2 { display: none; }
 /* En la ficha va en su lugar. En el chat tiene pantalla propia; en PC ocupa la columna de la ficha, al lado de la charla. */
 .ja-tarjeta[data-lugar="ficha"] { width: 100%; margin-top: 12px; }
 .ja-tarjeta[data-lugar="chat"] { position: absolute; inset: 0; z-index: 9; visibility: visible; }
 .cc-marco-chat:has([data-lugar="chat"]:not([hidden])) :is(.cc-cabecera-chat, .cc-hilo, .cc-compositor) { visibility: hidden; }
+/* La tarjeta se ubica contra el chat entero, no contra el cuadro de escribir. */
+.marco-inbox .cc-marco-chat:has([data-lugar="chat"]:not([hidden])) .cc-compositor { position: static; }
 @media (min-width: 1280px) {
   html:not([data-jarvis="ficha"]) .ja-tarjeta[data-lugar="chat"] { inset: 0 0 0 auto; width: 20rem; }
   html:not([data-jarvis="ficha"]) .cc-marco-chat:has([data-lugar="chat"]:not([hidden])) :is(.cc-cabecera-chat, .cc-hilo, .cc-compositor) { visibility: visible; }
@@ -105,11 +110,10 @@ html[data-modo] .jv-aparato .ja-papel::placeholder, html[data-modo] .jv-aparato 
 .jv-aparato .jv-modo-nombre { font-size: 1.125rem; }
 .jv-aparato .jv-modo-nombre * { font: inherit; border: 0; padding: 0; background: none; box-shadow: none; color: var(--e-texto); }
 .jv-aparato .jv-modo-estado { color: #e6d6bf; text-shadow: 0 1px 2px #000; }
-.jv-aparato .jv-sec-titulo { font-size: 0.8125rem; letter-spacing: 0; text-transform: none; color: var(--e-oro-texto); }
+.jv-aparato .jv-sec-titulo { font-size: 0.875rem; letter-spacing: 0; text-transform: none; color: var(--e-oro-texto); }
 .jv-aparato .jv-form2 { background: #f4ebda url("/texturas/papel.webp"); border-color: #0c0a09; box-shadow: inset 0 2px 4px rgb(70 45 20 / 0.35), 0 1px 0 rgb(255 244 225 / 0.18); }
 .jv-aparato .jv-form2:focus-within { border-color: #0c0a09; box-shadow: 0 0 0 2px var(--e-foco); }
-.jv-aparato .jv-form2 .jv-texto2 { color: #211a13; }
-.jv-aparato .jv-form2 .jv-texto2::placeholder { color: #665541; opacity: 1; }
+.jv-aparato .jv-texto2:not(#papel) { color: #211a13 !important; }
 .jv-aparato .icl-switch { border-color: #0c0a09; background: #121010; color: var(--e-texto); }
 .jv-aparato .icl-nota { color: var(--e-texto-2); }
 .jv-aparato .icl-on .icl-pista { background: #1f6b58; }

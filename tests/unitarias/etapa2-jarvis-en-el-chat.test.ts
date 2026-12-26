@@ -1,3 +1,4 @@
+import "./soporte/sin-css";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -247,7 +248,7 @@ const tarjeta = (p: Partial<PropsTarjetaJarvis> = {}) =>
 test("la tarjeta: partes con nombre, pasa la respuesta, en la ficha la copia y con algo nuevo no la deja usar", () => {
   const html = tarjeta();
   for (const parte of ["encabezado", "lectura", "proximo-paso", "respuesta", "acciones"]) assert.match(html, new RegExp(`data-parte="${parte}"`));
-  assert.match(html, /Mirando la charla con Persona Demo, hasta las 14:32/);
+  assert.match(html, /Mirando a Persona Demo.*Leyó hasta las 14:32/);
   assert.match(html, /Pasar al mensaje/);
   assert.match(tarjeta({ enHilo: false, alUsarTexto: undefined }), />Copiar</);
   const vieja = tarjeta({ novedad: true });
