@@ -36,6 +36,8 @@ import { permisoPara, type PermisosRubro } from "@/lib/oficina/empresa/interrupt
 import { motivoDiferidoFrenado } from "@/lib/entorno/diferidos";
 import { problemaDeConfirmacion } from "./reserva";
 import { DETALLE_SIN_LEER } from "@/lib/base/resultado";
+import { frenosSpamVigentes } from "@/lib/whatsapp/freno-spam-servidor";
+import { motivoLineaFrenada } from "@/lib/envios/freno-spam";
 
 const db = () => createAdminClient() as any;
 
@@ -151,6 +153,20 @@ const sumar = (a: Record<MotivoPersona, number>, b: Partial<Record<MotivoPersona
   return a;
 };
 
+/**
+ * 26/12: el freno por spam pausa las campañas en curso, pero una nueva salía igual por la misma línea (a las 09:00, con
+ * la línea frenada desde las 08:07). Si no se puede leer el freno, no sale nada.
+ */
+async function frenoDeLaLinea(lineaId: string): Promise<string | null> {
+  try {
+    const ahora = new Date();
+    return motivoLineaFrenada((await frenosSpamVigentes(ahora, db()))[lineaId], ahora);
+  } catch (err) {
+    console.error("[cerebro] no se pudo leer el freno por spam:", (err as Error)?.message ?? err);
+    return `No se pudo leer si Meta frenó la línea por spam: ${DETALLE_SIN_LEER}.`;
+  }
+}
+
 /** Cumple una orden de recontacto o de campaña nueva. Nunca tira error: devuelve el resultado. */
 export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date()): Promise<ResultadoMano> {
   if ((o.tipo !== "recontactar" && o.tipo !== "lanzar_campana") || !o.rubro) return { estado: "sin_efecto", texto: "La orden no es de campañas." };
@@ -185,6 +201,11 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
       return { estado: "rechazada", texto: motivo };
     }
     if (!areasDelRubro(rubro).includes(fila.area)) return { estado: "rechazada", texto: "La línea es de un área que no corresponde al rubro." };
+    const frenada = await frenoDeLaLinea(o.lineaId);
+    if (frenada) {
+      await anotarAccion({ accion, rubro, linea: o.lineaId, permitida: false, motivo: frenada, referencia: o.clave }, ahora);
+      return { estado: "rechazada", texto: frenada };
+    }
     // 19/12: sin el conteo de lo que ya salió hoy no se sabe el cupo: no sale nada (antes una falla contaba 0).
     const envios = await enviosDeLaEmpresa(rubro, ahora).catch((err) => {
       console.error("[cerebro] no se pudieron contar los envíos de la empresa:", err?.message ?? err);
@@ -268,14 +289,16 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
     };
     const problema = problemaDeConfirmacion(o, { lineaId: linea.lineaId, destinatarios: plan.elegibles.length }, new Date(ahora.getTime() + (Date.now() - arranque)));
     if (problema) return frenar(problema);
-    const [permisoAhora, pausaAhora, repetida] = await Promise.all([
+    const [permisoAhora, pausaAhora, repetida, frenadaAhora] = await Promise.all([
       autonomiaDelRubro(rubro),
       getAutomationPause(),
       db().from("campaigns").select("id").in("area", areasDelRubro(rubro)).eq("name", nombreCampana).limit(1),
+      frenoDeLaLinea(linea.lineaId),
     ]);
     const sigue = permisoPara(permisoAhora, accion);
     if (!sigue.ok) return frenar(sigue.motivo);
     if (pausaAhora.outboundPaused) return frenar("La pausa general está activa.");
+    if (frenadaAhora) return frenar(frenadaAhora);
     if (repetida.error) return frenar("No se pudo comprobar si la campaña de hoy ya existe: por las dudas no sale.");
     if ((repetida.data ?? []).length) return { estado: "sin_efecto", texto: "La campaña de hoy de este rubro ya existe: no se crea otra." };
     const campana = await insertarCampanaBorrador({
