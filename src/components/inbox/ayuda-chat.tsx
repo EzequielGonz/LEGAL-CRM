@@ -88,7 +88,8 @@ function AyudaDeUnChat({ perfil, id, nombre, estado, alUsarTexto, alIrAlMensaje,
   }
 
   const cerrar = () => {
-    setAbierta(false);
+    // Ya mismo: mientras la tarjeta tapa la charla, el botón está escondido y no recibiría el foco.
+    flushSync(() => setAbierta(false));
     document.getElementById(idBoton)?.focus();
   };
 

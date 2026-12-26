@@ -247,13 +247,13 @@ const tarjeta = (p: Partial<PropsTarjetaJarvis> = {}) =>
 
 test("la tarjeta: partes con nombre, pasa la respuesta, en la ficha la copia y con algo nuevo no la deja usar", () => {
   const html = tarjeta();
-  for (const parte of ["encabezado", "lectura", "proximo-paso", "respuesta", "acciones"]) assert.match(html, new RegExp(`data-parte="${parte}"`));
+  for (const parte of ["encabezado", "lectura", "proximo-paso", "respuesta", "recordar", "mas"]) assert.match(html, new RegExp(`data-parte="${parte}"`));
   assert.match(html, /Mirando a Persona Demo.*Leyó hasta las 14:32/);
   assert.match(html, /Pasar al mensaje/);
   assert.match(tarjeta({ enHilo: false, alUsarTexto: undefined }), />Copiar</);
   const vieja = tarjeta({ novedad: true });
   assert.match(vieja, /Llegó algo nuevo/);
-  assert.match(vieja, />Releer</);
+  assert.match(vieja, /aria-label="Releer"/);
   assert.doesNotMatch(vieja, /Pasar al mensaje|>Copiar</);
   assert.doesNotMatch(tarjeta({ ventanaCerrada: true }), /<textarea/);
 });
@@ -291,7 +291,7 @@ test("en una oportunidad perdida, una aceptación vieja no propone captarla", as
 });
 
 test("una llamada cortada se cierra como cortada, para que el gasto se anote estimado", async () => {
-  const { visto } = await leer({ modelo: [new ErrorConversar("tiempo", "tardó"), new ErrorConversar("sin_saldo", "sin saldo")] });
+  const { visto } = await leer({ modelo: [new ErrorConversar("tiempo", "tardó"), new ErrorConversar("sin_saldo", "sin saldo")] }, true);
   assert.deepEqual(visto.cierres.map((c) => c.resultado), ["cortado", "error"]);
 });
 
