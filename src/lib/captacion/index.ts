@@ -216,7 +216,8 @@ export async function registrarCaptacion(input: {
     // 05/12: apenas queda captado se crea la llamada con sus recordatorios (los 4 rubros).
     // Nunca frena la captación: si falla, queda en el registro y el equipo agenda a mano.
     try {
-      await crearLlamadaDeCaptado({ opportunityId: opp.id });
+      // 26/12: con el mensaje real de la persona, por si ya dijo qué día. Si la anota alguien del equipo, no hay mensaje.
+      await crearLlamadaDeCaptado({ opportunityId: opp.id, aceptoEn: input.evidenciaMensajeId });
     } catch (err) {
       console.error("[captacion] No se pudo crear la llamada del captado:", err);
     }

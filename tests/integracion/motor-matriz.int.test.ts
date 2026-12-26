@@ -771,7 +771,8 @@ for (const tipo of ["inicio_cita", "llamada_pregunta"]) {
     }
     sql(`update cita_tareas set scheduled_at = '${EN_HORARIO.toISOString()}' where appointment_id = '${cita.id}'`);
     t.after(() => sql(`update cita_tareas set status = 'cancelada' where appointment_id = '${cita.id}'`));
-    const tarea = () => sql(`select status || '|' || coalesce(status_reason, '') from cita_tareas where appointment_id = '${cita.id}'`);
+    // Al salir el inicio de la cita queda además su reagendamiento, ya programado: se mira la tarea de este tipo.
+    const tarea = () => sql(`select status || '|' || coalesce(status_reason, '') from cita_tareas where appointment_id = '${cita.id}' and kind = '${tipo}'`);
     await ejecutarCitaTareasVencidas({ now: EN_HORARIO });
     assert.match(tarea(), /^programada\|.*desactivada. Falta una línea activa/);
     assert.equal(sql(`select (scheduled_at > '${EN_HORARIO.toISOString()}')::text from cita_tareas where appointment_id = '${cita.id}'`), "true");
@@ -779,6 +780,8 @@ for (const tipo of ["inicio_cita", "llamada_pregunta"]) {
     const nueva = await lineaNueva(t, { rubro_id: juridico, area: "civil" });
     await ejecutarCitaTareasVencidas({ now: masTarde(EN_HORARIO, 20) });
     assert.deepEqual([tarea().split("|")[0], salio(c.phone)], ["enviada", [numeroDe(nueva)]]);
+    const otras = sql(`select kind || '|' || status from cita_tareas where appointment_id = '${cita.id}' and kind <> '${tipo}'`);
+    assert.equal(otras, tipo === "inicio_cita" ? "reagendamiento|programada" : "");
   });
 }
 
