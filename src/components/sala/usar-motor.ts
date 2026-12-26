@@ -59,29 +59,31 @@ export function useMotor({ mundo, negocios, logos, quieto, tapada, listo }: { mu
     const letra = getComputedStyle(nodo).fontFamily;
     let m: Motor | null = null;
 
-    const en2d = async (modulo: typeof import("@/components/sala/motor"), imagenes: HTMLImageElement[]) => {
+    const en2d = (plano: Motor) => {
       corte3d.abort();
       for (const a of m?.sala?.anclas ?? []) a.style.transform = "";
       stage.remove();
-      m = modulo.soloPantallas({ negocios: datos.current, logos: imagenes, letra, senal: signal });
-      setMotor(m);
+      setMotor(plano);
       setEstado("sin-3d");
     };
     const abrir = async () => {
       const [modulo, imagenes] = await Promise.all([import("@/components/sala/motor"), Promise.all(datos.current.map((n) => cargarLogo(logosAlAbrir.current[n.slug], n.slug)))]);
       if (signal.aborted) return;
-      if (!tieneVideo()) return en2d(modulo, imagenes);
+      // Las cifras de la pared salen ya, sobre la foto; el 3D la reemplaza cuando está.
+      const plano = modulo.soloPantallas({ negocios: datos.current, logos: imagenes, letra, senal: signal });
+      if (!tieneVideo()) return en2d(plano);
+      setMotor(plano);
       nodo.prepend(stage);
       try {
         m = await modulo.montarMotor({ negocios: datos.current, logos: imagenes, letra, nodos: { stage, mundo: nodo }, senal: corte3d.signal });
       } catch (e) {
         if (signal.aborted) return;
         console.warn("[sala] sin 3D:", e);
-        return en2d(modulo, imagenes);
+        return en2d(plano);
       }
       const sala = m.sala!;
       // Si la placa corta el 3D, queda la foto con las mismas funciones.
-      stage.addEventListener("webglcontextlost", () => { if (!signal.aborted) void en2d(modulo, imagenes); }, { signal: corte3d.signal });
+      stage.addEventListener("webglcontextlost", () => { if (!signal.aborted) en2d(plano); }, { signal: corte3d.signal });
       sala.quieto(quietoAlAbrir.current);
       sala.ponerHora(horaDe(new Date()));
       const cada = setInterval(() => sala.ponerHora(horaDe(new Date())), 600_000);

@@ -15,6 +15,7 @@ import { hrefDeAviso, hrefDeCifra } from "@/lib/perfil-accesos";
 import { destinoConPerfil, enlaceDePerfil } from "@/lib/perfil-ruta";
 import type { PerfilStats } from "@/lib/perfiles-stats";
 import { dejarPedido } from "@/lib/portada/pedido";
+import { esquinasDePared, matrizHacia } from "@/lib/portada/encuadre";
 import { IDEAS, ideaDePregunta, negociosDeSala, respuestaDeIdea, saludo, textoEsperan, type ClaveIdea, type NegocioSala } from "@/lib/portada/sala";
 import { tieneClaves } from "@/lib/seguridad/claves";
 import "./sala.css";
@@ -101,6 +102,7 @@ export function SalaInicio({
   const mundo = useRef<HTMLElement>(null);
   const chapas = useRef<(HTMLDivElement | null)[]>([]);
   const cuadros = useRef<(HTMLCanvasElement | null)[]>([]);
+  const tele = useRef<HTMLCanvasElement>(null);
   const caja = useRef<HTMLElement>(null);
   const campo = useRef<HTMLInputElement>(null);
 
@@ -264,7 +266,22 @@ export function SalaInicio({
     if (respuesta) motor.Pared.respuesta(respuesta.pared);
     else motor.Pared.hoy();
     motor.sala?.repintar();
+    // Sin 3D, la misma pantalla va encima de la foto.
+    const c = tele.current;
+    if (motor.sala || !c) return;
+    c.getContext("2d")?.drawImage(motor.pantallas[0], 0, 0, c.width, c.height);
+    c.dataset.lista = "";
   }, [motor, respuesta, negocios, reloj]);
+  useEffect(() => {
+    const m = mundo.current;
+    if (!m) return;
+    const ubicar = new ResizeObserver(() => {
+      const c = tele.current;
+      if (c) c.style.transform = matrizHacia(c.width, c.height, esquinasDePared(m.clientWidth, m.clientHeight));
+    });
+    ubicar.observe(m);
+    return () => ubicar.disconnect();
+  }, []);
 
   // La lista muestra las mismas pantallas de los escritorios.
   useEffect(() => {
@@ -327,6 +344,7 @@ export function SalaInicio({
 
   return (
     <main ref={mundo} id="perfiles" className="sv" data-estado={estado} data-vista={lista ? "lista" : "sala"} data-quieto={quieto || undefined} data-abierto={elegido !== null ? "negocio" : idea ? "jarvis" : undefined} data-foto={hora >= 7 && hora < 19 ? "dia" : "noche"}>
+      <canvas ref={tele} width={1050} height={578} className="sv-tele" aria-hidden="true" />
       <div className="sv-velo" aria-hidden="true" />
 
       <header className="sv-cabeza">

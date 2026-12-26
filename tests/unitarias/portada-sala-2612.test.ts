@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { destinoSeguro } from "@/lib/perfil-ruta";
+import { FOTO_ALTA, FOTO_ANCHA, esquinasDePared, fotoPara, matrizHacia } from "@/lib/portada/encuadre";
 import type { PerfilStats } from "@/lib/perfiles-stats";
 import { ESCRITORIOS, IDEAS, ideaDePregunta, negociosDeSala, respuestaDeIdea, saludo, textoEsperan } from "@/lib/portada/sala";
 
@@ -109,4 +110,20 @@ test("sala: lo que se le pide a Jarvis nunca viaja en la dirección y se usa una
 test("inicio: un destino repetido en la dirección no rompe la página", () => {
   assert.equal(destinoSeguro(["/hoy", "/chats"]), null);
   assert.equal(destinoSeguro("/hoy"), "/hoy");
+});
+
+test("sala sin 3D: las cifras caen justo en las esquinas de la pantalla de la foto", () => {
+  for (const [w, h] of [[390, 844], [360, 640], [768, 1024], [1440, 900], [1920, 1080], [844, 390]]) {
+    const esquinas = esquinasDePared(w, h);
+    const m = matrizHacia(1050, 578, esquinas).slice(9, -1).split(",").map(Number);
+    [[0, 0], [1050, 0], [1050, 578], [0, 578]].forEach(([x, y], i) => {
+      const d = m[3] * x + m[7] * y + m[15];
+      assert.ok(Math.abs((m[0] * x + m[4] * y + m[12]) / d - esquinas[i][0]) < 0.5, `${w}x${h} x${i}`);
+      assert.ok(Math.abs((m[1] * x + m[5] * y + m[13]) / d - esquinas[i][1]) < 0.5, `${w}x${h} y${i}`);
+    });
+  }
+  // En el celular la pantalla entra entera.
+  assert.ok(esquinasDePared(390, 844).every(([x]) => x > 0 && x < 390));
+  assert.equal(fotoPara(390, 844).foto, FOTO_ALTA);
+  assert.equal(fotoPara(844, 390).foto, FOTO_ANCHA);
 });

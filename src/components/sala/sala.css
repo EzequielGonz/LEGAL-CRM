@@ -25,6 +25,10 @@ html:has(.sv) .ayuda-flotante { display: none; }
 .sv-escena { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 300ms ease-out; }
 .sv[data-estado="3d"] .sv-escena { opacity: 1; }
 .sv[data-vista="lista"] .sv-escena { opacity: 0; }
+/* La pantalla de la pared sobre la foto: se prende cuando tiene cifras y se va cuando llega el 3D. */
+.sv-tele { position: absolute; left: 0; top: 0; transform-origin: 0 0; opacity: 0; pointer-events: none; filter: brightness(1.06); transition: opacity 300ms ease-out; }
+.sv-tele[data-lista] { opacity: 1; }
+.sv[data-estado="3d"] .sv-tele { opacity: 0; }
 .sv-velo { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(#0a0808c4, #0a080800 18%, #0a080800 56%, #0a0808e0); }
 .sv[data-vista="lista"] .sv-velo, .sv[data-estado="sin-3d"][data-abierto] .sv-velo { background: #0b0807b0; }
 
@@ -50,6 +54,7 @@ html:has(.sv) .ayuda-flotante { display: none; }
 }
 
 .sv-cabeza { position: absolute; z-index: 3; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 8px; padding: 16px clamp(16px, 3vw, 40px); }
+.sv-cabeza .sv-boton { white-space: nowrap; }
 .sv-marca { font-size: 18px; font-weight: 600; white-space: nowrap; }
 .sv .sv-reloj { margin-right: auto; padding-left: 12px; color: var(--suave); font-variant-numeric: tabular-nums; min-height: 24px; }
 .sv-ver-decisiones { display: none; }
@@ -169,6 +174,9 @@ html:has(.sv) .ayuda-flotante { display: none; }
 @media (max-width: 760px), (max-aspect-ratio: 1/1) {
   .sv[data-foto="noche"] { background-image: url(/sala/noche-alta.webp); }
   .sv[data-foto="dia"] { background-image: url(/sala/dia-alta.webp); }
+  .sv { background-position: 50% 30%; }
+  /* El velo del saludo termina con él: el cartel de Jarvis se ve entero. */
+  .sv-saludo::before { inset: -140px -100vw -28px -40px; background: linear-gradient(#0a0705e6 84%, #0a070500); }
   .sv-largo { display: none; } .sv-corto { display: inline; } .sv-solo-cel { display: list-item; }
   .sv-cabeza { padding: 12px 16px; } .sv-cabeza .sv-boton { padding: 8px 12px; } .sv-reloj, .sv-buscar { display: none; } .sv .sv-marca { margin-right: auto; font-size: 16px; }
   .sv-mas { top: 64px; right: 16px; }
@@ -183,12 +191,14 @@ html:has(.sv) .ayuda-flotante { display: none; }
   .sv-ficha-logo { float: left; width: 48px; height: 48px; margin: 12px 12px 4px 0; } .sv-ficha h2 { font-size: 24px; padding-top: 20px; } .sv ul.sv-cifras { clear: both; margin: 12px 0; } .sv-cifras a { min-height: 48px; }
   .sv-lista { inset: 68px 0 140px; align-content: start; } .sv-lista ul { grid-template-columns: minmax(0, 1fr); width: 100%; } .sv-lista h2 { font-size: 28px; }
 }
-@media (max-width: 480px) { .sv:has(.dd-columna):not([data-abierto]) .sv-marca { display: none; } .sv:has(.dd-columna):not([data-abierto]) .sv-cabeza .sv-boton { flex: 1; } }
+@media (max-width: 480px) { .sv { background-position: 50% 10%; } .sv:has(.dd-columna):not([data-abierto]) .sv-marca { display: none; } .sv:has(.dd-columna):not([data-abierto]) .sv-cabeza .sv-boton { flex: 1; } }
 @media (max-width: 350px) { .sv-marca { display: none; } .sv-cabeza .sv-boton { flex: 1; } .sv-ideas .sv-boton { padding: 8px 6px; } .sv-chapa { padding: 6px; gap: 0 8px; grid-template-columns: 28px auto; } .sv-chapa img { width: 28px; height: 28px; } }
 @media (max-width: 760px), (max-aspect-ratio: 1/1) { .sv-avisos { top: 184px; } .sv:has(.sv-avisos p) .sv-urgente { display: none; } }
+/* Celular bajito: la decisión urgente queda en su botón, así el cartel y la pantalla entran enteros. */
+@media (max-width: 480px) and (max-height: 720px) { .sv { background-position: 50% 50%; } .sv-urgente { display: none; } }
 /* Celular acostado y mucho zoom. */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
-  .sv-cabeza { padding: 8px 16px; } .sv-saludo { top: 60px; max-width: 300px; } .sv-saludo h1 { font-size: 22px; } .sv-saludo p { font-size: 14px; line-height: 20px; margin-top: 4px; }
+  .sv-cabeza { padding: 8px 16px; } .sv-reloj { display: none; } .sv .sv-marca { margin-right: auto; } .sv-saludo { top: 60px; max-width: 300px; } .sv-saludo h1 { font-size: 22px; } .sv-saludo p { font-size: 14px; line-height: 20px; margin-top: 4px; }
   .sv .sv-puestos.sv-puestos { inset: auto 16px calc(var(--jv, 62px) + 28px); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   .sv .sv-puestos.sv-puestos > div { position: static; width: auto; height: auto; transform: none !important; }
   .sv .sv-chapa.sv-chapa { position: relative; transform: none; width: 100%; white-space: normal; padding: 6px 8px; }

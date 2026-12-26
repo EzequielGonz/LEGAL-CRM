@@ -12,7 +12,7 @@ window.armarSala=function(animExterior,animInterior){
   const OJO=[[1.0,1.78,1.75,46],[.95,1.74,1.8,46],[-.95,1.7,1.75,46],[-.78,1.62,1.62,46]];
   const local=([x,z,a],lx,y,lz)=>[x+lx*cos(a)+lz*sin(a),y,z-lx*sin(a)+lz*cos(a)];
   const vista={
-    general:()=>isTall?[4.75,2.9,7.7,.55,1.5,-1,72]:[4.75,2.62,6.45,-.35,1.62,-.95,46],
+    general:()=>isTall?[4.6,2.7,7.9,1.35,1.5,-1,74]:[4.75,2.62,6.45,-.35,1.62,-.95,46],
     afuera:()=>isTall?[5.6,2.2,6.95,1.3,1.75,-1.6,58]:[5.7,1.95,6.9,-.9,1.9,-1.4,38],
     pared:()=>isTall?[1.6,1.95,2.6,1.6,1.55,-4,66]:[1.15,2.2,1.05,1.52,2.12,-4,45],
     puesto:i=>{const o=OJO[i],e=local(PUESTOS[i],...o),t=local(PUESTOS[i],0,isTall?.98:1.12,-.12);return [...e,...t,isTall?62:o[3]]}

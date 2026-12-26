@@ -22,7 +22,7 @@
 | Pantalla y estilos | `src/components/sala/sala-inicio.tsx`, `sala.css`, `usar-motor.ts` |
 | Motor 3D | `src/components/sala/motor.js`, generado: no se edita a mano |
 | Fuente del render | `docs/ejecucion-plan-2512/muestra-inicio/`; después de cambiarla: `node scripts/sala/armar-motor.mjs` |
-| Fotos de fondo | `public/sala/` (sin cifras) |
+| Fotos de fondo | `public/sala/` (sin cifras). Si cambian de encuadre, actualizar las esquinas en `src/lib/portada/encuadre.ts` |
 
 Volver atrás: revertir el commit. No toca la base ni las variables.
 
@@ -30,7 +30,9 @@ Volver atrás: revertir el commit. No toca la base ni las variables.
 
 Marcó 1 grave y 10 medianos. Corregidos y repetidos con sus mismas pruebas: pérdida de la placa, doble clic y Escape, aviso que tapaba los negocios, pedido con datos personales, contraste de día (de 2,2 a 10 como mínimo), chapa sobre el aviso, pared vieja en reposo, dibujo detrás de la lista, «Depende de vos» visible en pantallas chicas y `?next=` repetido.
 
-Queda para después: sin 3D la pared es una tele apagada; en una ventana de 320×256 los negocios tapan el saludo; sin placa igual se baja el motor para dibujar la lista.
+Pedido de Dirección (26/12, 09:38): sin 3D, y mientras carga, la pantalla de la pared muestra la hora y las cifras reales con la perspectiva de la foto (`src/lib/portada/encuadre.ts`). En el celular la cámara y las fotos se reencuadraron: la pantalla y el cartel entran enteros.
+
+Queda para después: en una ventana de 320×256 los negocios tapan el saludo; sin placa igual se baja el motor para dibujar la lista.
 
 ## Peso y tiempos (laboratorio, red y procesador simulados, sin 3D)
 
@@ -40,6 +42,8 @@ Queda para después: sin 3D la pared es una tele apagada; en una ventana de 320�
 | PC, después | 0,3 s | 0,5 s | 32 KB |
 | Celular con datos, primera vez | 0,5 a 1,1 s | 1,3 a 1,4 s | 838 KB |
 | Celular con datos, después | 0,7 s | 0,9 s | 31 KB |
+
+Con el 3D prendido baja lo mismo (el motor ya viene en esos KB). Con placa simulada, sin aceleración, apareció a los 6,5 s; en una placa real no se midió. La vista previa con datos reales tampoco: pide el PIN y no lo tengo.
 
 Recién levantado el servidor, la primera carga tardó 2,1 s y las cifras 2,6 s. El 3D se arma después de las cifras. Fotos: una sola por visita, de 78 a 150 KB.
 
