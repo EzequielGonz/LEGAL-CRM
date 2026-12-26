@@ -4,6 +4,8 @@ Etapa 5 del plan de Codex (páginas 12, 14, 25, 26 y 28). Base revisada: rama `c
 
 Manda el nombre de la función o del bloque; los números de línea se van a correr.
 
+**Corregido el 26/12 con la orden 55** (`cerebro/expectativa-diseno.md`): faltaban materiales que se noten, fondo, 3D y vida. Cambian 3.5, 3.6, 6M, las pruebas y el presupuesto. **Siguen igual** las paletas, las seis piezas, los dos modos, los contratos y los lotes.
+
 ## 0. En una pantalla
 
 | Tema | Decisión |
@@ -15,9 +17,10 @@ Manda el nombre de la función o del bloque; los números de línea se van a cor
 | Automotores Kocos | **El instrumento:** grafito, aluminio cepillado y una regla graduada en azul |
 | Reconocer sin nombre ni color | Seis piezas con forma propia por negocio (3.3) |
 | Letra | Una sola familia, Inter Tight, y la escala que ya existe |
-| Modos | **Productivo**: más filas y casi quieto. **Inmersivo**: material, luz, profundidad y una escena que muestra trabajo real |
+| Nivel | Materiales con veta, canto y desgaste; una dirección de luz; un fondo que es un lugar; una escena 3D que sirve para trabajar |
+| Modos | **Productivo**: los mismos materiales, más filas y casi quieto. **Inmersivo**: más aire, profundidad completa y la escena 3D del negocio |
 | Cambiar de modo | Cambia un atributo en la página. No recarga, no navega y no pierde nada |
-| El aspecto de hoy | **No se reemplaza.** Queda como «Clásico» y es el de fábrica hasta su «este sí» |
+| El aspecto de hoy | Lo ve «re contra genérico»: no es la meta. Queda como «Clásico» para volver atrás, y es el de fábrica **solo hasta su «este sí»**; después abre «Por negocio» |
 | Cómo se hace | Una sola capa: una sección nueva, la 15, en `panel-base.css`, sobre los `--e-*` que ya existen |
 | Base | **Ninguna migración.** La 0741 queda libre |
 
@@ -25,6 +28,7 @@ Manda el nombre de la función o del bloque; los números de línea se van a cor
 
 - Una identidad distinta para cada negocio **dentro del panel**, reinventada. Lo de afuera (redes, web, piezas) no se toca.
 - «Premium», «como un editor profesional». «Ahora sí me gusta mucho más todo», del panel clásico con detalle fino.
+- El 26/12: «dale un buen renderizado, sombras texturas, fondo, animaciones, 3d, texturado, detalles, realismo, funciones, accesibilidad, realidad». Y del panel: «sigue re ccontra generico».
 - No quiere: pasteles («re contra infantiles y de colegio»), colores «como un juego», fondo mesh («ese fondo raro no»), tipografías mezcladas, numeritos, nada «muy hecho por IA».
 - «HABLANDO DE LA MEJORA VISUAL COMPLETA, NO DE REHACERLO TAMPOCO, Y LAS CAPAS QUE HABLAMOS»: mejorar lo que hay, en una sola capa.
 - «No quiero seguir acumulando capas, parches, funcionalidades inconexas ni regresiones.»
@@ -74,7 +78,7 @@ Se aprende una sola vez:
 |---|---|---|---|---|
 | Se siente | Serio, sereno, ordenado | Directo, en marcha, con oficio | Claro, amplio, sin apuro | Preciso, rápido de leer |
 | Material | Papel de hilo sobre tinta | Trama de puntos sobre cartón negro | Tejido fino, dos hebras | Aluminio cepillado sobre grafito |
-| Luz | Cálida, de lámpara, desde arriba a la izquierda | Pareja y baja, como mesa de luz | Suave y difusa, de ventana | Fría y rasante, marca los cantos |
+| Luz | Cálida, de lámpara, desde arriba a la izquierda | De abajo hacia arriba, como mesa de luz | Suave, de una ventana a la derecha | Fría y rasante, marca los cantos |
 | Al abrir algo | La hoja se apoya: baja 8 px | El pliego corre: entra 12 px de costado | Las dos mitades se juntan: 8 px desde cada lado | La aguja llega: 8 px a lo largo de la regla |
 | No se hace | Balanzas, martillos, columnas griegas | Salpicaduras, neón, degradés violetas | Cruces por todos lados, pasteles | Velocímetros, carbono, banderas a cuadros |
 
@@ -201,24 +205,35 @@ Los dos sirven con las cuatro identidades y también con «Clásico», en claro 
 | Para | Atender seguido, en el celular o en una pantalla chica | Trabajar viendo el negocio completo |
 | Fila de lista | 56 px | 72 px, con el segundo renglón |
 | Aire entre bloques | 12 | 20 |
-| Material | Liso | Papel, trama, tejido o aluminio, al 6 u 8 % |
-| Luz y sombra | Borde fino, sin sombra | Luz del negocio, canto iluminado y sombra en dos capas |
+| Material | El del negocio, quieto, en el fondo, el lomo y la tarjeta principal. Detrás de un texto largo, casi liso | El del negocio en todas las hojas, con veta, canto y desgaste |
+| Luz y sombra | Canto iluminado y sombra de contacto | Lo mismo, más la sombra larga y los reflejos del material |
+| Fondo | El lugar del negocio, quieto | El lugar del negocio, con profundidad |
 | Profundidad | Un plano | Lo abierto adelante; la lista de la que salió, calada y bajo un velo al 8 % |
 | Movimiento | 100 y 150 ms: solo respuesta al toque | Hasta 300 ms; ubica de dónde viene lo que se abre |
-| Escena | El mismo dato y el mismo enlace, en un renglón | Una franja en el Inicio del negocio (abajo) |
+| Escena | La misma mesa, en imagen y baja, con el mismo dato y el mismo enlace | La mesa en 3D, en el Inicio del negocio (abajo) |
 | Identidad | Se conserva entera: color, canto, elegido y gráfico | Ídem |
 
 **Filas a la vista:** en los dos modos vale el criterio del plano 04, cinco enteras como mínimo en 1366 × 768 en Conversaciones. Cuántas más entran en Productivo se mide en 6G.
 
 **Comparten todo lo demás:** datos, filtros, acciones, textos, teclado, lector de pantalla e historial. **Ninguna acción existe en un solo modo.**
 
-**La escena.** Una franja en el Inicio de cada negocio, de 168 px en computadora y 96 en el celular: **la mesa de ese negocio en la Oficina, con lo que tiene pendiente**.
+**Cuándo un material alcanza.** Una textura al 6 u 8 %, como decía la primera versión, no se ve: en la muestra parecía un degradado oscuro con borde fino.
+
+- **Se reconoce a 60 cm, sin que te digan qué es:** papel, cartón, tela, metal, madera. Tiene veta, un canto con espesor y un desgaste leve en los bordes. Un patrón de puntos o rayas repetido no es un material.
+- **Una sola dirección de luz por pantalla,** la de 3.2. El canto iluminado, la sombra de contacto y la larga salen de ahí. La misma sombra borrosa en todo no vale.
+- **El fondo es un lugar:** la mesa de ese negocio y, detrás, su ambiente. Nada de color liso, manchas difuminadas ni puntitos. Va en la única capa fija que ya existe.
+- **El texto manda:** el contraste se mide sobre el punto más claro y el más oscuro de la textura, no sobre el color promedio. Si no llega, se aclara el material debajo de la letra, no la letra.
+
+**La escena.** En el Inicio de cada negocio: **la mesa de ese negocio en la Oficina, con lo que tiene pendiente**, en 3D. El tamaño sale de la muestra aprobada; en el celular, no más de 96 px de alto en la primera pantalla.
 
 - Muestra datos reales, los mismos de la pantalla: tantas lámparas encendidas como cosas dependen de vos (hasta seis; después, «+3»), y la mesa ocupada o vacía según haya trabajo en curso. No inventa actividad.
-- Es una imagen fija por negocio con las lámparas dibujadas encima. **No es 3D en vivo:** pesa hasta 60 KB y no gasta batería. La imagen sale de la escena que ya existe en la Oficina, tomada desde el laboratorio, sin generadores pagos. El plano 07 dice de qué ángulo.
-- Tocarla lleva a la mesa de ese negocio en la Oficina. Es un enlace con texto: «Mesa de VITA: 4 cosas dependen de vos». **En Productivo queda ese mismo renglón, sin la imagen.**
-- **Nunca empuja la acción principal fuera de la pantalla.** En 390 × 664, si «Lo que sigue» no entra completo, la franja no se dibuja.
-- No va en Conversaciones, fichas ni formularios.
+- **Es 3D de verdad,** con cámara, foco, reflejos y objetos con detalle. Usa el motor de la Oficina, que ya existe, con las mismas mesas (3.7) y sin generadores pagos. Piso de calidad: la sala de Codex (Oficina V3).
+- **Sirve para trabajar:** los objetos se tocan y abren algo. En VITA, la carpeta abierta es la próxima persona; en Automotores, la llave descolgada. Todo lo que se toca ahí está también como botón o enlace.
+- **Tiene vida suave:** la luz acompaña la hora, y hay movimiento solo donde hay trabajo en curso de verdad. Se detiene fuera de vista, con la pestaña oculta y con «reducir movimiento».
+- **Arranca como imagen y pasa a 3D sin salto.** Primero se ve una captura de esa misma escena, desde el mismo ángulo; el 3D la reemplaza después de lo útil, si el equipo puede. En el celular, en Productivo y en un equipo justo queda la imagen.
+- Tocarla lleva a la mesa de ese negocio en la Oficina. Es un enlace con texto: «Mesa de VITA: 4 cosas dependen de vos». **En Productivo están el mismo enlace y la misma imagen, más baja.**
+- **Nunca empuja la acción principal fuera de la pantalla.** En 390 × 664, si «Lo que sigue» no entra completo, la escena baja de alto y, recién si no alcanza, no se dibuja.
+- No va en Conversaciones, fichas ni formularios. Ahí el nivel lo dan el fondo, los materiales y la profundidad: lo abierto apoyado adelante, la lista calada detrás.
 
 **Transiciones que ubican** (Inmersivo):
 
@@ -230,12 +245,12 @@ Los dos sirven con las cuatro identidades y también con «Clásico», en claro 
 | Resolver algo | La lámpara se apaga, 200 ms, y la fila siguiente sube |
 
 - Lo hace `src/components/vivo/entrada.tsx` (lote 6A), con el nodo nuevo; nada espera a que termine el anterior. El velo es una capa con `opacity`, no un filtro.
-- Solo `transform` y `opacity`, siempre interrumpible, nada en bucle. El vuelo de hasta 450 ms de la página 28 queda para el ingreso y la Oficina.
+- En la interfaz, solo `transform` y `opacity`, siempre interrumpible y nada en bucle. **La vida suave es de la escena, no de los botones.** El vuelo de hasta 450 ms de la página 28 queda para el ingreso y la Oficina.
 - **Con «reducir movimiento»** no se desplaza nada: queda un fundido de 100 ms. Los modos siguen existiendo; cambian material y densidad, no movimiento.
 
 **Al alternar no se pierde nada.** El modo es un atributo de `<html>`: no se vuelve a montar ni a pedir nada, así que siguen negocio, filtros, borrador, chat, foco y cursor. Como cambia el alto de las filas, se fija la primera fila visible y se repone después (`conservarAncla`).
 
-**Bajar calidad sin cambiar de modo.** La página arranca en `justa` y sube a `plena` después de lo útil, si memoria, núcleos y ahorro de datos lo permiten. No se usa `sondearEquipo` (`src/components/inicio/sonda-equipo.ts`): crea un lienzo 3D cada vez que se llama. En `justa` se saca en este orden: textura, segunda capa de sombra, retroceso de la lista, imagen de la escena. **Nunca una acción ni un dato.** La pantalla no avisa ni pregunta.
+**Bajar calidad sin cambiar de modo.** La página arranca en `justa` y sube a `plena` después de lo útil, si memoria, núcleos y ahorro de datos lo permiten. No se usa `sondearEquipo` (`src/components/inicio/sonda-equipo.ts`): crea un lienzo 3D cada vez que se llama. En `justa` se baja en este orden: resolución del 3D, 3D por su imagen, reflejos, sombra larga, resolución de la textura. **Nunca una acción ni un dato, y nunca queda un fondo liso.** La pantalla no avisa ni pregunta.
 
 ### 3.6 Cómo se hace, en una sola capa
 
@@ -243,11 +258,11 @@ Los dos sirven con las cuatro identidades y también con «Clásico», en claro 
 
 | Atributo | Valores | De fábrica |
 |---|---|---|
-| `data-aspecto` | `clasico`, `negocio` | `clasico` hasta el «este sí» |
+| `data-aspecto` | `clasico`, `negocio` | `clasico` hasta el «este sí»; después, `negocio` |
 | `data-experiencia` | `productivo`, `inmersivo` | `productivo` hasta el «este sí»; después, la decisión 2 |
 | `data-calidad` | `plena`, `justa` | `justa`, y sube sola |
 
-- **Sin tocar nada, el panel se ve como hoy:** `clasico` más `productivo` no aplica ninguna regla nueva. Las filas, el aire y las sombras de Productivo (3.5) valen solo con «Por negocio».
+- **Hasta su «este sí», el panel se ve como hoy:** `clasico` más `productivo` no aplica ninguna regla nueva. Con el «este sí» cambia la fábrica y Clásico queda en «Más», para volver con un toque. Las filas, el aire y las sombras de Productivo (3.5) valen solo con «Por negocio».
 - **Clásico más Inmersivo** suma profundidad, transiciones y escena, sin material: ese es de cada negocio.
 - **Una sola regla para la fábrica,** en `SCRIPT_MODO` y antes de pintar: manda lo que eligió la persona; si no eligió, `EXPERIENCIA_DE_FABRICA`. Vale `productivo`. Con el «este sí» pasa a `segun-equipo`: Inmersivo si el puntero es fino, Productivo si es táctil. A quien ya eligió no se le cambia.
 - `data-vista` no se usa: ya lo tiene la Oficina.
@@ -256,7 +271,7 @@ Los dos sirven con las cuatro identidades y también con «Clásico», en claro 
 
 1. **Valores:** ocho bloques generados, uno por negocio y modo, que no pintan ningún componente.
    - Selector: `html[data-aspecto="negocio"][data-modo="…"] :is(.marco-panel, .dialogo-velo)[data-tema="…"]` y, aparte, `html[data-aspecto="negocio"][data-modo="…"] .modo-telefono [data-tema="…"]`: en el teléfono el tema va en un hijo.
-2. **Material:** `--i-material`, `--i-luz`, `--i-canto`, `--i-gesto`, `--i-acento`, `--i-peso-titulo`, `--i-espaciado-titulo`, `--e-lampara`, `--e-calado`, `--e-oro-canto` y `--e-fila`. En Productivo, material y luz valen `none`.
+2. **Material:** `--i-material`, `--i-luz`, `--i-canto`, `--i-gesto`, `--i-acento`, `--i-peso-titulo`, `--i-espaciado-titulo`, `--e-lampara`, `--e-calado`, `--e-oro-canto` y `--e-fila`. En Productivo, material y luz valen lo mismo, sin reflejos ni sombra larga. Solo en Clásico valen `none`.
 
 **Qué escribe cada bloque, y en qué formato.** La hoja usa dos formatos y mezclarlos deja colores inválidos:
 
@@ -339,7 +354,7 @@ export function leerExperiencia(v: unknown): Experiencia;   // desconocido → "
 | `<Sello slug />` | Placa del logo; por dentro usa `LogoPerfil` |
 | `<Emblema slug cual />` | Dibujo del estado vacío |
 | `<Trazo tipo datos />` | El gráfico chico, con la forma del negocio y su tabla |
-| `<EscenaMesa slug pendientes enCurso />` | La franja de Inmersivo |
+| `<EscenaMesa slug pendientes enCurso alTocar />` | La mesa: imagen primero, 3D después si el equipo puede. El 3D va en un paquete aparte que se pide solo ahí |
 | `<SelectorExperiencia />` | Los dos interruptores |
 | `conservarAncla(contenedor)` | Repone la primera fila visible |
 
@@ -392,7 +407,20 @@ export function leerExperiencia(v: unknown): Experiencia;   // desconocido → "
 
 ### 6M · Muestra
 
-- **Ya hecha, el 25/12, fuera del panel:** es una página privada, con copia en `muestra-6m/` (al lado de este archivo). Ahí está el dibujo exacto de cada pieza, para copiarlo en 6A. **Falta el «este sí» del dueño.** `src/app/diseno-muestra/**` queda libre.
+- **Hay una primera versión, del 25/12, y no alcanza para pedir el «este sí».** Es una página privada, con copia en `muestra-6m/`. Contra la orden 55:
+
+| Pide | Cómo está la muestra |
+|---|---|
+| Que se entienda | Bien: una acción principal, y la tarea se hace de punta a punta |
+| Reconocerla sin logo y en gris | Bien, por las seis piezas |
+| Funciones y accesibilidad | Bien, probado en navegador. Falta un lector de pantalla y un teléfono real |
+| Textura y materiales | **Corta:** apenas se nota; son patrones repetidos |
+| Luz y sombra | **A medias:** hay canto y sombra, sin espesor ni reflejos |
+| Fondo | **No está:** color liso |
+| 3D y realismo | **No está:** la mesa es un dibujo plano |
+| Animación | **Corta:** solo entradas; la escena no tiene vida |
+
+- **Sirve de base** para paletas, piezas, modos y recorrido. **No se le lleva al dueño como definitiva.** La segunda versión parte de la muestra del Inicio aprobada y suma lo que falta en la bandeja, para que las dos hablen el mismo idioma. `src/app/diseno-muestra/**` queda libre.
 - **Lo que cambió al verla:** el claro sin pasteles y con lomo oscuro (3.4); en Conversaciones de escritorio el canto va solo en el encabezado del chat, no también en la ficha; el título «Inicio» baja a 18 para no competir con «Lo que sigue»; en claro, los campos para escribir son blancos: calados parecían deshabilitados.
 - **Hace:** una sola pantalla con **la misma tarea** (abrir Inicio, contestarle a una persona y volver) en los cuatro negocios, los dos modos, claro y oscuro, con datos inventados. Botones: «Este sí», «Ajustar esto…» y, al lado, el Clásico de hoy. La respuesta queda como una decisión del Cerebro; no cambia nada sola.
 
@@ -444,24 +472,31 @@ La condición del plan: «Los dos modos conservan acciones y datos. Verificar es
 | 10 | Vacío, cargando y error, en los cuatro | Emblema y salida; esqueleto con la forma real; el error se lee como error, no como marca |
 | 11 | Reducir movimiento | Nada se desplaza; todo se entiende |
 | 12 | Colores forzados del sistema y simulación de daltonismo | Los estados se distinguen por ícono y palabra |
-| 13 | Equipo justo, en Inmersivo | Baja textura y sombra; ninguna acción desaparece |
-| 14 | Primera vez, sin elegir nada | El panel se ve como hoy, comparado con capturas de antes |
+| 13 | Equipo justo, en Inmersivo | Baja la resolución y pasa a imagen; ninguna acción desaparece y el fondo no queda liso |
+| 14 | Primera vez, sin elegir nada | Antes del «este sí», como hoy. Después, «Por negocio», y Clásico a un toque |
 | 15 | VITA en una pestaña y Marketing en otra | Cada una con su identidad |
 | 16 | Diálogo, búsqueda y ayuda abiertos desde cada negocio, y desde una fila de Marketing en «Todo lo pendiente» | Con la identidad de ese negocio; en la vista general, Clásico y con el negocio escrito. Nunca la de otro |
 | 17 | Color propio guardado con el lápiz, en oscuro | Se lee |
 | 18 | Listas de Compara Tu Obra Social, con un último mensaje que habla de una enfermedad | No se lee en la lista, en Captados ni en el Inicio; sí al abrir el chat |
 | 19 | La escena con 0, 4 y 9 pendientes, y sin poder leer | 0, 4 y 6 con «+3»; «sin dato», sin lámparas inventadas. En Productivo, el mismo número en el renglón |
 | 20 | Un formulario, una tabla y un panel con `bg-white` en cada negocio | Sin parches grises ni blancos ajenos a la hoja |
+| 21 | Un recorte de 200 px de una hoja y del fondo de cada negocio, sin texto | Alguien que no lo conoce dice de qué material es |
+| 22 | Captura al lado de una plantilla de panel oscuro, en computadora y celular | No se parecen |
+| 23 | La sombra y el canto de todo lo que se ve en una pantalla | Una sola dirección de luz |
+| 24 | Tocar cada objeto de la escena, y lo mismo sin 3D | Abre lo mismo que su botón, con el mismo número |
+| 25 | Equipo común, con la escena en 3D | Se puede usar a los 2 segundos y se mueve fluida; se informa el número |
+| 26 | Revisión final | La hace alguien distinto del que la dibujó |
 
 **Se graba** abrir, desplazar, actuar y volver, y se mira el momento del clic, un cuadro intermedio y el final (página 28).
 
-**Presupuesto por pantalla:** primero las acciones. La identidad suma como mucho 12 KB de CSS y 60 KB de imagen, que se pide después de lo útil. La apertura no empeora contra la medición de la ola 1; si empeora, se saca escena y textura antes que cualquier función.
+**Presupuesto por pantalla:** primero las acciones. La identidad suma como mucho 12 KB de CSS. Las texturas y la imagen de la escena se piden después de lo útil, solo las del negocio abierto, hasta 300 KB en total. El 3D va aparte: se pide solo en el Inicio, si el equipo puede, y su peso lo fija 7-0 con lo medido. La apertura no empeora contra la medición de la ola 1; si empeora, **primero baja la resolución**, después el 3D pasa a imagen, y nunca se pierde una función.
 
 ## 6. Riesgos y vuelta atrás
 
 | Riesgo | Cómo se evita |
 |---|---|
-| Que salga genérico | Cada pieza viene del oficio, no de un color. La prueba 1 lo mide y él decide en 6M antes de extenderlo |
+| Que salga genérico | Cada pieza viene del oficio, no de un color, y el material se reconoce solo. Lo miden las pruebas 1, 21 y 22, y él decide en 6M antes de extenderlo |
+| Que el 3D haga lento el panel | Imagen primero, 3D después y solo en el Inicio; se pausa y baja de resolución |
 | Que parezca un disfraz | Una pieza por zona, y la estructura es la misma |
 | Sumar otra capa | Una sección con valores, topes que no suben y 6H que saca |
 | Una clase vieja queda ilegible | Las escalas salen de los mismos valores y se prueban los pares usados |
@@ -485,4 +520,4 @@ La condición del plan: «Los dos modos conservan acciones y datos. Verificar es
 
 ## 8. Qué no entra
 
-Redes, web, logos y piezas · la escena 3D de la Oficina y el universo del Cerebro (07) · Jarvis por dentro (02) · el ingreso · tipografías nuevas · imágenes o generadores pagos · preferencias en la base.
+Redes, web, logos y piezas · la escena 3D de la Oficina y el universo del Cerebro (07; de ahí salen el motor y las mesas) · el dibujo del Inicio (su muestra) · Jarvis por dentro (02) · el ingreso · tipografías nuevas · imágenes o generadores pagos · preferencias en la base.

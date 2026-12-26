@@ -458,7 +458,7 @@ Las que nacen de órdenes dicen cuántas, de qué período, cuántas fallaron y 
 
 - **Archivos:** `src/components/oficina/{torre-3d,ciudad-3d,autos-3d,personajes-3d,interior-3d,acabados-3d}.ts*`, `src/components/cerebro/oficina-reel-mundo.tsx`, `src/lib/oficina/escena.ts`, `tests/unitarias/etapa6-escena.test.ts` (nuevo) y `oficina-escena`.
 - **Hace:** 3.6. Dibuja lo que recibe (7A-0): deja de calcular adentro quién pasea, se reúne o festeja. No lee la base ni calcula estados.
-- **También entrega** la imagen fija de la mesa de cada negocio para `EscenaMesa` del plano 06: desde el frente de su isla, a la altura de los ojos, sin personas ni texto, hasta 60 KB.
+- **También entrega** la mesa de cada negocio para `EscenaMesa` del plano 06, de dos formas y desde el mismo ángulo: **en 3D**, como pieza que se puede montar sola, con sus objetos tocables, y **en imagen**, para lo que carga primero, el celular y los equipos justos. Desde el frente de su isla, a la altura de los ojos, sin texto inventado. Si el 06 la necesita antes de 7E, esta parte se adelanta sola.
 - **Prueba:** sin hechos, sin nadie tecleando ni caminando y sin tocar nada, a los cinco segundos descansa, no baja la calidad ni pasa al plano; una tecla lo despierta; perder el gráfico conserva el pedido abierto; reducir movimiento no desplaza a nadie; medición igual o mejor que la de 7-0.
 
 ### 7H · Limpieza
