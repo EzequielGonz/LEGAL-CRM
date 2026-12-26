@@ -18,6 +18,9 @@ export interface MensajeDelChat {
 /** En `metadata`: el documento del presupuesto (o su foto) salió solo, porque la persona escribió o porque llegó su hora. */
 export const MARCA_PRESUPUESTO_AL_ESCRIBIR = "presupuesto_al_escribir";
 
+/** Columna para pedir solo lo que contestó alguien: `.is(SIN_PRESUPUESTO_SOLO, null)` deja afuera el presupuesto que salió solo. */
+export const SIN_PRESUPUESTO_SOLO = `metadata->>${MARCA_PRESUPUESTO_AL_ESCRIBIR}` as const;
+
 /** Lo que se lee de `messages` para estas reglas (el texto de una foto, sin traer todo el metadata). */
 export const COLUMNAS_DE_ESPERA = "direction, sender_type, body, created_at, message_type, audio_texto_estado, epigrafe:metadata->>epigrafe, al_escribir:metadata->>presupuesto_al_escribir";
 

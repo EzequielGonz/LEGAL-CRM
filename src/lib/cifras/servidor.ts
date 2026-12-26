@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { aplicarCondiciones, contarIndicador, indicadorPorClave } from "@/lib/indicadores";
 import { ESPERAN_A_UNA_PERSONA } from "@/lib/definiciones/cifras";
 import { colasDeHoy, ultimosMensajesDe, type FilaConNombre } from "@/lib/hoy/colas";
+import { SIN_PRESUPUESTO_SOLO } from "@/lib/ai-agent/espera";
 import { personasQueEsperan, siguenEsperando, type EntradaEspera, type PersonaQueEspera, type RespuestaHumana } from "@/lib/cifras/esperan";
 import { cifrasDeEspera, type CifrasRubro } from "@/lib/cifras";
 import { corregirConElOtroChat, leerQuienesSiguenEnOtroChat } from "@/lib/cifras/formulario-web";
@@ -64,11 +65,12 @@ async function pidieronSinRespuesta(rubroId: string): Promise<EntradaEspera[]> {
     // 10/12 (revisión de Ingeniería): sin tope global de 1000 (con mucho movimiento se caía el último mensaje del
     // equipo en los chats más viejos y la persona se contaba de más). De a tandas de chats y de a páginas hasta
     // agotar; si pasa el tope de seguridad, error («—»). Trae `delivery_status`: un mensaje fallido no es respuesta.
+    // 26/12: el presupuesto que salió solo tampoco.
     Promise.all(
       enTandas(ids, 100).map(async (tanda) => {
         const r = await leerTodasLasPaginas<RespuestaHumana>(
           (desde, hasta) => {
-            let q = (s.from("messages") as any).select("conversation_id, created_at, delivery_status").in("conversation_id", tanda).eq("sender_type", "admin").is("duplicate_of", null);
+            let q = (s.from("messages") as any).select("conversation_id, created_at, delivery_status").in("conversation_id", tanda).eq("sender_type", "admin").is("duplicate_of", null).is(SIN_PRESUPUESTO_SOLO, null);
             if (masVieja) q = q.gte("created_at", masVieja);
             return q.order("created_at", { ascending: false }).order("id", { ascending: false }).range(desde, hasta);
           },
