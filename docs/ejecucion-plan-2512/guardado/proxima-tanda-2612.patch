@@ -1,7 +1,7 @@
 From c70a5bb0be8ca68eb4f4294f6a7c279f98115a06 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:42:13 +0000
-Subject: [PATCH 1/6] =?UTF-8?q?L=C3=ADneas=20por=20QR:=20cuatro=20arreglos?=
+Subject: [PATCH 1/8] =?UTF-8?q?L=C3=ADneas=20por=20QR:=20cuatro=20arreglos?=
  =?UTF-8?q?=20antes=20de=20reconectarlas,=20y=20nadie=20cerrado=20queda=20?=
  =?UTF-8?q?sin=20que=20se=20vea?=
 MIME-Version: 1.0
@@ -402,7 +402,7 @@ index e2cf58ca..d4812b97 100644
 From 07e2b7331ba32a7a8aa16160e9221683d0d72d28 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:18:08 +0000
-Subject: [PATCH 2/6] =?UTF-8?q?Campa=C3=B1as:=20si=20la=20l=C3=ADnea=20se?=
+Subject: [PATCH 2/8] =?UTF-8?q?Campa=C3=B1as:=20si=20la=20l=C3=ADnea=20se?=
  =?UTF-8?q?=20apaga=20o=20cambia=20despu=C3=A9s=20de=20reservar,=20no=20sa?=
  =?UTF-8?q?le=20y=20la=20persona=20vuelve=20a=20la=20cola?=
 MIME-Version: 1.0
@@ -573,7 +573,7 @@ index 7f60c0c0..855edfb5 100644
 From 78a79acd234c01f053d3aedb14479e80260c2473 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:26:33 +0000
-Subject: [PATCH 3/6] =?UTF-8?q?Pruebas=20de=20la=20l=C3=ADnea=20que=20camb?=
+Subject: [PATCH 3/8] =?UTF-8?q?Pruebas=20de=20la=20l=C3=ADnea=20que=20camb?=
  =?UTF-8?q?ia:=20con=20la=20hora=20de=20prueba?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -628,7 +628,7 @@ index 855edfb5..3b5567e4 100644
 From 79a43398be2538a00bf66026b4341f83c2366f8f Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:26:33 +0000
-Subject: [PATCH 4/6] =?UTF-8?q?Campa=C3=B1as:=20los=20tel=C3=A9fonos=20que?=
+Subject: [PATCH 4/8] =?UTF-8?q?Campa=C3=B1as:=20los=20tel=C3=A9fonos=20que?=
  =?UTF-8?q?=20parecen=20fijos=20van=20al=20final=20de=20la=20cola?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -788,7 +788,7 @@ index 00000000..71714118
 From 4c1f866a6a3468a9ba351b42ec0068043ed28950 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:34:59 +0000
-Subject: [PATCH 5/6] =?UTF-8?q?Campa=C3=B1as:=20la=20lista=20dice=20cu?=
+Subject: [PATCH 5/8] =?UTF-8?q?Campa=C3=B1as:=20la=20lista=20dice=20cu?=
  =?UTF-8?q?=C3=A1ndo=20una=20campa=C3=B1a=20en=20curso=20no=20puede=20envi?=
  =?UTF-8?q?ar=20porque=20su=20l=C3=ADnea=20est=C3=A1=20apagada?=
 MIME-Version: 1.0
@@ -972,7 +972,7 @@ index 00000000..e2c3b01a
 From 8372de6f2d44b8ea9252cd8de2cba3aeab8b69c3 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:49:27 +0000
-Subject: [PATCH 6/6] =?UTF-8?q?Antes=20de=20lanzar:=20avisa=20cu=C3=A1ntos?=
+Subject: [PATCH 6/8] =?UTF-8?q?Antes=20de=20lanzar:=20avisa=20cu=C3=A1ntos?=
  =?UTF-8?q?=20tel=C3=A9fonos=20parecen=20fijos=20y=20los=20aparta=20con=20?=
  =?UTF-8?q?un=20toque?=
 MIME-Version: 1.0
@@ -1510,6 +1510,575 @@ index c7d5282e..9a3ad32c 100644
    "campaigns/[id]/launch",
    "campaigns/[id]/pause",
    "campaigns/[id]/preparacion",
+-- 
+2.43.0
+
+
+From 11e7c00bc4fe5ae4dcbf2960b49dd2febe3df68c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 13:01:15 +0000
+Subject: [PATCH 7/8] =?UTF-8?q?L=C3=ADneas=20y=20env=C3=ADos:=20lo=20que?=
+ =?UTF-8?q?=20marc=C3=B3=20la=20revisi=C3=B3n=20aparte?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- El rescate no manda el presupuesto si la persona dijo que no en un
+  audio o en un mensaje anterior, si reclamó o si hay un audio sin oír.
+- Por una línea sin «Agente» el rescate no gasta el pedido de texto:
+  queda para una persona.
+- El aviso de teléfonos fijos no trae cifras de otro negocio, cuenta la
+  segunda ficha del mismo número y no toca una campaña en curso.
+- El cambio de línea también mira si está habilitada para campañas.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/components/campanas/antes-de-lanzar.tsx   |  8 +--
+ src/lib/ai-agent/dichos.ts                    | 20 +++++++
+ src/lib/ai-agent/rescate.ts                   | 17 +++---
+ src/lib/atencion/linea-sin-agente.ts          |  9 +--
+ src/lib/campaigns.ts                          |  2 +-
+ src/lib/campanas/apartar-fijos.ts             | 13 +++-
+ src/lib/campanas/cambio-de-linea.ts           |  3 +-
+ src/lib/campanas/previa-fijos.ts              |  4 +-
+ src/lib/campanas/previa.ts                    |  5 +-
+ src/lib/inbound.ts                            |  2 +-
+ src/lib/marketing/presupuesto-al-escribir.ts  | 24 +++++---
+ .../campanas-canal-whatsapp.int.test.ts       |  8 +++
+ tests/integracion/campanas-previa.int.test.ts |  7 +++
+ .../presupuesto-otros-chats.int.test.ts       | 60 ++++++++++++++++---
+ .../unitarias/etapa1b-previa-pantalla.test.ts |  6 +-
+ tests/unitarias/etapa1b-previa-reglas.test.ts |  6 +-
+ 16 files changed, 150 insertions(+), 44 deletions(-)
+ create mode 100644 src/lib/ai-agent/dichos.ts
+
+diff --git a/src/components/campanas/antes-de-lanzar.tsx b/src/components/campanas/antes-de-lanzar.tsx
+index 39f65552..79cd7f17 100644
+--- a/src/components/campanas/antes-de-lanzar.tsx
++++ b/src/components/campanas/antes-de-lanzar.tsx
+@@ -231,7 +231,7 @@ function Grupos({ datos, campaignId, perfil, alRecalcular }: { datos: ResumenPre
+ type Apartados = { cantidad: number; campana: { id: string; nombre: string } };
+ 
+ /** 26/12: a muchos teléfonos fijos no les llega. Se avisa antes de lanzar y se apartan con un toque, sin borrar a nadie. */
+-function Fijos({ datos, campaignId, perfil, alRecalcular, alApartar }: { datos: ResumenPrevia; campaignId: string; perfil?: string; alRecalcular: () => void; alApartar: (a: Apartados) => void }) {
++function Fijos({ datos, campaignId, perfil, enCurso, alRecalcular, alApartar }: { datos: ResumenPrevia; campaignId: string; perfil?: string; enCurso: boolean; alRecalcular: () => void; alApartar: (a: Apartados) => void }) {
+   const [abierto, setAbierto] = useState(false);
+   const [sacando, setSacando] = useState(false);
+   const [error, setError] = useState<string | null>(null);
+@@ -252,9 +252,9 @@ function Fijos({ datos, campaignId, perfil, alRecalcular, alApartar }: { datos:
+   return (
+     <div className="mt-3 rounded-lg border border-[var(--e-aviso)] p-3 text-sm text-[var(--e-texto)]">
+       <p>{avisoDeFijos(datos.fijos)}</p>
+-      <p className="mt-1 text-[var(--e-texto-2)]">Si los sacás, pasan a un borrador aparte con la misma configuración. No se borra a nadie.</p>
++      <p className="mt-1 text-[var(--e-texto-2)]">{enCurso ? "Para sacarlos, primero pausá la campaña." : "Si los sacás, pasan a un borrador aparte con la misma configuración. No se borra a nadie."}</p>
+       <div className="mt-2 flex flex-wrap gap-2">
+-        <button type="button" className="pm-boton pm-boton--secundario" aria-disabled={sacando} onClick={sacar}>{sacando ? "Sacándolos…" : datos.fijos === 1 ? "Sacarlo" : `Sacar los ${n(datos.fijos)}`}</button>
++        {!enCurso && <button type="button" className="pm-boton pm-boton--secundario" aria-disabled={sacando} onClick={sacar}>{sacando ? "Sacándolos…" : datos.fijos === 1 ? "Sacarlo" : `Sacar los ${n(datos.fijos)}`}</button>}
+         <button type="button" className="pm-boton pm-boton--fantasma" aria-expanded={abierto} aria-controls="lista-de-fijos" onClick={() => setAbierto((v) => !v)}>{abierto ? "Cerrar la lista" : "Ver quiénes son"}</button>
+       </div>
+       {error && <p role="alert" className="mt-2">{error}</p>}
+@@ -325,7 +325,7 @@ export function VistaPrevia({ previa, campaignId, perfil, enCurso = false }: { p
+                 <strong className="font-semibold">{n(previa.datos.total)} por resolver:</strong> {fraseDePrevia(previa.datos)}
+                 {previa.datos.yaResueltos > 0 ? ` Otros ${n(previa.datos.yaResueltos)} ya tienen resultado y no se cuentan acá.` : ""}
+               </p>
+-              {previa.datos.fijos > 0 && <Fijos key={previa.datos.huella} datos={previa.datos} campaignId={campaignId} perfil={perfil} alRecalcular={recalcular} alApartar={alApartar} />}
++              {previa.datos.fijos > 0 && <Fijos key={previa.datos.huella} datos={previa.datos} campaignId={campaignId} perfil={perfil} enCurso={enCurso} alRecalcular={recalcular} alApartar={alApartar} />}
+               <Grupos datos={previa.datos} campaignId={campaignId} perfil={perfil} alRecalcular={recalcular} />
+             </>
+           )}
+diff --git a/src/lib/ai-agent/dichos.ts b/src/lib/ai-agent/dichos.ts
+new file mode 100644
+index 00000000..4774a8e7
+--- /dev/null
++++ b/src/lib/ai-agent/dichos.ts
+@@ -0,0 +1,20 @@
++import { COLUMNAS_DE_ESPERA, MIRAR_ATRAS, tandaDeLaPersona, type MensajeDelChat } from "@/lib/ai-agent/espera";
++import { exigir } from "@/lib/base/resultado";
++import type { createAdminClient } from "@/lib/supabase/admin";
++
++/**
++ * Lo que la persona dijo y nadie contestó todavía, del más viejo al más nuevo: el texto, lo que escribió junto a una foto o el
++ * audio pasado a texto. `audioSinPasar`: hay un audio que no se pudo pasar, así que no se sabe todo lo que dijo. Lanza si no
++ * se pudo leer.
++ */
++export async function dichosSinContestar(supabase: ReturnType<typeof createAdminClient>, conversationId: string): Promise<{ textos: (string | null)[]; audioSinPasar: boolean }> {
++  const filas = (exigir(
++    await supabase.from("messages").select(`${COLUMNAS_DE_ESPERA}, audio_texto`).eq("conversation_id", conversationId).order("created_at", { ascending: false }).limit(MIRAR_ATRAS),
++    "leer lo que la persona dijo sin respuesta"
++  ) ?? []) as unknown as (MensajeDelChat & { audio_texto?: string | null })[];
++  const tanda = tandaDeLaPersona(filas.reverse());
++  return {
++    textos: tanda.map((m) => (m.audio_texto_estado === "hecha" && m.audio_texto) || m.epigrafe || m.body || null),
++    audioSinPasar: tanda.some((m) => m.message_type === "audio" && !(m.audio_texto_estado === "hecha" && m.audio_texto)),
++  };
++}
+diff --git a/src/lib/ai-agent/rescate.ts b/src/lib/ai-agent/rescate.ts
+index e88a7325..bf69a800 100644
+--- a/src/lib/ai-agent/rescate.ts
++++ b/src/lib/ai-agent/rescate.ts
+@@ -9,6 +9,7 @@
+  * 26/12: además, lo que entró durante una pausa de la IA ya levantada se
+  * contesta de a poco, hasta 23 horas después de escrito.
+  */
++import { dichosSinContestar } from "@/lib/ai-agent/dichos";
+ import { resolverPresupuestoAlEscribir } from "@/lib/marketing/presupuesto-al-escribir";
+ import { createAdminClient } from "@/lib/supabase/admin";
+ import { anotar, contar, exigir, FallaDeBase } from "@/lib/base/resultado";
+@@ -275,18 +276,20 @@ export async function rescatarConversacion(conversationId: string, ahora: Date,
+       if (porLaPausa) await liberar();
+       return null;
+     }
+-    // 26/12: el presupuesto que quedó listo sale antes de que conteste el bot, igual que al recibir un mensaje. Si la línea no
+-    // lleva «Agente», el chat va a una persona y no sale nada.
+-    const salio = c.area === "marketing" && !bloqueo && opp.row?.capture_state !== "perdido" && !(await atenderLineaSinAgente(s, conversationId))
+-      && (await resolverPresupuestoAlEscribir({ contactId: contact.id, conversationId, texto: u.body }));
+-    if (sinLeer && salio) return conversationId;
++    // Por una línea sin «Agente», a una persona: no sale nada.
++    if (await atenderLineaSinAgente(s, conversationId)) return null;
+     if (sinLeer) {
+-      // El mismo texto fijo que habría salido al recibirlo. Por una línea sin «Agente», a una persona.
+-      if (await atenderLineaSinAgente(s, conversationId)) return null;
++      // El mismo texto fijo que habría salido al recibirlo.
+       const pedido = await pedirTexto(s, conversationId, ahora);
+       if (pedido === "reintentar") await liberar();
+       return pedido === "enviado" ? conversationId : null;
+     }
++    // 26/12: el presupuesto que quedó listo sale antes de que conteste el bot, como al recibir un mensaje, pero mirando todo lo
++    // que dijo sin respuesta: un «no» puede estar en un audio o en un mensaje anterior. Con un audio que no se pudo oír, no sale.
++    if (c.area === "marketing" && !bloqueo && opp.row?.capture_state !== "perdido" && c.status !== "cerrado_perdido") {
++      const { textos, audioSinPasar } = await dichosSinContestar(s, conversationId);
++      if (!audioSinPasar) await resolverPresupuestoAlEscribir({ contactId: contact.id, conversationId, textos });
++    }
+   } catch (err) {
+     // 26/12: algo no se pudo leer. El único intento no se gasta: lo toma el próximo latido.
+     console.error(`[rescate] Conversación ${conversationId}:`, (err as Error)?.message ?? err);
+diff --git a/src/lib/atencion/linea-sin-agente.ts b/src/lib/atencion/linea-sin-agente.ts
+index 606631e6..e046311b 100644
+--- a/src/lib/atencion/linea-sin-agente.ts
++++ b/src/lib/atencion/linea-sin-agente.ts
+@@ -5,7 +5,7 @@
+  */
+ import type { createAdminClient } from "@/lib/supabase/admin";
+ import { exigir } from "@/lib/base/resultado";
+-import { COLUMNAS_DE_ESPERA, MIRAR_ATRAS, tandaDeLaPersona, type MensajeDelChat } from "@/lib/ai-agent/espera";
++import { dichosSinContestar } from "@/lib/ai-agent/dichos";
+ import { registrarDetencion, solicitarAtencion } from "@/lib/captacion";
+ import { cierreDeTanda, type CierreClaro } from "@/lib/hoy/descartes";
+ import { lineaSinAgenteDelChat } from "@/lib/linea-de-envio";
+@@ -22,12 +22,7 @@ export async function atenderLineaSinAgente(supabase: ReturnType<typeof createAd
+   if (!chat?.ai_enabled) return false;
+   const linea = await lineaSinAgenteDelChat(chat, supabase);
+   if (!linea) return false;
+-  const filas = (exigir(
+-    await supabase.from("messages").select(`${COLUMNAS_DE_ESPERA}, audio_texto`).eq("conversation_id", conversationId).order("created_at", { ascending: false }).limit(MIRAR_ATRAS),
+-    "línea sin agente: leer los últimos mensajes"
+-  ) ?? []) as unknown as (MensajeDelChat & { audio_texto?: string | null })[];
+-  const dichos = tandaDeLaPersona(filas.reverse()).map((m) => (m.audio_texto_estado === "hecha" && m.audio_texto) || m.epigrafe || m.body);
+-  const cierre = cierreDeTanda(dichos);
++  const cierre = cierreDeTanda((await dichosSinContestar(supabase, conversationId)).textos);
+   if (cierre?.detencion) await registrarDetencion({ contactId: chat.contact_id, actor: "ia", ...detencionPorBaja(cierre) });
+   else await solicitarAtencion({ contactId: chat.contact_id, conversationId, motivo: "linea_sin_agente", actor: "sistema", nota: `La línea «${linea.label}» tiene destildado «Agente».` });
+   return true;
+diff --git a/src/lib/campaigns.ts b/src/lib/campaigns.ts
+index d816e3d0..2bbe3c41 100644
+--- a/src/lib/campaigns.ts
++++ b/src/lib/campaigns.ts
+@@ -620,7 +620,7 @@ async function tickLocked(
+     (supabase.from("campaigns") as any).select("status, archived_at, line_id, wasender_line_id").eq("id", campaignId).maybeSingle(),
+     contactBlockReason(claim.contact_id),
+     // La de Wasender la vuelve a mirar `enviarPorWasender`.
+-    wa ? null : supabase.from("profile_lines").select("active, credential_key").eq("id", line!.id).maybeSingle(),
++    wa ? null : supabase.from("profile_lines").select("active, use_for_campaigns, credential_key").eq("id", line!.id).maybeSingle(),
+   ]);
+   if (detencionSinVerificar(blockNow)) return cerrarSinVerificar(supabase, campaignId, claim.id, token, QUE_DETENCION);
+   const stopReason = pauseNow.outboundPaused
+diff --git a/src/lib/campanas/apartar-fijos.ts b/src/lib/campanas/apartar-fijos.ts
+index 03b1b1ac..761e45aa 100644
+--- a/src/lib/campanas/apartar-fijos.ts
++++ b/src/lib/campanas/apartar-fijos.ts
+@@ -1,4 +1,5 @@
+ import { anotar, exigir } from "@/lib/base/resultado";
++import { CAMPAIGN_STATES_ACCEPTING_RECIPIENTS } from "@/lib/campaign-recipients";
+ import { filasConFijo } from "@/lib/campanas/previa-fijos";
+ import { leerPreviaDeCampana } from "@/lib/campanas/previa-servidor";
+ import { createAdminClient } from "@/lib/supabase/admin";
+@@ -9,21 +10,27 @@ type Db = ReturnType<typeof createAdminClient>;
+ const HEREDA = [
+   "area", "channel_id", "line_id", "template_id", "message_template_name", "proveedor", "wasender_line_id", "wasender_plantilla_id", "wasender_rotar_inicio",
+   "agent_role_id", "run_days", "min_send_delay_seconds", "max_send_delay_seconds", "daily_send_limit", "batch_size", "batch_pause_seconds", "send_window_start_hour",
+-  "send_window_end_hour", "marketing_extraccion_id",
++  "send_window_end_hour", "marketing_extraccion_id", "entrenamiento_desde",
+ ] as const;
+ const DE_A = 100;
+ 
+ export type FijosApartados = { ok: true; cantidad: number; campana: { id: string; nombre: string } } | { ok: false; status: 404 | 409; error: string };
+ 
+-/** Pasa a un borrador nuevo a quienes están en la cola y parecen tener un teléfono fijo. Lanza si la base falla. */
++/**
++ * Pasa a un borrador nuevo a quienes están en la cola y parecen tener un teléfono fijo. En curso no: el motor puede haber
++ * elegido a alguien y mandarle desde esta campaña cuando ya pasó a la otra. Lanza si la base falla.
++ */
+ export async function apartarFijos(campaignId: string, huella: string, s: Db = createAdminClient()): Promise<FijosApartados> {
++  const origen = exigir(await s.from("campaigns").select("*").eq("id", campaignId).maybeSingle(), "leer la campaña") as Record<string, unknown> | null;
++  if (!origen) return { ok: false, status: 404, error: "Esa campaña no existe." };
++  if (origen.archived_at) return { ok: false, status: 409, error: "La campaña está archivada: recuperala antes de sacarlos." };
++  if (!CAMPAIGN_STATES_ACCEPTING_RECIPIENTS.includes(String(origen.status))) return { ok: false, status: 409, error: "Pausá la campaña antes de sacarlos." };
+   const calculo = await leerPreviaDeCampana(campaignId, { supabase: s });
+   if (!calculo) return { ok: false, status: 404, error: "Esa campaña no existe." };
+   if (calculo.huella !== huella) return { ok: false, status: 409, error: "La lista cambió desde que la viste. Volvé a calcular y revisala." };
+   const ids = filasConFijo(calculo.previa).map((f) => f.id);
+   if (!ids.length) return { ok: false, status: 409, error: "No queda nadie con un teléfono que parezca fijo." };
+ 
+-  const origen = exigir(await s.from("campaigns").select("*").eq("id", campaignId).single(), "leer la campaña") as Record<string, unknown>;
+   const nombre = `${String(origen.name).slice(0, 180)} · teléfonos fijos`;
+   const heredado = Object.fromEntries(HEREDA.filter((k) => origen[k] !== undefined).map((k) => [k, origen[k]]));
+   const nueva = exigir(await (s.from("campaigns") as any).insert({ ...heredado, name: nombre, status: "borrador" }).select("id").single(), "crear el borrador de los fijos") as { id: string };
+diff --git a/src/lib/campanas/cambio-de-linea.ts b/src/lib/campanas/cambio-de-linea.ts
+index b41bb429..26299d7d 100644
+--- a/src/lib/campanas/cambio-de-linea.ts
++++ b/src/lib/campanas/cambio-de-linea.ts
+@@ -1,7 +1,7 @@
+ import { PREFIJO_DIFERIDO } from "@/lib/campanas/reserva-telefono";
+ 
+ type LineasDeCampana = { line_id?: string | null; wasender_line_id?: string | null };
+-type Lectura = { data: { active: boolean | null; credential_key: string | null } | null; error: unknown };
++type Lectura = { data: { active: boolean | null; use_for_campaigns: boolean | null; credential_key: string | null } | null; error: unknown };
+ 
+ /**
+  * 26/12: qué cambió en la línea desde que se reservó al destinatario, o `null` si sigue siendo la misma. Con un motivo no se
+@@ -20,6 +20,7 @@ export function motivoCambioDeLinea(d: {
+   if (!d.linea || !d.lineaFresca) return null;
+   if (d.lineaFresca.error) return `${PREFIJO_DIFERIDO}: no se pudo volver a comprobar la línea «${d.linea.label}» antes de enviar. ${queda}`;
+   if (!d.lineaFresca.data?.active) return `${PREFIJO_DIFERIDO}: apagaron la línea «${d.linea.label}» justo antes de enviar. ${queda}`;
++  if (!d.lineaFresca.data.use_for_campaigns) return `${PREFIJO_DIFERIDO}: la línea «${d.linea.label}» dejó de estar habilitada para campañas justo antes de enviar. ${queda}`;
+   if (d.lineaFresca.data.credential_key !== d.linea.credential_key) return `${PREFIJO_DIFERIDO}: la línea «${d.linea.label}» cambió de conexión justo antes de enviar. ${queda}`;
+   return null;
+ }
+diff --git a/src/lib/campanas/previa-fijos.ts b/src/lib/campanas/previa-fijos.ts
+index c5dd46ba..6820e0fb 100644
+--- a/src/lib/campanas/previa-fijos.ts
++++ b/src/lib/campanas/previa-fijos.ts
+@@ -6,8 +6,8 @@ export const LISTA_DE_FIJOS = "parecen_fijos";
+ 
+ export const filasConFijo = (previa: Pick<PreviaDeCampana, "grupos">): FilaPrevia[] => previa.grupos.flatMap((g) => g.motivos.flatMap((m) => m.filas.filter((f) => f.fijo)));
+ 
+-/** Medido el 26/12 sobre los envíos de 60 días. */
++/** El mismo texto en todos los negocios: las cifras de uno no se muestran en otro. */
+ export function avisoDeFijos(fijos: number): string | null {
+   if (!fijos) return null;
+-  return `${fijos.toLocaleString("es-AR")} ${fijos === 1 ? "parece un teléfono fijo" : "parecen teléfonos fijos"}. A muchos no les llega: en Marketing le llegó al 47 % de estos y al 82 % del resto.`;
++  return `${fijos.toLocaleString("es-AR")} ${fijos === 1 ? "parece un teléfono fijo" : "parecen teléfonos fijos"}. A muchos no les llega, porque no tienen WhatsApp en ese número.`;
+ }
+diff --git a/src/lib/campanas/previa.ts b/src/lib/campanas/previa.ts
+index fac93418..e00ecf17 100644
+--- a/src/lib/campanas/previa.ts
++++ b/src/lib/campanas/previa.ts
+@@ -160,6 +160,9 @@ function decidirPersona(p: PersonaPrevia, condiciones: CondicionesPrevia, telefo
+   return { motivo: "sale", detalle: null };
+ }
+ 
++/** No salen en este momento, pero siguen en la cola y les va a tocar. */
++const VUELVEN_A_LA_COLA: MotivoPrevia[] = ["telefono_repetido", "reserva_activa", "analisis_pendiente"];
++
+ /** `personas` va en el orden de la cola: el tope del día deja pasar a los primeros. */
+ export function previaDeCampana(personas: readonly PersonaPrevia[], condiciones: CondicionesPrevia): PreviaDeCampana {
+   const unicas = new Map<string, PersonaPrevia>();
+@@ -186,7 +189,7 @@ export function previaDeCampana(personas: readonly PersonaPrevia[], condiciones:
+       else if (quedanHoy <= 0) final = { motivo: "tope_diario", detalle: detalleDelTope };
+       else quedanHoy--;
+     }
+-    const fila: FilaPrevia = { id: p.id, contactId: p.contactId, nombre: p.nombre, telefono: p.telefono, detalle: final.detalle, base: base.motivo, fijo: p.estado === "pendiente" && elegible && pareceFijo(p.telefono) };
++    const fila: FilaPrevia = { id: p.id, contactId: p.contactId, nombre: p.nombre, telefono: p.telefono, detalle: final.detalle, base: base.motivo, fijo: p.estado === "pendiente" && (elegible || VUELVEN_A_LA_COLA.includes(base.motivo)) && pareceFijo(p.telefono) };
+     const lista = porMotivo.get(final.motivo);
+     if (lista) lista.push(fila);
+     else porMotivo.set(final.motivo, [fila]);
+diff --git a/src/lib/inbound.ts b/src/lib/inbound.ts
+index a493209a..48b4353d 100644
+--- a/src/lib/inbound.ts
++++ b/src/lib/inbound.ts
+@@ -547,7 +547,7 @@ async function afterInboundSaved({
+   // ahora que la ventana está abierta y la IA retoma la venta en esta misma respuesta (21/10). 25/12: va después del
+   // pedido de datos y del reclamo, y no sale si está detenida, si escribió enojada o si contestó que no.
+   let salioElPresupuesto = false;
+-  if (area === "marketing" && !block && (await resolverPresupuestoAlEscribir({ contactId: contact.id, conversationId: conversation.id, texto: body }))) {
++  if (area === "marketing" && !block && (await resolverPresupuestoAlEscribir({ contactId: contact.id, conversationId: conversation.id, textos: [body] }))) {
+     (conversation as any).ai_enabled = true;
+     salioElPresupuesto = true;
+   }
+diff --git a/src/lib/marketing/presupuesto-al-escribir.ts b/src/lib/marketing/presupuesto-al-escribir.ts
+index ab26e618..41ae1773 100644
+--- a/src/lib/marketing/presupuesto-al-escribir.ts
++++ b/src/lib/marketing/presupuesto-al-escribir.ts
+@@ -1,23 +1,33 @@
++import { pideOrigenOBajaDeDatos } from "@/lib/agentes/automaticos";
+ import { esEnojoConNosotros } from "@/lib/agentes/crisis-y-enojo";
++import { reclamoEnMensaje } from "@/lib/atencion/reclamos";
+ import { puedePedirBaja } from "@/lib/hoy/baja";
+ import { descarteDe, diceAhoraNo } from "@/lib/hoy/descartes";
+ import { entregarPresupuestoPendiente, retenerPresupuestoPorRechazo } from "@/lib/marketing/presupuestos";
+ 
+-/** Por qué no se le manda un presupuesto que está listo a quien escribió esto, o `null`. Pura. */
++/** Por qué no se le manda un presupuesto que está listo a quien dijo esto, o `null`. Pura. */
+ export function rechazoAlEscribir(texto: string | null | undefined): string | null {
+   const t = texto ?? "";
+-  return descarteDe(t)?.etiqueta ?? (esEnojoConNosotros(t) ? "Está enojada con el contacto" : puedePedirBaja(t) ? "Puede haber pedido que no le escriban" : diceAhoraNo(t) ? "Dijo que por ahora no" : null);
++  const descarte = descarteDe(t);
++  if (descarte) return descarte.etiqueta;
++  if (esEnojoConNosotros(t)) return "Está enojada con el contacto";
++  if (puedePedirBaja(t)) return "Puede haber pedido que no le escriban";
++  if (diceAhoraNo(t)) return "Dijo que por ahora no";
++  if (reclamoEnMensaje(t, { captado: false })) return "Habló de un abogado o de una denuncia";
++  if (pideOrigenOBajaDeDatos(t)) return "Preguntó por sus datos o pidió que los borren";
++  return null;
+ }
+ 
+ /**
+  * Marketing: si hay un presupuesto listo esperando (avisado con la plantilla o programado para más tarde), sale ahora que la
+- * persona escribió. Si contestó que no, queda retenido con el motivo. Devuelve si salió y sigue el asistente. Lo usan la
+- * recepción y, desde el 26/12, el rescate: tras un corte o una falla el bot decía que estaba en preparación. No sale dos
+- * veces: la entrega reserva el presupuesto en la base. Una falla se anota y no frena la respuesta.
++ * persona escribió. Si en algo de lo que dijo contestó que no, queda retenido con el motivo. Devuelve si salió y sigue el
++ * asistente. Lo usan la recepción, con el mensaje que entra, y desde el 26/12 el rescate, con todo lo que quedó sin
++ * contestar: tras un corte o una falla el bot decía que estaba en preparación. No sale dos veces: la entrega reserva el
++ * presupuesto en la base. Una falla se anota y no frena la respuesta.
+  */
+-export async function resolverPresupuestoAlEscribir(d: { contactId: string; conversationId: string; texto: string | null | undefined }): Promise<boolean> {
++export async function resolverPresupuestoAlEscribir(d: { contactId: string; conversationId: string; textos: (string | null | undefined)[] }): Promise<boolean> {
+   try {
+-    const rechazo = rechazoAlEscribir(d.texto);
++    const rechazo = d.textos.map(rechazoAlEscribir).find(Boolean);
+     if (!rechazo) return await entregarPresupuestoPendiente(d.conversationId);
+     await retenerPresupuestoPorRechazo(d.contactId, rechazo);
+   } catch (err) {
+diff --git a/tests/integracion/campanas-canal-whatsapp.int.test.ts b/tests/integracion/campanas-canal-whatsapp.int.test.ts
+index 3b5567e4..7900ba82 100644
+--- a/tests/integracion/campanas-canal-whatsapp.int.test.ts
++++ b/tests/integracion/campanas-canal-whatsapp.int.test.ts
+@@ -345,6 +345,14 @@ test("la línea se apaga entre la reserva y el envío: no sale nada, la persona
+   assert.match(estadoDe(c.id), /^enviado\|/);
+ });
+ 
++test("destildan la línea para campañas entre la reserva y el envío: tampoco sale", async () => {
++  const c = await campana({ canal: "whatsapp", estado: "en_curso" });
++  await alReservar(() => sql(`update public.profile_lines set use_for_campaigns = false where id = '${lineId}'`), () => tickCampaign(c.id, { now: EN_HORARIO }));
++  sql(`update public.profile_lines set use_for_campaigns = true where id = '${lineId}'`);
++  assert.equal(red.enviosA(c.persona.phone).length, 0);
++  assert.match(estadoDe(c.id), /^pendiente\|Diferido: .*dejó de estar habilitada/);
++});
++
+ test("le cambian la línea a la campaña entre la reserva y el envío: no sale por la de antes", async () => {
+   const c = await campana({ canal: "whatsapp", estado: "en_curso" });
+   const otra = sql(`insert into public.profile_lines (rubro_id, area, label, credential_key, use_for_campaigns) values ('${JURIDICO}', 'civil', 'Otra de prueba', 'PRUEBA_CANAL_OTRA_${randomUUID().slice(0, 4).toUpperCase()}', true) returning id`).split("\n")[0];
+diff --git a/tests/integracion/campanas-previa.int.test.ts b/tests/integracion/campanas-previa.int.test.ts
+index 175c3e4d..28be8e41 100644
+--- a/tests/integracion/campanas-previa.int.test.ts
++++ b/tests/integracion/campanas-previa.int.test.ts
+@@ -517,6 +517,13 @@ test("teléfonos que parecen fijos (26/12): pasan a un borrador con la misma con
+   const { huella } = (await leerPreviaDeCampana(id))!;
+   const envios = red.envios.length;
+ 
++  for (const cambios of [{ status: "en_curso" }, { archived_at: new Date().toISOString() }]) {
++    bien(await db().from("campaigns").update(cambios).eq("id", id));
++    const no = await pedirlo((await leerPreviaDeCampana(id))!.huella);
++    assert.equal(no.status, 409);
++    assert.match(((await no.json()) as any).error, /Pausá la campaña|archivada/);
++    bien(await db().from("campaigns").update({ status: "pausada", archived_at: null }).eq("id", id));
++  }
+   assert.equal((await pedirlo("0".repeat(64))).status, 409, "la lista cambió");
+   assert.equal((await pedirlo(undefined)).status, 400);
+   assert.ok((await pedirlo(huella, "marketing")).status >= 400, "desde otro perfil no");
+diff --git a/tests/integracion/presupuesto-otros-chats.int.test.ts b/tests/integracion/presupuesto-otros-chats.int.test.ts
+index d4812b97..e21820bc 100644
+--- a/tests/integracion/presupuesto-otros-chats.int.test.ts
++++ b/tests/integracion/presupuesto-otros-chats.int.test.ts
+@@ -281,7 +281,8 @@ test("lo mandás vos y el «no» llega justo antes: sale igual y el «no» queda
+ 
+ /* ───────────── El rescate (26/12) ───────────── */
+ 
+-test("el rescate manda el presupuesto que quedó listo y después contesta el bot; una sola vez aunque corran dos, y no si dijo que no", async (t) => {
++/** El bot de Marketing prendido, con respuesta fija, mientras dura la prueba. */
++function conBotDeMarketing(t: { after: (f: () => void) => void }) {
+   sql(`insert into public.ai_agents (area, display_name, system_prompt, active) values ('marketing', 'Agente de prueba', 'Prueba', true) on conflict (area) do update set active = true`);
+   sql(`update public.rubros set brand_name = 'Marca de Prueba', agent_presentation_name = 'Asistente de Prueba', inbound_24h_enabled = true where id = '${RUBRO_IDS.marketing}'`);
+   usarModeloAgente(async () => ({ parts: [{ text: "Te lo dejé arriba, cualquier duda decime." }] }));
+@@ -290,17 +291,62 @@ test("el rescate manda el presupuesto que quedó listo y después contesta el bo
+     sql(`update public.ai_agents set active = false where area = 'marketing'`);
+     sql(`update public.rubros set inbound_24h_enabled = false where id = '${RUBRO_IDS.marketing}'`);
+   });
++}
++
++test("el rescate manda el presupuesto que quedó listo y después contesta el bot, una sola vez aunque corran dos", async (t) => {
++  conBotDeMarketing(t);
+   const si = await porWhatsApp(0.2);
+   await cambiar(si.conv, { ai_enabled: true });
+   await Promise.all([rescatarConversacion(si.conv, new Date()), rescatarConversacion(si.conv, new Date(Date.now() + 1))]);
+   await rescatarConversacion(si.conv, new Date());
+   assert.deepEqual(tipos(si.phone), ["document", "text"]);
+   assert.equal((await presupuestoDe(si.budget)).estado, "enviado");
++});
++
++test("dos entregas a la vez del mismo presupuesto: sale un solo documento", async () => {
++  const k = await porWhatsApp(0.2);
++  red.demoraEnvioMs = 80;
++  try { await Promise.allSettled([entregarPresupuestoPendiente(k.conv), entregarPresupuestoPendiente(k.conv)]); } finally { red.demoraEnvioMs = 0; }
++  assert.deepEqual(tipos(k.phone), ["document"]);
++});
+ 
+-  const no = await porWhatsApp(3);
+-  await cambiar(no.conv, { ai_enabled: true });
+-  await escribio(no.conv, "No me interesa, gracias", 0.2);
+-  await rescatarConversacion(no.conv, new Date());
+-  assert.ok(!tipos(no.phone).includes("document"));
+-  assert.equal((await presupuestoDe(no.budget)).estado, "listo");
++test("el rescate no manda el presupuesto a quien dijo que no en un audio, en un mensaje anterior o con un reclamo: queda retenido", async (t) => {
++  conBotDeMarketing(t);
++  const audio = (texto: string | null) => ({ body: "[Audio]", message_type: "audio", audio_texto: texto, audio_texto_estado: texto ? "hecha" : "error" });
++  const casos: [string, Record<string, unknown>[], boolean][] = [
++    ["un «no» escrito", [{ body: "No me interesa, gracias" }], true],
++    ["un «no» en un audio", [audio("No me interesa, no me escriban más")], true],
++    ["un «no» y después otra cosa", [{ body: "No me interesa, no me escriban más" }, { body: "gracias igual" }], true],
++    ["un reclamo", [{ body: "Mi abogado los va a contactar" }], true],
++    ["un audio que no se pudo oír, y después un texto", [audio(null), { body: "¿Hola?" }], false],
++  ];
++  for (const [que, dichos, retenido] of casos) {
++    const k = await porWhatsApp(5);
++    await cambiar(k.conv, { ai_enabled: true });
++    for (const [i, m] of dichos.entries()) {
++      const r = await db().from("messages").insert({ conversation_id: k.conv, sender_type: "prospecto", direction: "entrante", created_at: hace(0.3 - i * 0.1), ...m } as any);
++      assert.equal(r.error, null);
++    }
++    await rescatarConversacion(k.conv, new Date());
++    assert.ok(!tipos(k.phone).includes("document"), que);
++    const b = await presupuestoDe(k.budget);
++    assert.equal(b.estado, "listo", que);
++    assert.equal(!!retenidoPorRechazo(b), retenido, que);
++  }
++});
++
++test("rescate por una línea de Marketing sin «Agente»: a una persona, sin mandar nada ni gastar el pedido de texto", async (t) => {
++  conBotDeMarketing(t);
++  const k = await porWhatsApp(5);
++  const linea = sql(`insert into public.profile_lines (rubro_id, area, label, credential_key, answers_with_agent, active) values ('${RUBRO_IDS.marketing}', 'marketing', 'Sin agente', 'PRUEBA_SIN_AGENTE_MKT', false, true) returning id`).split("\n")[0];
++  t.after(() => void sql(`update public.profile_lines set active = false where id = '${linea}'`));
++  await cambiar(k.conv, { ai_enabled: true, line_id: linea });
++  // Lo anterior ya estaba contestado: lo único que espera es el audio.
++  assert.equal((await db().from("messages").insert({ conversation_id: k.conv, sender_type: "agente_ia", direction: "saliente", body: "Te cuento.", created_at: hace(4) } as any)).error, null);
++  assert.equal((await db().from("messages").insert({ conversation_id: k.conv, sender_type: "prospecto", direction: "entrante", body: "[Audio]", message_type: "audio", created_at: hace(0.5) } as any)).error, null);
++  await fijarPausa({ ...SIN_PAUSA, ai_pause_windows: [{ desde: hace(1), hasta: hace(0.1) }] });
++  t.after(() => fijarPausa(SIN_PAUSA));
++  await rescatarConversacion(k.conv, new Date());
++  assert.deepEqual(tipos(k.phone), []);
++  assert.equal(sql(`select ai_enabled || '|' || coalesce(text_request_at::text, '') from public.conversations where id = '${k.conv}'`), "false|");
+ });
+diff --git a/tests/unitarias/etapa1b-previa-pantalla.test.ts b/tests/unitarias/etapa1b-previa-pantalla.test.ts
+index 304c3739..1a08cc82 100644
+--- a/tests/unitarias/etapa1b-previa-pantalla.test.ts
++++ b/tests/unitarias/etapa1b-previa-pantalla.test.ts
+@@ -69,7 +69,11 @@ test("la ruta es solo GET, pide sesión antes de leer y el lector no escribe", a
+ 
+ test("teléfonos que parecen fijos (26/12): avisa cuántos, deja verlos y sacarlos, y sin ninguno no dice nada", () => {
+   const con = ver({ estado: "listo", datos: { ...datos, fijos: 2 }, recalcular });
+-  for (const t of ["2 parecen teléfonos fijos", "47 %", "82 %", "Sacar los 2", "Ver quiénes son", "No se borra a nadie"]) assert.ok(con.includes(t), t);
++  for (const t of ["2 parecen teléfonos fijos", "Sacar los 2", "Ver quiénes son", "No se borra a nadie"]) assert.ok(con.includes(t), t);
++  assert.doesNotMatch(con, /Marketing|Jurídico|Coberturas/, "el texto no cuenta nada de otro negocio");
++  const enCurso = ver({ estado: "listo", datos: { ...datos, fijos: 2 }, recalcular }, true);
++  assert.match(enCurso, /primero pausá la campaña/);
++  assert.doesNotMatch(enCurso, /Sacar los 2/);
+   assert.match(ver({ estado: "listo", datos: { ...datos, fijos: 1 }, recalcular }), /1 parece un teléfono fijo.*Sacarlo/);
+   assert.doesNotMatch(ver({ estado: "listo", datos, recalcular }), /fijo/);
+   const confirmar = renderToStaticMarkup(React.createElement(ResumenParaConfirmar, { previa: { estado: "listo", datos: { ...datos, fijos: 2 }, recalcular } }));
+diff --git a/tests/unitarias/etapa1b-previa-reglas.test.ts b/tests/unitarias/etapa1b-previa-reglas.test.ts
+index d7e2e705..76229b37 100644
+--- a/tests/unitarias/etapa1b-previa-reglas.test.ts
++++ b/tests/unitarias/etapa1b-previa-reglas.test.ts
+@@ -193,13 +193,15 @@ test("teléfonos que parecen fijos (26/12): cuentan solo los que van a salir, ah
+     persona({ telefono: "5491150000000" }),
+     persona({ telefono: "5491141111111", detencion: BAJA }),
+     persona({ telefono: "5491142222222", estado: "revisar" }),
++    persona({ telefono: fijo }), // otra ficha con el mismo número: si quedara, la campaña igual le escribiría
++    persona({ telefono: "5491143333333", conflicto: { texto: "Diferido: otra", incierto: false } }),
+   ];
+   const resumir = (c: CondicionesPrevia) => {
+     const previa = previaDeCampana(personas, c);
+     const calculo = { previa, huella: "h", calculadoAt: "", yaResueltos: 0, ficha: {} as any, avisos: [] };
+-    return { fijos: resumenDePrevia(calculo).fijos, lista: listaDePrevia(calculo, "parecen_fijos", 1).filas.map((f) => f.id) };
++    return { fijos: resumenDePrevia(calculo).fijos, lista: listaDePrevia(calculo, "parecen_fijos", 1).filas.map((f) => f.id).sort() };
+   };
+   for (const c of [LIBRE, { ...LIBRE, espera: { detalle: "Abre a las 8." } }]) {
+-    assert.deepEqual(resumir(c), { fijos: 2, lista: [personas[0].id, personas[1].id] });
++    assert.deepEqual(resumir(c), { fijos: 4, lista: [personas[0].id, personas[1].id, personas[5].id, personas[6].id].sort() });
+   }
+ });
+-- 
+2.43.0
+
+
+From f48736c3a0b78de9dd0f87ddb4820db750925c96 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 13:12:13 +0000
+Subject: [PATCH 8/8] =?UTF-8?q?Antes=20de=20lanzar:=20enlace=20al=20borrad?=
+ =?UTF-8?q?or=20de=20los=20fijos,=20y=20bot=C3=B3n=20principal=20legible?=
+ =?UTF-8?q?=20en=20oscuro=20fuera=20del=20panel?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+En «No encontramos esta página» y en la pantalla de error, el botón tenía
+letras blancas sobre crema.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/app/panel-base.css                      | 4 ++--
+ src/components/campanas/antes-de-lanzar.tsx | 5 ++++-
+ 2 files changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/src/app/panel-base.css b/src/app/panel-base.css
+index f6d943ae..7e7c848f 100644
+--- a/src/app/panel-base.css
++++ b/src/app/panel-base.css
+@@ -1504,7 +1504,7 @@ textarea:focus-visible,
+ .btn-gold-sm {
+   background-image: none;
+   background-color: rgb(var(--c-slate-900));
+-  color: #fff;
++  color: rgb(var(--c-slate-50));
+   font-weight: 600;
+   box-shadow: 0 1px 2px rgb(15 23 42 / 0.12);
+ }
+@@ -1512,7 +1512,7 @@ textarea:focus-visible,
+ .btn-gold-sm:hover:not(:disabled) {
+   background-image: none;
+   background-color: rgb(var(--c-slate-800));
+-  color: #fff;
++  color: rgb(var(--c-slate-50));
+ }
+ .btn-gold {
+   min-height: 2.5rem;
+diff --git a/src/components/campanas/antes-de-lanzar.tsx b/src/components/campanas/antes-de-lanzar.tsx
+index 79cd7f17..01bb5e75 100644
+--- a/src/components/campanas/antes-de-lanzar.tsx
++++ b/src/components/campanas/antes-de-lanzar.tsx
+@@ -6,6 +6,8 @@ import { Cargando, Esqueleto, Vacio } from "@/components/ui/diseno";
+ import { fraseDePrevia, listaDesactualizada, seguirPrevia, type ListaPrevia, type ResumenPrevia } from "@/lib/campanas/previa-respuesta";
+ import { avisoDeFijos, LISTA_DE_FIJOS } from "@/lib/campanas/previa-fijos";
+ import { mensajeDeError } from "@/lib/errores-ui";
++import type { SlugPerfil } from "@/lib/marca";
++import { enlaceCampana } from "@/lib/paleta-busqueda";
+ 
+ /**
+  * «Antes de lanzar» (25/12, CAMP-2/10): qué saldría de la campaña, a quién no y por qué. Solo mira: no lanza, no pausa
+@@ -291,7 +293,8 @@ export function VistaPrevia({ previa, campaignId, perfil, enCurso = false }: { p
+       </div>
+       {apartados && (
+         <p role="status" className="mt-3 rounded-lg border border-[var(--e-borde)] p-3 text-sm text-[var(--e-texto)] [overflow-wrap:anywhere]">
+-          {apartados.cantidad === 1 ? "Salió 1 persona" : `Salieron ${n(apartados.cantidad)} personas`} de esta campaña. Están en el borrador «{apartados.campana.nombre}», por si querés escribirles después.
++          {apartados.cantidad === 1 ? "Salió 1 persona de esta campaña. Está" : `Salieron ${n(apartados.cantidad)} personas de esta campaña. Están`} en el borrador{" "}
++          <Link prefetch={false} href={enlaceCampana((perfil ?? "juridico") as SlugPerfil, apartados.campana.id)} className="underline">«{apartados.campana.nombre}»</Link>, por si querés {apartados.cantidad === 1 ? "escribirle" : "escribirles"} después.
+         </p>
+       )}
+       {previa.estado === "cargando" && (
 -- 
 2.43.0
 

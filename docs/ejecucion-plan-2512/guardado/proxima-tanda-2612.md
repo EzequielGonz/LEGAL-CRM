@@ -1,8 +1,17 @@
 # Próxima tanda: líneas por QR y envíos (26/12)
 
-No va en la publicación de esta noche. `proxima-tanda-2612.patch`: seis commits, sin migración. Se aplica con `git am` sobre `cee64d30` más `graves-de-lineas-2612.patch` y `turno-cedido-2612.patch`. Cuando esté `freno-automatico-2612.patch` hay que probarla encima.
+No va en la publicación de esta noche. `proxima-tanda-2612.patch`: ocho commits, sin migración. Se aplica con `git am` sobre `cee64d30` más `graves-de-lineas-2612.patch` y `turno-cedido-2612.patch`. Cuando esté `freno-automatico-2612.patch` hay que probarla encima.
 
-**Estado:** cada arreglo tiene su prueba. Los controles completos y una revisión aparte están corriendo; hasta que terminen, no se publica.
+**Estado (26/12, 10:20):** implementado y probado; nada publicado. 5.310 unitarias, 560 de integración, tipos, estilo y compilación sin fallas. Entra limpio sobre `7749bd93` con los dos parches de esta noche. Falta probarla con el freno automático y con líneas de verdad: no se tocó ni Meta ni Wasender.
+
+**Revisión aparte:** encontró cuatro fallas, corregidas en el séptimo commit. Sus pruebas fallan con el código anterior.
+
+1. El rescate mandaba el presupuesto a quien había dicho que no en un audio o en un mensaje anterior, o había reclamado. Con un audio que no se pudo oír, tampoco sale.
+2. Por una línea sin «Agente», el rescate gastaba el pedido de texto. Ahora queda para una persona.
+3. El aviso de teléfonos fijos mostraba cifras de Marketing en los otros negocios.
+4. Si dos fichas tenían el mismo fijo, la segunda quedaba y la campaña igual le escribía.
+
+**Sin cubrir:** en el modo prueba, si la función se corta justo en el medio, el segundo mensaje puede quedar sin contestar hasta el próximo latido.
 
 ## Líneas por QR (los cuatro de `lineas-qr-antes-de-reconectar-2612.md`)
 
@@ -21,11 +30,15 @@ Además, quien estaba cerrado y escribe durante una pausa recibe respuesta o que
 | --- | --- |
 | Si apagan la línea o le cambian la línea a la campaña después de reservar a la persona, no sale y vuelve a la cola con el motivo | Pedido de Codex: salía igual por la de antes |
 | Los teléfonos que parecen fijos van al final de la cola, menos en Jurídico | En 60 días, en Marketing llegó el 47 % de esos y el 82 % del resto; en Coberturas, 51 % y 72 %; en Jurídico, 65 % y 71 % |
-| «Antes de lanzar» avisa cuántos parecen fijos, muestra quiénes son y los aparta con un toque, en todos los negocios | Pasan a un borrador nuevo con la misma configuración: no se borra a nadie ni cuentan como fallas |
+| «Antes de lanzar» avisa cuántos parecen fijos, muestra quiénes son y los aparta con un toque, en todos los negocios | Pasan a un borrador nuevo con la misma configuración: no se borra a nadie ni cuentan como fallas. Con la campaña en curso, primero hay que pausarla |
 | La lista de campañas avisa «Sin línea activa» en vez de «Enviando» | Dos de Jurídico tienen 565 personas esperando por una línea apagada |
 | El mensaje de campaña guarda por qué línea salió | Para seguir de dónde vino cada mensaje |
 
 **Cómo se reconoce un fijo:** la primera cifra del número propio, después del código de área, es un 4 (`pareceFijo`, en `src/lib/phone.ts`). Es una pista, no una prueba: hay negocios con WhatsApp en el fijo. No sirve mirar si Google lo publica con el 9: casi todos vienen sin él y muchos igual tienen WhatsApp.
+
+## Pantallas
+
+Vistas en el laboratorio, en PC y en celular: la lista con «Sin línea activa», el aviso de fijos, la lista de quiénes son y el pase al borrador, con un enlace para abrirlo. Sin errores ni desborde. De paso se corrigió el botón principal de «No encontramos esta página» y de la pantalla de error: en oscuro tenía letras blancas sobre crema.
 
 ## El freno por spam
 
