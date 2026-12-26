@@ -200,7 +200,7 @@ export async function CampaignDetailView({
         <div className="flex flex-wrap items-start gap-2">
           {/* 17/11: la clave cambia con el método, la línea o la plantilla: así «qué falta» se vuelve a consultar al guardar. */}
           <CampaignControls
-            key={[(campaign as any).proveedor, campaign.line_id, campaign.template_id, (campaign as any).wasender_line_id, (campaign as any).wasender_plantilla_id, (campaign as any).wasender_rotar_inicio, campaign.status].join("|")}
+            key={[(campaign as any).proveedor, campaign.line_id, campaign.template_id, (campaign as any).wasender_line_id, (campaign as any).wasender_plantilla_id, (campaign as any).wasender_rotar_inicio].join("|")}
             campaignId={campaign.id}
             campaignName={campaign.name}
             status={campaign.status}
@@ -339,7 +339,7 @@ export async function CampaignDetailView({
           </thead>
           <tbody role="rowgroup" className="divide-y divide-[var(--e-borde)]">
             {(recipients ?? []).map((r: any) => {
-              const lectura = leerDestinatario(r);
+              const lectura = leerDestinatario(r, campaign);
               return (
                 <tr role="row" key={r.id}>
                   <td role="cell" className="px-4 py-3">{r.contacts?.full_name || "—"}</td>

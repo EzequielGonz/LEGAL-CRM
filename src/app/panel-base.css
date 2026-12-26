@@ -6625,6 +6625,8 @@ html .marco-panel .pm-boton.cc-control-aviso { --borde: var(--e-aviso); --tinta:
 #destinatarios > a { min-height: 44px; display: inline-flex; align-items: center; }
 #destinatarios > a[aria-current] { background: var(--e-oro-suave); color: var(--e-oro-texto); }
 .cc-destinatarios td { overflow-wrap: anywhere; }
+/* La regla general de botones deja cortar palabras: acá, con un motivo largo, «Ficha» se partía en dos. */
+html .marco-panel .cc-destinatarios td .pm-boton { white-space: nowrap; }
 .cc-destinatarios__chat:focus-visible { outline: 2px solid var(--e-foco); outline-offset: 2px; }
 @media (max-width: 520px) {
   .cc .cc-camp__cifras { flex-basis: 100%; }

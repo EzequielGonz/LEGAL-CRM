@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Cargando, Esqueleto, Vacio } from "@/components/ui/diseno";
-import { fraseDePrevia, listaDesactualizada, type ListaPrevia, type ResumenPrevia } from "@/lib/campanas/previa-respuesta";
+import { fraseDePrevia, listaDesactualizada, seguirPrevia, type ListaPrevia, type ResumenPrevia } from "@/lib/campanas/previa-respuesta";
 import { mensajeDeError } from "@/lib/errores-ui";
 
 /**
@@ -38,14 +38,22 @@ export function usePrevia(campaignId: string, perfil: string | undefined, activa
     if (!activa) return;
     const corte = new AbortController();
     setEstado({ estado: "cargando" });
+    // Vale también el cálculo que haya pedido después el otro lugar de la pantalla.
+    const comun = seguirPrevia(campaignId, (datos) => {
+      corte.abort();
+      setEstado({ estado: "listo", datos });
+    });
     pedir<ResumenPrevia>(direccion(campaignId, perfil), corte.signal)
       .then((datos) => {
-        if (!corte.signal.aborted) setEstado({ estado: "listo", datos });
+        if (!corte.signal.aborted) comun.publicar(datos);
       })
       .catch((e) => {
         if (!corte.signal.aborted) setEstado({ estado: "error", mensaje: mensajeDeError(e, NO_SE_PUDO) });
       });
-    return () => corte.abort();
+    return () => {
+      comun.dejar();
+      corte.abort();
+    };
   }, [campaignId, perfil, activa, vuelta]);
   const recalcular = useCallback(() => setVuelta((v) => v + 1), []);
   return { ...estado, recalcular };
@@ -119,7 +127,7 @@ function ListaDeMotivo({ campaignId, perfil, motivo, huella, cantidad, alRecalcu
         setBuscando(false);
       });
     return () => corte.abort();
-  }, [campaignId, perfil, motivo, pagina, vuelta]);
+  }, [campaignId, perfil, motivo, pagina, vuelta, huella]);
 
   const ir = (p: number) => {
     setPagina(p);

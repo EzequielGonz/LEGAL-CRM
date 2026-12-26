@@ -150,9 +150,13 @@ insert into public.system_settings (key, value) values
 on conflict (key) do update set value = excluded.value, updated_at = now();
 
 -- Plantillas aprobadas y su asignación.
-insert into public.whatsapp_templates (waba_id, meta_template_id, name, language, category, status, quality_score, components, body_text, campaign_compatible, first_seen_at)
+insert into public.whatsapp_templates (waba_id, meta_template_id, name, language, category, status, quality_score, components, body_text, variables, campaign_compatible, first_seen_at)
 select 'WABA-FALSA-LAB-' || upper(v.area), 'plantilla-falsa-' || v.area || '-' || v.uso, v.nombre, 'es_AR', case when v.uso = 'campana' then 'MARKETING' else 'UTILITY' end, v.estado, 'GREEN',
-       jsonb_build_array(jsonb_build_object('type', 'BODY', 'text', v.texto)), v.texto, v.uso = 'campana' and v.estado = 'APPROVED', now() - interval '50 days'
+       jsonb_build_array(jsonb_build_object('type', 'BODY', 'text', v.texto)), v.texto,
+       -- La forma que guarda el panel al sincronizar (analyzeTemplate): texto sin variables.
+       jsonb_build_object('bodyText', v.texto, 'format', 'POSITIONAL', 'bodyVariables', '[]'::jsonb, 'bodyExamples', '[]'::jsonb, 'header', null, 'footer', null,
+         'buttons', '[]'::jsonb, 'campaignCompatible', true, 'incompatibilities', '[]'::jsonb),
+       v.uso = 'campana' and v.estado = 'APPROVED', now() - interval '50 days'
 from (values
   ('civil', 'campana', 'vita_primer_contacto', 'APPROVED', 'Hola, te escribimos de Estudio Jurídico VITA. ¿Tuviste un accidente de trabajo o un despido y querés saber qué te corresponde?'),
   ('civil', 'seguimiento', 'vita_seguimiento', 'APPROVED', 'Hola, quedó pendiente tu consulta. ¿Querés que la retomemos?'),
