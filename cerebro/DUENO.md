@@ -72,6 +72,7 @@ Corto, en minúscula, con errores de tipeo; muchas órdenes en un mensaje: conte
 |  | El feed actual de Instagram y Facebook de las marcas como referencia de diseño: «estan horribles» (19/12) |
 |  | Los reels en serie del 28/11 (rechazados el 29/11): «genéricos, no tienen gancho, no tienen guion… no tienen alma… la voz es muy lenta, hay errores» |
 
+- **26/12, el nivel que busca, con sus palabras y cómo se comprueba: `cerebro/expectativa-diseno.md`.** Rechazó el inicio y el panel por genéricos: quiere textura, sombra, fondo, 3D, animación, realismo, que se entienda, y Jarvis en lugar del botón y del chat de IA.
 - Diseño (12/12): usar todas las skills de vectorlab-ux-skills y de intuitive-software-design (behavioral-evaluation y user-task-walkthrough al cerrar) en cualquier trabajo de diseño (motion de 100/150/200/300 ms, ease-out al entrar e ease-in al salir, solo transform y opacity, sin rebotes ni loops decorativos; más spacing, typography, colour-palette, surfaces, anti-slop, keyboard, empty-states y ux-audit al cerrar).
 
 ## Correcciones que no se repiten
