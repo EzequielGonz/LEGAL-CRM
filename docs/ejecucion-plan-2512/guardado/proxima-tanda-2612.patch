@@ -1,7 +1,7 @@
 From 21305c6c39e7e84f47a2fd7a98121694015232ec Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:42:13 +0000
-Subject: [PATCH 01/42] =?UTF-8?q?L=C3=ADneas=20por=20QR:=20cuatro=20arregl?=
+Subject: [PATCH 01/43] =?UTF-8?q?L=C3=ADneas=20por=20QR:=20cuatro=20arregl?=
  =?UTF-8?q?os=20antes=20de=20reconectarlas,=20y=20nadie=20cerrado=20queda?=
  =?UTF-8?q?=20sin=20que=20se=20vea?=
 MIME-Version: 1.0
@@ -402,7 +402,7 @@ index e2cf58ca..d4812b97 100644
 From d05c9eb859fb0f5255f219e0ac49a6869ad2ae88 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:18:08 +0000
-Subject: [PATCH 02/42] =?UTF-8?q?Campa=C3=B1as:=20si=20la=20l=C3=ADnea=20s?=
+Subject: [PATCH 02/43] =?UTF-8?q?Campa=C3=B1as:=20si=20la=20l=C3=ADnea=20s?=
  =?UTF-8?q?e=20apaga=20o=20cambia=20despu=C3=A9s=20de=20reservar,=20no=20s?=
  =?UTF-8?q?ale=20y=20la=20persona=20vuelve=20a=20la=20cola?=
 MIME-Version: 1.0
@@ -573,7 +573,7 @@ index 7f60c0c0..855edfb5 100644
 From 8c757b1f37e41ee26f478e852b83cfd7f4f3e0be Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:26:33 +0000
-Subject: [PATCH 03/42] =?UTF-8?q?Pruebas=20de=20la=20l=C3=ADnea=20que=20ca?=
+Subject: [PATCH 03/43] =?UTF-8?q?Pruebas=20de=20la=20l=C3=ADnea=20que=20ca?=
  =?UTF-8?q?mbia:=20con=20la=20hora=20de=20prueba?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -628,7 +628,7 @@ index 855edfb5..3b5567e4 100644
 From ae3d0dbb401f5a13741c31bcc6058177d1ab4e9f Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:26:33 +0000
-Subject: [PATCH 04/42] =?UTF-8?q?Campa=C3=B1as:=20los=20tel=C3=A9fonos=20q?=
+Subject: [PATCH 04/43] =?UTF-8?q?Campa=C3=B1as:=20los=20tel=C3=A9fonos=20q?=
  =?UTF-8?q?ue=20parecen=20fijos=20van=20al=20final=20de=20la=20cola?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -788,7 +788,7 @@ index 00000000..71714118
 From f76d5901d40826530964b6ba8137202250b6a423 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:34:59 +0000
-Subject: [PATCH 05/42] =?UTF-8?q?Campa=C3=B1as:=20la=20lista=20dice=20cu?=
+Subject: [PATCH 05/43] =?UTF-8?q?Campa=C3=B1as:=20la=20lista=20dice=20cu?=
  =?UTF-8?q?=C3=A1ndo=20una=20campa=C3=B1a=20en=20curso=20no=20puede=20envi?=
  =?UTF-8?q?ar=20porque=20su=20l=C3=ADnea=20est=C3=A1=20apagada?=
 MIME-Version: 1.0
@@ -972,7 +972,7 @@ index 00000000..e2c3b01a
 From 6fa4703c5b25a7494407b2e010e8d8dafd684198 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:49:27 +0000
-Subject: [PATCH 06/42] =?UTF-8?q?Antes=20de=20lanzar:=20avisa=20cu=C3=A1nt?=
+Subject: [PATCH 06/43] =?UTF-8?q?Antes=20de=20lanzar:=20avisa=20cu=C3=A1nt?=
  =?UTF-8?q?os=20tel=C3=A9fonos=20parecen=20fijos=20y=20los=20aparta=20con?=
  =?UTF-8?q?=20un=20toque?=
 MIME-Version: 1.0
@@ -1517,7 +1517,7 @@ index c7d5282e..9a3ad32c 100644
 From db59ca5ad987617c43d45496b81ccc9743376946 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:01:15 +0000
-Subject: [PATCH 07/42] =?UTF-8?q?L=C3=ADneas=20y=20env=C3=ADos:=20lo=20que?=
+Subject: [PATCH 07/43] =?UTF-8?q?L=C3=ADneas=20y=20env=C3=ADos:=20lo=20que?=
  =?UTF-8?q?=20marc=C3=B3=20la=20revisi=C3=B3n=20aparte?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -2017,7 +2017,7 @@ index d7e2e705..76229b37 100644
 From a41acc0c8b00d027ba4a662e66c37a41de035ce0 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:12:13 +0000
-Subject: [PATCH 08/42] =?UTF-8?q?Antes=20de=20lanzar:=20enlace=20al=20borr?=
+Subject: [PATCH 08/43] =?UTF-8?q?Antes=20de=20lanzar:=20enlace=20al=20borr?=
  =?UTF-8?q?ador=20de=20los=20fijos,=20y=20bot=C3=B3n=20principal=20legible?=
  =?UTF-8?q?=20en=20oscuro=20fuera=20del=20panel?=
 MIME-Version: 1.0
@@ -2086,7 +2086,7 @@ index 79cd7f17..01bb5e75 100644
 From a6918be9bfd061034d1a393067145a7aaf57f482 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:24:12 +0000
-Subject: [PATCH 09/42] =?UTF-8?q?Antes=20de=20lanzar:=20sin=20negocio=20no?=
+Subject: [PATCH 09/43] =?UTF-8?q?Antes=20de=20lanzar:=20sin=20negocio=20no?=
  =?UTF-8?q?=20hay=20enlace=20al=20borrador,=20nunca=20cae=20en=20Jur=C3=AD?=
  =?UTF-8?q?dico?=
 MIME-Version: 1.0
@@ -2128,7 +2128,7 @@ index 01bb5e75..7c2974cf 100644
 From 09ee0d615f3a8f1c8f8aefa8258a846562d365ea Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:24:13 +0000
-Subject: [PATCH 10/42] =?UTF-8?q?Chats:=20en=20una=20notebook=20se=20leen?=
+Subject: [PATCH 10/43] =?UTF-8?q?Chats:=20en=20una=20notebook=20se=20leen?=
  =?UTF-8?q?=20los=20mensajes,=20el=20=C3=BAltimo=20no=20queda=20tapado=20y?=
  =?UTF-8?q?=20leer=20arriba=20no=20se=20interrumpe?=
 MIME-Version: 1.0
@@ -2372,7 +2372,7 @@ index 5d8f131a..1abe85d4 100644
 From da56ab8f1f6524311b0a978487322b2b865d4159 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:38:44 +0000
-Subject: [PATCH 11/42] =?UTF-8?q?Campa=C3=B1as:=20por=20un=20problema=20de?=
+Subject: [PATCH 11/43] =?UTF-8?q?Campa=C3=B1as:=20por=20un=20problema=20de?=
  =?UTF-8?q?=20pago,=20de=20cuenta=20o=20de=20plantilla=20la=20campa=C3=B1a?=
  =?UTF-8?q?=20espera,=20y=20lo=20trabado=20vuelve=20a=20la=20cola=20todo?=
  =?UTF-8?q?=20junto?=
@@ -3325,7 +3325,7 @@ index 00000000..f6bc0d89
 From 19383d95f5ea6eff231954b29e6e9942049dc456 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:42:51 +0000
-Subject: [PATCH 12/42] =?UTF-8?q?Campa=C3=B1as:=20el=20=C2=ABListo=C2=BB?=
+Subject: [PATCH 12/43] =?UTF-8?q?Campa=C3=B1as:=20el=20=C2=ABListo=C2=BB?=
  =?UTF-8?q?=20del=20rescate=20se=20lee,=20el=20motivo=20dice=20el=20error?=
  =?UTF-8?q?=20real=20y=20la=20ficha=20no=20promete=20env=C3=ADos=20antes?=
  =?UTF-8?q?=20de=20saberlo?=
@@ -3486,7 +3486,7 @@ index f6bc0d89..52bf3841 100644
 From d6fc5e5e5a30dd86ff91129d13b8d7a94842df68 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:51:17 +0000
-Subject: [PATCH 13/42] =?UTF-8?q?Campa=C3=B1as:=20al=20crearla=20se=20ve?=
+Subject: [PATCH 13/43] =?UTF-8?q?Campa=C3=B1as:=20al=20crearla=20se=20ve?=
  =?UTF-8?q?=20qui=C3=A9nes=20entran,=20nace=20con=20el=20mismo=20tope=20en?=
  =?UTF-8?q?=20las=20tres=20entradas=20y=20avisa=20si=20qued=C3=B3=20a=20me?=
  =?UTF-8?q?dias?=
@@ -3956,7 +3956,7 @@ index 00000000..13521e91
 From bf62982974efffa848c898bd42faae18ea7348b7 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:45:18 +0000
-Subject: [PATCH 14/42] =?UTF-8?q?Campa=C3=B1as:=20cada=20respuesta=20y=20c?=
+Subject: [PATCH 14/43] =?UTF-8?q?Campa=C3=B1as:=20cada=20respuesta=20y=20c?=
  =?UTF-8?q?ada=20captado=20se=20le=20cuentan=20a=20la=20=C3=BAltima=20camp?=
  =?UTF-8?q?a=C3=B1a=20que=20le=20escribi=C3=B3=20antes?=
 MIME-Version: 1.0
@@ -4346,7 +4346,7 @@ index 00000000..27a25292
 From b0f4832d4b64f1f647e9f29d1cd2ba9147dd9d0c Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:33:35 +0000
-Subject: [PATCH 15/42] =?UTF-8?q?Bases:=20el=20celular=20le=20gana=20al=20?=
+Subject: [PATCH 15/43] =?UTF-8?q?Bases:=20el=20celular=20le=20gana=20al=20?=
  =?UTF-8?q?tel=C3=A9fono=20fijo=20y=20=C2=ABN=C3=BAmero=C2=BB=20queda=20pa?=
  =?UTF-8?q?ra=20el=20final?=
 MIME-Version: 1.0
@@ -4618,7 +4618,7 @@ index 00000000..dbdd82a3
 From dacfaa4f0f37b864b9541943cbea4dfaa9818888 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:34:38 +0000
-Subject: [PATCH 16/42] =?UTF-8?q?Bases:=20un=20tel=C3=A9fono=20imposible?=
+Subject: [PATCH 16/43] =?UTF-8?q?Bases:=20un=20tel=C3=A9fono=20imposible?=
  =?UTF-8?q?=20no=20entra=20como=20bueno=20y=20la=20fila=20dice=20por=20qu?=
  =?UTF-8?q?=C3=A9?=
 MIME-Version: 1.0
@@ -4773,7 +4773,7 @@ index 00000000..4206c0ca
 From 358ed85838bdd39c872bc8ac3d07bbb071003e81 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:37:09 +0000
-Subject: [PATCH 17/42] =?UTF-8?q?Bases:=20un=20archivo=20sin=20t=C3=ADtulo?=
+Subject: [PATCH 17/43] =?UTF-8?q?Bases:=20un=20archivo=20sin=20t=C3=ADtulo?=
  =?UTF-8?q?s=20no=20pierde=20a=20la=20primera=20persona,=20y=20los=20t?=
  =?UTF-8?q?=C3=ADtulos=20se=20buscan=20m=C3=A1s=20abajo?=
 MIME-Version: 1.0
@@ -5150,7 +5150,7 @@ index 00000000..ee44c22e
 From 2b782bbf604225d3a3c69cdb3f7d9f2b0d2ab7c0 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:40:25 +0000
-Subject: [PATCH 18/42] =?UTF-8?q?Contactos:=20el=20tel=C3=A9fono=20que=20s?=
+Subject: [PATCH 18/43] =?UTF-8?q?Contactos:=20el=20tel=C3=A9fono=20que=20s?=
  =?UTF-8?q?e=20corrigi=C3=B3=20en=20la=20ficha=20ya=20no=20identifica=20a?=
  =?UTF-8?q?=20esa=20persona?=
 MIME-Version: 1.0
@@ -5703,7 +5703,7 @@ index 00000000..b87521f7
 From 09ac5759ab26e8c0d45fac2e4a6b0e011c2c6a60 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:44:05 +0000
-Subject: [PATCH 19/42] =?UTF-8?q?Campa=C3=B1as:=20a=20quien=20no=20le=20ll?=
+Subject: [PATCH 19/43] =?UTF-8?q?Campa=C3=B1as:=20a=20quien=20no=20le=20ll?=
  =?UTF-8?q?eg=C3=B3=20el=20mensaje=20no=20se=20lo=20toma=20como=20contacta?=
  =?UTF-8?q?do?=
 MIME-Version: 1.0
@@ -6413,7 +6413,7 @@ index 00000000..81ba7402
 From 7a8e3b155c6c244415e05919f843282b72ba4f7d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:45:43 +0000
-Subject: [PATCH 20/42] Bases: a quien ya estaba se le completa lo que le
+Subject: [PATCH 20/43] Bases: a quien ya estaba se le completa lo que le
  falta, sin pisar nada
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -6648,7 +6648,7 @@ index 00000000..1701af36
 From c33ec7343cf770d476f6e44c4b053cab224e0fc8 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:49:41 +0000
-Subject: [PATCH 21/42] =?UTF-8?q?fixup!=20Bases:=20un=20archivo=20sin=20t?=
+Subject: [PATCH 21/43] =?UTF-8?q?fixup!=20Bases:=20un=20archivo=20sin=20t?=
  =?UTF-8?q?=C3=ADtulos=20no=20pierde=20a=20la=20primera=20persona,=20y=20l?=
  =?UTF-8?q?os=20t=C3=ADtulos=20se=20buscan=20m=C3=A1s=20abajo?=
 MIME-Version: 1.0
@@ -6706,7 +6706,7 @@ index ee44c22e..1f22b061 100644
 From 6d5952d1e724890034bc142d94bf5747e7e8acb3 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:13:10 +0000
-Subject: [PATCH 22/42] =?UTF-8?q?Campa=C3=B1as:=20la=20respuesta=20se=20le?=
+Subject: [PATCH 22/43] =?UTF-8?q?Campa=C3=B1as:=20la=20respuesta=20se=20le?=
  =?UTF-8?q?=20anota=20a=20la=20=C3=BAltima=20campa=C3=B1a=20que=20le=20esc?=
  =?UTF-8?q?ribi=C3=B3,=20no=20a=20todas?=
 MIME-Version: 1.0
@@ -6853,7 +6853,7 @@ index 00000000..e2e146db
 From 885cbe45101483c2dcc253241abb93a2f4f24c68 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:19:07 +0000
-Subject: [PATCH 23/42] Prueba de las cifras: el simulador conoce la cuenta de
+Subject: [PATCH 23/43] Prueba de las cifras: el simulador conoce la cuenta de
  agendados y se exige el motivo real del error
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -6894,7 +6894,7 @@ index 33a51b8b..55ac4feb 100644
 From 34ae133533f1761751319523d58a8f0b81295be1 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:26:01 +0000
-Subject: [PATCH 24/42] =?UTF-8?q?Prueba=20de=20sumar=20una=20base:=20sin?=
+Subject: [PATCH 24/43] =?UTF-8?q?Prueba=20de=20sumar=20una=20base:=20sin?=
  =?UTF-8?q?=20saber=20a=20qui=C3=A9n=20no=20le=20lleg=C3=B3,=20avisa=20en?=
  =?UTF-8?q?=20vez=20de=20dar=20un=20n=C3=BAmero?=
 MIME-Version: 1.0
@@ -6946,7 +6946,7 @@ index 28be8e41..8ae2c9f4 100644
 From 47e93c43593d2a35e422154ef5262f315e0b3e40 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:26:01 +0000
-Subject: [PATCH 25/42] =?UTF-8?q?Contactos:=20buscar=20encuentra=20a=20la?=
+Subject: [PATCH 25/43] =?UTF-8?q?Contactos:=20buscar=20encuentra=20a=20la?=
  =?UTF-8?q?=20persona=20y=20su=20tel=C3=A9fono=20como=20se=20escriba;=20ca?=
  =?UTF-8?q?mpa=C3=B1as:=20solo=20se=20pausa=20lo=20que=20est=C3=A1=20en=20?=
  =?UTF-8?q?curso;=20Bases=20dice=20si=20no=20pudo=20leer?=
@@ -7327,7 +7327,7 @@ index e4043ba2..dff792b1 100644
 From e65292197f0309d2f0bff865802f0500b9d6f289 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:22:56 +0000
-Subject: [PATCH 26/42] Llamada: un canal que no manda nada deja la tarea para
+Subject: [PATCH 26/43] Llamada: un canal que no manda nada deja la tarea para
  una persona, no la da por enviada (captacion-02)
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -7479,7 +7479,7 @@ index 00000000..2cc1ca75
 From bf8e33f1e2ec9ad1e5ec7f96d8cc0fbe98e8ed85 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:23:43 +0000
-Subject: [PATCH 27/42] =?UTF-8?q?Llamada:=20sin=20d=C3=ADa=20confirmado,?=
+Subject: [PATCH 27/43] =?UTF-8?q?Llamada:=20sin=20d=C3=ADa=20confirmado,?=
  =?UTF-8?q?=20o=20si=20contest=C3=B3=20algo=20que=20ve=20una=20persona,=20?=
  =?UTF-8?q?no=20se=20le=20recuerda=20el=20d=C3=ADa=20(captacion-07=20y=200?=
  =?UTF-8?q?8)?=
@@ -7669,7 +7669,7 @@ index 2cc1ca75..6f5ca702 100644
 From aa116f26d748e64091e9fb4d27f8ed95cb99f56e Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:24:04 +0000
-Subject: [PATCH 28/42] =?UTF-8?q?Llamada:=20si=20ya=20le=20escribi=C3=B3?=
+Subject: [PATCH 28/43] =?UTF-8?q?Llamada:=20si=20ya=20le=20escribi=C3=B3?=
  =?UTF-8?q?=20alguien=20del=20equipo=20o=20hay=20un=20resultado=20cargado,?=
  =?UTF-8?q?=20no=20sale=20nada=20solo=20(captacion-12)?=
 MIME-Version: 1.0
@@ -7774,7 +7774,7 @@ index 6f5ca702..c0f0b6eb 100644
 From 8b0626944840b9df894433bdf65dec76f760f6de Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:25:45 +0000
-Subject: [PATCH 29/42] =?UTF-8?q?Bot:=20si=20ya=20se=20cerr=C3=B3=20el=20c?=
+Subject: [PATCH 29/43] =?UTF-8?q?Bot:=20si=20ya=20se=20cerr=C3=B3=20el=20c?=
  =?UTF-8?q?hat=20en=20otro=20turno,=20no=20se=20le=20anula=20el=20permiso?=
  =?UTF-8?q?=20al=20cierre=20que=20est=C3=A1=20por=20salir=20(captacion-09)?=
 MIME-Version: 1.0
@@ -7893,7 +7893,7 @@ index 00000000..14ee4624
 From 372ef7c3b56f0c1eaeee8ce7709fbf8ff7a550d5 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:27:40 +0000
-Subject: [PATCH 30/42] =?UTF-8?q?Ficha:=20se=20ve=20lo=20que=20la=20person?=
+Subject: [PATCH 30/43] =?UTF-8?q?Ficha:=20se=20ve=20lo=20que=20la=20person?=
  =?UTF-8?q?a=20escribi=C3=B3=20en=20la=20web,=20el=20origen=20queda=20aunq?=
  =?UTF-8?q?ue=20falte=20el=20canal=20y=20=C2=ABQu=C3=A9=20sigue=C2=BB=20no?=
  =?UTF-8?q?=20habla=20de=20un=20chat=20que=20no=20existe=20(captacion-04)?=
@@ -8218,7 +8218,7 @@ index 00000000..f65ab409
 From ec38fc03c6ae172c66be080278544dbeb433485d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:28:26 +0000
-Subject: [PATCH 31/42] =?UTF-8?q?Ficha=20de=20todos=20los=20negocios:=20co?=
+Subject: [PATCH 31/43] =?UTF-8?q?Ficha=20de=20todos=20los=20negocios:=20co?=
  =?UTF-8?q?rregir=20nombre,=20tel=C3=A9fono=20y=20notas;=20=C2=ABHoy=C2=BB?=
  =?UTF-8?q?=20muestra=20el=20tel=C3=A9fono=20mal=20escrito=20(captacion-05?=
  =?UTF-8?q?)?=
@@ -8568,7 +8568,7 @@ index 2269f33a..0117f41d 100644
 From 460689b15715ca8a0da24b6e964b92a854fe571f Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:31:21 +0000
-Subject: [PATCH 32/42] =?UTF-8?q?Llamada:=20con=20el=20d=C3=ADa=20sin=20co?=
+Subject: [PATCH 32/43] =?UTF-8?q?Llamada:=20con=20el=20d=C3=ADa=20sin=20co?=
  =?UTF-8?q?nfirmar=20no=20se=20cancela=20nada=20al=20contestar,=20ya=20no?=
  =?UTF-8?q?=20salen=20(captacion-07)?=
 MIME-Version: 1.0
@@ -8602,7 +8602,7 @@ index c275b880..bf2ae46d 100644
 From fb3737d4fe040d9180d81f8eefa161867a726c85 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:23:12 +0000
-Subject: [PATCH 33/42] =?UTF-8?q?L=C3=ADneas=20por=20QR:=20lo=20retenido?=
+Subject: [PATCH 33/43] =?UTF-8?q?L=C3=ADneas=20por=20QR:=20lo=20retenido?=
  =?UTF-8?q?=20se=20lee=20en=20Incidencias=20y=20una=20persona=20puede=20pa?=
  =?UTF-8?q?sarlo=20a=20un=20chat?=
 MIME-Version: 1.0
@@ -9143,7 +9143,7 @@ index 00000000..8ff8837e
 From d7b925f918ad28a5fef4776bf8089daf7a64034f Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:25:53 +0000
-Subject: [PATCH 34/42] =?UTF-8?q?Pausa=20de=20env=C3=ADos:=20la=20tarea=20?=
+Subject: [PATCH 34/43] =?UTF-8?q?Pausa=20de=20env=C3=ADos:=20la=20tarea=20?=
  =?UTF-8?q?programada=20sigue=20vigilando=20las=20l=C3=ADneas=20y=20contes?=
  =?UTF-8?q?tando?=
 MIME-Version: 1.0
@@ -9284,7 +9284,7 @@ index 00000000..060ace7c
 From 477bc2fde2f4ec2307397af1ac7b68a962a1ee85 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:27:30 +0000
-Subject: [PATCH 35/42] Retenidos: si al reprocesar vuelve a fallar, se avisa y
+Subject: [PATCH 35/43] Retenidos: si al reprocesar vuelve a fallar, se avisa y
  queda el mismo, con su negocio
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -9434,7 +9434,7 @@ index cd21d34f..16ce8fbb 100644
 From d7b34095204743674bbf1dfbf63bfbdafd60f7e6 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:27:50 +0000
-Subject: [PATCH 36/42] =?UTF-8?q?fixup!=20L=C3=ADneas=20por=20QR:=20lo=20r?=
+Subject: [PATCH 36/43] =?UTF-8?q?fixup!=20L=C3=ADneas=20por=20QR:=20lo=20r?=
  =?UTF-8?q?etenido=20se=20lee=20en=20Incidencias=20y=20una=20persona=20pue?=
  =?UTF-8?q?de=20pasarlo=20a=20un=20chat?=
 MIME-Version: 1.0
@@ -9491,7 +9491,7 @@ index 9a3ad32c..6da126e2 100644
 From 6e8bdfaa7d8525f56427d1e4e2d44999d431773c Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:28:31 +0000
-Subject: [PATCH 37/42] =?UTF-8?q?L=C3=ADneas=20por=20QR:=20el=20motivo=20d?=
+Subject: [PATCH 37/43] =?UTF-8?q?L=C3=ADneas=20por=20QR:=20el=20motivo=20d?=
  =?UTF-8?q?e=20un=20alta=20que=20falla=20queda=20a=20la=20vista?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -9545,7 +9545,7 @@ index 00000000..6ccb4f5a
 From 9a0bd0b5fd61d221f3dffc551e90f69263f1b6cb Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:30:05 +0000
-Subject: [PATCH 38/42] =?UTF-8?q?L=C3=ADneas=20por=20QR:=20al=20volver=20a?=
+Subject: [PATCH 38/43] =?UTF-8?q?L=C3=ADneas=20por=20QR:=20al=20volver=20a?=
  =?UTF-8?q?=20vincular=20empieza=20de=20nuevo=20el=20calentamiento,=20pase?=
  =?UTF-8?q?=20o=20no=20por=20=C2=ABconectando=C2=BB?=
 MIME-Version: 1.0
@@ -9675,7 +9675,7 @@ index 5a0b50eb..b58d42e0 100644
 From 6ae3a2d572a24b194765a3b8213bb72b045a3ffe Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:31:10 +0000
-Subject: [PATCH 39/42] =?UTF-8?q?Tel=C3=A9fonos=20de=20l=C3=ADneas=20y=20d?=
+Subject: [PATCH 39/43] =?UTF-8?q?Tel=C3=A9fonos=20de=20l=C3=ADneas=20y=20d?=
  =?UTF-8?q?e=20avisos:=20se=20guardan=20con=20c=C3=B3digo=20de=20pa=C3=ADs?=
  =?UTF-8?q?=20y=20sin=200=20ni=2015,=20o=20no=20entran?=
 MIME-Version: 1.0
@@ -9964,7 +9964,7 @@ index 00000000..ab770e9a
 From e0771e8f711a42677e03721f263db2166e3f17f3 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:32:53 +0000
-Subject: [PATCH 40/42] =?UTF-8?q?Retenidos=20sin=20verificar:=20un=20aviso?=
+Subject: [PATCH 40/43] =?UTF-8?q?Retenidos=20sin=20verificar:=20un=20aviso?=
  =?UTF-8?q?=20armado=20a=20prop=C3=B3sito=20no=20puede=20romper=20la=20pan?=
  =?UTF-8?q?talla=20de=20Incidencias?=
 MIME-Version: 1.0
@@ -10029,7 +10029,7 @@ index 8ff8837e..655a7a28 100644
 From 5f652244aef43a8d932d1e96df90028bf6c4e0ad Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:36:45 +0000
-Subject: [PATCH 41/42] =?UTF-8?q?Pausa=20de=20env=C3=ADos:=20lo=20que=20ga?=
+Subject: [PATCH 41/43] =?UTF-8?q?Pausa=20de=20env=C3=ADos:=20lo=20que=20ga?=
  =?UTF-8?q?sta=20sin=20contestarle=20a=20nadie=20tambi=C3=A9n=20espera,=20?=
  =?UTF-8?q?como=20antes?=
 MIME-Version: 1.0
@@ -10140,7 +10140,7 @@ index 060ace7c..41b20eae 100644
 From 495610685a9b5edbc63d00d47a644038d6dd83a5 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:41:11 +0000
-Subject: [PATCH 42/42] =?UTF-8?q?Llamada=20confirmada:=20el=20recordatorio?=
+Subject: [PATCH 42/43] =?UTF-8?q?Llamada=20confirmada:=20el=20recordatorio?=
  =?UTF-8?q?=20se=20frena=20solo=20si=20lo=20que=20dice=20puede=20cambiar?=
  =?UTF-8?q?=20el=20d=C3=ADa?=
 MIME-Version: 1.0
@@ -10266,6 +10266,100 @@ index 395f6d8d..f7cc0d74 100644
 +  assert.equal(puedeCambiarLaLlamada("dale, el lunes a la tarde", lunes16), false);
 +  assert.equal(puedeCambiarLaLlamada("el lunes a la mañana", lunes16), true);
 +});
+-- 
+2.43.0
+
+
+From f58433a4c9afd0f6cc4abcc4d9ae5d5c0a8ed324 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 17:57:19 +0000
+Subject: [PATCH 43/43] =?UTF-8?q?Contestadores:=20un=20saludo=20corto=20de?=
+ =?UTF-8?q?=20negocio=20ante=20el=20que=20el=20bot=20call=C3=B3=20ya=20no?=
+ =?UTF-8?q?=20se=20le=20pasa=20a=20una=20persona?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/agentes/automaticos.ts                | 19 +++++++++----------
+ .../bot-contestador-y-devolver-2512.test.ts   |  9 +++++++++
+ 2 files changed, 18 insertions(+), 10 deletions(-)
+
+diff --git a/src/lib/agentes/automaticos.ts b/src/lib/agentes/automaticos.ts
+index 81ee1cfe..b388cd0a 100644
+--- a/src/lib/agentes/automaticos.ts
++++ b/src/lib/agentes/automaticos.ts
+@@ -117,8 +117,10 @@ export function esRespuestaAutomatica(texto: string | null | undefined): boolean
+ 
+ /**
+  * 25/12: para cuando el propio modelo decidió callar, como le pide su guía ante un contestador. Hace falta un saludo que
+- * solo diría un negocio y una segunda señal, y que nadie hable de sí: «me chocaron el sábado a las 22 hs» o «vi su aviso
+- * en www…, ¿qué horarios tienen?» son personas. Ante la duda, no: lo ve una persona.
++ * solo diría un negocio, y que nadie hable de sí, pregunte ni pida: «me chocaron el sábado a las 22 hs» o «vi su aviso en
++ * www…, ¿qué horarios tienen?» son personas. Ante la duda, no: lo ve una persona.
++ * 26/12: ya no pide además un horario o un «a la brevedad». En 30 días, 17 de los 40 chats que por esto se pasaron a una
++ * persona eran un saludo corto de negocio. El bot queda prendido: si después escribe alguien, le contesta.
+  */
+ const SALUDO_DE_NEGOCIO: RegExp[] = [
+   /\bgracias por (?:comunicarte|comunicarse|contactarte|contactarse|contactarnos|escribirnos|elegirnos|escribir a|tu mensaje|su mensaje|tu consulta|su consulta|tu contacto|su contacto)\b/,
+@@ -127,15 +129,12 @@ const SALUDO_DE_NEGOCIO: RegExp[] = [
+   /\b(?:como|en que) (?:te |le |los |las )?(?:podemos|podriamos) ayudar/,
+   /\b(?:dejanos|dejenos|indicanos|indiquenos|envianos|envienos|contanos|cuentenos) (?:tu|tus|su|sus|que|en que|como)\b/,
+ ];
+-const ACOMPANA_AL_SALUDO: RegExp[] = [
+-  /\bhorarios?\b|\b(?:lunes|martes|sabados?)\b[^]{0,60}\b\d{1,2}(?:[:.]\d{2})? ?(?:hs?|a)\b/,
+-  /\b(?:en breve|a la brevedad|lo antes posible|enseguida|pronto)\b/,
+-  /\b(?:vacaciones|receso|feriado|cerrados?)\b/,
+-  /https?:\/\/|\bwww\.|\bcatalogo\b/,
+-];
+ const HABLA_DE_SI = /\b(?:yo|me|mi|mis|necesito|quiero|quisiera|queria|tengo|tenia|tuve|soy|estoy|estaba|busco|buscaba|puedo|podria|consulto|trabajo|trabajaba|vivo|compre|recibi|vi)\b/;
+ 
+-const LE_PIDE_AL_NEGOCIO = /\b(?:contest|respond|avis|llam|mand|pas|envi)(?:ame|enme|anme|eme)\b|\b(?:tienen|tenes|hacen|venden|aceptan|decime|diganme)\b/;
++const LE_PIDE_AL_NEGOCIO =
++  /\b(?:contest|respond|avis|llam|mand|pas|envi)(?:ame|enme|anme|eme|anos|enos)\b|\b(?:tienen|tenes|hacen|venden|aceptan|decime|diganme|cuanto|precios?|presupuesto|interesa\w*)\b/;
++/** «¿En qué podemos ayudarte?»: la pregunta de cualquier saludo de negocio, no de alguien que espera una respuesta. */
++const OFRECE_AYUDA = /\b(?:como|en que) (?:te |le |los |las )?(?:podemos|podriamos) ayudar(?:te|le|los|las)?[^?]{0,20}\?/g;
+ 
+ export function pareceContestador(texto: string | null | undefined): boolean {
+   if (esRespuestaAutomatica(texto)) return true;
+@@ -143,7 +142,7 @@ export function pareceContestador(texto: string | null | undefined): boolean {
+   const saludos = SALUDO_DE_NEGOCIO.filter((re) => re.test(t)).length;
+   if (!saludos || HABLA_DE_SI.test(t)) return false;
+   // Con un solo saludo, una pregunta o un pedido es de alguien que espera: «gracias por tu mensaje, ¿qué horarios tienen?».
+-  return saludos >= 2 || (!texto?.includes("?") && !LE_PIDE_AL_NEGOCIO.test(t) && ACOMPANA_AL_SALUDO.some((re) => re.test(t)));
++  return saludos >= 2 || (!t.replace(OFRECE_AYUDA, " ").includes("?") && !LE_PIDE_AL_NEGOCIO.test(t));
+ }
+ 
+ export interface MensajeHistorial {
+diff --git a/tests/unitarias/bot-contestador-y-devolver-2512.test.ts b/tests/unitarias/bot-contestador-y-devolver-2512.test.ts
+index 121b9b07..152b056e 100644
+--- a/tests/unitarias/bot-contestador-y-devolver-2512.test.ts
++++ b/tests/unitarias/bot-contestador-y-devolver-2512.test.ts
+@@ -12,6 +12,10 @@ test("un saludo de negocio con su horario es un contestador; quien agradece y pr
+     "Gracias por comunicarte con Estudio Inventado. ¿En qué podemos ayudarte?",
+     "Gracias por tu mensaje. Te respondemos a la brevedad.",
+     "Gracias por contactarnos, nuestro horario es de 9 a 18",
++    // 26/12: saludos cortos, sin horario.
++    "¡Gracias por comunicarte con Gomería Inventada!",
++    "Bienvenidos a Gimnasio Inventado 💪",
++    "Hola 👋 ¿En qué podemos ayudarte hoy?",
+   ]) assert.equal(pareceContestador(t), true, t);
+   for (const t of [
+     "gracias por tu mensaje, ¿qué horarios tienen?",
+@@ -19,6 +23,11 @@ test("un saludo de negocio con su horario es un contestador; quien agradece y pr
+     "Gracias por tu mensaje, avisame el horario",
+     "Gracias por escribirme. Te cuento: tuve un choque el martes a las 18 hs",
+     "hola, ¿están cerrados por vacaciones?",
++    "Gracias por tu mensaje, nos interesa",
++    "Gracias por su mensaje. ¿Cuánto sale?",
++    "Gracias por tu mensaje, pasanos un presupuesto",
++    "Gracias por contactarte, estoy de viaje",
++    "ok, lo vemos",
+   ]) assert.equal(pareceContestador(t), false, t);
+ });
+ 
 -- 
 2.43.0
 

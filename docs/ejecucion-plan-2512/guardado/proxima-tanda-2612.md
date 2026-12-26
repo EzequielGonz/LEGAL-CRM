@@ -1,8 +1,8 @@
 # Próxima tanda: líneas por QR y envíos (26/12)
 
-No va en la publicación de esta noche. `proxima-tanda-2612.patch`: 42 commits. Se aplica con `git am` sobre el corte de esta noche: `cee64d30` más, en este orden, `graves-de-lineas`, `turno-cedido`, `freno-automatico` y `freno-y-rescate`. Entra sin choques. Los dos archivos que tocan las dos tandas (`campaigns.ts` y `ai-agent/rescate.ts`) se cambian en tramos distintos.
+No va en la publicación de esta noche. `proxima-tanda-2612.patch`: 43 commits. Se aplica con `git am` sobre el corte de esta noche: `cee64d30` más, en este orden, `graves-de-lineas`, `turno-cedido`, `freno-automatico` y `freno-y-rescate`. Entra sin choques. Los dos archivos que tocan las dos tandas (`campaigns.ts` y `ai-agent/rescate.ts`) se cambian en tramos distintos.
 
-**Estado (26/12, 15:00):** implementado y probado encima del corte de esta noche (`c1dfc91b`); nada publicado. 5.351 unitarias y 616 de integración sin fallas, con tipos, estilo y compilación bien. El último commit entró después: se repitieron tipos, compilación, sus unitarias y las 303 de citas y llamadas, sin fallas.
+**Estado (26/12, 15:00):** implementado y probado encima del corte de esta noche (`c1dfc91b`); nada publicado. 5.351 unitarias y 616 de integración sin fallas, con tipos, estilo y compilación bien. Los dos últimos commits entraron después: se repitieron tipos, sus unitarias y las de integración que los tocan (303 de citas y llamadas, 77 del bot), sin fallas. La compilación se repitió con el primero de los dos.
 
 **Base de datos:** trae una migración, `0741_cifras_por_campana.sql`, solo como archivo. Sin aplicarla el panel anda igual y las cifras viejas siguen como hoy. Aplicarla necesita el OK del dueño.
 
@@ -98,6 +98,7 @@ Lo publica Velocidad con `freno-automatico-2612.patch`. `freno-por-spam-taller-2
 | Pregunta o recordatorio por un canal que no manda nada | Queda para una persona con el motivo. Antes figuraba «enviada» |
 | Recordatorio de la llamada | No sale con el día sin confirmar, ni si lo que contestó puede cambiar el día, ni si alguien del equipo ya le escribió o cargó un resultado. Una pregunta o «dale, nos vemos el lunes» no lo frenan |
 | Acepta en dos mensajes seguidos | Recibe la respuesta |
+| Contestador de otro negocio con un saludo corto | Si la IA decide callar, ya no se le pasa a una persona y el bot queda prendido. En 30 días, 17 de los 40 chats pasados por una respuesta vacía eran eso |
 
 Quedan sin corregir las preguntas viejas que ya figuran enviadas sin haber salido.
 
