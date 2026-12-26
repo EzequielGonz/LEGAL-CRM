@@ -93,7 +93,7 @@ body:has([data-parte="tarjeta-jarvis"]:not([hidden])) .jv-orbe2 { display: none;
 .ja-tarjeta[data-lugar="ficha"] { width: 100%; margin-top: 12px; }
 .ja-tarjeta[data-lugar="ficha"][aria-modal] { position: fixed; inset: 0; z-index: calc(var(--z-hoja, 60) + 1); margin: 0; border-radius: 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
 /* El botón que la abre es del mismo material: un solo dorado, el bronce. */
-html[data-modo] .marco-panel .pm-boton.ja-boton {
+html[data-modo] .marco-panel .pm-boton.ja-boton.ja-boton.ja-boton {
   --fondo: linear-gradient(#3a332d, #211d1a); --sobre: linear-gradient(#463e37, #2a2521); --tinta: #f6ead6; --borde: #c99360; --borde-sobre: #f0c794;
   --relieve: inset 0 1px 0 rgb(255 244 225 / 0.2); font-weight: 600;
 }

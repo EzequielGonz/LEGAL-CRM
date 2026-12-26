@@ -621,7 +621,7 @@ export function ConversationThread({
 
         <div className="chat-compositor cc-compositor flex flex-col [.marco-inbox_&.cc-compositor]:shrink border-t border-[var(--e-borde)] bg-[var(--e-superficie)] p-3">
           {/* 25/12: con poco alto (teclado del celular) se desplaza esto; el campo y «Enviar» quedan siempre a la vista. */}
-          <div className="-mx-1 min-h-0 overflow-y-auto px-1">
+          <div className="-mx-1 -mt-1 min-h-0 overflow-y-auto px-1 pt-1">
             {cortado && (
               <p role="alert" className="mb-2 text-sm font-medium text-[var(--e-error)]">
                 {cortado === "otro_negocio" ? (

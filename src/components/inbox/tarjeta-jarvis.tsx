@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { InterruptorRelevo } from "@/components/ia/interruptor-relevo";
 import { Lente } from "@/components/jarvis/lente";
 import { Boton, clasesBoton } from "@/components/premium/boton";
@@ -68,7 +69,7 @@ export function TarjetaJarvis(props: PropsTarjetaJarvis) {
     alTitulo();
     props.alPedir(tarea);
   };
-  return (
+  const tarjeta = (
     <section
       id={props.idTarjeta}
       ref={dialogo}
@@ -115,6 +116,9 @@ export function TarjetaJarvis(props: PropsTarjetaJarvis) {
       </div>
     </section>
   );
+  // Dentro del marco, para que tomen sus estilos los botones, y afuera de la ficha, para quedar encima de las barras.
+  const marco = pantalla ? document.querySelector(".marco-panel") : null;
+  return marco ? createPortal(tarjeta, marco) : tarjeta;
 }
 
 const Releer = () => (
