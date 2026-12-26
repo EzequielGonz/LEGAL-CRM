@@ -11,8 +11,8 @@ import { textoBusquedaSeguro, soloDigitos } from "@/lib/busqueda";
 export const TAMANO_PAGINA_CONTACTOS = 25;
 /** Tope de personas por acción en lote y por exportación de una selección. */
 export const TOPE_LOTE = 50;
-/** Tope de filas de una exportación por filtros. */
-export const TOPE_EXPORTACION = 2000;
+/** Tope de filas de una exportación por filtros (25/12: se lee de a mil; el archivo entra en una respuesta). */
+export const TOPE_EXPORTACION = 20_000;
 
 /** Etapas del recorrido. Cada una usa el mismo indicador que su lista completa en Oportunidades. */
 export const ETAPAS = [
@@ -114,11 +114,29 @@ export function diaSiguiente(fecha: string): string {
   return d.toISOString().slice(0, 10);
 }
 
+const CON_TILDE: Record<string, string> = { a: "[aáàäÁÀÄ]", e: "[eéèëÉÈË]", i: "[iíìïÍÌÏ]", o: "[oóòöÓÒÖ]", u: "[uúùüÚÙÜ]", n: "[nñÑ]" };
+
+/**
+ * Condición por nombre (25/12): tienen que estar todas las palabras, en cualquier orden («Juan Perez» encuentra a
+ * «PEREZ JUAN») y con o sin tilde. Cada palabra va como expresión regular; lo que no es letra ni número vale por
+ * cualquier signo, así nada de lo escrito cambia la expresión. null si no hay ninguna palabra. Pura.
+ */
+function condicionNombre(texto: string): string | null {
+  const palabras = texto
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .split(" ")
+    .filter((p) => /[\p{L}\p{N}]/u.test(p))
+    .map((p) => `full_name.imatch.${Array.from(p, (c) => CON_TILDE[c] ?? (/[\p{L}\p{N}]/u.test(c) ? c : ".")).join("")}`);
+  return palabras.length > 1 ? `and(${palabras.join(",")})` : palabras[0] ?? null;
+}
+
 /** Condición «o» de PostgREST para buscar por nombre o teléfono (sobre la tabla de contactos). null si no hay búsqueda. */
 export function armarOrBusqueda(q: string): string | null {
   const texto = textoBusquedaSeguro(q);
   if (!texto) return null;
-  const partes = [`full_name.ilike.%${texto}%`];
+  const partes = [condicionNombre(texto) ?? `full_name.ilike.%${texto}%`];
   const digitos = soloDigitos(texto);
   // Un teléfono se escribe con espacios, guiones o «+»: se busca también solo con los dígitos.
   if (digitos.length >= 3) partes.push(`phone.ilike.%${digitos}%`);
@@ -196,6 +214,34 @@ export function filtrosActivos(f: FiltrosContactos): number {
   return [f.q, f.etapa, f.origen, f.area, f.desde, f.hasta].filter(Boolean).length;
 }
 
+/** El total de una lectura fallida no representa una búsqueda sin coincidencias. */
+export function estadoListaContactos(f: FiltrosContactos, resultado: { total: number; filas: readonly unknown[]; error: string | null }) {
+  const { total, filas, error } = resultado;
+  if (error) return { tipo: "error" as const, encabezado: "No se pudo leer la lista", accion: "Reintentar" };
+
+  const hay = filtrosActivos(f) > 0;
+  const esperan = f.vista === "esperan";
+  const personas = total === 1 ? "persona" : "personas";
+  const espera = total === 1 ? " espera a una persona" : " esperan a una persona";
+  const encabezado = `${total.toLocaleString("es-AR")} ${personas}${esperan ? espera : ""}${hay ? " con estos filtros" : ""}`;
+  if (filas.length) return { tipo: "lista" as const, encabezado };
+  if (hay) {
+    return {
+      tipo: "sin_coincidencias" as const,
+      encabezado,
+      titulo: "Nadie coincide con estos filtros",
+      ayuda: "Probá con otro nombre, otra etapa o quitá los filtros.",
+      accion: "Quitar los filtros",
+    };
+  }
+  return {
+    tipo: "vacia" as const,
+    encabezado,
+    titulo: esperan ? "Nadie espera a una persona ahora" : "Todavía no hay contactos en este perfil",
+    ayuda: esperan ? "Cuando alguien pida hablar con una persona, aparece acá." : "Cuando se cargue una base o alguien escriba, aparece acá.",
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Etapa que se muestra en cada fila
 // ---------------------------------------------------------------------------
@@ -246,6 +292,26 @@ export const ACCIONES: Record<AccionContacto, DefAccion> = {
   perder: { clave: "perder", rotulo: "Perdido", pide: "motivo", pregunta: "¿Por qué se perdió?", ayuda: "La persona no se borra: queda como perdida, con el motivo.", obligatorio: true },
   no_contactar: { clave: "no_contactar", rotulo: "No contactar", pide: "nota", pregunta: "Nota (opcional)", ayuda: "Frena los mensajes automáticos a esta persona. No se borra nada.", obligatorio: false },
 };
+
+/**
+ * Qué se le dice a la persona sobre cómo volver atrás (ola 2, 20/12). Solo se promete la reversa que la ficha
+ * tiene de verdad: «Deshacer la derivación» (derivar), «Marcar como derivado» (volver a sin derivar) y
+ * «Levantar detención» (no contactar). Captar y perder no tienen vuelta atrás en pantalla: se avisa que queda en
+ * el historial y que no se borra nada. Pura.
+ */
+export function avisoReversa(accion: AccionContacto): string {
+  switch (accion) {
+    case "derivar":
+      return "Podés deshacerlo desde la ficha, con «Deshacer la derivación».";
+    case "no_derivar":
+      return "Podés volver a marcarlo desde la ficha, con «Marcar como derivado».";
+    case "no_contactar":
+      return "Podés levantarlo desde la ficha, con «Levantar detención».";
+    case "captar":
+    case "perder":
+      return "Queda en el historial y no se borra nada. Para volver atrás, avisá a quien mantiene el sistema.";
+  }
+}
 
 export interface EstadoPersona {
   capture_state: string;

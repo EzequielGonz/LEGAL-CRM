@@ -22,6 +22,9 @@ after(() => red.restaurar());
 async function chat() {
   const c = await crearContacto({ area: "civil" });
   const conv = await crearConversacion(c.id, { area: "civil", aiEnabled: true });
+  // 25/12: la persona escribió recién. Sin eso la ventana de 24 h está cerrada y el texto a mano no sale.
+  const { error } = await db().from("messages").insert({ conversation_id: conv, sender_type: "prospecto", direction: "entrante", body: "Hola" });
+  if (error) throw new Error(`No se pudo crear el mensaje de prueba: ${error.message}`);
   return { conv, phone: c.phone };
 }
 async function conversacion(id: string) {
@@ -29,7 +32,7 @@ async function conversacion(id: string) {
   return data as any;
 }
 async function mensajes(id: string) {
-  const { data } = await db().from("messages").select("sender_type, body").eq("conversation_id", id);
+  const { data } = await db().from("messages").select("sender_type, body").eq("conversation_id", id).eq("direction", "saliente");
   return data ?? [];
 }
 const json = (body: unknown) => pedido("http://local/api", { method: "POST", body: JSON.stringify(body) });
@@ -42,7 +45,7 @@ test("3: la respuesta manual pausa el chat ANTES de llamar a Meta", async () => 
     visto = await conversacion(conv);
   };
   try {
-    const res = await responderManual(json({ body: "Hola, soy del estudio." }), { params: { id: conv } });
+    const res = await responderManual(json({ body: "Hola, soy del estudio." }), { params: Promise.resolve({ id: conv }) });
     assert.equal(res.status, 200);
   } finally {
     red.alRecibirEnvio = null;
@@ -57,7 +60,7 @@ test("3: si el envío manual falla, el chat igual queda tomado por la persona", 
   await fijarPausa(SIN_PAUSA);
   const { conv, phone } = await chat();
   red.responder(phone, { status: 400, body: { error: { code: 131047, message: "Re-engagement message" } } });
-  const res = await responderManual(json({ body: "Hola" }), { params: { id: conv } });
+  const res = await responderManual(json({ body: "Hola" }), { params: Promise.resolve({ id: conv }) });
   assert.equal(res.status, 502);
   assert.equal((await conversacion(conv)).ai_enabled, false);
 });
@@ -79,7 +82,7 @@ test("3: una respuesta de la IA en curso no sale si una persona tomó el chat mi
   // La IA empezó a preparar su respuesta (chat con IA activa)...
   assert.equal((await conversacion(conv)).ai_enabled, true);
   // ...y mientras tanto la persona respondió a mano.
-  await responderManual(json({ body: "Te atiendo yo." }), { params: { id: conv } });
+  await responderManual(json({ body: "Te atiendo yo." }), { params: Promise.resolve({ id: conv }) });
   // Al momento de enviar, la compuerta lo impide.
   await assert.rejects(
     sendOutboundMessage({ conversationId: conv, senderType: "agente_ia", body: "respuesta de la IA" }),
@@ -94,7 +97,7 @@ test("3: una respuesta de la IA en curso no sale si una persona tomó el chat mi
 test("3: si el operador pausó el chat desde el panel, la IA tampoco envía", async () => {
   await fijarPausa(SIN_PAUSA);
   const { conv, phone } = await chat();
-  await cambiarIa(json({ ai_enabled: false }), { params: { id: conv } });
+  await cambiarIa(json({ ai_enabled: false, perfil: "juridico" }), { params: Promise.resolve({ id: conv }) });
   await assert.rejects(
     sendOutboundMessage({ conversationId: conv, senderType: "agente_ia", body: "x" }),
     (e: any) => e.reason === "chat_pausado"
@@ -132,7 +135,7 @@ test("3: acuse final autorizado: sale una sola vez, con permiso vigente, y una p
   // Si una persona toma el chat antes del acuse, el permiso se anula.
   const b = await chat();
   const gb = await s.rpc("grant_ai_final_ack", { p_conversation: b.conv, p_status: "requiere_atencion_humana", p_intake_step: null, p_minutes: 5 });
-  await responderManual(json({ body: "Ya te atiendo." }), { params: { id: b.conv } });
+  await responderManual(json({ body: "Ya te atiendo." }), { params: Promise.resolve({ id: b.conv }) });
   assert.equal((await conversacion(b.conv)).ai_ack_token, null);
   await assert.rejects(
     sendOutboundMessage({ conversationId: b.conv, senderType: "agente_ia", body: "acuse", finalAckToken: gb.data as string }),
@@ -164,7 +167,7 @@ test("3: si una persona toma el chat mientras la IA decide derivar, no hay acuse
   await fijarPausa(SIN_PAUSA);
   const { conv, phone } = await chat();
   // La IA está procesando; la persona responde a mano.
-  await responderManual(json({ body: "Te atiendo yo." }), { params: { id: conv } });
+  await responderManual(json({ body: "Te atiendo yo." }), { params: Promise.resolve({ id: conv }) });
   // La herramienta de la IA decide derivar (o cerrar) recién ahora.
   const g = await db().rpc("grant_ai_final_ack", { p_conversation: conv, p_status: "cerrado_perdido", p_intake_step: "resuelto", p_minutes: 5 });
   assert.equal(g.data, null, "sin permiso para el acuse");
@@ -181,7 +184,7 @@ test("3: pausar la IA desde el panel anula un acuse final pendiente", async () =
   await fijarPausa(SIN_PAUSA);
   const { conv, phone } = await chat();
   const g = await db().rpc("grant_ai_final_ack", { p_conversation: conv, p_status: "requiere_atencion_humana", p_intake_step: null, p_minutes: 5 });
-  await cambiarIa(json({ ai_enabled: false }), { params: { id: conv } });
+  await cambiarIa(json({ ai_enabled: false, perfil: "juridico" }), { params: Promise.resolve({ id: conv }) });
   const despues = await conversacion(conv);
   assert.deepEqual([despues.ai_enabled, despues.ai_ack_token, despues.ai_ack_expires_at], [false, null, null]);
   assert.ok(despues.human_takeover_at);

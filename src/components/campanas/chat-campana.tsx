@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { SlugPerfil } from "@/lib/marca";
@@ -135,31 +136,31 @@ export function ChatCampana({ slug, onCerrar }: { slug: SlugPerfil; onCerrar: ()
     setMensajes((ms) => ms.map((m, k) => (k === i ? { ...m, propuestas: (m.propuestas ?? []).map((x) => (x.id === p.id ? p : x)) } : m)));
 
   return (
-    <section aria-label="Preparar la campaña con IA" className="mb-6 overflow-hidden rounded-xl border border-slate-200 bg-white">
-      <header className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+    <section aria-label="Preparar la campaña con IA" className="mb-6 overflow-hidden rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)]">
+      <header className="flex items-start justify-between gap-3 border-b border-[var(--e-borde)] px-5 py-4">
         <div>
-          <h2 className="text-base font-semibold text-slate-950">Preparar con IA</h2>
-          <p className="mt-0.5 text-sm text-slate-600">
+          <h2 className="text-base font-semibold text-[var(--e-texto)]">Preparar con IA</h2>
+          <p className="mt-0.5 text-sm text-[var(--e-texto-2)]">
             Contame qué querés lograr o adjuntá ideas. Miro tus bases, líneas y plantillas, te recomiendo según el tipo de base y dejo la campaña lista en borrador. No se envía nada sin tu confirmación.
           </p>
         </div>
         <div className="flex shrink-0 gap-1">
           {mensajes.length > 0 && (
-            <button type="button" onClick={() => setMensajes([])} className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100">
+            <button type="button" onClick={() => setMensajes([])} className={clasesBoton("fantasma", "sm")}>
               Empezar de nuevo
             </button>
           )}
-          <button type="button" onClick={onCerrar} className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100">
+          <button type="button" onClick={onCerrar} className={clasesBoton("fantasma", "sm")}>
             Cerrar
           </button>
         </div>
       </header>
 
-      <div ref={lista} className="max-h-[32rem] min-h-[10rem] space-y-4 overflow-y-auto bg-slate-50 px-5 py-4">
+      <div ref={lista} className="max-h-[32rem] min-h-[10rem] space-y-4 overflow-y-auto bg-[var(--e-superficie-2)] px-5 py-4">
         {mensajes.length === 0 && (
           <div className="flex flex-wrap gap-2">
             {SUGERENCIAS.map((s) => (
-              <button key={s} type="button" onClick={() => enviar(s)} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-sm text-slate-800 shadow-sm hover:border-slate-300">
+              <button key={s} type="button" onClick={() => enviar(s)} className={clasesBoton("secundario", "sm")}>
                 {s}
               </button>
             ))}
@@ -167,8 +168,8 @@ export function ChatCampana({ slug, onCerrar }: { slug: SlugPerfil; onCerrar: ()
         )}
         {mensajes.map((m, i) => (
           <div key={i} className={m.rol === "usuario" ? "flex justify-end" : ""}>
-            <div className={m.rol === "usuario" ? "max-w-[85%] rounded-2xl rounded-br-md bg-slate-900 px-3.5 py-2 text-sm text-white" : "max-w-full"}>
-              <p className={`whitespace-pre-wrap text-sm ${m.rol === "usuario" ? "" : m.error ? "text-red-700" : "text-slate-800"}`}>{m.texto}</p>
+            <div className={m.rol === "usuario" ? "max-w-[85%] rounded-xl rounded-br-md border border-[var(--e-aro)] bg-[var(--e-oro-suave)] px-4 py-2 text-sm text-[var(--e-texto)]" : "max-w-full"}>
+              <p className={`whitespace-pre-wrap text-sm ${m.rol === "usuario" ? "" : m.error ? "text-[var(--e-error)]" : "text-[var(--e-texto)]"}`}>{m.texto}</p>
               {(m.adjuntos ?? []).length > 0 && <p className="mt-1 text-xs opacity-75">Adjuntos: {m.adjuntos!.join(", ")}</p>}
               {(m.propuestas ?? []).map((p) => (
                 <TarjetaPropuesta key={p.id} p={p} alCambiar={(np) => actualizarPropuesta(i, np)} />
@@ -176,7 +177,7 @@ export function ChatCampana({ slug, onCerrar }: { slug: SlugPerfil; onCerrar: ()
               {(m.enlaces ?? []).length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {m.enlaces!.map((e) => (
-                    <Link prefetch={false} key={e.href} href={e.href} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:border-slate-300">
+                    <Link prefetch={false} key={e.href} href={e.href} className="inline-flex items-center gap-1 rounded-lg border border-[var(--e-borde)] bg-[var(--e-superficie)] px-3 py-1.5 text-xs font-medium text-[var(--e-texto)] hover:border-[var(--e-oro-texto)]">
                       {e.texto}
                     </Link>
                   ))}
@@ -185,11 +186,11 @@ export function ChatCampana({ slug, onCerrar }: { slug: SlugPerfil; onCerrar: ()
             </div>
           </div>
         ))}
-        {pensando && <p className="text-sm text-slate-500">Pensando…</p>}
+        {pensando && <p className="text-sm text-[var(--e-texto-2)]">Pensando…</p>}
       </div>
 
       <form
-        className="border-t border-slate-100 p-3"
+        className="border-t border-[var(--e-borde)] p-3"
         onSubmit={(e) => {
           e.preventDefault();
           enviar(texto);
@@ -198,23 +199,23 @@ export function ChatCampana({ slug, onCerrar }: { slug: SlugPerfil; onCerrar: ()
         {adjuntos.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-2">
             {adjuntos.map((a, k) => (
-              <span key={k} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700">
+              <span key={k} className="inline-flex items-center gap-2 rounded-lg border border-[var(--e-borde)] bg-[var(--e-superficie)] px-2 py-1 text-xs text-[var(--e-texto-2)]">
                 {a.vista ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={a.vista} alt="" className="h-8 w-8 rounded object-cover" />
                 ) : null}
                 {a.nombre}
-                <button type="button" onClick={() => setAdjuntos((x) => x.filter((_, j) => j !== k))} className="text-slate-500 hover:text-slate-900" aria-label={`Quitar ${a.nombre}`}>
+                <button type="button" onClick={() => setAdjuntos((x) => x.filter((_, j) => j !== k))} className={clasesBoton("icono")} aria-label={`Quitar ${a.nombre}`}>
                   ×
                 </button>
               </span>
             ))}
           </div>
         )}
-        {aviso && <p role="alert" className="mb-2 text-xs text-red-700">{aviso}</p>}
-        <div className="flex items-end gap-2 rounded-xl border border-slate-200 bg-white p-2 focus-within:border-gold-500">
+        {aviso && <p role="alert" className="mb-2 text-xs text-[var(--e-error)]">{aviso}</p>}
+        <div className="flex items-end gap-2 rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] p-2 focus-within:border-[var(--e-aro)]">
           <input ref={archivo} type="file" accept="image/*,.pdf,.csv,.txt,.md,text/plain,text/csv" multiple className="hidden" onChange={(e) => adjuntar(e.target.files)} />
-          <button type="button" onClick={() => archivo.current?.click()} disabled={adjuntos.length >= MAX_ADJUNTOS} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-40" aria-label="Adjuntar un archivo" title="Adjuntar imagen, PDF, CSV o texto">
+          <button type="button" onClick={() => archivo.current?.click()} disabled={adjuntos.length >= MAX_ADJUNTOS} className={clasesBoton("icono")} aria-label="Adjuntar un archivo" title="Adjuntar imagen, PDF, CSV o texto">
             <span aria-hidden="true" className="text-lg leading-none">+</span>
           </button>
           <label htmlFor="chat-campana-texto" className="sr-only">
@@ -232,13 +233,13 @@ export function ChatCampana({ slug, onCerrar }: { slug: SlugPerfil; onCerrar: ()
               }
             }}
             placeholder="Ej.: quiero contactar a la base de accidentes de tránsito esta semana"
-            className="sin-anillo max-h-40 min-h-[2.5rem] flex-1 resize-none border-0 bg-transparent p-1 text-sm text-slate-900 shadow-none focus:ring-0"
+            className="sin-anillo max-h-40 min-h-[2.5rem] flex-1 resize-none border-0 bg-transparent p-1 text-sm text-[var(--e-texto)] shadow-none focus:ring-0"
           />
-          <button type="submit" disabled={pensando || (!texto.trim() && adjuntos.length === 0)} className="btn-gold-sm h-9">
+          <button type="submit" disabled={pensando || (!texto.trim() && adjuntos.length === 0)} aria-busy={pensando} className={clasesBoton("primario", "sm")}>
             Enviar
           </button>
         </div>
-        <p className="mt-2 text-xs text-slate-500">
+        <p className="mt-2 text-xs text-[var(--e-texto-2)]">
           No adjuntes bases con datos de personas: para eso está Bases. Lo que adjuntes se lee para ayudarte y no se guarda en el CRM.
         </p>
       </form>

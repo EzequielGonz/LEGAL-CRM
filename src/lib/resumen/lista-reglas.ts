@@ -1,5 +1,6 @@
 import type { ClaveCifra, FilaParaHoy } from "@/lib/resumen/filas";
 import type { SlugPerfil } from "@/lib/marca";
+import { CIERRE_NO_LEIDO, responsableDeCierre } from "@/lib/inbox/atencion";
 
 /**
  * Lista corta «quiénes» del Resumen de todo (22/11). Funciones puras: nombre corto (sin apellidos
@@ -50,6 +51,39 @@ export function haceCuanto(desdeIso: string | null | undefined, ahora: Date = ne
   const d = Math.floor(h / 24);
   return `hace ${d} ${d === 1 ? "día" : "días"}`;
 }
+
+/**
+ * Detalle de un captado sin derivar (19/12): cuándo se captó y quién cerró la captación, según el
+ * evento vigente («Captado hace 2 h · Cerró: Agente IA»). Sin nombres de personas. Si la base no dejó
+ * leer quién cerró (`leido` en falso), lo dice en vez de «Sin identificar». Pura.
+ */
+export function detalleSinDerivar(capturadoEn: string | null | undefined, actor: string | null | undefined, ahora: Date = new Date(), leido = true): string {
+  const hace = haceCuanto(capturadoEn, ahora);
+  return [hace ? `Captado ${hace}` : "Captado", leido ? `Cerró: ${responsableDeCierre(actor)}` : CIERRE_NO_LEIDO].join(" · ");
+}
+
+/**
+ * Lo que pide cada acción de la fila antes de confirmar (25/12). Los ejemplos sirven para los cuatro rubros y cada
+ * tope es el del servidor (`/api/oportunidades/[id]`). La nota de derivar es la misma frase de la ficha.
+ */
+export const CAMPOS_ACCION = {
+  derivar: {
+    etiqueta: "¿A quién se lo pasaste? (opcional)",
+    ejemplo: "Nombre o equipo",
+    tope: 200,
+    nota: "No le avisa a nadie: solo deja anotado que ya se lo pasaste a quien lo atiende.",
+    confirmar: "Confirmar derivación",
+  },
+  descartar: { etiqueta: "¿Por qué lo descartás? (queda registrado)", ejemplo: "Ej.: ya lo resolvió por otro lado", tope: 300, nota: null, confirmar: "Confirmar descarte" },
+} as const;
+
+/** El nombre corto ya puede terminar en punto («Ana P.»). */
+const conPunto = (nombre: string) => (nombre.endsWith(".") ? nombre : `${nombre}.`);
+/** `sinCambios`: ya estaba así (otra pestaña o la otra persona) y el servidor no guardó nada. */
+export const avisoDerivado = (nombre: string, sinCambios = false) =>
+  sinCambios ? `Ya estaba derivado: ${conPunto(nombre)} No se cambió nada.` : `Derivación anotada: ${conPunto(nombre)} No se envió ningún mensaje.`;
+export const avisoDescartado = (nombre: string, sinCambios = false) =>
+  sinCambios ? `Ya estaba descartado: ${conPunto(nombre)} No se cambió nada.` : `Descartado: ${conPunto(nombre)} Queda en Descartados con su motivo; no se borró nada.`;
 
 export type NivelUrgencia = "todos" | "urgente" | "hoy" | "despues";
 export const NIVELES: { clave: NivelUrgencia; etiqueta: string }[] = [

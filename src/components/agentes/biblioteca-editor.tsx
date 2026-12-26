@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -68,7 +69,7 @@ export function BibliotecaEditor({ perfil, clave, nombre, objetivo }: { perfil: 
         <input value={pin} onChange={(e) => setPin(e.target.value)} type="password" inputMode="numeric" autoComplete="off" required className="tactil mt-1 w-40 rounded-lg border border-slate-300 px-2" />
       </label>
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={busy} className="tactil rounded-lg bg-slate-900 px-4 text-sm font-medium text-white disabled:opacity-60">
+        <button type="submit" disabled={busy} aria-busy={busy} className={clasesBoton("secundario")}>
           {busy ? "Guardando…" : "Guardar versión"}
         </button>
         <button type="button" onClick={() => setAbierto(false)} className="tactil rounded-lg px-3 text-sm text-slate-700 hover:underline">

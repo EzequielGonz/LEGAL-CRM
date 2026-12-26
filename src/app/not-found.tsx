@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { VolverAHoy } from "@/components/perfiles/volver-a-hoy";
 
 export const metadata = { title: "Página no encontrada" };
 
@@ -10,9 +10,7 @@ export default function NoEncontrada() {
         <h1 className="text-lg font-semibold text-slate-950">No encontramos esta página</h1>
         <p className="mt-2 text-sm text-slate-700">Puede que la dirección esté mal escrita o que la pantalla se haya movido.</p>
         <div className="mt-5 flex sm:justify-end">
-          <Link href="/hoy" className="btn-gold tactil inline-flex items-center justify-center">
-            Volver a Hoy
-          </Link>
+          <VolverAHoy className="btn-gold tactil inline-flex items-center justify-center" />
         </div>
       </section>
     </main>

@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ENTRADA, SALAS, SALAS_ORDEN, asientosDeSala, largoRuta } from "@/lib/oficina/edificio";
+import { readFileSync } from "node:fs";
+import { MARCA_BORRADOR, prepararBorrador, tomarBorrador } from "@/lib/cerebro/traspaso";
+import { MAX_MENSAJE_JARVIS, avisoTextoLargo } from "@/lib/jarvis/largo";
 import {
+  MAX_PEDIDO_AGENTE,
   ALTURA_OJOS,
   PUNTOS_CAFE,
   SUGERENCIAS,
@@ -9,6 +13,7 @@ import {
   cajasDeParedes,
   cartel,
   enlaceJarvis,
+  pedidoParaJarvis,
   entradaA,
   estadoDeCartel,
   iniciales,
@@ -112,6 +117,12 @@ test("el pedido del chat va al sector del agente y Jarvis lo recibe precargado",
   const j = enlaceJarvis("redes", "Guionista", "Hola");
   assert.ok(j.startsWith("/asistente?pedido="));
   assert.match(decodeURIComponent(j), /No ejecutes nada/);
+  // 24/12 (JAR-2): se cortaba a 600 y se perdía justo la restricción. Ahora va primera y el pedido llega entero.
+  const largo = `${"Armá el calendario. ".repeat(99)}No publicar.`.padEnd(MAX_PEDIDO_AGENTE, "x");
+  const pedido = new URL(enlaceJarvis("redes", "Guionista", largo), "https://panel.example").searchParams.get("pedido") ?? "";
+  assert.ok(pedido.startsWith("No ejecutes nada hasta que yo te lo confirme."));
+  assert.ok(pedido.includes(largo));
+  assert.equal(avisoTextoLargo(pedido, MAX_MENSAJE_JARVIS), "", "entra entero en la caja de Jarvis");
   assert.equal(iniciales("Analista de datos"), "AD");
   assert.equal(iniciales("Guionista"), "G");
 });
@@ -124,5 +135,37 @@ test("el canal del equipo usa los pasos reales y, si no hay, el estado de ahora"
   assert.match(conPasos[0].texto, /Reels/);
   assert.ok(conPasos.some((m) => /al Cerebro/.test(m.texto)), "el mensajero avisa que lleva la carpeta");
   const sinNada = mensajesDelEquipo([], { ...salas, analisis: { puestos: [{ nombre: "Analista", estado: "libre" as const, tarea: null }], mensajeros: [] } });
+  assert.ok(sinNada.length > 0, "sin pasos igual hay mensajes: el estado de ahora");
   assert.ok(sinNada.every((m) => /café/.test(m.texto)));
+});
+
+test("«Abrir en Jarvis»: ni la caja ni la pantalla que lo recibe cortan el pedido (JAR-2)", () => {
+  assert.match(readFileSync("src/app/asistente/page.tsx", "utf8"), /const pedido = typeof sp\.pedido === "string" \? sp\.pedido : "";/);
+  const torre = readFileSync("src/components/oficina/torre-oficina.tsx", "utf8");
+  assert.doesNotMatch(torre, /maxLength/, "maxLength corta lo pegado sin avisar");
+  assert.match(torre, /avisoTextoLargo\(texto, MAX_PEDIDO_AGENTE\)/);
+});
+
+test("«Abrir en Jarvis» de un agente con rubro va al Jarvis de ese negocio, con el pedido entero (JAR-2)", (t) => {
+  const mem = new Map<string, string>();
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: { setItem: (k: string, v: string) => mem.set(k, v), getItem: (k: string) => mem.get(k) ?? null, removeItem: (k: string) => mem.delete(k) } });
+  Object.defineProperty(globalThis, "window", { configurable: true, value: { location: { hash: MARCA_BORRADOR } } });
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, "sessionStorage");
+    Reflect.deleteProperty(globalThis, "window");
+  });
+  // La caja llena entra igual, con el nombre de puesto y marca más largo y la restricción primera.
+  const largo = `${"Revisá las charlas. ".repeat(99)}No publicar.`.padEnd(MAX_PEDIDO_AGENTE, "x");
+  const nombre = "Entrenador · Compara tu Obra Social";
+  const pedido = pedidoParaJarvis("bots", nombre, largo);
+  assert.ok(prepararBorrador("Jarvis", { texto: pedido, perfil: "coberturas_medicas" }));
+  assert.equal(tomarBorrador("Jarvis", "juridico"), null, "otro negocio no lo ve");
+  const tomado = tomarBorrador("Jarvis", "coberturas_medicas")?.texto ?? "";
+  assert.ok(tomado.startsWith("No ejecutes nada hasta que yo te lo confirme."));
+  assert.ok(tomado.includes(largo));
+  // En la torre: con rubro, el botón del negocio; el enlace a los cuatro perfiles queda para los demás.
+  const torre = readFileSync("src/components/oficina/torre-oficina.tsx", "utf8");
+  assert.match(torre, /prepararBorrador\("Jarvis", \{ texto: pedidoParaJarvis\(agente\.area, nombre, texto\), perfil: agente\.rubro \}\)/);
+  assert.match(torre, /direccionDeBorrador\("Jarvis", agente\.rubro\)/);
+  assert.match(torre, /agente\.rubro \? \(\s*<button[^>]*onClick=\{abrirEnSuJarvis\}/);
 });

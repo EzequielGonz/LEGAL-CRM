@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { reintentarAdjuntos } from "@/lib/adjuntos/reintentos";
+import { NextResponse, after } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { tickAllActiveCampaigns } from "@/lib/campaigns";
 import { runMarketingTick } from "@/lib/marketing/followups";
@@ -23,13 +24,15 @@ import { sincronizarCatalogosSiToca } from "@/lib/plantillas/auto-asignar";
 import { rescatarTurnosPerdidos } from "@/lib/ai-agent/rescate";
 import { vigilarCalidadLineas } from "@/lib/whatsapp/calidad-servidor";
 import { procesarPedidoPlantillas } from "@/lib/plantillas/pedido-meta";
+import { reintentarLimitadosSolos } from "@/lib/envios/reintento-131049-servidor";
 import { avisarAtrasoDeLatido, avisarFallasDelSistema, avisarLatidoFallido } from "@/lib/salud/avisar-fallas";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { dispararEntrenamiento } from "@/lib/agentes/entrenamiento-latido";
 import { tocaCorrer } from "@/lib/agentes/entrenamiento-semanal";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 // El análisis de negocios (descargar la web + IA) necesita más de los 10s por defecto.
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /**
  * Endpoint "latido": le da un paso a todas las campañas en curso (manda como
@@ -57,7 +60,27 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
 
+  const freno = respuestaDiferidoFrenado("correr las tareas programadas");
+  if (freno) return freno;
+
   const inicio = Date.now();
+  // 12/12 (dueño: «que trabajen 24/7»): en punto y a la media, el latido despierta a la empresa de agentes.
+  // Va aparte (su propia función, hasta 300 s) y con el mismo secreto del servidor; la empresa decide sola si
+  // está encendida y si hay cupo. Si falla, no frena el latido de campañas.
+  if (new Date(inicio).getUTCMinutes() % 30 === 0) {
+    const base = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
+    after(() =>
+      fetch(`${base}/api/oficina/empresa/latido`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${process.env.CRON_SECRET ?? ""}`, "Content-Type": "application/json" },
+        body: "{}",
+        signal: AbortSignal.timeout(15_000),
+      }).then(
+        () => undefined,
+        () => undefined,
+      ),
+    );
+  }
   // 22/11: hueco desde el latido anterior (si el latido estuvo parado, se anota y se avisa al volver).
   const latidoPrevio = await leerUltimoLatido();
   const huecoMs = latidoPrevio?.at ? inicio - Date.parse(latidoPrevio.at) : null;
@@ -176,6 +199,19 @@ export async function POST(request: Request) {
 
     marca("calidad");
 
+    // 2 quinquies) Limitados por Meta (19/12, dueño: «ese freno sacalo. que automaticamente se vuelva a intentar
+    //    en 4 dias»): cada 10 minutos, a quien Meta le rechazó con 131049 hace 4 días o más se lo vuelve a la cola
+    //    en su misma campaña (máximo 2 reintentos por persona). No envía: lo manda el motor con sus reglas.
+    let reintento131049: unknown = null;
+    if (new Date().getUTCMinutes() % 10 === 3 && Date.now() - inicio < 40_000) {
+      try {
+        reintento131049 = await reintentarLimitadosSolos();
+      } catch (err: any) {
+        reintento131049 = { error: String(err?.message ?? err) };
+      }
+      marca("reintento_131049");
+    }
+
     // 3) Pipeline de Marketing: analiza negocios nuevos, suma los mejor
     //    calificados a la prospección automática (sus seguimientos ya van por el punto 2).
     //    Aislado: si falla, no afecta a las campañas de los otros rubros.
@@ -265,7 +301,8 @@ export async function POST(request: Request) {
     let presupuestos: unknown = null;
     if (Date.now() - inicio < 52_000) {
       try {
-        presupuestos = await enviarPresupuestosProgramados();
+        // 20/12: no empieza un envío nuevo pasados los 80 s, así ninguno queda cortado por el límite de 120 s.
+        presupuestos = await enviarPresupuestosProgramados(new Date(), 3, { hastaMs: inicio + 80_000 });
       } catch (err: any) {
         presupuestos = { error: String(err?.message ?? err) };
       }
@@ -304,7 +341,7 @@ export async function POST(request: Request) {
     if (new Date().getUTCMinutes() % 10 === 7 && Date.now() - inicio < 45_000) {
       try {
         presupuestoIa = await vigilarPresupuesto();
-        // 11/12: el tope de Claude (USD 100, separado) avisa en la misma vuelta; si falla, no corta el de Gemini.
+        // 11/12: el tope de Claude (USD 120, separado) avisa en la misma vuelta; si falla, no corta el de Gemini.
         const claude = await vigilarPresupuestoClaude().catch((err: any) => ({ error: String(err?.message ?? err) }));
         presupuestoIa = { gemini: presupuestoIa, claude };
       } catch (err: any) {
@@ -326,13 +363,24 @@ export async function POST(request: Request) {
       marca("entrenamiento");
     }
 
+    // 10 quater) Archivos recibidos sin guardar (25/12): hasta dos por latido, primero los que vencen antes. No envía nada.
+    let adjuntos: unknown = null;
+    if (Date.now() - inicio < 45_000) {
+      try {
+        adjuntos = await reintentarAdjuntos();
+      } catch (err: any) {
+        adjuntos = { error: String(err?.message ?? err) };
+      }
+      marca("adjuntos");
+    }
+
     // Tablero de salud: deja la hora del último latido y cuánto tardó cada etapa.
     // 4/12 · auditoría: las etapas que fallaron quedan anotadas con el latido y se ven en Salud.
-    const fallasDeEtapas = etapasConError({ plantillas, seguimiento, recontacto, segundoIntento, descartes, rescate, calidad, marketing, servidor, extraccion, avisos, formularios, presupuestos, catalogo, fallas, presupuestoIa, entrenamiento });
+    const fallasDeEtapas = etapasConError({ plantillas, seguimiento, recontacto, segundoIntento, descartes, caidos, rescate, calidad, reintento131049, marketing, servidor, extraccion, avisos, formularios, presupuestos, catalogo, fallas, presupuestoIa, entrenamiento, adjuntos });
     for (const f of fallasDeEtapas) console.error(`[latido] La etapa «${f.etapa}» falló: ${f.error}`);
     await registrarLatido(true, { ms: Date.now() - inicio, etapas, hueco, etapasConError: fallasDeEtapas });
     if (huecoParaAvisar(Number.isFinite(huecoMs as number) ? huecoMs : null)) await avisarAtrasoDeLatido(huecoMs as number, new Date());
-    return NextResponse.json({ ok: true, results, plantillas, seguimiento, recontacto, segundoIntento, descartes, rescate, calidad, marketing, servidor, extraccion, avisos, formularios, presupuestos, catalogo, fallas, presupuestoIa, entrenamiento });
+    return NextResponse.json({ ok: true, results, plantillas, seguimiento, recontacto, segundoIntento, descartes, caidos, rescate, calidad, reintento131049, marketing, servidor, extraccion, avisos, formularios, presupuestos, catalogo, fallas, presupuestoIa, entrenamiento, adjuntos });
   } catch (err: any) {
     await registrarLatido(false, { error: String(err?.message ?? err).slice(0, 200), ms: Date.now() - inicio, etapas, hueco });
     await avisarLatidoFallido();

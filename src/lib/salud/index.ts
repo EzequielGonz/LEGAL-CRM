@@ -3,15 +3,17 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { leerEtapasConError } from "./latido-etapas";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { agentReadiness } from "@/lib/profiles";
-import { envPrefixForArea, RUBRO_IDS } from "@/lib/rubros";
+import { AREA_TO_RUBRO_ID, envPrefixForArea, RUBRO_IDS } from "@/lib/rubros";
 import { leerEstadoCalidad } from "@/lib/whatsapp/calidad-servidor";
+import { frenosSpamVigentes } from "@/lib/whatsapp/freno-spam-servidor";
 import { leerEstadoAvisos } from "@/lib/whatsapp/avisos-servidor";
 import { resumenPresupuesto } from "@/lib/presupuesto/servidor";
 import { consultarEstadosLineas } from "@/lib/whatsapp/estado-linea";
 import { conTope } from "@/lib/cifras/memoria";
-import { resumenRetenidosDelPerfil, type RetenidoMinimo } from "@/lib/definiciones/retenidos";
+import { exigir } from "@/lib/base/resultado";
+import { FILTRO_POSIBLE_CLIENTE, resumenRetenidosDelPerfil, type RetenidoMinimo } from "@/lib/definiciones/retenidos";
 import type { SlugPerfil } from "@/lib/marca";
-import { evaluarSalud, type DatosSalud, type ItemSalud } from "./reglas";
+import { evaluarSalud, itemSinLeer, type DatosSalud, type ItemSalud } from "./reglas";
 
 export { evaluarSalud, resumenSalud, type ItemSalud, type EstadoSalud } from "./reglas";
 
@@ -56,12 +58,23 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
   const s = createAdminClient();
   const hace24 = new Date(ahora.getTime() - 24 * 3_600_000).toISOString();
   const hace20 = new Date(ahora.getTime() - 20 * 3_600_000).toISOString();
-  const seguro = async <T>(f: () => Promise<T>, def: T): Promise<T> => {
+  // 25/12: lo que falla se anota y sale como un control más. Antes la falla quedaba en 0 y se leía «todo bien».
+  const sinLeer = new Set<string>();
+  const seguro = async <T>(f: () => Promise<T>, def: T, que?: string): Promise<T> => {
     try {
       return await f();
-    } catch {
+    } catch (err) {
+      if (que) {
+        sinLeer.add(que);
+        console.error(`[salud] No se pudo leer ${que}:`, (err as Error)?.message ?? err);
+      }
       return def;
     }
+  };
+  const contar = async (consulta: PromiseLike<{ count: number | null; error: unknown }>): Promise<number> => {
+    const { count, error } = await consulta;
+    if (error) throw error;
+    return count ?? 0;
   };
 
   // 15/11: lo que no depende de nada (perfiles listos y calidad de las líneas) se pide a la vez
@@ -103,45 +116,47 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
 
   const presupuestoP = seguro(() => resumenPresupuesto(ahora), null);
 
-  const [[latido, pausa, cuarentena, entrante, agentes, turnos, errores, avisos, presupuestos, ultimoError], listos, calidad] = await Promise.all([Promise.all([
+  const [[latido, pausa, cuarentena, entrante, agentes, turnosPorPerfil, avisos, presupuestos], listos, calidad] = await Promise.all([Promise.all([
     seguro(async () => ((await s.from("system_settings").select("value").eq("key", CLAVE_LATIDO).maybeSingle()).data as any)?.value ?? null, null),
     getAutomationPause(),
     // 22/11: definición única de retenidos (`definiciones/retenidos.ts`): sin revisar, sin tope de horas, por perfil.
     seguro(async () => {
-      let r: any = await (s.from("webhook_quarantine") as any).select("detail, reason, rubro_id, reviewed_at").is("reviewed_at", null).order("received_at", { ascending: false }).limit(1000);
+      let r: any = await (s.from("webhook_quarantine") as any).select("detail, reason, rubro_id, reviewed_at").is("reviewed_at", null).or(FILTRO_POSIBLE_CLIENTE).order("received_at", { ascending: false }).limit(1000);
       // Antes de aplicar la migración 0637 no existe `rubro_id`: todo cuenta como «sin perfil» (solo Jurídico).
-      if (r.error) r = await (s.from("webhook_quarantine") as any).select("detail, reason, reviewed_at").is("reviewed_at", null).order("received_at", { ascending: false }).limit(1000);
+      if (r.error) r = await (s.from("webhook_quarantine") as any).select("detail, reason, reviewed_at").is("reviewed_at", null).or(FILTRO_POSIBLE_CLIENTE).order("received_at", { ascending: false }).limit(1000);
+      if (r.error) throw r.error;
       return ((r.data ?? []) as any[]).map((x) => ({ rubro_id: x.rubro_id ?? null, reviewed_at: x.reviewed_at ?? null, detail: x.detail ?? null, reason: x.reason ?? null })) as RetenidoMinimo[];
-    }, [] as RetenidoMinimo[]),
-    seguro(async () => ((await s.from("messages").select("created_at").eq("direction", "entrante").order("created_at", { ascending: false }).limit(1).maybeSingle()).data as any)?.created_at ?? null, null),
-    seguro(async () => ((await s.from("ai_agents").select("area, active")).data ?? []) as { area: string; active: boolean }[], []),
-    seguro(async () => (await s.from("agent_turn_logs" as any).select("id", { count: "exact", head: true }).gte("created_at", hace24)).count ?? 0, 0),
-    seguro(async () => (await s.from("agent_turn_logs" as any).select("id", { count: "exact", head: true }).gte("created_at", hace24).eq("resultado", "error")).count ?? 0, 0),
+    }, [] as RetenidoMinimo[], "los mensajes retenidos"),
+    // 26/12: si no se pudieron leer, se dice; antes salía «Todavía no entró ningún mensaje» y «agente apagado».
+    seguro(async () => (exigir(await s.from("messages").select("created_at").eq("direction", "entrante").order("created_at", { ascending: false }).limit(1).maybeSingle(), "leer el último entrante") as any)?.created_at ?? null, undefined, "el último mensaje recibido"),
+    seguro(async () => (exigir(await s.from("ai_agents").select("area, active"), "leer los agentes") ?? []) as { area: string; active: boolean }[], null, "los agentes"),
+    // 25/12: por negocio y con el mismo criterio que `leerFallas` (resultado = error). Sin negocio van las llamadas internas.
+    Promise.all(
+      [...PERFILES, null].map((p) =>
+        seguro(
+          async () => {
+            const deEste = (cols: string, soloContar: boolean) => {
+              const q = (s.from("agent_turn_logs" as any) as any).select(cols, { count: "exact", head: soloContar }).gte("created_at", hace24);
+              return p ? q.eq("rubro_id", RUBRO_IDS[p.slug as SlugPerfil]) : q.is("rubro_id", null);
+            };
+            // 24/10: con el último error, para llevar directo a esa conversación y explicarlo (sin datos de la persona).
+            const [total, fallidos] = await Promise.all([contar(deEste("id", true)), deEste("conversation_id, error, created_at", false).eq("resultado", "error").order("created_at", { ascending: false }).limit(1)]);
+            if (fallidos.error) throw fallidos.error;
+            const u = fallidos.data?.[0];
+            return {
+              slug: p?.slug ?? null,
+              total,
+              errores: (fallidos.count ?? 0) as number,
+              ultimo: u ? { conversacionId: u.conversation_id ?? null, perfil: p?.nombre ?? null, error: u.error ?? null, at: u.created_at } : null,
+            };
+          },
+          { slug: p?.slug ?? null, total: 0, errores: 0, ultimo: null },
+          "los turnos del bot"
+        )
+      )
+    ),
     seguro(() => leerEstadoAvisos(), {} as Awaited<ReturnType<typeof leerEstadoAvisos>>),
-    seguro(async () => (await s.from("marketing_budgets" as any).select("id", { count: "exact", head: true }).eq("estado", "pedido").lte("pedido_at", hace20)).count ?? 0, 0),
-    // 24/10: el último error, para llevar directo a esa conversación y explicarlo.
-    seguro(async () => {
-      const { data } = await s
-        .from("agent_turn_logs" as any)
-        // 11/12: sin contacts(full_name): Salud no muestra datos de prospectos.
-        .select("conversation_id, error, created_at, conversations(contact_id, area)")
-        .gte("created_at", hace24)
-        .eq("resultado", "error")
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (!data) return null;
-      const d: any = data;
-      const area = d.conversations?.area ?? null;
-      return {
-        conversacionId: d.conversation_id ?? null,
-        contactoId: d.conversations?.contact_id ?? null,
-        perfil: area ? PERFILES.find((p) => p.area === area || (p.slug === "juridico" && area === "penal"))?.nombre ?? area : null,
-        perfilSlug: area ? PERFILES.find((p) => p.area === area || (p.slug === "juridico" && area === "penal"))?.slug ?? null : null,
-        error: d.error ?? null,
-        at: d.created_at,
-      };
-    }, null),
+    seguro(() => contar(s.from("marketing_budgets" as any).select("id", { count: "exact", head: true }).eq("estado", "pedido").lte("pedido_at", hace20)), 0, "los presupuestos"),
   ]), listosP, calidadP]);
 
   const perfiles = PERFILES.map((p, i) => {
@@ -150,7 +165,7 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
       slug: p.slug,
       nombre: p.nombre,
       whatsapp: tieneWhatsapp(p.area),
-      agenteActivo: agentes.some((a) => (a.area === p.area || (p.slug === "juridico" && a.area === "penal")) && a.active),
+      agenteActivo: !agentes || agentes.some((a) => (a.area === p.area || (p.slug === "juridico" && a.area === "penal")) && a.active),
       agenteListo: r.ready,
       faltante: r.missing,
     };
@@ -163,8 +178,14 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
   });
 
   // 11/12: Gemini sin crédito pasa a ser un ítem de Salud (antes, una franja aparte en Hoy y en Salud).
-  const [accesoLineas, perfilesSinLineaActiva, presupuestoGemini, iaSinCredito] = await Promise.all([accesoLineasP, perfilesSinLineaActivaP, presupuestoP, avisoCreditoVigente(ahora).catch(() => false)]);
+  const [accesoLineas, perfilesSinLineaActiva, presupuestoGemini, iaSinCredito, frenosSpam] = await Promise.all([accesoLineasP, perfilesSinLineaActivaP, presupuestoP, avisoCreditoVigente(ahora).catch(() => false), seguro(() => frenosSpamVigentes(ahora), {} as Awaited<ReturnType<typeof frenosSpamVigentes>>, "los frenos por spam")]);
+  // 26/12: líneas limitadas por spam en las últimas 24 h.
+  const frenoSpamLineas = Object.values(frenosSpam).map((f) => {
+    const slug = SLUG_POR_RUBRO[f.rubroId] ?? f.rubroId;
+    return { slug, nombre: PERFILES.find((p) => p.slug === slug)?.nombre ?? slug, linea: f.label, at: f.at, pausadas: f.pausadas ?? [] };
+  });
   const datos: DatosSalud = {
+    frenoSpamLineas,
     accesoLineas,
     perfilesSinLineaActiva,
     ahora,
@@ -179,15 +200,17 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
     secretoMeta: Boolean(process.env.META_APP_SECRET?.trim() || process.env.META_APP_SECRETS?.trim()),
     ultimoEntrante: entrante,
     perfiles,
-    turnos24h: { errores, total: turnos, ultimo: ultimoError },
+    turnosPorPerfil,
     iaSinCredito,
     presupuestosAtrasados: presupuestos,
     calidadLineas,
     avisosMeta: Object.values(avisos).map((a) => ({
+      slug: SLUG_POR_RUBRO[AREA_TO_RUBRO_ID[a.area]] ?? null,
       nombre: PERFILES.find((p) => p.area === a.area)?.nombre ?? a.area,
       sinAvisos: a.sinAvisos,
       resultado: a.resultado ?? null,
     })),
   };
-  return evaluarSalud(datos);
+  const items = evaluarSalud(datos);
+  return sinLeer.size ? [...items, itemSinLeer([...sinLeer])] : items;
 }

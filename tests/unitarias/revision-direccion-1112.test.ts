@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { esTablaFaltante } from "../../src/lib/base/falta-tabla";
 import { RUTA_OFICINA, textoTrasAprobar } from "../../src/lib/jarvis/pedido-codigo";
 import { accionesDePaleta } from "../../src/lib/paleta-busqueda";
+import { seccionCss } from "./apoyo-hoja-panel";
 
 const leer = (p: string) => readFileSync(p, "utf8");
 
@@ -21,10 +22,12 @@ test("recordatorios: la tabla faltante se reconoce (42P01, PGRST205 o el mensaje
   assert.equal(esTablaFaltante(null), false);
 });
 
-test("recordatorios: Hoy dice «falta la migración 0680» y no culpa a las cifras", () => {
+test("recordatorios: Hoy dice que falta un cambio en la base y no culpa a las cifras", () => {
   const bento = leer("src/components/inicio/hoy-bento.tsx");
   assert.match(bento, /recordatoriosSinMigracion/);
-  assert.match(bento, /migración 0680/);
+  // 12/12: sin el número interno de la migración en pantalla (texto para el dueño, no para el equipo).
+  // 20/12 (ola 2): el aviso ya no habla de la base; dice qué hacer (avisar al equipo técnico) y que nada se perdió.
+  assert.match(bento, /no se pueden mostrar ahora\. Avisá al equipo técnico/);
   const servidor = leer("src/lib/recordatorios/servidor.ts");
   assert.match(servidor, /esTablaFaltante\(/);
   assert.match(servidor, /Falta aplicar la migración 0680/);
@@ -46,6 +49,7 @@ test("bandeja: aprobar un pedido de código intenta arrancar la Oficina y lo dic
   assert.match(ruta, /puedeArrancar\(/);
   const tarjeta = leer("src/components/bandeja/propuesta-codigo.tsx");
   assert.match(tarjeta, /RUTA_OFICINA/);
+  assert.match(tarjeta, /href=\{RUTA_OFICINA\}/, "el enlace a la Oficina, no solo el import");
   assert.doesNotMatch(tarjeta, /pasó a la cola de la Oficina/);
 });
 
@@ -59,7 +63,7 @@ test("salud: la alerta de IA no lee ni muestra nombres de prospectos", () => {
 test("modo claro: sin cajas pastel en la Bandeja y el retoque las tapa en todo el panel", () => {
   const bandeja = leer("src/components/bandeja/bandeja-claude.tsx");
   assert.doesNotMatch(bandeja, /\bbg-(violet|amber|purple|pink|rose|yellow)-50\b/);
-  const retoque = leer("src/app/retoque.css");
+  const retoque = seccionCss("retoque");
   assert.match(retoque, /html\[data-modo="claro"\] :is\(\.bg-violet-50/);
   assert.match(retoque, /html\[data-modo="claro"\] :is\(\.bg-amber-50/);
 });
@@ -68,10 +72,12 @@ test("ayuda en claro: foco visible y el interruptor muestra prendido o apagado",
   const css = leer("src/components/ayuda/ayuda.css");
   assert.match(css, /html\[data-modo="claro"\][^{]*:focus-visible[^{]*\{[^}]*outline-color:\s*#7a5c22/);
   assert.match(css, /html\[data-modo="claro"\] \.ayuda-interruptor\[data-prendido="1"\]\s*\{[^}]*background:\s*#7a5c22/);
-  const interruptor = leer("src/components/ayuda/interruptor-tutorial.tsx");
+  // Sin comentarios: el de cabecera ya nombra «Prendido», «Apagado» y `alPrender`.
+  const interruptor = leer("src/components/ayuda/interruptor-tutorial.tsx").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
   assert.match(interruptor, /Prendido/);
   assert.match(interruptor, /Apagado/);
   assert.match(interruptor, /alPrender/);
+  assert.match(interruptor, /\(alPrender \?\? verRecorrido\)\(\)/, "al prender llama a `alPrender` si lo recibe");
 });
 
 test("«Más»: prender el tutorial cierra la hoja antes de arrancar el recorrido", () => {

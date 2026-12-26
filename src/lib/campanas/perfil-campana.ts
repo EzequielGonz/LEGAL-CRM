@@ -37,3 +37,7 @@ export function controlPerfilCampana(area: string | null | undefined, perfil: Sl
   if (!campanaEsDelPerfil(area, perfil)) return { status: 403, error: "Esa campaña es de otro perfil: desde acá no se toca." };
   return null;
 }
+
+export function validarPedidoCampana(area: string | null, request: Request, cuerpo: unknown) {
+  return controlPerfilCampana(area, perfilDelPedido({ cuerpo, url: request.url, referer: request.headers.get("referer") }));
+}

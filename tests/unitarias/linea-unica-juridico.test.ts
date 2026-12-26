@@ -75,7 +75,7 @@ test("Jurídico línea única: el webhook marca lo del número de Penal y el ent
   assert.match(proc, /llego_por_linea_archivada: "penal"/);
   const inbound = readFileSync("src/lib/inbound.ts", "utf8");
   const corte = inbound.indexOf("decidirLineaArchivada(metadata)");
-  const bot = inbound.indexOf("await runAgentTurn(conversation.id)");
+  const bot = inbound.indexOf("runAgentTurn(conversation.id)");
   assert.ok(corte > 0 && bot > corte, "la regla de la línea archivada tiene que ir antes de la respuesta del bot");
   // Y antes de cualquier disculpa automática (que también saldría por el número de Civil).
   assert.ok(corte < inbound.indexOf("pideOrigenOBajaDeDatos(body)"));
@@ -106,6 +106,11 @@ test("Jurídico (orden 18): Penal vuelve a ofrecerse para crear y editar (bases,
   const agentes = leer("src/app/(dashboard)/agentes/page.tsx");
   assert.match(agentes, /areas=\{\["civil", "penal"\]\}/);
   assert.match(agentes, /responde también las consultas penales/);
-  // El filtro de la bandeja vuelve a tener Penal.
-  assert.match(leer("src/components/inbox/conversation-list.tsx"), /Penal/);
+  // El filtro de la bandeja vuelve a tener Penal: solo en Jurídico y en los cinco grupos (25/12).
+  assert.match(leer("src/components/inbox/conversation-list.tsx"), /perfil === "juridico" \? \(\s*<Interruptor puesto=\{direccion\.penal\}[\s\S]*?penal: !d\.penal[\s\S]*?>\s*Penal\s*</);
+  const { pedidoDe } = await import("@/components/chats/estado");
+  const { leerDireccion } = await import("@/lib/chats/direccion");
+  const pide = (consulta: string) => pedidoDe("juridico", leerDireccion(new URLSearchParams(consulta))).url;
+  for (const grupo of ["captados", "prioritarios", "seguimiento", "incidencias"]) assert.match(pide(`grupo=${grupo}&penal=1`), /&penal=1$/);
+  assert.match(pide("grupo=todas&penal=1"), /^\/api\/inbox\?.*area=penal/);
 });

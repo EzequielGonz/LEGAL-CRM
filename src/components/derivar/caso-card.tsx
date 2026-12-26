@@ -86,7 +86,7 @@ export function CasoCard({
     <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
       <div className="mb-3 flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-base font-semibold text-slate-900">{fullName}</p>
+          <p title={fullName} className="truncate text-base font-semibold text-slate-900">{fullName}</p>
           <p className="text-sm text-slate-500">{phone}</p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">

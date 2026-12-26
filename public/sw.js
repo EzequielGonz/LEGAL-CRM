@@ -44,6 +44,8 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(title, {
       body: data.body || "",
       tag: data.tag || undefined,
+      // 25/12: el mismo caso reemplaza su aviso, pero vuelve a sonar. Sin etiqueta el navegador no lo acepta.
+      renotify: Boolean(data.tag),
       icon: "/marca/icono-192.png",
       badge: "/marca/insignia-96.png",
       data: { url: typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/telefono" },

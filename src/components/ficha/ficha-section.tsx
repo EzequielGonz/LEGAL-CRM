@@ -17,7 +17,11 @@ import { FUENTE_LABEL, esFuente } from "@/lib/fuente";
 import { estadoCorto, siguientePasoFicha } from "@/lib/inicio";
 import { atencionVisible } from "@/lib/definiciones/estado-chat";
 import { fuenteDe, origenEnPalabras } from "@/lib/resultados";
-import { enlaceConversacion } from "@/lib/cartera";
+import { cuandoCorto, enlaceConversacion } from "@/lib/cartera";
+import { responsablesDeCaptacion } from "@/lib/captacion/lista";
+import { detalleDelHistorial, resultadoGuardado } from "@/lib/captacion/lista-reglas";
+import { responsableDeCierre } from "@/lib/inbox/atencion";
+import { AyudaChat } from "@/components/inbox/ayuda-chat";
 import { esSlugPerfil } from "@/lib/marca";
 import { decidirComposicion } from "@/lib/chat/reapertura";
 import { decidirLineaArchivada } from "@/lib/juridico/linea-unica";
@@ -51,11 +55,16 @@ export async function FichaSection({
   contactId,
   compact = false,
   fullHref,
+  chatAbierto,
 }: {
   contactId: string;
   compact?: boolean;
   /** enlace a la ficha completa (por defecto, la de Prospectos de Jurídico) */
   fullHref?: string;
+  /** 19/12: el chat que está a la vista (puede ser otro canal del mismo contacto); lo usa el botón «con IA». */
+  chatAbierto?: string;
+  /** 25/12: panel que se abre al entrar (`?panel=derivar`). Todavía sin efecto: lo implementa el lote 5B. */
+  panelInicial?: "derivar" | null;
 }) {
   const supabase = createClient();
   // Una sola lectura del contacto (Promise.resolve la ejecuta una vez): la usan la ficha y la lectura del Excel.
@@ -82,14 +91,18 @@ export async function FichaSection({
   ]);
   if (!contact) return null;
 
-  const { data: events } = opp
-    ? await supabase
-        .from("opportunity_events")
-        .select("id, at, actor, dimension, from_value, to_value, reason")
-        .eq("opportunity_id", opp.id)
-        .order("at", { ascending: false })
-        .limit(compact ? 8 : 30)
-    : { data: [] as any[] };
+  // 19/12: junto con el historial, quién cerró la captación (solo el rol del evento vigente, del mismo rubro).
+  const [{ data: events }, cierres] = await Promise.all([
+    opp
+      ? supabase
+          .from("opportunity_events")
+          .select("id, at, actor, dimension, from_value, to_value, reason, detail")
+          .eq("opportunity_id", opp.id)
+          .order("at", { ascending: false })
+          .limit(compact ? 8 : 30)
+      : Promise.resolve({ data: [] as any[] }),
+    opp?.capture_state === "captado" ? responsablesDeCaptacion(opp.rubro_id, [opp.id]) : Promise.resolve({ leido: true, actores: new Map<string, string>() }),
+  ]);
 
   const postState: unknown = (opp as any)?.post_derivation_state;
   const postReason: unknown = (opp as any)?.post_derivation_reason;
@@ -114,15 +127,16 @@ export async function FichaSection({
   });
 
   const chip = (label: string, value: string | null | undefined) => (
-    <div className="min-w-0 rounded-lg border border-slate-200 px-3 py-2">
-      <p className="text-xs uppercase tracking-wide text-slate-600">{label}</p>
-      <p className="text-sm font-medium text-slate-800 [overflow-wrap:anywhere]">{value ?? "—"}</p>
+    <div className="min-w-0 rounded-xl border border-[var(--e-borde)] px-3 py-2">
+      <p className="text-sm uppercase tracking-wide text-[var(--e-texto-2)]">{label}</p>
+      <p className="text-sm font-medium text-[var(--e-texto)] [overflow-wrap:anywhere]">{value ?? "—"}</p>
     </div>
   );
 
   // 12/11: estado real del chat, para que el «siguiente paso» no diga que no hay nada que hacer
   // cuando la persona escribió y la IA está apagada en esa conversación.
   const convId = (opp as any)?.conversation_id as string | null | undefined;
+  const chatParaJarvis = chatAbierto ?? convId;
   const [{ data: conv }, { data: ultimoMsj }, { data: ultimoEntranteMsj }] = convId
     ? await Promise.all([
         supabase.from("conversations").select("ai_enabled, channels(type)").eq("id", convId).maybeSingle(),
@@ -134,7 +148,7 @@ export async function FichaSection({
   const canalChat = ((conv as any)?.channels?.type as string | undefined) ?? null;
   const entranteEn = (ultimoEntranteMsj as any)?.created_at ? new Date((ultimoEntranteMsj as any).created_at) : null;
   const ahoraFicha = new Date();
-  // 06/12: si escribió al línea de Penal (sin uso en Meta), desde Civil solo sale una plantilla.
+  // 06/12: si escribió a la línea de Penal (sin uso en Meta), desde Civil solo sale una plantilla.
   const porLineaArchivada = !!decidirLineaArchivada((ultimoEntranteMsj as any)?.metadata ?? null);
   let composicion = decidirComposicion({ ultimoEntrante: entranteEn, ahora: ahoraFicha, canal: canalChat, proveedor: "meta", llegoPorLineaArchivada: porLineaArchivada });
   if (convId && composicion.modo === "plantilla") {
@@ -176,29 +190,47 @@ export async function FichaSection({
       {/* 05/12 (plan B2): recordatorio por contacto, desde la ficha o el chat; se ve en «Hoy» el día que vence. */}
       {recordatoriosListos ? <AnotarRecordatorio perfil={slugPerfil} contactId={contact.id} conversationId={convId ?? null} origen={compact ? "chat" : "ficha"} /> : null}
       {opp ? (
-        <dl className="grid gap-2 sm:grid-cols-2">
-          <div className="min-w-0 rounded-lg border border-slate-200 px-3 py-2">
-            <dt className="text-[13px] font-medium text-slate-600">Etapa</dt>
-            <dd className="text-sm font-semibold text-slate-950">{etapa}</dd>
+        <dl className={compact ? "grid gap-2" : "grid gap-2 sm:grid-cols-2"}>
+          <div className="min-w-0 rounded-xl border border-[var(--e-borde)] px-3 py-2">
+            <dt className="text-sm font-medium text-[var(--e-texto-2)]">Etapa</dt>
+            <dd className="text-sm font-semibold text-[var(--e-texto)]">{etapa}</dd>
           </div>
-          <div className="min-w-0 rounded-lg border border-slate-200 px-3 py-2">
-            <dt className="text-[13px] font-medium text-slate-600">De dónde vino</dt>
-            <dd className="text-sm font-semibold text-slate-950 [overflow-wrap:anywhere]">
+          <div className="min-w-0 rounded-xl border border-[var(--e-borde)] px-3 py-2">
+            <dt className="text-sm font-medium text-[var(--e-texto-2)]">De dónde vino</dt>
+            <dd className="text-sm font-semibold text-[var(--e-texto)] [overflow-wrap:anywhere]">
               {origen}
-              {campana && baseNombre ? <span className="font-normal text-slate-600"> · base «{baseNombre}»</span> : null}
+              {campana && baseNombre ? <span className="font-normal text-[var(--e-texto-2)]"> · base «{baseNombre}»</span> : null}
             </dd>
           </div>
+          {opp.capture_state === "captado" ? (
+            <>
+              <div className="min-w-0 rounded-xl border border-[var(--e-borde)] px-3 py-2">
+                <dt className="text-sm font-medium text-[var(--e-texto-2)]">Quién cerró la captación</dt>
+                <dd className="text-sm font-semibold text-[var(--e-texto)]">{[responsableDeCierre(cierres.actores.get(opp.id), cierres.leido), cuandoCorto(opp.captured_at)].filter(Boolean).join(" · ")}</dd>
+              </div>
+              <div className="min-w-0 rounded-xl border border-[var(--e-borde)] px-3 py-2">
+                <dt className="text-sm font-medium text-[var(--e-texto-2)]">Derivación</dt>
+                <dd className="text-sm font-semibold text-[var(--e-texto)] [overflow-wrap:anywhere]">
+                  {opp.derivation_state === "derivado" ? [opp.derivation_recipient || "Sin destinatario anotado", cuandoCorto(opp.derived_at)].filter(Boolean).join(" · ") : "Pendiente"}
+                </dd>
+              </div>
+            </>
+          ) : null}
         </dl>
       ) : null}
       {/* Una frase con el siguiente paso; el detalle completo queda en Avanzado. */}
-      <p className={`rounded-lg border p-3 text-sm ${paso.urgente ? "border-amber-400 bg-amber-50 font-medium text-amber-950" : "border-slate-200 bg-white text-slate-800"}`}>
-        <span className="block text-[13px] font-medium text-slate-600">Qué sigue</span>
+      <p className={`rounded-xl border p-3 text-sm ${paso.urgente ? "border-[var(--e-aviso)] bg-[var(--e-superficie-2)] font-medium text-[var(--e-texto)]" : "border-[var(--e-borde)] bg-[var(--e-superficie)] text-[var(--e-texto)]"}`}>
+        <span className="block text-sm font-medium text-[var(--e-texto-2)]">Qué sigue</span>
         {paso.texto}
       </p>
+      {/* 19/12: pedido editable para Jarvis (revisar la captación o resumir para derivar); no envía nada solo. */}
+      {opp && chatParaJarvis && esSlugPerfil(slugPerfil) && !block?.detentionId && opp.capture_state !== "perdido" && opp.derivation_state !== "derivado" ? (
+        <AyudaChat perfil={slugPerfil} id={chatParaJarvis} accion={opp.capture_state === "captado" ? "derivar" : "revisar"} />
+      ) : null}
       {block && block.detentionId && (
-        <div className={`rounded-lg p-3 text-sm ${block.hardBlock ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-900"}`}>
+        <div className={`rounded-xl p-3 text-sm ${block.hardBlock ? "border border-[var(--e-error)]" : "border border-[var(--e-aviso)]"} bg-[var(--e-superficie-2)] text-[var(--e-texto)]`}>
           <p className="font-semibold">{block.motive === "motivo_no_confirmado" ? "Retenido para revisión" : "Contacto detenido"}: {block.label}</p>
-          <p className="text-xs">
+          <p className="text-sm">
             No sale ningún mensaje automático.{block.hardBlock ? " Tampoco se puede escribir a mano salvo que la persona vuelva a escribir." : ""}
           </p>
           <div className="mt-2 max-w-md">
@@ -228,16 +260,16 @@ export async function FichaSection({
           )}
         </div>
       ) : (
-        <p className="text-sm text-slate-400">Este contacto todavía no tiene oportunidad registrada.</p>
+        <p className="text-sm text-[var(--e-texto-3)]">Este contacto todavía no tiene oportunidad registrada.</p>
       )}
 
       {opp && (opp.capture_state === "captado" || opp.attention_category) && (
-        <div className="space-y-1 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
+        <div className="space-y-1 rounded-lg bg-[var(--e-superficie-2)] p-3 text-sm text-[var(--e-texto-2)]">
           {opp.capture_state === "captado" && (
             <p>
               <span className="font-medium">Ubicación:</span> {ZONA_LABEL[normalizarZona(opp.location_zone)]}
               {Array.isArray(opp.capture_warnings) && opp.capture_warnings.length > 0 && (
-                <span className="text-amber-800"> · Falta: {(opp.capture_warnings as string[]).map((w) => w.replaceAll("_", " ")).join(", ")}</span>
+                <span className="text-[var(--e-aviso)]"> · Falta: {(opp.capture_warnings as string[]).map((w) => w.replaceAll("_", " ")).join(", ")}</span>
               )}
             </p>
           )}
@@ -259,44 +291,44 @@ export async function FichaSection({
         </div>
       )}
       {opp && opp.derivation_state === "derivado" && !compact && (
-        <ResultadoPosteriorForm opportunityId={opp.id} actual={resultadoPost} />
+        <ResultadoPosteriorForm key={opp.id} opportunityId={opp.id} guardado={resultadoGuardado(opp as Record<string, unknown>)} />
       )}
 
       {opp && esFuente(fuente) && (
-        <p className="solo-avanzado text-xs text-slate-600">
+        <p className="solo-avanzado text-sm text-[var(--e-texto-2)]">
           Fuente: {FUENTE_LABEL[fuente]}
           {(opp as any).first_source_detail ? ` · ${(opp as any).first_source_detail}` : ""}
         </p>
       )}
 
       {opp?.historical_result && (
-        <p className="solo-avanzado text-xs text-slate-600">
+        <p className="solo-avanzado text-sm text-[var(--e-texto-2)]">
           Resultado histórico: {opp.historical_result.replaceAll("_", " ")}
           {opp.motive_unconfirmed ? " · motivo no confirmado" : ""}
           {opp.migration_group ? ` · grupo ${opp.migration_group}` : ""}
         </p>
       )}
       {opp?.automation_hold && (
-        <p className="solo-avanzado text-xs text-slate-600">Conversación histórica: no entra sola al seguimiento automático.</p>
+        <p className="solo-avanzado text-sm text-[var(--e-texto-2)]">Conversación histórica: no entra sola al seguimiento automático.</p>
       )}
 
       {excel.total > 0 && (
-        <details open={!compact} className="rounded-xl border border-slate-200 p-4">
-          <summary className="tactil flex cursor-pointer items-center text-sm font-semibold text-slate-900">Datos del Excel ({excel.total})</summary>
-          <p className="mt-1 text-[13px] text-slate-600 [overflow-wrap:anywhere]">
+        <details open={!compact} className="rounded-xl border border-[var(--e-borde)] p-4">
+          <summary className="tactil flex cursor-pointer items-center text-sm font-semibold text-[var(--e-texto)]">Datos del Excel ({excel.total})</summary>
+          <p className="mt-1 text-sm text-[var(--e-texto-2)] [overflow-wrap:anywhere]">
             {excel.bases.length ? `De ${excel.bases.map((b) => `«${b}»`).join(", ")}. ` : ""}Los trajo la base cargada: la persona todavía no los confirmó.
           </p>
           {excel.grupos.map((g) => (
             <section key={g.grupo} aria-label={g.titulo} className="mt-3">
-              <h4 className="text-[13px] font-semibold uppercase tracking-wide text-slate-600">{g.titulo}</h4>
+              <h4 className="text-sm font-semibold uppercase tracking-wide text-[var(--e-texto-2)]">{g.titulo}</h4>
               <dl className={`mt-1.5 grid gap-x-4 gap-y-2 ${compact ? "" : "sm:grid-cols-2"}`}>
                 {g.datos.map((d) => (
                   <div key={d.clave} className="min-w-0">
-                    <dt className="text-xs font-medium text-slate-600 [overflow-wrap:anywhere]">{d.etiqueta}</dt>
-                    <dd className="text-sm text-slate-900 [overflow-wrap:anywhere]">
+                    <dt className="text-sm font-medium text-[var(--e-texto-2)] [overflow-wrap:anywhere]">{d.etiqueta}</dt>
+                    <dd className="text-sm text-[var(--e-texto)] [overflow-wrap:anywhere]">
                       {d.valor}
                       {d.otros.length ? (
-                        <span className="block text-xs text-slate-600">
+                        <span className="block text-sm text-[var(--e-texto-2)]">
                           {d.base ? `según «${d.base}»; ` : ""}
                           {d.otros.map((o) => `${o.valor} según «${o.base ?? "otra base"}»`).join("; ")}
                         </span>
@@ -345,32 +377,32 @@ export async function FichaSection({
       />
 
       <div>
-        <h3 className="mb-2 text-sm font-semibold text-slate-900">Archivos que mandó</h3>
+        <h3 className="mb-2 text-sm font-semibold text-[var(--e-texto)]">Archivos que mandó</h3>
         <AdjuntosLista rows={(attachments ?? []) as any[]} showConversation={!compact} />
       </div>
 
       <div>
-        <details className="rounded-xl border border-slate-200 p-4">
-          <summary className="tactil flex cursor-pointer items-center text-sm font-semibold text-slate-900">Qué pasó con esta persona ({(events ?? []).length})</summary>
+        <details className="rounded-xl border border-[var(--e-borde)] p-4">
+          <summary className="tactil flex cursor-pointer items-center text-sm font-semibold text-[var(--e-texto)]">Qué pasó con esta persona ({(events ?? []).length})</summary>
           {(events ?? []).length === 0 ? (
-            <p className="mt-2 text-sm text-slate-600">Todavía no hay cambios registrados.</p>
+            <p className="mt-2 text-sm text-[var(--e-texto-2)]">Todavía no hay cambios registrados.</p>
           ) : (
             <ol className="mt-3 space-y-2">
               {(events ?? []).map((e: any) => (
-                <li key={e.id} className="text-sm text-slate-800">
-                  <span className="text-[13px] tabular-nums text-slate-500">
+                <li key={e.id} className="text-sm text-[var(--e-texto)]">
+                  <span className="text-sm tabular-nums text-[var(--e-texto-3)]">
                     {new Date(e.at).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
                   </span>{" "}
                   · <span className="font-medium">{DIMENSION[e.dimension] ?? String(e.dimension).replaceAll("_", " ")}</span>
-                  {e.to_value ? `: ${String(e.to_value).replaceAll("_", " ")}` : ""} <span className="text-slate-600">· {ACTOR_LABEL[e.actor] ?? e.actor}</span>
-                  {e.reason ? <span className="block text-[13px] text-slate-600 [overflow-wrap:anywhere]">{e.reason}</span> : null}
+                  {e.to_value ? `: ${String(e.to_value).replaceAll("_", " ")}` : ""} <span className="text-[var(--e-texto-2)]">· {ACTOR_LABEL[e.actor] ?? e.actor}</span>
+                  <span className="block text-sm text-[var(--e-texto-2)] [overflow-wrap:anywhere]">{detalleDelHistorial(e)}</span>
                 </li>
               ))}
             </ol>
           )}
         </details>
         {compact && opp && (
-          <EnlaceDetalle href={fullHref ?? `/prospectos/${contactId}`} className="tactil mt-2 inline-flex items-center text-sm text-slate-700 hover:underline">
+          <EnlaceDetalle href={fullHref ?? `/prospectos/${contactId}`} className="tactil mt-2 inline-flex items-center text-sm text-[var(--e-texto-2)] hover:underline">
             Ver ficha completa →
           </EnlaceDetalle>
         )}

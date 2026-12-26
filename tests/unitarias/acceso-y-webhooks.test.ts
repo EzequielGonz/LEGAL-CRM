@@ -63,6 +63,28 @@ test("redirección después de ingresar: solo rutas internas", () => {
   for (const bad of ["https://otro.com", "//otro.com", "/api/x", "/login", null, 3]) assert.equal(safeNextPath(bad as any), "/inicio");
 });
 
+test("redirección después de ingresar: un enlace armado nunca lleva a otro sitio", () => {
+  const armados = [
+    "/\\ejemplo.invalid", "\\\\ejemplo.invalid", "/inbox\\..\\\\ejemplo.invalid",
+    "/\t/ejemplo.invalid", "/\n/ejemplo.invalid", "/\r/ejemplo.invalid", "/\t\\ejemplo.invalid",
+    "/.//ejemplo.invalid", "/inbox/..//ejemplo.invalid", "///ejemplo.invalid",
+    decodeURIComponent("/%5Cejemplo.invalid"), decodeURIComponent("%2F%2Fejemplo.invalid"), decodeURIComponent("/%09/ejemplo.invalid"),
+    "javascript:alert(1)", "http:ejemplo.invalid", " //ejemplo.invalid", "",
+  ];
+  for (const malo of armados) assert.equal(safeNextPath(malo), "/inicio", JSON.stringify(malo));
+});
+
+test("redirección después de ingresar: las rutas del panel llegan igual que salieron", () => {
+  const internas = [
+    "/", "/inicio", "/hoy?perfil=medico", "/ficha/abc?perfil=juridico&volver=%2Fcontactos%3Fpagina%3D2#notas",
+    "/contactos?q=a%0Ab", "/contactos?q=C:\\casos", "/contenido?enlace=https://ejemplo.invalid/a", "/hoy#ancla",
+  ];
+  for (const ruta of internas) {
+    assert.equal(safeNextPath(ruta), ruta);
+    assert.equal(new URL(ruta, "https://panel.invalid/login").origin, "https://panel.invalid");
+  }
+});
+
 test("origen: primera IP de x-forwarded-for y hash estable", async () => {
   const req = new Request("https://x", { headers: { "x-forwarded-for": "200.1.2.3, 10.0.0.1" } });
   assert.equal(clientIp(req), "200.1.2.3");

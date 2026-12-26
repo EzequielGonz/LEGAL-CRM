@@ -10,7 +10,9 @@
  * dos casos hace falta el OK del dueño.
  */
 import { createAdminClient } from "@/lib/supabase/admin";
+import { cortoSinRespuesta } from "@/lib/asistente/conciliar";
 import { ESTADO_ESPERA_PERMISO, textoDelPedido, validarPropuestaCodigo } from "@/lib/jarvis/pedido-codigo";
+import { taparClaves, taparClavesProfundo } from "@/lib/seguridad/claves";
 
 const ERRORES_DE_ESQUEMA = new Set(["42703", "23514", "PGRST204"]);
 
@@ -32,15 +34,18 @@ export async function dejarPedidoDeCodigo(
       enlaces: [],
       estado: ESTADO_ESPERA_PERMISO,
       origen: "jarvis",
-      titulo: `Código: ${prop.valor.que}`.slice(0, 120),
+      // 12/12: las claves nunca quedan guardadas en texto (ORDENES 12).
+      titulo: taparClaves(`Código: ${prop.valor.que}`).slice(0, 120),
       tipo_pedido: "codigo",
-      propuesta_codigo: prop.valor,
+      propuesta_codigo: taparClavesProfundo(prop.valor),
     })
     .select("id")
     .maybeSingle();
   if (error) {
     if (ERRORES_DE_ESQUEMA.has(String((error as any).code ?? ""))) return { ok: false, error: "Falta aplicar la migración 0686.", sinMigracion: true, pedido: pedido.valor };
     console.error("[jarvis/pedido-codigo]", error.message);
+    // 25/12: si se cortó la red no se sabe si entró. Quien llama lo trata como incierto y no lo repite.
+    if (cortoSinRespuesta(error)) throw new Error(`Bandeja: ${error.message}`);
     return { ok: false, error: "No se pudo guardar el pedido en la Bandeja." };
   }
   const resumen = `Quedó en la Bandeja para Claude como «Espera tu permiso»: ${prop.valor.que.slice(0, 160)}${prop.valor.archivos.length ? ` (archivos: ${prop.valor.archivos.slice(0, 4).join(", ")})` : ""}.`;

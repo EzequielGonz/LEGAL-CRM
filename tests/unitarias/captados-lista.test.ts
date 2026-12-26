@@ -40,17 +40,21 @@ test("A6: en Contactos, la etapa Captados ordena por captured_at y no por la úl
 });
 
 test("A6: estado de la llamada, en palabras", () => {
-  assert.equal(estadoLlamada(null).clave, "sin_llamada");
-  assert.equal(estadoLlamada({ status: "pendiente", llamada_estado: "a_confirmar", starts_at: "2026-12-08T13:00:00Z" }).texto, "Día a confirmar");
-  const conf = estadoLlamada({ status: "pendiente", llamada_estado: "confirmado", starts_at: "2026-12-08T13:00:00Z" });
+  assert.equal(estadoLlamada(null, null, false).clave, "sin_llamada");
+  assert.equal(estadoLlamada({ status: "pendiente", llamada_estado: "a_confirmar", starts_at: "2026-12-08T13:00:00Z" }, null, false).texto, "Día a confirmar");
+  const conf = estadoLlamada({ status: "pendiente", llamada_estado: "confirmado", starts_at: "2026-12-08T13:00:00Z" }, null, false);
   assert.equal(conf.clave, "confirmada");
   assert.equal(conf.cuando, "2026-12-08T13:00:00Z");
-  assert.equal(estadoLlamada({ status: "confirmada", starts_at: null }).clave, "confirmada");
-  assert.equal(estadoLlamada({ status: "realizada", starts_at: null }).texto, "Llamada hecha");
-  assert.equal(estadoLlamada({ status: "ausente", starts_at: null }).texto, "No atendió");
-  assert.equal(estadoLlamada({ status: "cancelada", starts_at: null }).clave, "cancelada");
-  assert.equal(estadoLlamada(null, "contactado_por_profesional").clave, "hecha");
-  assert.equal(estadoLlamada(null, "contacto_previsto").clave, "sin_llamada");
+  assert.equal(estadoLlamada({ status: "confirmada", starts_at: null }, null, false).clave, "confirmada");
+  assert.equal(estadoLlamada({ status: "realizada", starts_at: null }, null, false).texto, "Llamada hecha");
+  assert.equal(estadoLlamada({ status: "ausente", starts_at: null }, null, false).texto, "No atendió");
+  assert.equal(estadoLlamada({ status: "cancelada", starts_at: null }, null, false).clave, "cancelada");
+  assert.equal(estadoLlamada(null, "contacto_previsto", true).clave, "sin_llamada");
+  // 24/12 (RES-LLAMADA): si se deshizo la derivación, el resultado que quedó guardado ya no dice «Llamada hecha».
+  assert.equal(estadoLlamada(null, "contactado_por_profesional", true).clave, "hecha");
+  assert.equal(estadoLlamada(null, "contactado_por_profesional", false).clave, "sin_llamada");
+  assert.equal(estadoLlamada({ status: "pendiente", llamada_estado: "a_confirmar", starts_at: null }, "avanzo", false).clave, "a_confirmar");
+  assert.equal(estadoLlamada({ status: "realizada", starts_at: null }, "avanzo", false).clave, "hecha");
 });
 
 test("A6: de varias llamadas manda la abierta; si no hay, la más nueva", () => {

@@ -15,10 +15,15 @@ import {
   validarAccion,
   validarNuevoPendiente,
 } from "@/lib/cerebro/pendientes";
+import { validarMemoria, revisarComun } from "@/lib/cerebro/conocimiento";
+import { archivarConocimiento, guardarConocimiento } from "@/lib/cerebro/conocimiento-servidor";
 import { leerPendientes, leerTareasAbiertas } from "@/lib/cerebro/vivo-servidor";
 import { crearTareasOficina } from "@/lib/oficina/servidor";
 import { etapaDe, ETIQUETA_ETAPA } from "@/lib/oficina/reglas";
 import { RUBRO_IDS } from "@/lib/rubros";
+import { taparClavesProfundo } from "@/lib/seguridad/claves";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { perfilDeRubroId, perfilQuePide, rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -26,15 +31,25 @@ export const maxDuration = 30;
 const CAMBIO = "Ese pendiente ya cambió: actualizá la pantalla.";
 const SIN_0690 = "Todavía falta activar los pendientes del Cerebro (migración 0690). Avisale a Claude.";
 
+/**
+ * Cada rubro separado (25/12): la pantalla del Cerebro junta los cuatro y no dice un perfil. Cuando el pedido
+ * sí lo dice, entra solo lo de ese perfil y lo general (sin rubro).
+ */
+function delPerfilQuePide(request: Request) {
+  const pide = perfilQuePide(request);
+  return (x: { rubro_id: string | null }) => !pide || !x.rubro_id || perfilDeRubroId(x.rubro_id) === pide;
+}
+
 /** Pendientes del Cerebro (base) y lo que Claude tiene abierto en la Oficina. */
 export async function GET(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   const [pendientes, tareas] = await Promise.all([leerPendientes(), leerTareasAbiertas()]);
+  const visible = delPerfilQuePide(request);
   return NextResponse.json({
     disponible: pendientes.disponible,
-    items: pendientes.items,
-    claude: tareas.map((t) => ({ id: t.id, titulo: t.titulo, rubro_id: t.rubro_id, etapa: ETIQUETA_ETAPA[etapaDe(t)] })),
+    items: pendientes.items.filter(visible),
+    claude: tareas.filter(visible).map((t) => ({ id: t.id, titulo: t.titulo, rubro_id: t.rubro_id, etapa: ETIQUETA_ETAPA[etapaDe(t)] })),
   });
 }
 
@@ -44,6 +59,9 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response;
   const v = validarNuevoPendiente(await request.json().catch(() => ({})));
   if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
+  // Acá el `perfil` del cuerpo es de quién es el pendiente: desde dónde se pide sale de la página y la dirección.
+  const ajeno = rechazoDeOtroPerfil(request, { rubroId: v.valor.rubro_id });
+  if (ajeno) return ajeno;
   const { data, error } = await createAdminClient().from("cerebro_pendientes" as any).insert({ ...v.valor, origen: "panel" }).select(COLUMNAS_SQL_PENDIENTE).single();
   if (error) {
     const falta = /does not exist|relation|schema cache/i.test(error.message);
@@ -65,8 +83,11 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
-  const v = validarAccion(await request.json().catch(() => ({})));
+  const cuerpo = await request.json().catch(() => ({}));
+  const v = validarAccion(cuerpo);
   if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
+  const freno = v.valor.accion === "delegar" ? respuestaDiferidoFrenado("delegar en la Oficina") : null;
+  if (freno) return freno;
   const db = createAdminClient();
   const { data: fila, error: errLeer } = await db.from("cerebro_pendientes" as any).select(COLUMNAS_SQL_PENDIENTE).eq("id", v.valor.id).maybeSingle();
   if (errLeer) {
@@ -75,6 +96,10 @@ export async function PATCH(request: Request) {
   }
   const p = filaAPendiente(fila);
   if (!p) return NextResponse.json({ error: "Pendiente no encontrado." }, { status: 404 });
+  // El pendiente y, al delegar, los rubros de destino tienen que ser del perfil que pide.
+  const destinos = v.valor.alcance?.tipo === "rubros" ? v.valor.alcance.rubros : [];
+  const ajeno = rechazoDeOtroPerfil(request, [{ rubroId: p.rubro_id }, ...destinos.map((perfil) => ({ perfil }))], cuerpo);
+  if (ajeno) return ajeno;
   if (!accionPermitida(p.estado, v.valor.accion)) return NextResponse.json({ error: CAMBIO }, { status: 409 });
 
   // Rubros separados: un pendiente de un rubro solo se delega a ese rubro.
@@ -107,9 +132,10 @@ export async function PATCH(request: Request) {
   let reglaArchivada = false;
   let aviso: string | null = null;
   if (archivar) {
-    const { error: errA } = await db.from("cerebro_conocimiento" as any).update({ archivada_at: new Date().toISOString() }).eq("id", archivar).is("archivada_at", null);
-    if (errA) {
-      console.error("[cerebro/pendientes→archivar regla]", errA.message);
+    // El pendiente ya dice de qué regla se trata: no hace falta volver a separar por negocio.
+    const a = await archivarConocimiento(archivar, "Se deshizo la respuesta del pendiente.", p.rubro_id, true);
+    // 404: ya estaba archivada, que es lo que se buscaba (archivada_at no se pisa).
+    if (!a.ok && a.status !== 404) {
       aviso = "El pendiente se reabrió, pero la regla que dejó la respuesta sigue activa: archivala desde la Memoria.";
     } else reglaArchivada = true;
   }
@@ -137,10 +163,13 @@ export async function PATCH(request: Request) {
   let aprendido = false;
   if (v.valor.accion === "responder" && v.valor.respuesta) {
     const c = conocimientoDeRespuesta(p, v.valor.respuesta);
-    const { data: k, error: errC } = await db.from("cerebro_conocimiento" as any).insert({ ...c, rubro_id: p.rubro_id, creado_por: "operador" }).select("id").single();
-    if (errC) console.error("[cerebro/pendientes→conocimiento]", errC.message);
-    const kid = (k as { id?: unknown } | null)?.id;
-    if (!errC && typeof kid === "string") {
+    const m = validarMemoria({ motivo: "Respuesta a un pendiente del Cerebro." }, c.tipo, p.rubro_id);
+    // Sin negocio, la respuesta pasaría a los cuatro: solo si no cuenta un caso ni es de un solo negocio.
+    const comun = p.rubro_id ? { ok: true as const } : revisarComun(c);
+    const k = !m.ok ? m : !comun.ok ? comun : await guardarConocimiento(c, m.valor, p.rubro_id);
+    if (!k.ok) aviso = `La respuesta quedó guardada en el pendiente, pero no como regla del Cerebro. ${k.error}`;
+    const kid = k.ok && "item" in k ? k.item.id : null;
+    if (typeof kid === "string") {
       aprendido = true;
       const { data: d3, error: errK } = await db.from("cerebro_pendientes" as any).update({ conocimiento_id: kid }).eq("id", p.id).select(COLUMNAS_SQL_PENDIENTE).maybeSingle();
       if (errK) console.error("[cerebro/pendientes→id de la regla]", errK.message);

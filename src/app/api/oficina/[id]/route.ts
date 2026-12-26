@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { filaATareaOficina, leerRecorrido, puedeAprobar, resultadoAlPedirCambios, validarDecision } from "@/lib/oficina/reglas";
+import { esInformeDeEmpresa, filaATareaOficina, leerRecorrido, puedeAprobar, resultadoAlPedirCambios, validarDecision } from "@/lib/oficina/reglas";
 import { COLUMNAS_OFICINA, ejecutarConGemini, leerTareaOficina } from "@/lib/oficina/servidor";
 import { motorDeRequest } from "@/lib/ia/motor";
+import { taparClavesProfundo } from "@/lib/seguridad/claves";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 // «Que lo haga Gemini» (POST) puede correr hasta 101 respuestas en tandas: el plazo largo que ya usa el laboratorio.
@@ -44,18 +46,24 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
   const { id } = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("decidir sobre una tarea");
+  if (freno) return freno;
   if (!UUID.test(id)) return NextResponse.json({ error: "Tarea no válida." }, { status: 400 });
   const v = validarDecision(await request.json().catch(() => ({})));
   if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
 
   const db = createAdminClient();
-  let actual: any = await db.from("bandeja_claude" as any).select("id, estado, decision, recorrido, ejecutor, repaso, resultado, resultado_gemini").eq("id", id).maybeSingle();
+  let actual: any = await db.from("bandeja_claude" as any).select("id, titulo, estado, decision, recorrido, ejecutor, repaso, resultado, resultado_gemini").eq("id", id).maybeSingle();
   // Antes de la migración 0652 no existen ejecutor ni repaso: ahí nada lo hizo Gemini.
-  if (actual.error?.code === "42703") actual = await db.from("bandeja_claude" as any).select("id, estado, decision, recorrido, resultado").eq("id", id).maybeSingle();
+  if (actual.error?.code === "42703") actual = await db.from("bandeja_claude" as any).select("id, titulo, estado, decision, recorrido, resultado").eq("id", id).maybeSingle();
   if (actual.error) return NextResponse.json({ error: "No se pudo leer la tarea." }, { status: 500 });
   const fila = actual.data as any;
   if (!fila || fila.estado !== "lista" || fila.decision === "aprobada") {
     return NextResponse.json({ error: "Esta tarea no está esperando tu OK." }, { status: 409 });
+  }
+  // 12/12: los informes de la empresa no esperan al dueño (los vota el comité); se leen y se deshacen.
+  if (esInformeDeEmpresa({ titulo: String(fila.titulo ?? "") })) {
+    return NextResponse.json({ error: "Es un informe de la empresa: lo aprueba el comité de auditoría. Si no te gusta, deshacelo desde «Empresa y bitácora»." }, { status: 409 });
   }
   if (v.decision === "aprobada") {
     const p = puedeAprobar({ estado: fila.estado, decision: fila.decision ?? null, ejecutor: fila.ejecutor ?? null, repaso: fila.repaso ?? null });
@@ -83,7 +91,8 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
           }
         : { estado: "descartada", decision: "rechazada", decision_nota: v.nota, decision_at: ahora, motivo_descarte: v.nota, cerrada_at: ahora };
 
-  let consulta = db.from("bandeja_claude" as any).update(cambios).eq("id", id).eq("estado", "lista");
+  // 12/12: la nota del dueño no guarda claves en texto (ORDENES 12).
+  let consulta = db.from("bandeja_claude" as any).update(taparClavesProfundo(cambios)).eq("id", id).eq("estado", "lista");
   // Si Gemini la entregó, el OK solo pasa si el repaso sigue hecho al momento de guardar.
   if (v.decision === "aprobada" && fila.ejecutor === "gemini") consulta = consulta.in("repaso", ["repasada", "corregida"]);
   const { data, error } = await consulta.select(COLUMNAS_OFICINA).maybeSingle();
@@ -109,6 +118,8 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   if (!UUID.test(id)) return NextResponse.json({ error: "Tarea no válida." }, { status: 400 });
   const body = await request.json().catch(() => ({}));
   if (body?.accion !== "gemini") return NextResponse.json({ error: "Acción no válida." }, { status: 400 });
+  const freno = respuestaDiferidoFrenado("encargarle la tarea a Gemini");
+  if (freno) return freno;
   // 11/12 (ORDENES 19): con «Usar Claude» prendido en la Oficina, la arena la corre Claude (su tope y su gasto).
   const motor = await motorDeRequest(request, body, "oficina");
   if (motor.motor === null) return NextResponse.json({ error: motor.aviso }, { status: 503 });

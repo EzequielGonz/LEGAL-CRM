@@ -1,16 +1,19 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { importBase, RepeatedImportError } from "@/lib/bases/import";
+import { importBase, ImportacionCortada, ImportacionEnCurso, RepeatedImportError } from "@/lib/bases/import";
 import {
   attachRecipients,
   baseContacts,
   CAMPAIGN_STATES_ACCEPTING_RECIPIENTS,
   planRecipients,
+  SeleccionInvalida,
 } from "@/lib/campaign-recipients";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
-export const maxDuration = 60;
+// 26/12: lo mismo que la carga de una base (api/bases).
+export const maxDuration = 300;
 
 /**
  * Camino anterior de "cargar un archivo dentro de una campaña". Se conserva
@@ -29,6 +32,8 @@ export const maxDuration = 60;
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("importar contactos a la campaña");
+  if (freno) return freno;
   const body = await request.json().catch(() => null);
   if (!body) {
     return NextResponse.json({ error: "Body inválido" }, { status: 400 });
@@ -84,6 +89,8 @@ export async function POST(request: Request) {
   } catch (err: any) {
     if (err instanceof RepeatedImportError) {
       baseId = err.previous.id;
+    } else if (err instanceof ImportacionEnCurso || err instanceof ImportacionCortada) {
+      return NextResponse.json({ error: err.message }, { status: err instanceof ImportacionEnCurso ? 409 : 500 });
     } else {
       return respuestaErrorInterno(err, "campaigns/import", 500);
     }
@@ -108,6 +115,8 @@ export async function POST(request: Request) {
       yaEnCampana: plan.ya_en_campana,
     });
   } catch (err: any) {
+    // La base que se reutiliza puede estar a medias o todavía importándose: se dice el motivo.
+    if (err instanceof SeleccionInvalida) return NextResponse.json({ error: err.message }, { status: 400 });
     return respuestaErrorInterno(err, "campaigns/import", 500);
   }
 }

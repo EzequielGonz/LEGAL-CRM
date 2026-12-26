@@ -20,13 +20,19 @@ export interface DatosParo {
   pausaGeneral: { ia: boolean; envios: boolean };
   lineasMeta: LineaMetaParo[];
   lineasWasender: { nombre: string; estado: string | null; habilitada: boolean }[];
-  campanas: { nombre: string; status: string; pauseReason?: string | null }[];
+  campanas: { id?: string; nombre: string; status: string; pauseReason?: string | null }[];
   agenteActivo: boolean;
 }
+
+/** Dónde se arregla cada motivo: el chip lleva ahí (12/12, orden 16: nada que parezca botón sin hacer nada). */
+export type DestinoParo = "pausa" | "linea" | "wasender" | "campana" | "agente";
 
 export interface MotivoParo {
   tono: "rojo" | "amarillo";
   texto: string;
+  destino: DestinoParo;
+  /** Solo para destino «campana». */
+  campanaId?: string;
 }
 
 /** Traduce el motivo guardado en una campaña pausada a palabras (el campo es texto libre). Pura. */
@@ -49,28 +55,28 @@ const ESTADO_LINEA_TEXTO: Record<string, string> = {
 
 export function motivosDeParo(d: DatosParo): MotivoParo[] {
   const out: MotivoParo[] = [];
-  if (d.pausaGeneral.envios) out.push({ tono: "rojo", texto: "La pausa general de envíos está activa: no sale ningún mensaje automático (campañas, seguimientos, recontactos). Se levanta desde Configuración." });
-  if (d.pausaGeneral.ia) out.push({ tono: "amarillo", texto: "Las respuestas de la IA están en pausa general: nadie contesta a quien escribe hasta que se levante." });
+  if (d.pausaGeneral.envios) out.push({ tono: "rojo", texto: "La pausa general de envíos está activa: no sale ningún mensaje automático (campañas, seguimientos, recontactos). Se levanta desde Configuración.", destino: "pausa" });
+  if (d.pausaGeneral.ia) out.push({ tono: "amarillo", texto: "Las respuestas de la IA están en pausa general: nadie contesta a quien escribe hasta que se levante.", destino: "pausa" });
 
   if (d.lineasMeta.length === 0 && d.lineasWasender.length === 0) {
-    out.push({ tono: "rojo", texto: "Sin línea de WhatsApp: el perfil no puede enviar ni recibir. Falta conectar una línea." });
+    out.push({ tono: "rojo", texto: "Sin línea de WhatsApp: el perfil no puede enviar ni recibir. Falta conectar una línea.", destino: "linea" });
   }
   for (const l of d.lineasMeta) {
     if (!l.ok) {
       const que = (l.estado && ESTADO_LINEA_TEXTO[l.estado]) || l.etiqueta || "no se pudo comprobar con Meta";
-      out.push({ tono: "rojo", texto: `Línea ${l.nombre}: ${que}.` });
+      out.push({ tono: "rojo", texto: `Línea ${l.nombre}: ${que}.`, destino: "linea" });
     } else if (l.calidad === "baja") {
-      out.push({ tono: "rojo", texto: `Línea ${l.nombre}: calidad baja en Meta. Las campañas se pausan solas mientras siga así; las respuestas a quien escribe siguen.` });
+      out.push({ tono: "rojo", texto: `Línea ${l.nombre}: calidad baja en Meta. Las campañas se pausan solas mientras siga así; las respuestas a quien escribe siguen.`, destino: "linea" });
     }
   }
   for (const w of d.lineasWasender) {
-    if (w.estado !== "connected") out.push({ tono: "rojo", texto: `Wasender ${w.nombre}: desconectada. Hay que escanear el QR para que vuelva a enviar.` });
-    else if (!w.habilitada) out.push({ tono: "amarillo", texto: `Wasender ${w.nombre}: conectada pero con los envíos apagados.` });
+    if (w.estado !== "connected") out.push({ tono: "rojo", texto: `Wasender ${w.nombre}: desconectada. Hay que escanear el QR para que vuelva a enviar.`, destino: "wasender" });
+    else if (!w.habilitada) out.push({ tono: "amarillo", texto: `Wasender ${w.nombre}: conectada pero con los envíos apagados.`, destino: "wasender" });
   }
   for (const c of d.campanas) {
-    if (c.status === "pausada") out.push({ tono: "amarillo", texto: `Campaña ${c.nombre} pausada: ${motivoDePausaLegible(c.pauseReason)}.` });
+    if (c.status === "pausada") out.push({ tono: "amarillo", texto: `Campaña ${c.nombre} pausada: ${motivoDePausaLegible(c.pauseReason)}.`, destino: "campana", campanaId: c.id });
   }
-  if (!d.agenteActivo) out.push({ tono: "amarillo", texto: "El agente de este perfil está apagado: los mensajes que llegan quedan para atención manual." });
+  if (!d.agenteActivo) out.push({ tono: "amarillo", texto: "El agente de este perfil está apagado: los mensajes que llegan quedan para atención manual.", destino: "agente" });
   const orden = { rojo: 0, amarillo: 1 } as const;
   return out.sort((a, b) => orden[a.tono] - orden[b.tono]);
 }

@@ -20,7 +20,13 @@ export async function TemplatesSection({ slug }: { slug: string }) {
     .select("id, name, brand_name, agent_presentation_name")
     .eq("slug", slug)
     .maybeSingle();
-  if (!profile) return null;
+  // 12/12: antes devolvía nada y quedaba el título «Estado en Meta y uso» solo, sin explicación.
+  if (!profile)
+    return (
+      <p role="status" className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-700">
+        No se pudo leer el perfil para mostrar sus plantillas. Probá de nuevo en un rato.
+      </p>
+    );
   const catalog = await profileCatalog(profile.id);
   // Al navegador va solo lo que se muestra: ni el JSON completo de Meta ni el
   // identificador de la cuenta (de la configuración privada se ven solo los últimos dígitos).

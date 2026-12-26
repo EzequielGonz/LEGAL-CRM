@@ -4,7 +4,8 @@
  *
  * Regla: si la empresa está apagada y no tiene nada en marcha ni entregas esperando, la escena sigue
  * mostrando el trabajo real de la Oficina (las tareas de siempre). Si la empresa trabaja, la escena
- * muestra sus agentes, y a «Para tu OK» se suman las entregas del motor y las tareas que esperan tu OK.
+ * muestra sus agentes. «Para tu OK» es solo lo que espera al dueño (19/12): las entregas del motor son
+ * informes que aprueba el comité y además ya están en las tareas, así que no se suman.
  * Pura: sin base ni red; la usan el componente de cliente y las pruebas.
  */
 import type { EstadoEmpresa as EstadoMotor } from "@/lib/oficina/empresa/tipos";
@@ -64,7 +65,9 @@ export function estadoEdificioDesdeMotor(m: EstadoMotor | null | undefined, resp
     pisos: PISOS.map((p) => PISOS_BASE[p]),
     agentes,
     gasto: { mesUsd: Number.isFinite(m.gasto.mesUsd) ? m.gasto.mesUsd : null, topeUsd: topeUsd > 0 ? topeUsd : null },
-    paraTuOk: m.entregas.length + respaldo.paraTuOk,
+    // 19/12 (revisión del arreglo de Codex): antes sumaba m.entregas, que son informes aprobados por el
+    // comité y que además ya vienen en las tareas (contaban doble). Misma cuenta que el lateral.
+    paraTuOk: respaldo.paraTuOk,
     actualizado: m.generadoAt,
     origen: "motor",
   };

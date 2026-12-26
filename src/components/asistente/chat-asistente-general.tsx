@@ -13,10 +13,15 @@ import { JvConfirmar } from "@/components/jarvis/jv-confirmar";
 import { CharlasAnteriores, type CharlaResumen } from "@/components/asistente/charlas-anteriores";
 import { ResultadosJarvis } from "@/components/asistente/resultados-jarvis";
 import { MAX_ADJUNTOS_BINARIOS, bytesDeBase64, excedeTopeBinarios } from "@/lib/jarvis/adjuntos";
+import { LimitesVigentes } from "@/components/jarvis/limites-vigentes";
+import { lecturaDePedido, limitesDe, type PedidoPendiente } from "@/lib/jarvis/pedido-cliente";
+import { MAX_MENSAJE_JARVIS, avisoTextoLargo, cajaTrasEnviar, sumarSugerencia } from "@/lib/jarvis/largo";
 import type { BorradorVista } from "@/components/jarvis/jv-borrador";
 import type { TarjetaJarvis } from "@/lib/jarvis/tablero";
 import { InterruptorClaude } from "@/components/ia/interruptor-claude";
 import { motorParaEnviar } from "@/components/ia/preferencia-claude";
+import { InterruptorBarato } from "@/components/ia/interruptor-barato";
+import { baratoParaEnviar } from "@/components/ia/preferencia-barato";
 import type { AmbitoIA } from "@/lib/ia/eleccion";
 
 /**
@@ -65,6 +70,9 @@ interface Mensaje {
   borradores?: BorradorVista[];
   tarjetas?: TarjetaJarvis[];
   error?: boolean;
+  /** 25/12: con qué seguir un pedido que quedó a medias, y los límites que se respetan. */
+  pendiente?: PedidoPendiente;
+  restricciones?: string[];
 }
 
 /** Acceso directo: llena el chat y lo envía, lo deja escrito para completar o abre el selector de archivos. */
@@ -146,6 +154,10 @@ export function ChatAsistenteGeneral({
   const [adjuntos, setAdjuntos] = useState<Adjunto[]>([]);
   const [planillas, setPlanillas] = useState<Planilla[]>([]);
   const [aviso, setAviso] = useState<string | null>(null);
+  // 25/12: el botón que abre Jarvis no manda un pedido cortado; si no entra entero, llega este aviso.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("pedido_largo") === "1") setAviso("El pedido no entra entero en un mensaje y no se cortó. Quedó copiado: pegalo acá y mandalo en partes.");
+  }, []);
   // Teléfonos de cada planilla para contar repetidos entre archivos. Nunca salen del navegador.
   const telefonos = useRef(new Map<string, Set<string>>());
   const archivo = useRef<HTMLInputElement>(null);
@@ -410,15 +422,18 @@ export function ChatAsistenteGeneral({
 
   const leyendo = planillas.some((p) => p.estado === "leyendo" || p.estado === "subiendo");
 
-  async function enviar(contenido: string) {
+  const avisoLargo = avisoTextoLargo(texto, MAX_MENSAJE_JARVIS);
+
+  async function enviar(contenido: string, seguir?: PedidoPendiente["seguir"]) {
     {
       const limpio = contenido.trim();
       if ((!limpio && adjuntos.length === 0) || pensando || leyendo) return;
+      if (avisoTextoLargo(limpio, MAX_MENSAJE_JARVIS)) return;
       const enviados = adjuntos;
-      const historial: Mensaje[] = [...mensajes, { rol: "usuario", texto: limpio || "Mirá lo que te adjunto." }];
+      const historial: Mensaje[] = [...mensajes.map((m) => (seguir && m.pendiente ? { ...m, pendiente: undefined } : m)), { rol: "usuario", texto: limpio || "Mirá lo que te adjunto." }];
       setAdjuntos([]);
       setMensajes(historial);
-      setTexto("");
+      setTexto((t) => cajaTrasEnviar(t, contenido));
       setPensando(true);
       try {
         const res = await fetch("/api/asistente/general", {
@@ -429,8 +444,11 @@ export function ChatAsistenteGeneral({
             imagenes: enviados.map((i) => ({ mime: i.mime, datos: i.datos })),
             archivos: resumenesListos(),
             ruta,
+            restricciones: limitesDe(mensajes),
+            ...(seguir ? { seguir } : {}),
             ...(contexto ? { contexto } : {}),
             motor: (interruptorClaude && motorParaEnviar(interruptorClaude)) || { usar: "gemini" },
+            ...(interruptorClaude === "jarvis" ? baratoParaEnviar() : {}),
           }),
         });
         const data = await res.json().catch(() => ({}));
@@ -443,6 +461,7 @@ export function ChatAsistenteGeneral({
           enlaces: data.enlaces ?? [],
           borradores: data.borradores ?? [],
           tarjetas: data.tarjetas ?? [],
+          ...lecturaDePedido(data, limpio),
         };
         setMensajes((m) => {
           setNuevo(m.length);
@@ -464,7 +483,7 @@ export function ChatAsistenteGeneral({
 
   function usarAcceso(a: AccesoAsistente) {
     if (a.accion === "enviar") return void enviar(a.texto);
-    setTexto(a.texto);
+    setTexto((t) => sumarSugerencia(t, a.texto, accesos.map((x) => x.texto)));
     if (a.accion === "archivos") archivo.current?.click();
     else window.setTimeout(() => entrada.current?.focus(), 0);
   }
@@ -517,7 +536,7 @@ export function ChatAsistenteGeneral({
                   <h2 id={`${ids}-titulo`} className={jv ? "jv-nombre" : "text-sm font-semibold text-slate-950"}>
                     {titulo}
                   </h2>
-                  <p className={jv ? "jv-sub" : "truncate text-xs text-slate-600"}>{bajada}</p>
+                  <p title={bajada} className={jv ? "jv-sub" : "truncate text-xs text-slate-600"}>{bajada}</p>
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-1">
@@ -593,6 +612,13 @@ export function ChatAsistenteGeneral({
                       {otras.map((p) =>
                         jv ? <JvConfirmar key={p.id} p={p} alCambiar={(np) => actualizarPropuesta(i, np)} /> : <TarjetaPropuesta key={p.id} p={p} alCambiar={(np) => actualizarPropuesta(i, np)} />
                       )}
+                      {m.pendiente && (
+                        <div className={jv ? "jv-fila-botones" : "mt-2 flex flex-wrap gap-2"}>
+                          <button type="button" disabled={pensando} onClick={() => enviar(m.pendiente!.texto, m.pendiente!.seguir)} className={jv ? "jv-boton" : "inline-flex min-h-[44px] items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800 hover:border-slate-300"}>
+                            Seguir con este pedido
+                          </button>
+                        </div>
+                      )}
                       {(m.enlaces ?? []).length > 0 && (
                         <div className={jv ? "jv-fila-botones" : "mt-2 flex flex-wrap gap-2"}>
                           {m.enlaces!.map((e) => (
@@ -628,6 +654,7 @@ export function ChatAsistenteGeneral({
               }}
             >
               {interruptorClaude ? <InterruptorClaude ambito={interruptorClaude} compacto className="mb-2" ayuda="Responde Claude con las mismas herramientas de Jarvis; su gasto va al tope de Claude." /> : null}
+              {interruptorClaude === "jarvis" ? <InterruptorBarato compacto className="mb-2" /> : null}
               {jv && !ocultarAccesos && accesos.length > 0 && (
                 <div className="jv-sugerencias" role="group" aria-label="Sugerencias rápidas">
                   {accesos.map((a) => (
@@ -677,7 +704,7 @@ export function ChatAsistenteGeneral({
                           PDF
                         </span>
                       )}
-                      <span className="max-w-[10rem] truncate">{a.nombre}</span>
+                      <span title={a.nombre} className="max-w-[10rem] truncate">{a.nombre}</span>
                       <button type="button" onClick={() => setAdjuntos((x) => x.filter((_, j) => j !== k))} className="tactil grid place-items-center rounded-lg text-slate-600 hover:bg-slate-100" aria-label={`Quitar ${a.nombre}`}>
                         <Icono nombre="cerrar" className="h-4 w-4" />
                       </button>
@@ -688,6 +715,12 @@ export function ChatAsistenteGeneral({
               {aviso && (
                 <p role="alert" className="mb-2 text-sm text-red-700">
                   {aviso}
+                </p>
+              )}
+              <LimitesVigentes limites={limitesDe(mensajes)} className={jv ? "jv-nota-chica" : "mb-2 text-xs text-slate-600"} />
+              {avisoLargo && (
+                <p id={`${ids}-largo`} role="status" className="mb-2 text-sm text-red-700">
+                  {avisoLargo}
                 </p>
               )}
               {avisoGuardado && (
@@ -730,9 +763,11 @@ export function ChatAsistenteGeneral({
                     }
                   }}
                   placeholder={placeholder}
+                  aria-invalid={!!avisoLargo}
+                  aria-describedby={avisoLargo ? `${ids}-largo` : undefined}
                   className={jv ? "jv-texto" : "sin-anillo max-h-40 min-h-[2.75rem] flex-1 resize-none border-0 bg-transparent p-1 text-sm text-slate-900 shadow-none focus:ring-0"}
                 />
-                <button type="submit" disabled={pensando || leyendo || (!texto.trim() && adjuntos.length === 0)} className={jv ? "jv-boton jv-boton-redondo jv-boton-acento" : "btn-gold-sm tactil"} aria-label={leyendo ? "Esperá a que terminen de subir las planillas" : "Enviar"}>
+                <button type="submit" disabled={pensando || leyendo || !!avisoLargo || (!texto.trim() && adjuntos.length === 0)} className={jv ? "jv-boton jv-boton-redondo jv-boton-acento" : "btn-gold-sm tactil"} aria-label={leyendo ? "Esperá a que terminen de subir las planillas" : "Enviar"}>
                   <Icono nombre="enviar" className="h-4 w-4" />
                 </button>
               </div>

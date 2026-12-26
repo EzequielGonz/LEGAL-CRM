@@ -91,3 +91,23 @@ export function textoReagendamiento(nombrePresentacion: string): string {
   const quien = nombrePresentacion.trim() || "el equipo";
   return `Hola, soy ${quien}. Hace un rato te escribimos para empezar la revisión de tu consulta y no pudimos seguir. ¿Querés que la retomemos en otro momento? Decime qué día y horario te queda cómodo.`;
 }
+
+/** La detención no se pudo leer (viene sin id): se bloquea ahora, pero no es que la persona esté detenida (25/12). Pura. */
+export const sinVerificar = (bloqueo: { detentionId: string } | null): boolean => !!bloqueo && !bloqueo.detentionId;
+
+export const MOTIVO_ENVIO_CORTADO = "Envío incierto: se cortó mientras salía";
+
+const MENSAJE_DE_CITA: Record<string, string> = {
+  inicio_cita: "el inicio de la cita",
+  reagendamiento: "el mensaje para reagendar",
+  llamada_pregunta: "la pregunta del día de la llamada",
+  recordatorio_dia_antes: "el recordatorio del día anterior",
+  recordatorio_1h: "el recordatorio de una hora antes",
+};
+
+/** Qué tiene que hacer una persona con un mensaje de cita que quedó «a revisar» (25/12). Sin textos técnicos. Pura. */
+export function avisoMensajeDeCita(kind: string, motivo: string | null | undefined): string {
+  const que = MENSAJE_DE_CITA[kind] ?? "un mensaje de la cita";
+  if (/^Envío incierto/.test(motivo ?? "")) return `No se sabe si salió ${que}. Mirá el chat antes de volver a escribirle.`;
+  return `No salió ${que}. ${motivo ? `${motivo.replace(/\.$/, "")}.` : "Escribile desde el chat."}`;
+}

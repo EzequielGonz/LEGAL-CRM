@@ -16,10 +16,20 @@ import { conLimite, JarvisSinTiempoError, PLAZOS_JARVIS, planDeHerramientas, pla
 /** Claude piensa antes de responder: cada llamada puede usar todo lo que queda del total (no solo 15 s). */
 const PLAZOS_CLAUDE = { porLlamadaMs: PLAZOS_JARVIS.totalMs, totalMs: PLAZOS_JARVIS.totalMs, minimoPorVueltaMs: PLAZOS_JARVIS.minimoPorVueltaMs };
 
-function plazo(inicio: number): number {
-  const queda = PLAZOS_CLAUDE.totalMs - Math.max(0, Date.now() - inicio);
+function plazo(inicio: number, totalMs: number): number {
+  const queda = totalMs - Math.max(0, Date.now() - inicio);
   if (queda < PLAZOS_CLAUDE.minimoPorVueltaMs) return 0;
-  return Math.min(PLAZOS_CLAUDE.porLlamadaMs, queda);
+  return Math.min(totalMs, queda);
+}
+
+/** 20/12: `plazoTotalMs` acota la charla cuando Claude entra de respaldo (ya se gastó tiempo con Gemini); `etiqueta` queda en el registro de uso. */
+export interface OpcionesBucleClaude {
+  plazoTotalMs?: number;
+  etiqueta?: string | null;
+  /** 25/12: el uso de cada vuelta, para sumar el gasto del turno en curso y conciliar con el costo real. */
+  alUso?: (uso: Required<UsoClaude>) => void;
+  /** 25/12: antes de cada vuelta nueva, ¿lo gastado en este turno todavía deja seguir? */
+  frenar?: () => Error | null;
 }
 
 export async function bucleConHerramientasClaude(
@@ -28,8 +38,10 @@ export async function bucleConHerramientasClaude(
   declaraciones: unknown[],
   ejecutarUna: (nombre: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>,
   motor: MotorClaude,
-  origen: OrigenGastoClaude = "jarvis"
+  origen: OrigenGastoClaude = "jarvis",
+  opciones: OpcionesBucleClaude = {}
 ): Promise<string> {
+  const totalMs = Math.min(PLAZOS_CLAUDE.totalMs, Math.max(0, opciones.plazoTotalMs ?? PLAZOS_CLAUDE.totalMs));
   const mensajes: MensajeClaude[] = contenidosGeminiAClaude(contents, { imagenes: motor.modelo.imagenes, pdf: motor.modelo.pdf });
   const tools = declaracionesAHerramientas(declaraciones);
   const params = parametrosDeModelo(motor.modelo, motor.esfuerzo, 8_000);
@@ -39,12 +51,14 @@ export async function bucleConHerramientasClaude(
   const anotar = (resultado: "enviado" | "sin_texto" | "error", error?: string | null) =>
     llamadas === 0 && resultado !== "error"
       ? Promise.resolve()
-      : anotarGastoClaude({ origen, modelo: motor.modelo.id, precio: motor.modelo.precio, uso, llamadas, latenciaMs: Date.now() - inicio, resultado, error });
+      : anotarGastoClaude({ origen, modelo: motor.modelo.id, precio: motor.modelo.precio, uso, llamadas, latenciaMs: Date.now() - inicio, resultado, error: error ?? (resultado === "error" ? null : opciones.etiqueta) });
 
   try {
     for (let i = 0; i < 8; i++) {
-      const ms = plazo(inicio);
-      if (ms === 0) throw new JarvisSinTiempoError("total", PLAZOS_CLAUDE.totalMs);
+      const ms = plazo(inicio, totalMs);
+      if (ms === 0) throw new JarvisSinTiempoError("total", totalMs);
+      const sinPlata = i > 0 ? opciones.frenar?.() : null;
+      if (sinPlata) throw sinPlata;
       let r: any;
       try {
         r = await claude().messages.create(
@@ -52,7 +66,7 @@ export async function bucleConHerramientasClaude(
           { timeout: ms, maxRetries: 0 }
         );
       } catch (e) {
-        if (e instanceof Error && /timed? ?out/i.test(e.name + e.message)) throw new JarvisSinTiempoError("total", PLAZOS_CLAUDE.totalMs);
+        if (e instanceof Error && /timed? ?out/i.test(e.name + e.message)) throw new JarvisSinTiempoError("total", totalMs);
         throw new Error(mensajeErrorClaude(e));
       }
       llamadas++;
@@ -61,6 +75,7 @@ export async function bucleConHerramientasClaude(
       uso.salida += u.salida;
       uso.cacheEscritura += u.cacheEscritura;
       uso.cacheLectura += u.cacheLectura;
+      opciones.alUso?.(u);
       if (r.stop_reason === "refusal") {
         await anotar("sin_texto", "refusal");
         return avisoDeCorte("refusal") ?? "";
@@ -74,7 +89,7 @@ export async function bucleConHerramientasClaude(
       // La respuesta completa vuelve al historial tal cual (incluidos los bloques de pensamiento).
       mensajes.push({ role: "assistant", content: r.content });
       const correr = async (b: any): Promise<Record<string, unknown>> => {
-        const limite = plazoParaHerramienta(inicio, Date.now());
+        const limite = plazoParaHerramienta(inicio, Date.now(), totalMs);
         if (limite === 0) return { ...SALIDA_HERRAMIENTA_VENCIDA };
         const VENCIDA = Symbol("vencida");
         try {

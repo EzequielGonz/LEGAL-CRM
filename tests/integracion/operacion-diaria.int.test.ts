@@ -72,9 +72,19 @@ test("A06: la búsqueda del Inbox encuentra un valor que solo está en una colum
   const baseId = sql(`insert into public.imported_bases (area, name, source_label) values ('civil', 'Base de prueba', 'prueba') returning id`).split("\n")[0];
   sql(`insert into public.imported_base_rows (base_id, row_number, raw_data, status, contact_id) values ('${baseId}', 1, '{"Expediente":"EXP-ZZ-4821","Barrio":"Prueba"}', 'creado', '${a.id}')`);
   sql(`insert into public.messages (conversation_id, sender_type, direction, body) values ('${a.conv}', 'prospecto', 'entrante', 'hola')`);
-  const res = await inbox(pedido("http://local/api/inbox?q=EXP-ZZ-4821"));
+  // 21/10 y 13/11: cada perfil busca solo en sus chats y el panel siempre manda cuál es.
+  const res = await inbox(pedido("http://local/api/inbox?perfil=juridico&q=EXP-ZZ-4821"));
   const json: any = await res.json();
   assert.equal(res.status, 200, JSON.stringify(json));
   assert.equal(json.total, 1);
   assert.equal(json.items[0].id, a.conv);
+
+  // El mismo valor, buscado desde otro perfil, no muestra el chat.
+  for (const otro of ["marketing", "agencia_0km", "coberturas_medicas"]) {
+    const ajeno = await inbox(pedido(`http://local/api/inbox?perfil=${otro}&q=EXP-ZZ-4821`));
+    assert.equal(ajeno.status, 200, otro);
+    const cuerpo: any = await ajeno.json();
+    assert.equal(cuerpo.total, 0, otro);
+    assert.deepEqual(cuerpo.items, [], otro);
+  }
 });

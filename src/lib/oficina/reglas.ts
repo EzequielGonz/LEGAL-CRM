@@ -193,6 +193,26 @@ export const ETIQUETA_ETAPA: Record<Etapa, string> = {
   cerrada: "Cerrada",
 };
 
+/** Prefijo con que la empresa de agentes deja sus informes en la Bandeja (salidas.ts, `filaInforme`). */
+export const PREFIJO_INFORME_EMPRESA = "Empresa · ";
+
+/**
+ * ¿Es un informe de la empresa de agentes? (12/12) No espera el OK del dueño: lo vota el comité de auditoría
+ * y lo ejecuta su mano adentro del arnés. El dueño lo lee y, si quiere, lo deshace.
+ */
+export function esInformeDeEmpresa(t: Pick<TareaOficina, "titulo">): boolean {
+  return typeof t.titulo === "string" && t.titulo.startsWith(PREFIJO_INFORME_EMPRESA);
+}
+
+/** Etiqueta de la etapa: lo de la empresa muestra el estado de la auditoría, no «Esperando tu OK». */
+export function etiquetaEtapa(t: Pick<TareaOficina, "titulo">, etapa: Etapa): string {
+  if (esInformeDeEmpresa(t)) {
+    if (etapa === "esperando_ok") return "En auditoría";
+    if (etapa === "aprobada") return "Aprobada por auditoría";
+  }
+  return ETIQUETA_ETAPA[etapa];
+}
+
 export type Repaso = "sin_repasar" | "repasada" | "corregida";
 
 /** Un candidato de la arena tal como se guarda y se muestra (sin datos de personas). */
@@ -457,7 +477,8 @@ export function leerArena(v: unknown): ArenaGuardada | null {
 // --- Repaso, aprobación y avance (27/11) -------------------------------------
 
 /** Lo de Gemini no se aprueba hasta que Claude lo repase (orden del dueño). */
-export function puedeAprobar(t: Pick<TareaOficina, "estado" | "decision" | "ejecutor" | "repaso">): { ok: true } | { ok: false; motivo: string } {
+export function puedeAprobar(t: Pick<TareaOficina, "estado" | "decision" | "ejecutor" | "repaso"> & { titulo?: string }): { ok: true } | { ok: false; motivo: string } {
+  if (typeof t.titulo === "string" && esInformeDeEmpresa({ titulo: t.titulo })) return { ok: false, motivo: "Es un informe de la empresa: lo aprueba el comité de auditoría. Si no te gusta, deshacelo." };
   if (t.estado !== "lista" || t.decision === "aprobada") return { ok: false, motivo: "Esta tarea no está esperando tu OK." };
   if (t.ejecutor === "gemini" && (t.repaso === "sin_repasar" || t.repaso === null)) return { ok: false, motivo: "Falta el repaso de Claude: lo hizo Gemini y todavía nadie lo revisó." };
   return { ok: true };

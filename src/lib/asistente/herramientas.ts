@@ -263,6 +263,7 @@ export const DECLARACIONES = [
         por_que: { type: "string", description: "Por qué conviene el cambio (lo que pidió o lo que se vio)" },
         archivos: { type: "array", items: { type: "string" }, description: "Archivos del repo que probablemente toca (rutas como src/app/…); si no sabés, dejalo vacío" },
         como_se_comprueba: { type: "string", description: "Cómo se ve que quedó bien hecho" },
+        no_tocar: { type: "array", items: { type: "string" }, description: "Lo que pidió dejar afuera o no hacer («no publicar», «no toques X»), con sus palabras" },
       },
       required: ["que_cambiar", "por_que"],
     },

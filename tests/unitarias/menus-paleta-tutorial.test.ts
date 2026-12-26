@@ -1,8 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   agruparResultados,
+  cambioDeAncla,
   debeBuscarEnServidor,
+  destinoDeResultado,
   enlaceCampana,
   enlaceChat,
   esAtajoBuscar,
@@ -47,7 +50,49 @@ test("paleta: pantallas y acciones son las del perfil activo, nunca las de otro"
   }
   // Fuera de un perfil: solo lo general, sin Jarvis del perfil ni Bandeja.
   const general = itemsLocales(null);
-  assert.ok(general.every((i) => i.tipo === "accion" || ["/cerebro", "/cerebro#mapa", "/claude", "/claude-code", "https://claude.ai/code", "/oficina", "/asistente", "/perfiles"].includes(i.href ?? "")));
+  assert.ok(general.length > 0, "hay algo general (con la lista vacía, lo de abajo da bien igual)");
+  assert.ok(general.every((i) => i.tipo === "accion" || ["/perfiles#central", "/cerebro", "/cerebro#mapa", "/claude", "/claude-code", "https://claude.ai/code", "/oficina", "/asistente", "/perfiles"].includes(i.href ?? "")));
+});
+
+// 24/12 (NAV-5): Ctrl+K usa los nombres y el orden del menú a medida; lo oculto se sigue encontrando.
+test("paleta: respeta el menú a medida del perfil y lo oculto sigue apareciendo, al final", () => {
+  const fabrica = itemsLocales("marketing");
+  const menu = { secciones: { conversaciones: { nombre: "Charlas", pestanas: { Activos: "En curso" } }, captacion: { oculta: true } }, orden: ["contactos", "inicio"] };
+  const items = itemsLocales("marketing", false, "oscuro", menu);
+  const chats = fabrica.find((i) => i.titulo === "Chats")!;
+  assert.equal(items.find((i) => i.id === chats.id)?.titulo, "Charlas");
+  assert.ok(items.some((i) => i.titulo === "Charlas · En curso"));
+  assert.ok(filtrarLocales(items, "chats").some((i) => i.id === chats.id), "por el nombre de antes también aparece");
+  const campanas = fabrica.find((i) => i.titulo === "Campañas")!;
+  const oculta = items.find((i) => i.id === campanas.id);
+  assert.equal(oculta?.href, campanas.href, "lo oculto se sigue encontrando");
+  assert.equal(oculta?.detalle, "Oculta en el menú");
+  const pos = (titulo: string) => items.findIndex((i) => i.titulo === titulo);
+  assert.ok(pos("Contactos") < pos("Hoy"), "orden a medida");
+  assert.ok(pos("Campañas") > pos("Ajustes"), "lo oculto, después de lo visible");
+  assert.deepEqual(items.map((i) => i.id).sort(), fabrica.map((i) => i.id).sort(), "mismas pantallas que de fábrica");
+  assert.deepEqual(itemsLocales("marketing", false, "oscuro", null), fabrica, "sin menú a medida, el de fábrica");
+});
+
+test("paleta: el marco del perfil le pasa su menú a medida a la búsqueda", () => {
+  assert.match(readFileSync("src/components/perfiles/marco-perfil.tsx", "utf8"), /data-menu=\{menu \? JSON\.stringify\(menu\) : undefined\}/);
+  const paleta = readFileSync("src/components/ayuda/paleta-busqueda.tsx", "utf8");
+  assert.match(paleta, /itemsLocales\(slug, tutorial, modoColor, menu\)/);
+  assert.match(paleta, /destinoDeResultado\(r, window\.location\.pathname \+ window\.location\.search\)/);
+});
+
+// 24/12 (NAV-6): abrir una persona o un chat desde Ctrl+K guarda de dónde se vino.
+test("paleta: contactos, chats y campañas llevan la vuelta con sus filtros; las pantallas van igual que siempre", () => {
+  const aqui = "/resultados?perfil=juridico&dias=30";
+  const r = (tipo: "contacto" | "chat" | "campana" | "pantalla", href: string) => ({ id: "x", tipo, titulo: "X", href });
+  assert.equal(destinoDeResultado(r("contacto", "/prospectos/c1"), aqui), `/prospectos/c1?volver=${encodeURIComponent(aqui)}`);
+  assert.equal(destinoDeResultado(r("chat", "/inbox/v1"), aqui), `/inbox/v1?volver=${encodeURIComponent(aqui)}`);
+  assert.equal(destinoDeResultado(r("campana", "/campanas/k1"), aqui), `/campanas/k1?volver=${encodeURIComponent(aqui)}`);
+  // Las pantallas no son un detalle.
+  assert.equal(destinoDeResultado(r("pantalla", "/cerebro#mapa"), aqui), "/cerebro#mapa");
+  // Elegir lo que ya está abierto no arma una vuelta a sí misma: conserva la que tenía.
+  const abierta = "/prospectos/c1?volver=%2Fresultados";
+  assert.equal(destinoDeResultado(r("contacto", "/prospectos/c1"), abierta), abierta);
 });
 
 test("paleta: filtra lo local y ordena por coincidencia", () => {
@@ -136,6 +181,28 @@ test("paleta: Ctrl+K y Cmd+K abren; con Alt o Mayúsculas no", () => {
   assert.equal(esAtajoBuscar(e({ ctrlKey: true, shiftKey: true })), false);
   assert.equal(esAtajoBuscar(e({ ctrlKey: true, altKey: true })), false);
   assert.equal(esAtajoBuscar(e({})), false);
+});
+
+// 19/12 (revisión): router.push no avisa «hashchange» si solo cambia el ancla; ese salto lo hace la paleta.
+test("paleta: en la misma página, un cambio de solo el ancla se salta a mano; lo demás va por router.push", () => {
+  const base = "https://panel.example";
+  // Ya en /perfiles: «Centro de trabajo» cambia solo el ancla.
+  assert.equal(cambioDeAncla("/perfiles#central", `${base}/perfiles`), "/perfiles#central");
+  // Desde «Con IA», «Cambiar de perfil» saca el ancla (vuelve a «Mi trabajo»), y entre vistas también.
+  assert.equal(cambioDeAncla("/perfiles", `${base}/perfiles#central`), "/perfiles");
+  assert.equal(cambioDeAncla("/perfiles#empresa", `${base}/perfiles#central`), "/perfiles#empresa");
+  assert.equal(cambioDeAncla("/cerebro#mapa", `${base}/cerebro`), "/cerebro#mapa");
+  // La misma dirección, otra página, otra consulta u otro sitio: router.push de siempre.
+  assert.equal(cambioDeAncla("/perfiles#central", `${base}/perfiles#central`), null);
+  assert.equal(cambioDeAncla("/perfiles", `${base}/perfiles`), null);
+  assert.equal(cambioDeAncla("/perfiles#central", `${base}/cerebro`), null);
+  assert.equal(cambioDeAncla("/perfiles#central", `${base}/perfiles?next=%2Fcerebro`), null);
+  assert.equal(cambioDeAncla("https://otro.example/perfiles#central", `${base}/perfiles`), null);
+  assert.equal(cambioDeAncla("/perfiles#central", "no es una dirección"), null);
+  // Cada pantalla general con ancla, elegida desde su propia página, se salta a mano.
+  const conAncla = itemsLocales(null).filter((i) => i.href?.includes("#"));
+  assert.deepEqual(conAncla.map((r) => r.href), ["/perfiles#central", "/cerebro#mapa"]);
+  for (const r of conAncla) assert.equal(cambioDeAncla(r.href!, `${base}${r.href!.split("#")[0]}`), r.href, r.id);
 });
 
 // ——— Modo tutorial ———

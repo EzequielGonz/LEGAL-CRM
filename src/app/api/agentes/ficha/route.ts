@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
 import { guardarFichaNegocio } from "@/lib/agentes/ficha-negocio";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("cambiar la ficha del negocio");
+  if (freno) return freno;
   const body = await request.json().catch(() => null);
   const perfil = perfilDe(body?.perfil);
   if (!perfil) return NextResponse.json({ error: "Perfil no válido" }, { status: 400 });

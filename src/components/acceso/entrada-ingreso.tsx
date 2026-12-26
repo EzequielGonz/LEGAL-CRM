@@ -15,21 +15,26 @@ import { useEntradaUnaVez } from "@/components/acceso/usar-entrada";
  * Son formas abstractas del panel, decorativas (aria-hidden). Mostrar las marcas queda a decisión
  * del dueño (pendiente en docs/plan-0512/diseno.md). Sin sessionStorage no se anima (lo marca
  * SCRIPT_ENTRADA antes de pintar; ver useEntradaUnaVez).
+ *
+ * `enEscena`: cuando Lit Room ya se ve, estos mismos elementos quedan sin decoración. No se cambian por
+ * otros para que el campo del PIN sea siempre el mismo y no pierda el foco ni lo escrito.
  */
-export function EntradaIngreso({ children }: { children: React.ReactNode }) {
+export function EntradaIngreso({ enEscena = false, children }: { enEscena?: boolean; children: React.ReactNode }) {
   useEntradaUnaVez(CLAVE_ENTRADA, ATRIBUTO_ENTRADA);
 
+  const estilo = variablesEntrada() as React.CSSProperties;
+
   return (
-    <main data-tema="neutro" className="lampara-escena entrada-ingreso" style={variablesEntrada() as React.CSSProperties}>
-      <div className="entrada-contenido">
-        <ul className="entrada-placas" aria-hidden="true">
+    <main data-tema={enEscena ? undefined : "neutro"} className={enEscena ? undefined : "lampara-escena entrada-ingreso"} style={estilo}>
+      <div className={enEscena ? undefined : "entrada-contenido"}>
+        {!enEscena && <ul className="entrada-placas" aria-hidden="true">
           {Array.from({ length: PLACAS_ENTRADA }, (_, i) => (
             <li key={i} className={`entrada-placa entrada-placa--${i + 1}`} style={{ ["--i" as string]: i } as React.CSSProperties}>
               <span className="entrada-placa__forma" />
             </li>
           ))}
-        </ul>
-        <div className="lampara-tarjeta entrada-tarjeta">{children}</div>
+        </ul>}
+        <div className={enEscena ? undefined : "lampara-tarjeta entrada-tarjeta"}>{children}</div>
       </div>
     </main>
   );

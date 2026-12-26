@@ -1,0 +1,7 @@
+/* Archivado el 12/12 (consolidación de estilos del panel): reglas de retoque.css cuyos selectores
+   usan clases que ya no aparecen en ningún componente (src/). Motivo: código muerto que sumaba capas.
+   Si alguna hace falta, se copia de vuelta a la hoja original. */
+
+.vv-vidrio__panel .vv-vidrio__nota { color: rgb(255 255 255 / 0.9); }
+
+.vv-vidrio__panel .vv-vidrio__chico { color: rgb(255 255 255 / 0.95); }

@@ -16,6 +16,7 @@ export interface CifraProps {
   detalle?: string;
   /** Cuenta de 0 al valor una sola vez al entrar en pantalla. */
   animar?: boolean;
+  /** Cuánto dura la cuenta. 20/12: 300 ms por defecto, el tope de la guía (antes 900). */
   duracionMs?: number;
   retrasoMs?: number;
   className?: string;
@@ -25,7 +26,7 @@ export interface CifraProps {
  * Cifra grande con número tabular. Todo son <span> (válido dentro de <p>). El número real está
  * siempre en el HTML; la cuenta se dibuja con ::after desde `data-cuenta`, sin tocar texto de React.
  */
-export function Cifra({ valor, tamano = "l", sufijo, etiqueta, detalle, animar = true, duracionMs = 900, retrasoMs = 0, className }: CifraProps) {
+export function Cifra({ valor, tamano = "l", sufijo, etiqueta, detalle, animar = true, duracionMs = 300, retrasoMs = 0, className }: CifraProps) {
   const ref = useRef<HTMLSpanElement>(null);
   useConteo(ref, valor, animar, duracionMs, retrasoMs);
   return (

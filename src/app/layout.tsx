@@ -1,30 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import { Inter_Tight, Playfair_Display } from "next/font/google";
-import "./globals.css";
-import "./panel.css";
-import "./controles.css";
-import "./marca.css";
-import "./renovacion.css";
-import "./afinado.css";
-import "./tema-premium.css";
-import "./tema-premium-ajustes.css";
-import "./vidrio.css";
-import "./accesible.css";
-import "./diseno.css";
-import "./premium.css";
-import "./panel-premium.css";
-import "./motion.css";
-// Vuelta 6: los elementos marcados del video (bento de colores, vidrio, neumorfismo, mesh, parallax, carteles). Va última.
-import "./vivo.css";
-// 10/12 · retoque visual (plan C): cajas sin pastel, tarjetas de perfil, contrastes AA y entrada 3D. Va última.
-import "./retoque.css";
-// 11/12 tarde · estilo del 22/11 reversionado (anillo dorado, medallón y «Qué significa»). Va después de retoque.
-import "./estilo-2211.css";
+// 20/12: una sola hoja global (orden 34, «una sola capa»; plan rector 1.10 a 1.13). Las 12 hojas que se apilaban
+// acá quedaron fundidas en panel-base.css, en el mismo orden de cascada; las originales están en docs/archivo-css/.
+import "./panel-base.css";
 import { Suspense } from "react";
 import { SCRIPT_MODO } from "@/lib/modo";
 import { SCRIPT_PRIMERA_ENTRADA } from "@/lib/primera-carga";
 import { RecordarPerfil } from "@/components/perfiles/recordar-perfil";
 import { AyudaGlobal } from "@/components/ayuda/ayuda-global";
+import { MarcaEntorno } from "@/components/ui/marca-entorno";
 
 // Fuentes autoalojadas por Next (16/10). 10/12 · retoque visual (plan C): de cinco familias a las
 // dos de siempre. Inter Tight (variable, todos los pesos) para toda la operación y Playfair Display
@@ -41,7 +25,7 @@ const FUENTES_UNIFICADAS = {
   "--font-cartel": "var(--font-serif)",
 } as React.CSSProperties;
 
-// 22/11: la fundación premium (premium.css) usa estas mismas fuentes del panel: el dueño pidió mantener
+// 22/11: la fundación premium (sección 08 de panel-base.css, antes premium.css) usa estas mismas fuentes del panel: el dueño pidió mantener
 // la estética clásica, así que no se cargan fuentes nuevas.
 
 export const viewport: Viewport = {
@@ -88,6 +72,8 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: SCRIPT_PRIMERA_ENTRADA }} />
       </head>
       <body className="antialiased">
+        {/* 25/12 (etapa 0B): solo en la preview o en un ensayo; en producción no agrega nada. */}
+        <MarcaEntorno />
         {children}
         {/* 4/12: recuerda el perfil de la pantalla que se está mostrando (no el de una precarga). */}
         <Suspense fallback={null}>

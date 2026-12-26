@@ -268,7 +268,7 @@ export function respuestaAgente(a: AgenteChat, p: Pregunta): string {
     if (a.estado === "en_cola") return "Todavía no empecé: está en cola.";
     return "No tengo nada pendiente.";
   }
-  if (a.estado === "listo") return "Que lo revises en «Para tu OK». Después, lo que me pidas.";
+  if (a.estado === "listo") return "Que se revise: si necesita tu decisión, está en «Para tu OK». Después, lo que me pidas.";
   if (a.estado === "trabajando") return "Terminar esto, pasarlo al Cerebro y esperar lo próximo.";
   return `Lo que me dejes. Escribime abajo y lo mando a la mesa de entrada de ${sector}.`;
 }
@@ -285,11 +285,18 @@ export function pedidoParaAgente(area: Area, nombre: string, texto: string): str
   return pedidoParaSector(area, `(para ${nombre}) ${limpio}`);
 }
 
-/** Enlace a Jarvis con el pedido precargado (no se envía solo). */
-export function enlaceJarvis(area: Area, nombre: string, texto: string): string {
+/** Lo que entra en la caja «Pedile algo» de un agente. */
+export const MAX_PEDIDO_AGENTE = 2000;
+
+/** Pedido para revisar en Jarvis. La restricción va primera y nada se corta (24/12). */
+export function pedidoParaJarvis(area: Area, nombre: string, texto: string): string {
   const base = texto.trim() || `Contame qué está haciendo ${nombre} de ${SECTORES[area].titulo}`;
-  const pedido = `${base} (${nombre} · ${SECTORES[area].titulo}). No ejecutes nada hasta que yo te lo confirme.`;
-  return `/asistente?pedido=${encodeURIComponent(pedido.slice(0, 600))}`;
+  return `No ejecutes nada hasta que yo te lo confirme. ${base} (${nombre} · ${SECTORES[area].titulo}).`;
+}
+
+/** Enlace al Jarvis de los cuatro perfiles con el pedido precargado (no se envía solo). Un agente con rubro va al de su negocio con `prepararBorrador`. */
+export function enlaceJarvis(area: Area, nombre: string, texto: string): string {
+  return `/asistente?pedido=${encodeURIComponent(pedidoParaJarvis(area, nombre, texto))}`;
 }
 
 /** Iniciales para el avatar redondo del agente. */

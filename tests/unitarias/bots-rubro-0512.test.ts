@@ -115,6 +115,7 @@ test("los casos semanales salen anonimizados, sin repetidos y sin ids reales", (
   assert.equal(casos.length, 2);
   assert.equal(descartadas, 2);
   assert.deepEqual(casos.map((c) => c.id), ["S1", "S2"]);
+  assert.deepEqual(casos.map((c) => c.mensajes.length), [2, 1], "sin mensajes, lo de abajo no comprobaría nada");
   for (const c of casos) for (const m of c.mensajes) {
     assert.ok(!/Lucía|4444|3333/.test(m), m);
     assert.ok(!quedanDatos(m));
@@ -217,7 +218,8 @@ test("tablero: las charlas de la semana suman las dos versiones y las tasas se p
 });
 
 test("Bot IA: cada perfil tiene su dirección y las páginas viejas redirigen a sus pestañas", () => {
-  assert.equal(enlaceBotIa("juridico", "biblioteca"), "/agentes?pestana=biblioteca");
+  assert.equal(enlaceBotIa("juridico", "biblioteca"), "/agentes?perfil=juridico&pestana=biblioteca");
+  assert.equal(enlaceBotIa("juridico"), "/agentes?perfil=juridico");
   assert.equal(enlaceBotIa("marketing", "comparar"), "/panel/marketing/agentes?pestana=comparar");
   assert.equal(enlaceBotIa("agencia_0km"), "/panel/agencia_0km/agentes");
   const { readFileSync } = require("node:fs") as typeof import("node:fs");
@@ -230,11 +232,23 @@ test("Bot IA: cada perfil tiene su dirección y las páginas viejas redirigen a 
 
 test("toda ruta de /api/agentes pide el perfil (salvo ajuste, que es de mantenimiento)", () => {
   const { readFileSync, readdirSync } = require("node:fs") as typeof import("node:fs");
-  const dirs = readdirSync("src/app/api/agentes", { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
-  for (const d of dirs) {
-    if (d === "ajuste") continue;
-    let codigo = "";
-    try { codigo = readFileSync(`src/app/api/agentes/${d}/route.ts`, "utf8"); } catch { continue; }
-    assert.match(codigo, /soloDelPerfil|perfilDe\(|body\.perfil in RUBRO_IDS|perfil in RUBRO_IDS/, `la ruta ${d} tiene que comprobar el perfil`);
+  // Recursivo: las rutas anidadas (`informes/[id]/aplicar`) antes no se miraban.
+  const rutas = readdirSync("src/app/api/agentes", { recursive: true, encoding: "utf8" }).map((r) => r.replace(/\\/g, "/")).filter((r) => r.endsWith("/route.ts"));
+  assert.ok(rutas.includes("informes/[id]/aplicar/route.ts") && rutas.includes("roles/route.ts"), rutas.join(", "));
+  for (const r of rutas) {
+    if (r === "ajuste/route.ts") continue;
+    // Sin imports ni comentarios: importar `soloDelPerfil` no es comprobar el perfil.
+    const codigo = readFileSync(`src/app/api/agentes/${r}`, "utf8")
+      .replace(/^import [\s\S]*?;$|^\s*(\/\/|\/\*|\*).*$/gm, "")
+      // Tener definida `perfilDe` tampoco es usarla.
+      .replace(/function perfilDe\([\s\S]*?\n\}/g, "");
+    if (r === "entrenamiento/latido/route.ts") {
+      // Lo llama solo el latido, sin persona ni perfil: se comprueba que exija su clave.
+      // El control de sesión no la cubre: tiene que cortar con 401 si no trae la clave, y no abrir otros métodos.
+      assert.match(codigo, /if \(!autorizadoPorLatido\(request\)\) return NextResponse\.json\([^;]*status: 401/, r);
+      assert.deepEqual(codigo.match(/export (async )?(function|const) \w+/g)?.filter((x) => /\b(GET|POST|PUT|PATCH|DELETE)\b/.test(x)), ["export async function POST"], r);
+      continue;
+    }
+    assert.match(codigo, /soloDelPerfil\(|esSlugPerfil\(|perfilDe\(|body\.perfil in RUBRO_IDS|perfil in RUBRO_IDS/, `la ruta ${r} tiene que comprobar el perfil`);
   }
 });

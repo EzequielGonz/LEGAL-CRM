@@ -1,9 +1,11 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { fechaHoraAR } from "@/lib/fecha-ar";
 import { motivoPausaLegible } from "@/lib/textos/pantalla";
+import { limpiarPin, pinValido } from "@/components/acceso/usar-ingreso-pin";
 
 /**
  * Pausa general (pregunta 38). Cambiarla es una decisión expresa: pide el
@@ -57,10 +59,10 @@ export function PauseControl({
   }
 
   const row = (title: string, paused: boolean, detail: string, toggle: { ai_replies_paused?: boolean; outbound_automations_paused?: boolean; label: string }) => (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-3">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--e-borde)] p-3">
       <div>
-        <p className="text-sm font-medium text-slate-800">{title}</p>
-        <p className="text-xs text-slate-500">{detail}</p>
+        <p className="text-sm font-medium text-[var(--e-texto)]">{title}</p>
+        <p className="text-xs text-[var(--e-texto-3)]">{detail}</p>
       </div>
       <div className="flex items-center gap-2">
         <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${paused ? "bg-amber-50 text-amber-800" : "bg-green-50 text-green-700"}`}>
@@ -72,7 +74,7 @@ export function PauseControl({
             setTarget(toggle);
             setMsg(null);
           }}
-          className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          className={clasesBoton("secundario", "sm")}
         >
           {paused ? "Reanudar…" : "Pausar…"}
         </button>
@@ -112,27 +114,27 @@ export function PauseControl({
       )}
 
       {target && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-3">
-          <label htmlFor="pin-pausa" className="text-sm text-slate-700">Confirmá con el PIN:</label>
+        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-[var(--e-superficie-2)] p-3">
+          <label htmlFor="pin-pausa" className="text-sm text-[var(--e-texto-2)]">Confirmá con el PIN:</label>
           <input
             id="pin-pausa"
             autoComplete="off"
             type="password"
             inputMode="numeric"
-            maxLength={6}
+            maxLength={8}
             value={pin}
-            onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
-            className="w-28 rounded-lg border border-slate-300 px-3 py-1.5 text-center font-mono text-sm tracking-widest outline-none focus-gold"
+            onChange={(e) => setPin(limpiarPin(e.target.value))}
+            className="w-28 rounded-lg border border-[var(--e-control)] px-3 py-1.5 text-center font-mono text-sm tracking-widest focus-gold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
           />
-          <button type="button" onClick={aplicar} disabled={busy || pin.length !== 6} className="btn-gold px-3 py-1.5 text-xs">
+          <button type="button" onClick={aplicar} disabled={busy || !pinValido(pin)} aria-busy={busy} className={clasesBoton("peligro")}>
             {busy ? "Aplicando..." : "Confirmar"}
           </button>
-          <button type="button" onClick={() => setTarget(null)} className="text-xs text-slate-500 hover:underline">
+          <button type="button" onClick={() => setTarget(null)} className={clasesBoton("fantasma")}>
             Cancelar
           </button>
         </div>
       )}
-      <p role="status" className={`text-sm ${msg?.ok ? "text-green-700" : "font-medium text-red-700"}`}>{msg?.text ?? ""}</p>
+      <p role="status" className={`text-sm ${msg?.ok ? "text-green-700" : "font-medium text-[var(--e-error)]"}`}>{msg?.text ?? ""}</p>
     </div>
   );
 }

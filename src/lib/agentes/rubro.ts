@@ -38,7 +38,10 @@ export function areaPrincipal(perfil: RubroSlug): string {
 
 /** Dirección de «Bot IA» del perfil, con la pestaña elegida (Jurídico vive en /agentes). */
 export function enlaceBotIa(perfil: RubroSlug, pestana?: string | null): string {
-  const base = perfil === "juridico" ? "/agentes" : `/panel/${perfil}/agentes`;
+  // 12/12 (VITA-10): las pantallas de la raíz son de Jurídico y necesitan ?perfil=juridico para que el perfil
+  // activo coincida (perfil-ruta.ts); sin él, una redirección podía dejar activo otro rubro.
+  if (perfil === "juridico") return `/agentes?perfil=juridico${pestana ? `&pestana=${encodeURIComponent(pestana)}` : ""}`;
+  const base = `/panel/${perfil}/agentes`;
   return pestana ? `${base}?pestana=${encodeURIComponent(pestana)}` : base;
 }
 

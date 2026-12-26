@@ -1,0 +1,36 @@
+/* Archivado el 12/12 (consolidación de estilos del panel): reglas de renovacion.css cuyos selectores
+   usan clases que ya no aparecen en ningún componente (src/). Motivo: código muerto que sumaba capas.
+   Si alguna hace falta, se copia de vuelta a la hoja original. */
+
+.encabezado-icono {
+  background: rgb(var(--c-slate-100));
+  color: rgb(var(--c-gold-700));
+  box-shadow: none;
+}
+
+.menu-velo {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: rgb(15 23 42 / 0.35);
+  animation: velo-entra 0.2s ease-out both;
+}
+
+.tarjeta-grupo {
+  min-height: 6.5rem;
+}
+
+.tarjeta-grupo[aria-current="page"] {
+  box-shadow: 0 0 0 2px rgb(var(--c-gold-500)), 0 12px 28px -16px rgb(var(--c-gold-700) / 0.45) !important;
+}
+
+.perfil-pc-logo {
+  box-shadow: 0 10px 22px -14px rgb(0 0 0 / 0.7);
+}
+
+/* Archivado el 19/12 desde src/app/renovacion.css (revisión de diseño) · diseño verificado #11: pesaba 0,5,1 y pisaba
+   el foco propio de los componentes. En /resumen el aro blanco de las tarjetas oscuras pasaba a #805b15 sobre #16181d
+   (2,9:1, no llega a 3:1). Sin esta regla el anillo vuelve a --m-foco de motion.css, como estaba antes del 19/12. */
+html[data-modo="claro"] :is(.marco-panel, .sala-perfil, .cl-pagina) :is(a, button, [role="button"], summary, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline-color: var(--e-aro-fuerte);
+}

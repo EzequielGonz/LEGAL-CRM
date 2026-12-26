@@ -16,7 +16,7 @@ import { estadoEdificioDesdeMotor } from "@/lib/oficina/edificio-motor";
 import dynamic from "next/dynamic";
 import { Component, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { Area, TareaOficina } from "@/lib/oficina/reglas";
-import { actividadReciente, entregasParaOk } from "@/lib/oficina/panel";
+import { actividadReciente, rotuloParaTuOk, separarParaTuOk } from "@/lib/oficina/panel";
 import {
   COLOR_ESTADO_AGENTE,
   ETIQUETA_ESTADO_AGENTE,
@@ -35,6 +35,8 @@ import {
 } from "@/lib/oficina/edificio-datos";
 import { movimientoDeTecla, numeroPiso, ordenPisos, siguientePiso } from "@/lib/oficina/edificio-pisos";
 import { cargarConReintento, clasificarGPU, elegirModoInicial, type CalidadEscena } from "@/lib/oficina/capacidad";
+import { SUGERENCIAS, enlaceJarvis, type Pregunta } from "@/lib/oficina/recorrido";
+import { canalDelEdificio, respuestaDelEdificio } from "@/lib/oficina/chat-edificio";
 
 export interface ResultadoEnvio {
   ok: boolean;
@@ -126,9 +128,15 @@ export function EdificioOficina({
   );
   const pisos = useMemo(() => ordenPisos(empresa.pisos), [empresa.pisos]);
   const total = pisos.length;
-  const entregas = useMemo(() => entregasParaOk(tareas), [tareas]);
+  // Auditoría de Codex (12/12) y su revisión (19/12): «Para tu OK» cuenta solo lo que espera al dueño.
+  // Los informes de la empresa («Empresa · …») los aprueba su comité y van aparte, como en la Torre.
+  const ok = useMemo(() => separarParaTuOk(tareas), [tareas]);
+  const entregas = ok.propias;
+  const informes = ok.informes;
+  const rotuloOk = rotuloParaTuOk(entregas.length);
   const enMarcha = useMemo(() => tareas.filter((t) => t.estado === "en_curso"), [tareas]);
   const actividad = useMemo(() => actividadReciente(tareas, 6), [tareas]);
+  const canal = useMemo(() => canalDelEdificio(tareas, empresa, 5), [tareas, empresa]);
 
   const inicial = sector ? pisos.findIndex((p) => p.id === pisoDeArea(sector)) : -1;
   const [piso, setPiso] = useState<number | null>(inicial >= 0 ? inicial : null);
@@ -256,7 +264,7 @@ export function EdificioOficina({
             <span className="ed-fila-txt">
               <strong>Vista general</strong>
               <small>
-                {resumenTotal.total} agentes, {empresa.paraTuOk} {empresa.paraTuOk === 1 ? "carpeta" : "carpetas"} para tu OK
+                {resumenTotal.total} agentes, {rotuloOk.resumen}
               </small>
             </span>
           </button>
@@ -366,7 +374,8 @@ export function EdificioOficina({
         <aside className="ed-lateral" aria-label="Entregas y tareas">
           <section className="ed-bloque ed-bloque--ok" aria-labelledby={`${idTitulo}-ok`}>
             <h3 id={`${idTitulo}-ok`} className="ed-h3">
-              Para tu OK <span className="ed-cuenta">{entregas.length}</span>
+              {rotuloOk.titulo}
+              {rotuloOk.cuenta !== null && <span className="ed-cuenta">{rotuloOk.cuenta}</span>}
             </h3>
             {entregas.length ? (
               <>
@@ -374,7 +383,12 @@ export function EdificioOficina({
                 {entregas.length > 4 && <p className="ed-nota">Y {entregas.length - 4} más en el tablero de abajo.</p>}
               </>
             ) : (
-              <p className="ed-vacio">Nada espera tu OK ahora.</p>
+              <p className="ed-vacio">Lo de la empresa lo aprueba su comité de auditoría. Si algo necesita tu decisión, aparece acá.</p>
+            )}
+            {informes.length > 0 && (
+              <p className="ed-nota">
+                {informes.length === 1 ? "1 informe de la empresa está" : `${informes.length} informes de la empresa están`} en auditoría: los aprueba el comité, no hace falta tu OK. Los ves en el tablero de abajo.
+              </p>
             )}
           </section>
           <section className="ed-bloque" aria-labelledby={`${idTitulo}-marcha`}>
@@ -407,6 +421,27 @@ export function EdificioOficina({
               </ol>
             ) : (
               <p className="ed-vacio">Todavía no hay movimiento.</p>
+            )}
+          </section>
+          {/* Canal del equipo (vuelve de la Oficina caminable): quién dejó qué, con los pasos reales de las tareas. */}
+          <section className="ed-bloque" aria-labelledby={`${idTitulo}-canal`}>
+            <h3 id={`${idTitulo}-canal`} className="ed-h3">
+              Canal del equipo
+            </h3>
+            {canal.length ? (
+              <ol className="ed-canal">
+                {canal.map((m) => (
+                  <li key={m.id}>
+                    <span className="ed-canal-quien">
+                      <strong>{m.quien}</strong>
+                      {m.at ? <time dateTime={m.at}>{hace(m.at)}</time> : <small>ahora</small>}
+                    </span>
+                    <p>{m.texto}</p>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="ed-vacio">Nadie habló todavía. Cuando un agente deja su parte, aparece acá.</p>
             )}
           </section>
         </aside>
@@ -564,7 +599,9 @@ function FilaAgente({ a, sel, alElegir, alMandar }: { a: AgenteEmpresa; sel: boo
   const [texto, setTexto] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [respuesta, setRespuesta] = useState<ResultadoEnvio | null>(null);
+  const [pregunta, setPregunta] = useState<Pregunta | null>(null);
   const idForm = useId();
+  const respuestaRapida = pregunta ? respuestaDelEdificio(a, pregunta) : null;
 
   async function mandar(e: FormEvent) {
     e.preventDefault();
@@ -600,23 +637,49 @@ function FilaAgente({ a, sel, alElegir, alMandar }: { a: AgenteEmpresa; sel: boo
           )}
         </div>
         {abierto && a.area && (
-          <form id={idForm} className="ed-pedido" onSubmit={mandar}>
-            <label>
-              <span className="sr-only">Pedido para {a.nombre}</span>
-              <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={2} maxLength={1000} placeholder={`Qué necesitás de ${a.nombre}`} />
-            </label>
-            <div className="ed-pedido-acciones">
-              <button type="submit" className="cz-btn of3-neu" disabled={enviando || !texto.trim()}>
-                {enviando ? "Mandando…" : "Mandar"}
-              </button>
-              <small>Va a la mesa de entrada como tarea de su piso. Nada se publica sin tu OK.</small>
+          <div id={idForm} className="ed-charla">
+            {/* Preguntas rápidas (vuelven de la Oficina caminable): contesta con lo que el panel ya sabe, sin gastar IA. */}
+            <div className="ed-sugerencias" role="group" aria-label={`Preguntas rápidas para ${a.nombre}`}>
+              {SUGERENCIAS.map((s) => (
+                <button key={s.id} type="button" className="ed-sugerencia" aria-pressed={pregunta === s.id} onClick={() => setPregunta(s.id)}>
+                  {s.texto}
+                </button>
+              ))}
             </div>
-            {respuesta && (
-              <p className={respuesta.ok ? "cz-ok" : "cz-err"} role="status">
-                {respuesta.texto}
+            {respuestaRapida && (
+              <p className="ed-respuesta" role="status">
+                <strong>{a.nombre}:</strong> {respuestaRapida}
               </p>
             )}
-          </form>
+            <form className="ed-pedido" onSubmit={mandar}>
+              <label>
+                <span className="sr-only">Pedido para {a.nombre}</span>
+                <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={2} maxLength={1000} placeholder={`Qué necesitás de ${a.nombre}`} />
+              </label>
+              <div className="ed-pedido-acciones">
+                <button type="submit" className="cz-btn of3-neu" disabled={enviando || !texto.trim()}>
+                  {enviando ? "Mandando…" : "Mandar"}
+                </button>
+                <a className="ed-enlace" href={enlaceJarvis(a.area, a.nombre, texto)}>
+                  Abrir en Jarvis
+                </a>
+                <small>Va a la mesa de entrada como tarea de su piso. Nada se publica sin tu OK.</small>
+              </div>
+              {respuesta && (
+                <p className={respuesta.ok ? "cz-ok" : "cz-err"} role="status">
+                  {respuesta.texto}
+                  {!respuesta.ok && (
+                    <>
+                      {" "}
+                      <a className="ed-enlace" href={enlaceJarvis(a.area, a.nombre, texto)}>
+                        Pedírselo a Jarvis
+                      </a>
+                    </>
+                  )}
+                </p>
+              )}
+            </form>
+          </div>
         )}
       </div>
     </li>

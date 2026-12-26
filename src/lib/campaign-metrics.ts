@@ -1,6 +1,10 @@
 import { unstable_cache } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
+import { FallaDeBase, esFallaDeBase } from "@/lib/base/resultado";
+import { turnoDeCifras } from "@/lib/cifras/turnos";
+import { crearEnCamino } from "@/lib/cifras/memoria";
+import { alDiaSiSePuede } from "@/lib/cifras/edad";
 
 /**
  * Cifras de una campaña (doc. 1, 3.3): un solo cálculo en la base
@@ -33,9 +37,9 @@ export interface CampaignMetrics {
 
 async function leerCampaignMetrics(campaignId: string): Promise<CampaignMetrics | null> {
   const supabase = createAdminClient();
-  const { data, error } = await supabase.rpc("campaign_metrics", { p_campaign: campaignId });
+  const { data, error } = await turnoDeCifras(() => supabase.rpc("campaign_metrics", { p_campaign: campaignId }));
   // Un error no se guarda en memoria: se vuelve a intentar en el próximo pedido.
-  if (error) throw new Error(error.message);
+  if (error) throw new FallaDeBase("calcular las cifras de la campaña", error);
   return (data as CampaignMetrics | null) ?? null;
 }
 
@@ -43,16 +47,39 @@ async function leerCampaignMetrics(campaignId: string): Promise<CampaignMetrics 
  * 13/11 (auditoría): la lista de campañas pedía este cálculo una vez por
  * campaña en cada carga y en producción llegó a quedarse sin tiempo. Se guarda
  * 20 segundos por campaña; además la base tiene un índice nuevo (migración 0609).
+ * 11/12 noche (auditoría C7): `campaign_metrics` es la segunda consulta más cara de la base (177 ms de media,
+ * 40 mil llamadas). Se guarda 60 s, con etiqueta general y etiqueta por campaña para poder invalidarla. La
+ * clave es el id de la campaña, que pertenece a un solo rubro: la caché no mezcla rubros.
  */
-const campanaEnMemoria = unstable_cache(leerCampaignMetrics, ["campaign-metrics"], { revalidate: 20 });
+export const SEGUNDOS_CACHE_CAMPANA = 60;
+export function etiquetasCampana(campaignId: string): string[] {
+  return ["campaign-metrics", `campaign-metrics:${campaignId}`];
+}
+/** 26/12: una campaña terminada o archivada ya no envía; solo se mueve si alguien contesta. Se guarda 5 minutos. */
+export const SEGUNDOS_CACHE_TERMINADA = 300;
+/** 26/12: si ya hay una lectura igual en camino (otra pantalla, otra persona, la renovación de la caché), se comparte. */
+const enCamino = crearEnCamino<CampaignMetrics | null>();
+const leerCompartida = (campaignId: string) => enCamino(campaignId, () => leerCampaignMetrics(campaignId));
 
-export async function getCampaignMetrics(campaignId: string): Promise<CampaignMetrics | null> {
+const campanaEnMemoria = (campaignId: string, terminada: boolean) =>
+  unstable_cache(() => leerCompartida(campaignId), [terminada ? "campaign-metrics-300" : "campaign-metrics-60", campaignId], {
+    revalidate: terminada ? SEGUNDOS_CACHE_TERMINADA : SEGUNDOS_CACHE_CAMPANA,
+    tags: etiquetasCampana(campaignId),
+  })();
+
+/** ¿La campaña ya no envía? Sirve para guardar sus cifras más tiempo. */
+export function campanaTerminada(c: { status?: string | null; archived_at?: string | null }): boolean {
+  return c.status === "finalizada" || !!c.archived_at;
+}
+
+export async function getCampaignMetrics(campaignId: string, { terminada = false }: { terminada?: boolean } = {}): Promise<CampaignMetrics | null> {
   try {
-    return await campanaEnMemoria(campaignId);
+    return await alDiaSiSePuede(await campanaEnMemoria(campaignId, terminada), () => leerCompartida(campaignId));
   } catch (primero: any) {
-    // Fuera de una petición de Next (pruebas, tareas) no hay memoria: lectura directa.
     try {
-      return await leerCampaignMetrics(campaignId);
+      // Si falló la base, no se repite. Fuera de una petición de Next (pruebas, tareas) no hay memoria: lectura directa.
+      if (esFallaDeBase(primero)) throw primero;
+      return await leerCompartida(campaignId);
     } catch (err: any) {
       console.error("[campaña] No se pudieron calcular las cifras:", err?.message ?? primero?.message ?? err);
       return null;

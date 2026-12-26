@@ -33,20 +33,20 @@ export function GrupoAjustes({
   children: React.ReactNode;
 }) {
   return (
-    <details id={`grupo-${id}`} open={abierto} data-grupo-ajustes className="grupo-ajustes group scroll-mt-24 rounded-2xl border border-slate-200 bg-white shadow-sm outline-none open:shadow-md">
-      <summary className="flex cursor-pointer list-none items-center gap-3 rounded-2xl px-4 py-3.5 hover:bg-slate-50/70">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-gold-700">
+    <details id={`grupo-${id}`} open={abierto} data-grupo-ajustes className="grupo-ajustes group scroll-mt-24 rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] [box-shadow:var(--e-sombra)] outline-none open:[box-shadow:var(--e-sombra-alta)]">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-xl px-4 py-3 hover:bg-[var(--e-superficie-2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--e-superficie-2)] text-[var(--e-oro-texto)]">
           <Icono nombre={ICONO[id] ?? "configuracion"} className="h-[18px] w-[18px]" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold text-slate-950">{titulo}</span>
-          {resumen ? <span className="block truncate text-xs text-slate-500">{resumen}</span> : null}
+          <span className="block text-sm font-semibold text-[var(--e-texto)]">{titulo}</span>
+          {resumen ? <span title={typeof resumen === "string" ? resumen : undefined} className="block text-xs text-[var(--e-texto-3)] [overflow-wrap:anywhere]">{resumen}</span> : null}
         </span>
-        <span aria-hidden="true" className="text-slate-400 transition group-open:rotate-180">
+        <span aria-hidden="true" className="text-[var(--e-texto-3)] transition-transform duration-200 ease-out group-open:rotate-180 motion-reduce:transition-none motion-reduce:transform-none">
           ▾
         </span>
       </summary>
-      <div className="space-y-4 border-t border-slate-100 p-4 sm:p-5">{children}</div>
+      <div className="space-y-4 border-t border-[var(--e-borde)] p-4 sm:p-5">{children}</div>
     </details>
   );
 }

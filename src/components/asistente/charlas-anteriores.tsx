@@ -68,11 +68,11 @@ export function CharlasAnteriores({
   return (
     <section aria-labelledby={`charlas-${modo}`} className={modo === "recientes" ? "mt-2" : ""}>
       {modo === "completa" && alVolver && (
-        <button type="button" onClick={alVolver} className="tactil mb-2 rounded-lg px-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100">
+        <button type="button" onClick={alVolver} className="tactil mb-2 rounded-lg px-2.5 text-sm font-medium text-[var(--e-texto-2)] hover:bg-[var(--e-superficie-2)]">
           ← Volver a la charla
         </button>
       )}
-      <h3 id={`charlas-${modo}`} ref={titulo} tabIndex={-1} className="text-sm font-semibold text-slate-900 outline-none">
+      <h3 id={`charlas-${modo}`} ref={titulo} tabIndex={-1} className="text-sm font-semibold text-[var(--e-texto)] outline-none">
         Charlas anteriores
       </h3>
       {cargando && lista.length === 0 && (

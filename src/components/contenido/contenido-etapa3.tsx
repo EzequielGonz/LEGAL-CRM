@@ -3,13 +3,16 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { enfocarCampo } from "@/components/nivel/nivel";
+import { pedirConfirmacion } from "@/components/ui/dialogo-confirmar";
+import { resumenDeTanda } from "@/lib/contenido/guiado";
+import { limpiarSvg } from "@/lib/contenido/svg-seguro";
 import { fechaAR, fechaHoraAR } from "@/lib/fecha-ar";
 
 /**
  * Etapa 3 · Contenido: brief de marca (qué somos, a quién hablamos, qué se
  * puede afirmar), generador de piezas con vista previa (texto + imagen) y
- * auditoría de la landing. Nada se publica desde acá: las piezas entran a
- * la cola según la política del canal.
+ * auditoría de la landing. Las piezas confirmadas se programan en Metricool
+ * solo si la política del canal lo permite.
  */
 
 async function pedir(url: string, method = "GET", body?: unknown) {
@@ -110,6 +113,11 @@ export function BriefMarca({ perfil, soloMarca = false }: { perfil: string; solo
       <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
         {campo("nombre_publico", "Nombre público de la marca", { maxLength: 120 })}
         {campo("logo_ref", "Logo de las piezas (enlace https)", { placeholder: "https://…/logo.png" })}
+        <label className="block text-sm md:col-span-2">
+          <span className="text-xs font-medium text-slate-700">WhatsApp de la marca (para los enlaces de las publicaciones)</span>
+          <input id="brief-whatsapp" type="tel" inputMode="tel" autoComplete="off" value={b.contacto?.whatsapp ?? ""} onChange={(e) => setB({ ...b, contacto: { ...b.contacto, whatsapp: e.target.value } })} placeholder="Ej.: 11 5555 0000" aria-describedby="brief-whatsapp-ayuda" className="tactil mt-1 w-full rounded-lg border border-slate-300 px-2" />
+          <span id="brief-whatsapp-ayuda" className="mt-1 block text-xs text-slate-600">Con código de área. Si lo cambiás, después tocá «Guardar» en Publicaciones, en la conexión con Instagram y Facebook, para que lo usen.</span>
+        </label>
         <div className="md:col-span-2 rounded-xl border border-slate-200 p-3">
           <p className="text-xs font-medium text-slate-700">Logo del panel (menú, selector de perfiles y Teléfono)</p>
           <div className="mt-2 flex flex-wrap items-center gap-3">
@@ -194,6 +202,8 @@ export function GeneradorPiezas({ perfil }: { perfil: string }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const enviar = async (soloVista: boolean) => {
+    // 25/12: con la publicación habilitada, salen de verdad. Se confirma antes de mandarlas.
+    if (!soloVista && !(await pedirConfirmacion({ titulo: "¿Programar estas piezas?", texto: "Las que cumplan se mandan a Metricool y se publican solas en su fecha. Si no viste los textos, mirá antes la vista previa.", confirmar: "Programar piezas", cancelar: "Volver" }))) return;
     setBusy(true);
     setMsg(null);
     const r = await pedir("/api/contenido/piezas", "POST", { perfil, canales, semanas, porSemana, soloVista });
@@ -204,8 +214,7 @@ export function GeneradorPiezas({ perfil }: { perfil: string }) {
       setMsg({ ok: true, text: `${r.data.piezas.length} piezas en vista previa. Nada guardado.` });
     } else {
       setVista([]);
-      const cuenta = r.data.piezas.reduce((a: any, p: any) => ({ ...a, [p.estado]: (a[p.estado] ?? 0) + 1 }), {});
-      setMsg({ ok: true, text: `Encoladas: ${Object.entries(cuenta).map(([k, v]) => `${v} ${k}`).join(", ")}. Nada se publica sin política habilitada, cuenta conectada y ejecutor encendido.` });
+      setMsg(resumenDeTanda(r.data.piezas, r.data.faltan ?? 0));
       router.refresh();
     }
   };
@@ -232,7 +241,7 @@ export function GeneradorPiezas({ perfil }: { perfil: string }) {
           Vista previa
         </button>
         <button type="button" disabled={busy} onClick={() => enviar(false)} className="tactil rounded-lg bg-slate-900 px-4 text-sm font-medium text-white disabled:opacity-60">
-          {busy ? "Generando…" : "Generar y encolar"}
+          {busy ? "Generando…" : "Generar y programar"}
         </button>
       </div>
       <Estado msg={msg} />
@@ -240,7 +249,7 @@ export function GeneradorPiezas({ perfil }: { perfil: string }) {
         <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {vista.map((p, i) => (
             <li key={i} className="rounded-lg border border-slate-200 p-2">
-              <div className="mb-1 aspect-square w-full overflow-hidden rounded bg-slate-100" dangerouslySetInnerHTML={{ __html: p.svg }} />
+              <div className="mb-1 aspect-square w-full overflow-hidden rounded bg-slate-100" dangerouslySetInnerHTML={{ __html: limpiarSvg(p.svg) }} />
               <p className="text-xs text-slate-500">
                 {p.canal} · {p.pilar} · {fechaHoraAR(p.fecha, { hourCycle: "h23", dateStyle: "short", timeStyle: "short" })}
               </p>

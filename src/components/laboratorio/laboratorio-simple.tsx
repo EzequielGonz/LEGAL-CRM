@@ -21,7 +21,9 @@ import {
   validarFormularioRol,
   type FormularioRol,
   type TasasBot, pedidosDeMejoraDelRubro, type PedidoDeMejora } from "@/lib/laboratorio/vista-simple";
+import { PASOS_GUIA } from "@/lib/laboratorio/candado";
 import { Confirmar, type PedidoConfirmacion } from "./confirmar";
+import { BateriaPerfil } from "./bateria-perfil";
 import { HistorialCambios, PublicarAgente, Simulador } from "./laboratorio-herramientas";
 import { CalidadDelRol, PruebaEnUnToque, TableroPerfiles } from "./laboratorio-tablero";
 import "./laboratorio.css";
@@ -129,10 +131,10 @@ export function LaboratorioSimple({ nombres, perfilFijo }: { nombres: Record<str
     <div className="lab space-y-5">
       {!perfilFijo && <TableroPerfiles nombres={nombres} roles={biblio?.roles ?? []} cargandoRoles={!biblio && !errorCarga} />}
       {!perfilFijo && (
-      <ul role="tablist" aria-label="Perfil" className="lab-pestanas">
+      <div role="tablist" aria-label="Perfil" className="lab-pestanas">
         {SLUGS_PERFIL.map((p, i) => (
-          <li key={p}>
             <button
+              key={p}
               type="button"
               role="tab"
               id={`${idBase}-tab-${p}`}
@@ -145,12 +147,13 @@ export function LaboratorioSimple({ nombres, perfilFijo }: { nombres: Record<str
             >
               {nombres[p] ?? NOMBRE_RUBRO[p]}
             </button>
-          </li>
         ))}
-      </ul>
+      </div>
       )}
 
-      <div ref={mensajeRef} tabIndex={-1} className="space-y-2 empty:hidden focus:outline-none">
+      <GuiaCorta idBase={idBase} />
+
+      <div ref={mensajeRef} tabIndex={-1} className="space-y-2 empty:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
         {ok && <p role="status" className="lab-msg lab-msg-ok">{ok}</p>}
         {error && <p role="alert" className="lab-msg lab-msg-error">{error}</p>}
       </div>
@@ -167,17 +170,20 @@ export function LaboratorioSimple({ nombres, perfilFijo }: { nombres: Record<str
           }}
         />
         <CalidadDelRol key={`q-${perfil}`} perfil={perfil} nombre={nombre} roles={roles} />
-        <ComoAnda key={`a-${perfil}`} perfil={perfil} nombre={nombre} s={s} cargando={!stats && !errorCarga} />
-        <Roles
+        <ComoAnda key={`a-${perfil}`} perfil={perfil} nombre={nombre} s={s} cargando={!stats && !errorCarga} falla={!!errorCarga && !stats} reintentar={cargar} />
+        <div id={`${idBase}-bateria`} tabIndex={-1} className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"><BateriaPerfil key={`b-${perfil}`} perfil={perfil} nombre={nombre} pedir={setPedido} version={cambios} /></div>
+        <div id={`${idBase}-roles`} tabIndex={-1} className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"><Roles
           key={`r-${perfil}`}
           perfil={perfil}
           nombre={nombre}
           roles={roles}
           campanas={campanas}
           cargando={!biblio && !errorCarga}
+          falla={!!errorCarga && !biblio}
+          reintentar={cargar}
           pedir={setPedido}
-        />
-        <div id={`${idBase}-simulador`}><Simulador key={`s-${perfil}`} perfil={perfil} nombre={nombre} roles={roles} precarga={precarga} /></div>
+        /></div>
+        <div id={`${idBase}-simulador`} tabIndex={-1} className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"><Simulador key={`s-${perfil}`} perfil={perfil} nombre={nombre} roles={roles} precarga={precarga} /></div>
         <Ficha key={`f-${perfil}`} perfil={perfil} nombre={nombre} pedir={setPedido} />
         <PublicarAgente key={`p-${perfil}`} perfil={perfil} nombre={nombre} pedirConfirmacion={setPedido} />
         <HistorialCambios perfil={perfil} nombre={nombre} version={cambios} />
@@ -188,11 +194,40 @@ export function LaboratorioSimple({ nombres, perfilFijo }: { nombres: Record<str
   );
 }
 
+/**
+ * 20/12 · Guía corta de 3 pasos. No esconde ni borra nada: solo lleva a las secciones que ya existen.
+ */
+function GuiaCorta({ idBase }: { idBase: string }) {
+  const idT = useId();
+  const ir = (e: React.MouseEvent, ancla: string) => {
+    e.preventDefault();
+    const el = document.getElementById(`${idBase}-${ancla}`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    el.focus({ preventScroll: true });
+  };
+  return (
+    <nav aria-labelledby={idT} className="lab-tarjeta lab-entra">
+      <h2 id={idT} className="text-lg font-semibold">Cómo se usa, en 3 pasos</h2>
+      <ol className="lab-guia mt-3">
+        {PASOS_GUIA.map((p) => (
+          <li key={p.n}>
+            <a href={`#${idBase}-${p.ancla}`} className="lab-guia-paso" onClick={(e) => ir(e, p.ancla)}>
+              <span className="lab-guia-n" aria-hidden="true">{p.n}</span>
+              <span><strong>{p.titulo}</strong><span className="lab-t2 block text-sm">{p.detalle}</span></span>
+            </a>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // 1. Cómo anda el bot
 // ---------------------------------------------------------------------------
 
-function ComoAnda({ perfil, nombre, s, cargando }: { perfil: SlugPerfil; nombre: string; s: PerfilStats | null; cargando: boolean }) {
+function ComoAnda({ perfil, nombre, s, cargando, falla, reintentar }: { perfil: SlugPerfil; nombre: string; s: PerfilStats | null; cargando: boolean; falla: boolean; reintentar: () => void }) {
   const idT = useId();
   // Se muestra la versión que rige hoy; la otra es con la que se compara.
   const rigeNueva = (s?.asignacion?.version ?? 2) >= 2;
@@ -202,10 +237,16 @@ function ComoAnda({ perfil, nombre, s, cargando }: { perfil: SlugPerfil; nombre:
   const cmp = compararEnPalabras(hoy, antes);
   return (
     <section aria-labelledby={idT} className="lab-tarjeta lab-entra">
-      <h2 id={idT} className="text-xl font-semibold">Cómo anda el bot de {nombre}</h2>
+      <h2 id={idT} className="text-lg font-semibold">Cómo anda el bot de {nombre}</h2>
       <p className="lab-t2 mt-1 text-sm">Lo que pasó en los últimos 30 días con las charlas reales.</p>
       {cargando ? (
         <p role="status" className="lab-t2 mt-4 text-sm">Cargando…</p>
+      ) : falla ? (
+        // 20/12: si no se pudo leer, no se muestran ceros (parecería que no hubo charlas): se avisa y se puede reintentar.
+        <div className="mt-4 space-y-2">
+          <p role="alert" className="lab-msg lab-msg-error">No pudimos leer cómo anda el bot de {nombre} (—). Reintentá; no significa que no haya charlas.</p>
+          <button type="button" className="lab-boton-sec" onClick={reintentar}>Reintentar</button>
+        </div>
       ) : (
         <>
           <div className="lab-anillos mt-4">
@@ -241,7 +282,7 @@ function ComoAnda({ perfil, nombre, s, cargando }: { perfil: SlugPerfil; nombre:
 // 2. Roles del bot
 // ---------------------------------------------------------------------------
 
-function Roles({ perfil, nombre, roles, campanas, cargando, pedir }: { perfil: SlugPerfil; nombre: string; roles: RolLista[]; campanas: CampanaLista[]; cargando: boolean; pedir: (p: PedidoConfirmacion) => void }) {
+function Roles({ perfil, nombre, roles, campanas, cargando, falla, reintentar, pedir }: { perfil: SlugPerfil; nombre: string; roles: RolLista[]; campanas: CampanaLista[]; cargando: boolean; falla: boolean; reintentar: () => void; pedir: (p: PedidoConfirmacion) => void }) {
   const idT = useId();
   const [creando, setCreando] = useState(false);
   const [abierto, setAbierto] = useState<{ id: string; modo: "mejora" | "campana" } | null>(null);
@@ -251,7 +292,7 @@ function Roles({ perfil, nombre, roles, campanas, cargando, pedir }: { perfil: S
     <section aria-labelledby={idT} className="lab-tarjeta lab-entra">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 id={idT} className="text-xl font-semibold">Roles del bot de {nombre}</h2>
+          <h2 id={idT} className="text-lg font-semibold">Roles del bot de {nombre}</h2>
           <p className="lab-t2 mt-1 max-w-2xl text-sm">Un rol le enseña al bot a atender un tipo de consulta: qué hacer, cómo hablar y qué no prometer. Nada se borra: lo que ya no sirve se archiva.</p>
         </div>
         <button type="button" className="lab-boton" aria-expanded={creando} onClick={() => setCreando((v) => !v)}>
@@ -264,6 +305,11 @@ function Roles({ perfil, nombre, roles, campanas, cargando, pedir }: { perfil: S
       <div className="mt-4">
         {cargando ? (
           <p role="status" className="lab-t2 text-sm">Cargando los roles…</p>
+        ) : falla ? (
+          <div className="space-y-2">
+            <p className="lab-sub text-sm">No pudimos leer los roles de {nombre}. Reintentá; no significa que no haya.</p>
+            <button type="button" className="lab-boton-sec" onClick={reintentar}>Reintentar</button>
+          </div>
         ) : roles.length === 0 ? (
           <p className="lab-sub text-sm">Todavía no hay roles para {nombre}. Tocá «Crear rol nuevo» y elegí una de las plantillas para empezar.</p>
         ) : (
@@ -279,15 +325,16 @@ function Roles({ perfil, nombre, roles, campanas, cargando, pedir }: { perfil: S
                   {r.objetivo && <p className="lab-t2 text-sm">{r.objetivo}</p>}
                   {r.tono && <p className="text-sm"><span className="lab-t2">Tono: </span>{r.tono}</p>}
                   <div className="lab-acciones">
-                    <button type="button" className="lab-boton-sec" aria-expanded={abierto?.id === r.id && abierto.modo === "campana"} onClick={() => setAbierto(abierto?.id === r.id && abierto.modo === "campana" ? null : { id: r.id, modo: "campana" })}>
+                    <button type="button" className="lab-boton-sec" aria-label={`Usar en una campaña: rol ${r.nombre}`} aria-expanded={abierto?.id === r.id && abierto.modo === "campana"} onClick={() => setAbierto(abierto?.id === r.id && abierto.modo === "campana" ? null : { id: r.id, modo: "campana" })}>
                       Usar en una campaña
                     </button>
-                    <button type="button" className="lab-boton-sec" aria-expanded={abierto?.id === r.id && abierto.modo === "mejora"} onClick={() => setAbierto(abierto?.id === r.id && abierto.modo === "mejora" ? null : { id: r.id, modo: "mejora" })}>
+                    <button type="button" className="lab-boton-sec" aria-label={`Pedir mejora del rol ${r.nombre}`} aria-expanded={abierto?.id === r.id && abierto.modo === "mejora"} onClick={() => setAbierto(abierto?.id === r.id && abierto.modo === "mejora" ? null : { id: r.id, modo: "mejora" })}>
                       Pedir mejora
                     </button>
                     <button
                       type="button"
                       className="lab-boton-peligro"
+                      aria-label={`Archivar el rol ${r.nombre}`}
                       onClick={() =>
                         pedir({
                           titulo: `¿Archivo el rol «${r.nombre}» de ${nombre}?`,
@@ -359,8 +406,8 @@ function PedidosDeMejora({ nombre, perfil, vuelta, pedir, alCambiar }: { nombre:
             <li key={p.id} className="lab-sub">
               <p className="text-sm [overflow-wrap:anywhere]">{p.rol ? <strong>{p.rol}: </strong> : null}{p.texto}</p>
               <div className="lab-acciones">
-                <button type="button" className="lab-boton-sec" onClick={() => cerrar(p, "resuelto")}>Ya está resuelto</button>
-                <button type="button" className="lab-boton-sec" onClick={() => cerrar(p, "descartado")}>Descartar</button>
+                <button type="button" className="lab-boton-sec" aria-label={`Ya está resuelto: ${p.texto.slice(0, 60)}`} onClick={() => cerrar(p, "resuelto")}>Ya está resuelto</button>
+                <button type="button" className="lab-boton-sec" aria-label={`Descartar el pedido: ${p.texto.slice(0, 60)}`} onClick={() => cerrar(p, "descartado")}>Descartar</button>
               </div>
             </li>
           ))}
@@ -402,7 +449,7 @@ function CrearRol({ perfil, nombre, pedir, onListo }: { perfil: SlugPerfil; nomb
         <p className="lab-etiqueta">Empezá con una plantilla (o escribí el tuyo)</p>
         <div className="lab-chips">
           {PLANTILLAS_ROL[perfil].map((p) => (
-            <button key={p.nombre} type="button" className="lab-chip" onClick={() => { setF(formularioDePlantilla(p)); setAviso(null); }}>
+            <button key={p.nombre} type="button" className="lab-chip" aria-label={`Usar la plantilla ${p.nombre}`} onClick={() => { setF(formularioDePlantilla(p)); setAviso(null); }}>
               {p.nombre}
             </button>
           ))}
@@ -444,7 +491,7 @@ function PedirMejora({ perfil, nombre, rol, pedir, onListo }: { perfil: SlugPerf
       <div>
         <label htmlFor={id} className="lab-etiqueta">¿Qué querés que mejore?</label>
         <textarea id={id} className="lab-area" value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={1500} />
-        <p className="lab-ayuda">Queda anotado en «Pedidos de mejora anotados», acá abajo, a la vista del equipo. No cambia el bot por sí solo.</p>
+        <p className="lab-ayuda">Esto deja una PROPUESTA registrada en «Pedidos de mejora anotados», acá abajo, a la vista del equipo. No aplica nada ni cambia el bot.</p>
       </div>
       <div className="lab-acciones">
         <button
@@ -454,17 +501,17 @@ function PedirMejora({ perfil, nombre, rol, pedir, onListo }: { perfil: SlugPerf
           onClick={() =>
             pedir({
               titulo: `¿Anoto este pedido de mejora para «${rol.nombre}»?`,
-              detalle: <p>«{texto.trim()}» Queda anotado como pendiente. El bot de {nombre} no cambia.</p>,
-              textoSi: "Sí, anotar",
+              detalle: <p>«{texto.trim()}» Queda registrado como propuesta pendiente. No aplica nada: el bot de {nombre} no cambia.</p>,
+              textoSi: "Sí, dejar la propuesta",
               hacer: async () => {
                 await pedirJson("/api/agentes/pedidos", { ...cuerpoPedirMejora(nombre, rol.nombre, texto), perfil });
                 onListo();
-                return "Pedido anotado.";
+                return "Propuesta de mejora registrada. No se aplicó nada: el bot sigue igual.";
               },
             })
           }
         >
-          Pedir mejora
+          Dejar la propuesta de mejora
         </button>
       </div>
     </div>
@@ -523,7 +570,7 @@ function UsarEnCampana({ perfil, nombre, rol, campanas, pedir }: { perfil: SlugP
             {conRol.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span>{c.nombre} <span className="lab-t2">({ESTADO_CAMPANA[c.estado] ?? c.estado})</span></span>
-                <button type="button" className="lab-boton-sec" onClick={() => cambiar(c, true)}>Sacar el rol</button>
+                <button type="button" className="lab-boton-sec" aria-label={`Sacar el rol ${rol.nombre} de la campaña ${c.nombre}`} onClick={() => cambiar(c, true)}>Sacar el rol</button>
               </li>
             ))}
           </ul>
@@ -561,11 +608,16 @@ function Ficha({ perfil, nombre, pedir }: { perfil: SlugPerfil; nombre: string; 
   const cambio = actual !== null && fichaCambio(actual, texto);
   return (
     <section aria-labelledby={idT} className="lab-tarjeta lab-entra">
-      <h2 id={idT} className="text-xl font-semibold">Ficha del negocio de {nombre}</h2>
+      <h2 id={idT} className="text-lg font-semibold">Ficha del negocio de {nombre}</h2>
       <p className="lab-t2 mt-1 max-w-2xl text-sm">Son los datos reales del negocio que el bot suma a cada respuesta: qué ofrece, zonas, horarios y lo que no se puede prometer.{fecha ? ` Última vez que se cambió: ${fechaAR(fecha)}.` : ""}</p>
       {err && <p role="alert" className="lab-msg lab-msg-error mt-3">{err}</p>}
       {actual === null && !err ? (
         <p role="status" className="lab-t2 mt-3 text-sm">Cargando la ficha…</p>
+      ) : actual === null ? (
+        // 20/12: sin lectura no se muestra el formulario vacío (parecería que la ficha está en blanco).
+        <div className="mt-3">
+          <button type="button" className="lab-boton-sec" onClick={leer}>Reintentar</button>
+        </div>
       ) : (
         <div className="lab-form mt-3">
           <div>

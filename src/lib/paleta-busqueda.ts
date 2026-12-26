@@ -9,8 +9,9 @@
  *   y además vuelve a filtrar acá (`resultadosDelServidor`) antes de responder.
  */
 import { seccionesDePerfil, type SeccionMenu } from "@/lib/menu";
-import { fichaDe } from "@/lib/navegacion";
+import { conVolver, fichaDe } from "@/lib/navegacion";
 import type { SlugPerfil } from "@/lib/marca";
+import type { MenuPersonal } from "@/lib/personalizacion/menu";
 
 export type TipoResultado = "pantalla" | "accion" | "contacto" | "chat" | "campana";
 
@@ -63,12 +64,12 @@ export function puntajeCoincidencia(texto: string, consulta: string): number {
   return 1;
 }
 
-/** Pantallas del menú del perfil (las pestañas visibles y los atajos de «Más»). */
+/** Pantallas del menú del perfil (las pestañas visibles y los atajos de «Más»). Las secciones que el perfil ocultó van al final. */
 export function pantallasDelMenu(secciones: SeccionMenu[]): ResultadoPaleta[] {
   const out: ResultadoPaleta[] = [];
   const vistos = new Set<string>();
-  for (const s of secciones) {
-    if (s.oculta) continue;
+  for (const s of [...secciones.filter((x) => !x.oculta), ...secciones.filter((x) => x.oculta)]) {
+    const lugar = s.oculta ? "Oculta en el menú" : s.grupo === "mas" ? "En «Más»" : "En el menú";
     for (const t of s.tabs) {
       if (t.oculto || vistos.has(t.href)) continue;
       vistos.add(t.href);
@@ -78,7 +79,7 @@ export function pantallasDelMenu(secciones: SeccionMenu[]): ResultadoPaleta[] {
         id: `pantalla:${t.href}`,
         tipo: "pantalla",
         titulo: principal ? s.label : `${s.label} · ${t.label}`,
-        detalle: principal && normalizar(t.label) !== normalizar(s.label) ? `${t.label} · ${s.grupo === "mas" ? "en «Más»" : "en el menú"}` : s.grupo === "mas" ? "En «Más»" : "En el menú",
+        detalle: principal && normalizar(t.label) !== normalizar(s.label) ? `${t.label} · ${lugar.charAt(0).toLowerCase()}${lugar.slice(1)}` : lugar,
         href: t.href,
       });
     }
@@ -89,16 +90,17 @@ export function pantallasDelMenu(secciones: SeccionMenu[]): ResultadoPaleta[] {
 /** Pantallas generales (fuera del perfil). Con perfil, la Bandeja queda filtrada por ese perfil. */
 export function pantallasGenerales(slug: SlugPerfil | null): ResultadoPaleta[] {
   const lista: ResultadoPaleta[] = [
+    // 19/12 (rescate de Codex): el centro de trabajo de /perfiles, en la vista «Con IA».
+    { id: "pantalla:/perfiles#central", tipo: "pantalla", titulo: "Centro de trabajo", detalle: "Buscar en la memoria y el código de un negocio o seguir con Jarvis, Claude o la Oficina", href: "/perfiles#central", palabras: "actividad empresa con ia mi trabajo jarvis mapa graphify buscar" },
     { id: "pantalla:/cerebro", tipo: "pantalla", titulo: "Cerebro", detalle: "Memoria, pendientes y órdenes", href: "/cerebro", palabras: "memoria preguntale ensenale ordenale" },
-    { id: "pantalla:/claude", tipo: "pantalla", titulo: "Claude", detalle: "Chat con modelo y esfuerzo, aparte de Jarvis", href: "/claude", palabras: "claude anthropic chat modelo esfuerzo" },
-    { id: "pantalla:/claude-code", tipo: "pantalla", titulo: "Claude Code", detalle: "Agente programador dentro del panel: cambios y publicar con respaldo", href: "/claude-code", palabras: "claude code programador codigo agente editar publicar" },
-    { id: "pantalla:claude-code-web", tipo: "pantalla", titulo: "Claude Code web", detalle: "Se abre claude.ai/code en una pestaña nueva", href: "https://claude.ai/code", externo: true, palabras: "claude code programador codigo agente anthropic" },
+    // Un solo acceso a Claude (11/12): agente y chat en la misma pantalla; /claude-code redirige ahí.
+    { id: "pantalla:/claude", tipo: "pantalla", titulo: "Claude", detalle: "Agente que hace los cambios (con confirmación) y chat, en una sola pantalla", href: "/claude", palabras: "claude anthropic chat modelo esfuerzo code programador codigo agente editar publicar" },
     { id: "pantalla:/cerebro#mapa", tipo: "pantalla", titulo: "Mapa del código", detalle: "Dentro del Cerebro", href: "/cerebro#mapa", palabras: "graphify mapa codigo" },
     { id: "pantalla:/oficina", tipo: "pantalla", titulo: "Oficina", detalle: "Tareas para los agentes", href: "/oficina", palabras: "tareas agentes arena gemini" },
     { id: "pantalla:/asistente", tipo: "pantalla", titulo: "Jarvis · los cuatro perfiles", detalle: "Pantalla completa", href: "/asistente", palabras: "asistente secretario" },
     { id: "pantalla:/perfiles", tipo: "pantalla", titulo: "Cambiar de perfil", detalle: "Los cuatro perfiles", href: "/perfiles", palabras: "inicio portada perfiles" },
   ];
-  if (slug) lista.splice(4, 0, { id: "pantalla:/bandeja", tipo: "pantalla", titulo: "Bandeja para Claude", detalle: "Pedidos de este perfil", href: `/bandeja?perfil=${slug}`, palabras: "pedidos claude permiso" });
+  if (slug) lista.splice(2, 0, { id: "pantalla:/bandeja", tipo: "pantalla", titulo: "Bandeja para Claude", detalle: "Pedidos de este perfil", href: `/bandeja?perfil=${slug}`, palabras: "pedidos claude permiso" });
   return lista;
 }
 
@@ -115,10 +117,10 @@ export function accionesDePaleta(slug: SlugPerfil | null, tutorialActivo: boolea
   return lista;
 }
 
-/** Todo lo que la paleta tiene sin preguntar al servidor (pantallas y acciones del perfil). */
-export function itemsLocales(slug: SlugPerfil | null, tutorialActivo = false, modoColor: "oscuro" | "claro" = "oscuro"): ResultadoPaleta[] {
-  const menu = slug ? pantallasDelMenu(seccionesDePerfil(slug)) : [];
-  return [...accionesDePaleta(slug, tutorialActivo, modoColor), ...menu, ...pantallasGenerales(slug)];
+/** Todo lo que la paleta tiene sin preguntar al servidor (pantallas y acciones del perfil), con el menú a medida si lo hay. */
+export function itemsLocales(slug: SlugPerfil | null, tutorialActivo = false, modoColor: "oscuro" | "claro" = "oscuro", menu: MenuPersonal | null = null): ResultadoPaleta[] {
+  const pantallas = slug ? pantallasDelMenu(seccionesDePerfil(slug, menu)) : [];
+  return [...accionesDePaleta(slug, tutorialActivo, modoColor), ...pantallas, ...pantallasGenerales(slug)];
 }
 
 /**
@@ -153,6 +155,16 @@ export function enlaceChat(slug: SlugPerfil, conversacionId: string): string {
 /** Detalle de una campaña según el perfil. */
 export function enlaceCampana(slug: SlugPerfil, campanaId: string): string {
   return slug === "juridico" ? `/campanas/${campanaId}` : `/panel/${slug}/campanas/${campanaId}`;
+}
+
+/**
+ * A dónde lleva un resultado desde la dirección `actual` (camino y consulta). La ficha, el chat y la campaña guardan
+ * de dónde se vino, igual que EnlaceDetalle; si es lo que ya está abierto, queda la dirección actual con la vuelta que tenía.
+ */
+export function destinoDeResultado(r: ResultadoPaleta, actual: string): string {
+  const href = r.href ?? "";
+  if (r.tipo !== "contacto" && r.tipo !== "chat" && r.tipo !== "campana") return href;
+  return href === actual.split("?")[0] ? actual : conVolver(href, actual);
 }
 
 const ESTADO_CAMPANA: Record<string, string> = {
@@ -262,8 +274,9 @@ export function esAtajoBuscar(e: { key: string; ctrlKey: boolean; metaKey: boole
 }
 
 /** Mensaje para el lector de pantalla con la cantidad de resultados. */
-export function anuncioResultados(cantidad: number, buscando: boolean): string {
+export function anuncioResultados(cantidad: number, buscando: boolean, error = false): string {
   if (buscando) return "Buscando…";
+  if (error) return cantidad ? `${cantidad} opciones locales. La búsqueda remota falló. Podés reintentar.` : "La búsqueda falló. Podés reintentar.";
   if (cantidad === 0) return "No encontré nada con eso.";
   return cantidad === 1 ? "1 resultado. Usá las flechas y Enter." : `${cantidad} resultados. Usá las flechas y Enter.`;
 }
@@ -278,4 +291,23 @@ export function indiceActivo(lista: readonly { id: string }[], activoId: string 
   if (activoId === null) return 0;
   const i = lista.findIndex((r) => r.id === activoId);
   return i >= 0 ? i : 0;
+}
+
+/**
+ * 19/12 (revisión): si ir a `href` desde la dirección `actual` solo cambia el ancla (lo que va después de
+ * `#`, también sacarla), devuelve la dirección a la que hay que pasar (camino, consulta y ancla); si no, null.
+ * Hace falta porque router.push con un cambio así no avisa «hashchange» (Next usa history.pushState) y las
+ * pantallas que eligen su vista por el ancla, como el centro de trabajo de /perfiles, no se enteraban.
+ * Otra página, otra consulta, otro sitio o la misma dirección: null (router.push de siempre). Pura.
+ */
+export function cambioDeAncla(href: string, actual: string): string | null {
+  try {
+    const aqui = new URL(actual);
+    const destino = new URL(href, aqui);
+    if (destino.origin !== aqui.origin || destino.pathname !== aqui.pathname || destino.search !== aqui.search) return null;
+    if (destino.hash === aqui.hash) return null;
+    return destino.pathname + destino.search + destino.hash;
+  } catch {
+    return null;
+  }
 }

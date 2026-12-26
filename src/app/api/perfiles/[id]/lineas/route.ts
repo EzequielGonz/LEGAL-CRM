@@ -6,6 +6,10 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { perfilDeConexion } from "@/lib/definiciones/lineas";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { areasParaLineaNueva } from "@/lib/juridico/linea-unica";
+import { anotar } from "@/lib/base/resultado";
+import { respuestaErrorInterno } from "@/lib/error-publico";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +22,11 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("agregar una línea");
+  if (freno) return freno;
   const body = await request.json().catch(() => ({}));
+  const ajeno = rechazoDeOtroPerfil(request, { rubroId: params.id }, body);
+  if (ajeno) return ajeno;
   // 10/12 (orden 18): Penal no se archiva; se puede registrar una línea en cualquier área del perfil.
   const areas = areasParaLineaNueva(areasForProfile(params.id));
   const area = body?.area as Area;
@@ -40,12 +48,14 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   }
 
   const supabase = createAdminClient();
-  const { data: channel } = await supabase
+  // 19/12: si el canal no se pudo leer no se registra la línea sin canal: se corta antes de escribir.
+  const { data: channel, error: errorCanal } = await supabase
     .from("channels")
     .select("id")
     .eq("area", area)
     .eq("type", "whatsapp")
     .maybeSingle();
+  if (errorCanal) return respuestaErrorInterno(errorCanal, "perfiles/lineas: canal");
   const { data, error } = await supabase
     .from("profile_lines")
     .insert({
@@ -65,11 +75,14 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     const msg = (error as any).code === "23505" ? "Esa conexión ya está registrada en una línea activa." : error.message;
     return NextResponse.json({ error: msg }, { status: 400 });
   }
-  await supabase.from("ops_change_log").insert({
-    actor: "panel",
-    action: "registrar_linea",
-    target: `profile_lines:${data.id}`,
-    after: { rubro_id: params.id, area, label, credential_key: key },
-  });
+  await anotar(
+    supabase.from("ops_change_log").insert({
+      actor: "panel",
+      action: "registrar_linea",
+      target: `profile_lines:${data.id}`,
+      after: { rubro_id: params.id, area, label, credential_key: key },
+    }),
+    "perfiles/lineas bitácora"
+  );
   return NextResponse.json({ ok: true, id: data.id });
 }

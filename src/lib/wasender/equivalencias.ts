@@ -2,6 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { Area } from "@/lib/supabase/database.types";
 import { envPrefixForArea } from "@/lib/rubros";
 import { profileIdForArea } from "@/lib/profiles";
+import { exigir } from "@/lib/base/resultado";
 
 /**
  * Paso de líneas de Meta a Wasender (10/11, bloque 2).
@@ -44,7 +45,13 @@ export async function reemplazoDeConversacion(conversationId: string, supabase: 
     .maybeSingle();
   if (error) throw error;
   if (!conv) return null;
-  const { data: lineasMeta } = await supabase.from("profile_lines").select("id, credential_key");
+  // 25/12: con la línea del chat apagada, si esa misma se pasó a Wasender, sale por la que la reemplaza.
+  if ((conv as any).line_id && (conv as any).profile_lines?.active === false) {
+    const propio = await lineaQueReemplaza((conv as any).line_id, supabase);
+    if (propio) return propio;
+  }
+  // 19/12: las lecturas de este archivo lanzan si la base falla (antes una falla se leía como «no hay reemplazo»).
+  const lineasMeta = exigir(await supabase.from("profile_lines").select("id, credential_key"), "leer las líneas de Meta para la equivalencia");
   const metaId = lineaMetaEfectiva(
     { area: (conv as any).area, line_id: (conv as any).line_id ?? null, linea: (conv as any).profile_lines ?? null },
     ((lineasMeta ?? []) as any[]).map((l) => ({ id: l.id, credential_key: l.credential_key }))
@@ -54,17 +61,23 @@ export async function reemplazoDeConversacion(conversationId: string, supabase: 
 }
 
 export async function lineaQueReemplaza(lineaMetaId: string, supabase: Db = createAdminClient()): Promise<string | null> {
-  const { data } = await (supabase.from("wasender_lineas" as any) as any)
-    .select("id")
-    .eq("reemplaza_linea_meta_id", lineaMetaId)
-    .is("archivada_at", null)
-    .maybeSingle();
+  const data = exigir(
+    await (supabase.from("wasender_lineas" as any) as any)
+      .select("id")
+      .eq("reemplaza_linea_meta_id", lineaMetaId)
+      .is("archivada_at", null)
+      .maybeSingle(),
+    "leer la línea de Wasender que reemplaza a la de Meta"
+  );
   return (data as any)?.id ?? null;
 }
 
 /** Línea de Meta de la conexión de siempre del área (la que reciben los chats sin línea). */
 async function lineaMetaDelArea(area: Area, supabase: Db): Promise<string | null> {
-  const { data } = await supabase.from("profile_lines").select("id").eq("credential_key", claveMetaDelArea(area)).limit(1).maybeSingle();
+  const data = exigir(
+    await supabase.from("profile_lines").select("id").eq("credential_key", claveMetaDelArea(area)).limit(1).maybeSingle(),
+    "leer la línea de Meta del área"
+  );
   return (data as any)?.id ?? null;
 }
 
@@ -94,7 +107,7 @@ export async function destinoAviso(area: Area, supabase: Db = createAdminClient(
           .eq("para_avisos", true)
           .is("archivada_at", null)
           .maybeSingle()
-          .then((r: any) => r.data?.id ?? null)
+          .then((r: any) => (exigir(r, "leer la línea de Wasender para avisos") as any)?.id ?? null)
       : Promise.resolve(null),
     lineaMetaDelArea(area, supabase),
   ]);

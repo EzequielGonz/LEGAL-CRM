@@ -159,6 +159,13 @@ export function esFuenteResultado(v: unknown): v is FuenteResultado {
   return typeof v === "string" && (FUENTES_RESULTADO as readonly string[]).includes(v);
 }
 
+/** El formulario recibe el rechazo HTTP de la API o queda sin respuesta si falla la conexión. */
+export function avisoResultadoPosterior(respuesta: Pick<Response, "ok" | "status"> | null, error?: string | null) {
+  if (!respuesta) return { ok: false, text: "No se pudo guardar: sin conexión. No se registró nada." };
+  if (!respuesta.ok) return { ok: false, text: error ?? `No se pudo guardar (error ${respuesta.status}).` };
+  return { ok: true, text: "Guardado." };
+}
+
 /**
  * Validación del registro de un resultado posterior. Es otra dimensión:
  * nunca toca la captación ni la derivación, y nunca inicia una secuencia
@@ -205,6 +212,7 @@ export const MOTIVOS_ATENCION = [
   "mensaje_posterior_captado",
   "contacto_detenido_escribio",
   "llego_por_linea_archivada",
+  "mensaje_no_compatible",
   // Reclamo serio (13/11): lo único que queda como incidencia de una persona
   "amenaza_legal",
   "queja_cliente_captado",
@@ -300,8 +308,10 @@ export const TRATAMIENTO_ATENCION: Record<MotivoAtencion, TratamientoAtencion> =
   datos_sensibles: T("comercial", "Datos sensibles con tratamiento específico", { principal: true, pausarChat: true, respuesta: "aviso_de_persona" }),
   mensaje_posterior_captado: T("comercial", "Mensaje posterior de una persona captada", { principal: true, pausarChat: true }),
   contacto_detenido_escribio: T("comercial", "Escribió un contacto detenido", { principal: true, pausarChat: true }),
-  // 06/12: llegó al línea de Penal (sin uso en Meta). El bot no contesta (la ventana de 24 h es por número): una persona.
+  // 06/12: llegó a la línea de Penal (sin uso en Meta). El bot no contesta (la ventana de 24 h es por número): una persona.
   llego_por_linea_archivada: T("comercial", "Escribió a la línea de Penal (sin uso en Meta): responde una persona", { principal: true, pausarChat: true }),
+  // 26/12: lo primero que mandó tras una campaña no se puede leer: que no se pierda.
+  mensaje_no_compatible: T("comercial", "Mandó un mensaje que WhatsApp no deja ver: responde una persona", { principal: true, pausarChat: true }),
 
   // 13/11 (decisión de la responsable): «una incidencia tiene que ser un
   // reclamo serio, un problema real». Solo estos dos motivos abren una

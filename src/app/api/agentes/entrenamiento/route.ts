@@ -4,6 +4,7 @@ import { confirmPin } from "@/lib/acceso/confirmar-pin";
 import { aprobarPropuesta, correrEntrenamientoSemanal, descartarPropuesta, entrenamientoApagado, ultimasCorridas } from "@/lib/agentes/entrenamiento-servidor";
 import { esUuid } from "@/lib/rutas/comprobar";
 import { faltaColumna, soloDelPerfil } from "../_comun";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -44,6 +45,8 @@ export async function POST(request: Request) {
   const sp = soloDelPerfil(request, body);
   if (!sp.ok) return sp.response;
   const accion = body?.accion;
+  const freno = accion === "aprobar" || accion === "correr" ? respuestaDiferidoFrenado("aplicar la revisión semanal") : null;
+  if (freno) return freno;
   try {
     if (accion === "correr") return NextResponse.json({ ok: true, ...(await correrEntrenamientoSemanal(sp.p.perfil, { forzar: true, actor: "operador" })) });
     if (!esUuid(body?.id)) return NextResponse.json({ error: "Propuesta no válida." }, { status: 400 });

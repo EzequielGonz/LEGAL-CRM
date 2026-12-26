@@ -2,14 +2,19 @@
 
 /**
  * Tablero «Empresa» de la Oficina (11/12): el Director, los pisos y qué hace cada agente ahora, la
- * cola, el gasto del día y del mes contra el tope, las entregas en «Para tu OK» y la Bitácora del
- * Director. Con el interruptor «Empresa encendida/apagada» (arranca apagada), el botón «Correr un
- * turno ahora» y los topes. La escena 3D del edificio lee el mismo estado (`EstadoEmpresa`).
+ * cola, el gasto del día y del mes contra el tope, los informes para el dueño (con Deshacer) y la Bitácora del
+ * Director. Con el interruptor «Empresa encendida/apagada» (arranca apagada; solo maneja el trabajo de
+ * los agentes, no los envíos del motor automático), los interruptores por rubro (25/12), el botón «Correr un turno ahora» y los topes. La
+ * escena 3D del edificio lee el mismo estado (`EstadoEmpresa`).
  */
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { EstadoEmpresa, AgenteEmpresa } from "@/lib/oficina/empresa/tipos";
+import { ESTADOS_SIN_DATO, EXPLICACION_ESTADO_TAREA, TEXTO_ESTADO_TAREA, type AgenteEmpresa, type EstadoEmpresa } from "@/lib/oficina/empresa/tipos";
+import type { PreviaLatido } from "@/lib/cerebro/manos/reserva";
+import { EmpresaInterruptores } from "@/components/oficina/empresa-interruptores";
 import type { CupoEvaluado } from "@/lib/oficina/empresa/presupuesto";
+import { InformeEmpresa } from "@/components/oficina/informe-empresa";
+import { pedirConfirmacion, type OpcionesConfirmacion } from "@/components/ui/dialogo-confirmar";
 
 const ZONA = "America/Argentina/Buenos_Aires";
 const REFRESCO_MS = 20_000;
@@ -22,6 +27,53 @@ function usd(v: number): string {
 function hora(iso: string | null): string {
   if (!iso) return "—";
   return new Date(iso).toLocaleString("es-AR", { timeZone: ZONA, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+
+/** Aviso al prender o apagar. El interruptor no toca los envíos del motor automático. */
+export function textoInterruptor(encendida: boolean, horario: string): string {
+  return encendida
+    ? `Empresa encendida: los agentes trabajan solos ${horario.charAt(0).toLowerCase()}${horario.slice(1)}.`
+    : "Empresa apagada: los agentes no trabajan solos. Esto no frena las campañas ni los recontactos automáticos.";
+}
+
+/** El botón corre la rutina completa, con envíos reales (`latidoDelCerebro`), no solo el turno de los agentes. */
+export const CONFIRMAR_TURNO: OpcionesConfirmacion = {
+  titulo: "¿Correr un turno ahora?",
+  texto:
+    "Corre la rutina completa. En los rubros con permiso puede mandar campañas y recontactos a personas reales y publicar en redes. Para el bot solo deja propuestas: no lo cambia. Si hay algo para mandar o publicar, antes te muestro a cuántas personas y por qué línea.\n\nLas campañas y los recontactos se lanzan de lunes a sábado, de 9 a 20. Una vez lanzados, los mensajes salen de a poco, de 8 a 21, y pueden seguir otro día. Con «Envíos automáticos» en pausa no sale ninguno.",
+  confirmar: "Correr el turno",
+  peligro: true,
+};
+
+/** Sin el OK de la persona no se llama a nada. */
+export async function correrConPermiso(correr: () => Promise<void>, confirmar: (o: OpcionesConfirmacion) => Promise<boolean> = pedirConfirmacion): Promise<void> {
+  if (await confirmar(CONFIRMAR_TURNO)) await correr();
+}
+
+/** Segunda confirmación: destino, línea, cantidad y costo de lo que saldría. Si algo cambia, el servidor la vuelve a pedir. */
+export function confirmarSalidas(previa: PreviaLatido): OpcionesConfirmacion {
+  const filas = previa.salidas.map((s) => `${s.titulo}. ${s.linea ? `Línea «${s.linea}», hasta ${s.cantidad} ${s.cantidad === 1 ? "persona" : "personas"}. ` : ""}${s.nota}`);
+  return { titulo: "Esto es lo que saldría ahora", texto: `${filas.join("\n\n")}\n\nLa confirmación vale 10 minutos y solo para estas cifras.`, confirmar: "Sí, que salga", peligro: true };
+}
+
+/**
+ * Pide el turno. Si el servidor contesta que hay salidas para confirmar, las muestra y vuelve a pedir con esa
+ * confirmación. null = la persona canceló y no salió nada.
+ */
+export async function pedirTurno(confirmar: (o: OpcionesConfirmacion) => Promise<boolean> = pedirConfirmacion, buscar: typeof fetch = fetch): Promise<any | null> {
+  let confirmacion: { huella: string; venceAt: string } | null = null;
+  for (let vuelta = 0; vuelta < 4; vuelta++) {
+    const r: Response = await buscar("/api/oficina/empresa/latido", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirmacion }) });
+    const j: any = await r.json().catch(() => ({}));
+    if (r.status === 409 && j?.necesitaConfirmacion && j.previa) {
+      if (!(await confirmar(confirmarSalidas(j.previa as PreviaLatido)))) return null;
+      confirmacion = { huella: j.previa.huella, venceAt: j.previa.venceAt };
+      continue;
+    }
+    if (!r.ok) throw new Error(j?.error ?? "No se pudo correr el turno.");
+    return j;
+  }
+  throw new Error("Las cifras cambiaron varias veces mientras confirmabas: no salió nada. Probá en un rato.");
 }
 
 const TEXTO_AGENTE: Record<AgenteEmpresa["estado"], string> = { trabajando: "Trabajando", listo: "Entregó", en_cola: "Le toca", libre: "Libre" };
@@ -106,9 +158,10 @@ export function EmpresaTablero({ inicial }: { inicial: EstadoEmpresa }) {
       const r = await fetch("/api/oficina/empresa", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j?.error ?? "No se pudo guardar.");
-      setEstado(j as EstadoEmpresa);
-      setTopes({ ...(j as EstadoEmpresa).topes });
-      setMensaje(que === "topes" ? "Topes guardados." : (j as EstadoEmpresa).encendida ? "Empresa encendida: trabaja sola de 8 a 22." : "Empresa apagada.");
+      const nuevo = j as EstadoEmpresa;
+      setEstado(nuevo);
+      setTopes({ ...nuevo.topes });
+      setMensaje(que === "topes" ? "Topes guardados." : textoInterruptor(nuevo.encendida, nuevo.horario.texto));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -121,10 +174,13 @@ export function EmpresaTablero({ inicial }: { inicial: EstadoEmpresa }) {
     setError(null);
     setMensaje("Corriendo un turno… puede tardar hasta 4 minutos. Podés seguir usando el panel.");
     try {
-      const r = await fetch("/api/oficina/empresa/latido", { method: "POST" });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j?.error ?? "No se pudo correr el turno.");
-      setMensaje(j.corrio ? `Turno terminado: ${j.asignadas} asignadas y ${j.entregadas} entregadas para tu OK (${usd((j.gastoUsd?.gemini ?? 0) + (j.gastoUsd?.claude ?? 0))}).${j.motivo ? ` ${j.motivo}` : ""}` : `No corrió: ${j.motivo}`);
+      const j = await pedirTurno();
+      if (!j) {
+        setMensaje("Cancelado: no salió nada.");
+        return;
+      }
+      const cerebro = typeof j.cerebro?.resumen === "string" ? ` Cerebro: ${j.cerebro.resumen}` : "";
+      setMensaje(`${j.corrio ? `Turno terminado: ${j.asignadas} asignadas y ${j.entregadas} entregadas al comité de auditoría (${usd((j.gastoUsd?.gemini ?? 0) + (j.gastoUsd?.claude ?? 0))}).${j.motivo ? ` ${j.motivo}` : ""}` : `No corrió: ${j.motivo}`}${cerebro}`);
       await refrescar();
     } catch (e) {
       setMensaje(null);
@@ -136,6 +192,7 @@ export function EmpresaTablero({ inicial }: { inicial: EstadoEmpresa }) {
 
   const sinBase = !estado.migracionAplicada;
   const bots = estado.gasto.pausaBots;
+  const frenos = sinBase ? [] : estado.frenos;
 
   return (
     <section className="emp" aria-labelledby="emp-titulo">
@@ -146,7 +203,7 @@ export function EmpresaTablero({ inicial }: { inicial: EstadoEmpresa }) {
             Un edificio de agentes que mejora el panel <em>por turnos</em>
           </h2>
           <p className="emp-bajada">
-            El Director elige qué hacer en cada turno, con presupuesto antes de arrancar. Cada trabajo lo revisa otro agente y todo llega a «Para tu OK»: nada se publica ni se aplica sin tu botón.
+            El Director elige qué hacer en cada turno, con presupuesto antes de arrancar. Cada trabajo lo revisa otro agente y lo vota el comité de auditoría (calidad, riesgo y marca; dos de tres). Lo aprobado lo ejecuta su mano dentro del arnés; a vos te llega el informe y lo podés deshacer.
           </p>
         </div>
         <div className="emp-controles">
@@ -161,20 +218,49 @@ export function EmpresaTablero({ inicial }: { inicial: EstadoEmpresa }) {
             <span className="emp-interruptor-riel" aria-hidden="true">
               <span />
             </span>
-            {estado.encendida ? "Empresa encendida" : "Empresa apagada"}
+            {estado.sinLeer ? "Empresa: sin dato" : estado.encendida ? "Empresa encendida" : "Empresa apagada"}
           </button>
-          <button type="button" className="emp-boton" disabled={sinBase || ocupado !== null} onClick={() => void correrTurno()}>
+          <button type="button" className="emp-boton" disabled={sinBase || ocupado !== null} onClick={() => void correrConPermiso(correrTurno)}>
             {ocupado === "turno" ? "Corriendo un turno…" : "Correr un turno ahora"}
           </button>
           <p className="emp-horario">
             {estado.horario.texto}.{" "}
-            {estado.encendida && estado.horario.proximo ? `Próximo turno: ${hora(estado.horario.proximo)}.` : "Apagada, solo corre con el botón."}
+            {estado.sinLeer ? "No pude leer si está encendida." : estado.encendida && estado.horario.proximo ? `Próximo turno: ${hora(estado.horario.proximo)}.` : "Apagada: los agentes solo trabajan con el botón."}
           </p>
         </div>
       </header>
 
+      <div className="emp-avisos">
+        <p className="emp-aviso">
+          Apagar la Empresa no frena los envíos. Prendida o apagada, el motor automático lanza campañas y recontactos de lunes a sábado, desde las 9, en los rubros con permiso. Lo que frena los envíos es pausar «Envíos automáticos» en la{" "}
+          <Link href="/configuracion#pausa" prefetch={false} className="emp-enlace">
+            pausa general
+          </Link>
+          .
+        </p>
+        <p className="emp-aviso">
+          El reloj de campañas despierta al Cerebro cada media hora, antes del turno de la Oficina. Por eso puede lanzar campañas, recontactos y publicaciones aunque la Empresa esté apagada, en los rubros que lo tengan permitido más abajo.
+        </p>
+        {frenos === undefined ? <p className="emp-aviso emp-aviso-error">No pude leer por qué está frenada la Oficina, si es que lo está.</p> : null}
+        {frenos?.length ? (
+          <div className="emp-aviso">
+            <b>Qué frena o limita a los agentes ahora</b>
+            <ul>
+              {frenos.map((f) => (
+                <li key={f.motivo}>
+                  {f.motivo} Se libera: {f.seLibera.charAt(0).toLowerCase() + f.seLibera.slice(1)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </div>
+
+      <EmpresaInterruptores estado={estado.interruptores} alCambiar={(interruptores) => setEstado((e) => ({ ...e, interruptores }))} />
+
       <div aria-live="polite" className="emp-avisos">
-        {sinBase ? <p className="emp-aviso">Falta aplicar la migración 0705 en la base (la aplican los dueños). Hasta entonces la empresa no trabaja.</p> : null}
+        {estado.sinLeer ? <p className="emp-aviso emp-aviso-error">No pude leer la Empresa ahora: lo de abajo puede faltar. Recargá en un rato.</p> : null}
+        {sinBase && !estado.sinLeer ? <p className="emp-aviso">Falta aplicar la migración 0705 en la base (la aplican los dueños). Hasta entonces la empresa no trabaja.</p> : null}
         {error ? <p className="emp-aviso emp-aviso-error">{error}</p> : null}
         {mensaje ? <p className="emp-aviso emp-aviso-ok">{mensaje}</p> : null}
         {estado.avisos.map((a) => (
@@ -292,15 +378,27 @@ export function EmpresaTablero({ inicial }: { inicial: EstadoEmpresa }) {
                   <p className="emp-sutil emp-chico">
                     {t.pisoNombre} · {t.rubroNombre} · {t.tipoNombre} · hace {t.productor}, revisa {t.revisor} · presupuesto {usd(t.presupuestoUsd)}
                   </p>
-                  {t.motivo ? <p className="emp-chico">{t.motivo}</p> : null}
+                  {t.motivo ? <p className="emp-chico">{t.motivo}</p> : t.estado === "trabada" ? <p className="emp-chico">No quedó anotado por qué se trabó.</p> : null}
                 </li>
               ))}
             </ul>
           )}
 
-          <h3 className="emp-h3">Para tu OK ({estado.entregas.length})</h3>
+          <details className="emp-topes">
+            <summary>Qué quiere decir cada estado</summary>
+            <ul className="emp-chico">
+              {(Object.keys(EXPLICACION_ESTADO_TAREA) as (keyof typeof EXPLICACION_ESTADO_TAREA)[]).map((e) => (
+                <li key={e}>
+                  <b>{TEXTO_ESTADO_TAREA[e]}:</b> {EXPLICACION_ESTADO_TAREA[e]}.
+                </li>
+              ))}
+            </ul>
+            <p className="emp-sutil emp-chico">{ESTADOS_SIN_DATO}</p>
+          </details>
+
+          <h3 className="emp-h3">Informe para el dueño ({estado.entregas.length})</h3>
           {estado.entregas.length === 0 ? (
-            <p className="emp-sutil">No hay entregas esperando.</p>
+            <p className="emp-sutil">No hay informes nuevos.</p>
           ) : (
             <ul className="emp-lista">
               {estado.entregas.map((e) => (
@@ -318,32 +416,32 @@ export function EmpresaTablero({ inicial }: { inicial: EstadoEmpresa }) {
           )}
           <p className="emp-chico">
             <Link href="/bandeja" prefetch={false} className="emp-enlace">
-              Ver y aprobar en la Bandeja
+              Ver en la Bandeja
             </Link>
           </p>
+          <InformeEmpresa />
+        <div className="emp-bitacora">
+          <h3 className="emp-h3">Bitácora del Director</h3>
+          {estado.bitacora.length === 0 ? (
+            <p className="emp-sutil">Todavía no hay nada anotado.</p>
+          ) : (
+            <ol className="emp-lista">
+              {estado.bitacora.map((b) => (
+                <li key={b.id} className="emp-bit">
+                  <time dateTime={b.at}>{hora(b.at)}</time>
+                  <span className="emp-etiqueta" data-tipo={b.tipo}>
+                    {TIPO_BITACORA[b.tipo] ?? b.tipo}
+                  </span>
+                  <span className="emp-bit-texto">
+                    {b.texto}
+                    {b.costoUsd > 0 ? <span className="emp-sutil"> ({usd(b.costoUsd)})</span> : null}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
         </div>
-      </div>
-
-      <div className="emp-bitacora">
-        <h3 className="emp-h3">Bitácora del Director</h3>
-        {estado.bitacora.length === 0 ? (
-          <p className="emp-sutil">Todavía no hay nada anotado.</p>
-        ) : (
-          <ol className="emp-lista">
-            {estado.bitacora.map((b) => (
-              <li key={b.id} className="emp-bit">
-                <time dateTime={b.at}>{hora(b.at)}</time>
-                <span className="emp-etiqueta" data-tipo={b.tipo}>
-                  {TIPO_BITACORA[b.tipo] ?? b.tipo}
-                </span>
-                <span className="emp-bit-texto">
-                  {b.texto}
-                  {b.costoUsd > 0 ? <span className="emp-sutil"> ({usd(b.costoUsd)})</span> : null}
-                </span>
-              </li>
-            ))}
-          </ol>
-        )}
+        </div>
       </div>
     </section>
   );

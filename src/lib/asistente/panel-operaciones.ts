@@ -6,6 +6,7 @@
  */
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
+import { esSlugPerfil } from "@/lib/marca";
 import { CATALOGO, operacionPorClave } from "@/lib/asistente/catalogo";
 import {
   buscarOperaciones,
@@ -292,6 +293,8 @@ export async function ejecutarOperacionPanel(a: { rubro_id: string; payload: any
   if (op.soloPerfil && op.soloPerfil !== slug) throw new Error("Esa operación no es de este perfil.");
   let body: BodyInit | undefined;
   const headers: Record<string, string> = { ...(http.cookie ? { cookie: http.cookie } : {}), "x-origen-asistente": "1" };
+  // 25/12: este pedido no sale de ninguna pantalla: se dice de qué perfil es, para que la ruta no lo adivine.
+  if (esSlugPerfil(slug)) headers.referer = new URL(`/panel/${slug}`, http.origen).href;
   if (op.comoFormulario) {
     const f = new FormData();
     for (const [k, val] of Object.entries(cuerpo)) if (val !== undefined && val !== null) f.set(k, String(val));

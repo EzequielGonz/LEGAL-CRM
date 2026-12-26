@@ -14,6 +14,7 @@ import {
   conLimite,
   fraseParteSinIA,
   lineaParciales,
+  textoSinRespuesta,
   planDeHerramientas,
   plazoParaHerramienta,
   SALIDA_HERRAMIENTA_VENCIDA,
@@ -40,6 +41,7 @@ const persona = (i: number, motivos: PersonaQueEspera["motivos"]): PersonaQueEsp
   desde: null,
   texto: null,
   oportunidadId: null,
+  sinRespuesta: false,
   motivos,
 });
 
@@ -62,7 +64,7 @@ test("sin crédito (402): contesta por reglas con esperan, captados y campañas 
   assert.match(r.texto, /Responder a 3 personas \(las mismas de Hoy\)/);
   assert.match(r.texto, /Hoy se captaron 2 personas/);
   assert.match(r.texto, /1 captado sin derivar/);
-  assert.match(r.texto, /Hay 2 campañas pausadas: «ART Graves» \(llegó al límite diario\); «Despidos» \(Meta frenó envíos para cuidar la calidad de la línea\)/);
+  assert.match(r.texto, /Hay 2 campañas pausadas: «ART Graves» \(llegó al límite diario\); «Despidos» \(un freno viejo por límites de Meta que ya no se usa: se puede reanudar\)/);
   assert.doesNotMatch(r.texto, /131049/, "sin códigos internos");
   assert.equal(r.tarjetas.length, 1);
   const t = r.tarjetas[0];
@@ -155,7 +157,7 @@ test("límites de tiempo: por llamada, total y nunca una vuelta sin margen", () 
   const ruta = readFileSync("src/app/api/jarvis/mensaje/route.ts", "utf8");
   assert.match(ruta, /maxDuration = 60/);
   // Ninguna falla deja a Jarvis sin contestar: cae a la respuesta por reglas.
-  assert.match(ruta, /return await sinIA\(motivoDeFalla\(err\), parciales\)/);
+  assert.match(ruta, /return await sinIA\(motivoDeFalla\(err\), parciales(, avisoSinRespaldo)?\)/);
   const motor = readFileSync("src/lib/asistente/motor.ts", "utf8");
   assert.match(motor, /abortSignal: corte\.signal/);
   assert.match(motor, /plazoParaLlamada\(inicio, Date\.now\(\)\)/);
@@ -203,7 +205,7 @@ test("revisión: la búsqueda en internet va en serie y al final; el lugar se re
   assert.deepEqual(planDeHerramientas(["buscar_en_internet", "buscar_en_internet"]), { enSerie: true, orden: [0, 1] });
   const servidor = readFileSync("src/lib/jarvis/servidor.ts", "utf8");
   const reserva = servidor.indexOf("if (ctx.busquedas) ctx.busquedas.hechas += 1;");
-  const primerAwait = servidor.indexOf("await chequearTopeGemini({ rubroId: ctx.rubroGasto ?? null })");
+  const primerAwait = servidor.indexOf("await chequearTopeGemini({ rubroId: ctx.rubroGasto ?? null }");
   assert.ok(reserva > 0 && primerAwait > reserva, "hechas se incrementa antes del await");
   const motor = readFileSync("src/lib/asistente/motor.ts", "utf8");
   assert.match(motor, /if \(plan\.enSerie\) \{\s*for \(const k of plan\.orden\) salidas\[k\] = await correr\(llamadas\[k\]\);/);
@@ -235,6 +237,14 @@ test("revisión: el preámbulo de una vuelta con herramientas no es la respuesta
   assert.equal(lineaParciales({ propuestas: 0, borradores: 0 }), "");
   assert.match(lineaParciales({ propuestas: 2, borradores: 0 }), /quedaron 2 propuestas guardadas/);
   assert.match(lineaParciales({ propuestas: 1, borradores: 1 }), /quedó 1 propuesta guardada y quedó 1 borrador listo/);
+  // 24/12: un pedido de código ya escrito en la Bandeja también cuenta, así el respaldo no lo carga dos veces.
+  assert.match(lineaParciales({ propuestas: 0, borradores: 0, pedidos: 1 }), /quedó 1 pedido esperando tu permiso/);
+  assert.match(motor, /borradores\.length > 0 \|\| pedidos > 0/);
+  assert.match(motor, /n === "pedir_cambio_de_codigo" && r\.pedido\) pedidos \+= 1/);
+  // 24/12: sin texto del modelo no se dice «Listo.».
+  assert.match(textoSinRespuesta({ propuestas: 0, borradores: 0 }), /no cambié nada/);
+  assert.match(textoSinRespuesta({ propuestas: 1, borradores: 0 }), /quedó 1 propuesta guardada/);
+  assert.doesNotMatch(motor, /texto \|\| "Listo\."/);
   const r = respuestaPorReglas([panel()], "tiempo", { propuestas: 3, borradores: 0 });
   assert.match(r.texto, /La IA está caída o tardó demasiado.*quedaron 3 propuestas guardadas/);
   assert.match(respuestaPorReglas([], "tiempo", { propuestas: 1, borradores: 0 }).texto, /quedó 1 propuesta guardada/);

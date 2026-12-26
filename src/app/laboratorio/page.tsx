@@ -1,6 +1,4 @@
 import Link from "next/link";
-import { EfectosVidrio } from "@/components/ui/efectos-vidrio";
-import { SalaLampara } from "@/components/ui/lampara-dibujo";
 import { ConocimientoBot } from "@/components/perfiles/conocimiento-bot";
 import { TableroPerfiles } from "@/components/laboratorio/laboratorio-tablero";
 import "@/components/laboratorio/laboratorio.css";
@@ -25,17 +23,16 @@ export default async function LaboratorioPage(props: { searchParams: Promise<{ p
   const sesion = await requirePageSession();
   if (!sesion.ok) return sesion.fallback;
   const solo = perfilValido((await props.searchParams)?.perfil);
-  if (solo) redirect(enlaceBotIa(solo, "laboratorio"));
+  // 12/12 (VITA-10): las pantallas de la raíz de Jurídico necesitan ?perfil= para que el perfil activo coincida.
+  if (solo) redirect(solo === "juridico" ? `${enlaceBotIa(solo, "laboratorio")}&perfil=juridico` : enlaceBotIa(solo, "laboratorio"));
   const [rubros, marcas] = await Promise.all([leerRubrosActivos(), marcasResueltas().catch(() => null)]);
   const nombres = Object.fromEntries(rubros.map((p) => [p.slug, (marcas as any)?.[p.slug]?.nombre ?? p.name]));
   return (
     <div className="escena-oscura sala-perfil flex min-h-screen items-start justify-center px-4 py-12 sm:px-6">
-      <SalaLampara />
-      <EfectosVidrio />
       <main id="laboratorio" className="escena-capa relative w-full max-w-6xl">
         <div className="ac-cabecera">
           <div>
-            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Laboratorio de bots</h1>
+            <h1>Laboratorio de bots</h1>
             <p className="mt-2 text-sm">Cómo anda el bot de cada perfil. Entrá a uno para probarlo, ver sus roles, comparar versiones y aprobar mejoras.</p>
           </div>
           <Link href="/perfiles" prefetch={false} className="ac-volver">

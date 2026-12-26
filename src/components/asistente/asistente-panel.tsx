@@ -34,7 +34,7 @@ function VistaPiezas({ piezas }: { piezas: any[] }) {
               {FORMATO[x.formato] ?? x.formato} · {fechaCorta(x.fecha)}
             </p>
             <p className="mt-0.5 font-semibold text-slate-900">{x.titular}</p>
-            {x.formato !== "historia" && <p className="mt-0.5 line-clamp-3 text-slate-600">{x.texto}</p>}
+            {x.formato !== "historia" && <p title={x.texto} className="mt-0.5 line-clamp-3 text-slate-600">{x.texto}</p>}
           </li>
         ))}
       </ul>

@@ -8,6 +8,7 @@
  *
  * Puro: recibe el texto o las filas ya leídas.
  */
+import { CLAVE_SIN_LEER } from "@/lib/salud/reglas";
 import { SLUGS_PERFIL } from "@/lib/marca";
 import type { Slug } from "@/lib/alcance";
 import type { PisoId, TipoTrabajo } from "./organigrama";
@@ -20,7 +21,7 @@ export const NOMBRE_FUENTE: Record<FuenteCandidato, string> = {
   errores: "Errores de IA",
   auditoria: "Auditorías",
   oficina: "Tareas abiertas de la Oficina",
-  metricas: "Métricas de landings",
+  metricas: "Métricas del panel",
   pendientes: "Pendientes del cerebro",
 };
 
@@ -234,7 +235,8 @@ const esSlug = (v: unknown): v is Slug => typeof v === "string" && (SLUGS_PERFIL
 
 export function candidatosDeSalud(items: readonly ItemSaludLeido[]): Candidato[] {
   return items
-    .filter((i) => i.estado !== "verde")
+    // «Salud no pudo leer todo» es una falla de lectura del momento: no da trabajo a los agentes (gastaría IA sin nada que resolver).
+    .filter((i) => i.estado !== "verde" && i.clave !== CLAVE_SIN_LEER)
     .map((i) => {
       const texto = `${i.titulo}. ${i.detalle}`;
       return {

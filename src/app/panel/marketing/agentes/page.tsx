@@ -13,7 +13,7 @@ export default async function AgentesPage(props: { searchParams: Promise<{ pesta
       areas={["marketing"]}
       volver="/panel/marketing/agentes"
       pestana={pestana ?? null}
-      descripcion="Agente de Marketing. No debe inventar información ni presentarse como parte de otro rubro."
+      descripcion="Agente de Marketing."
     />
   );
 }

@@ -15,6 +15,9 @@ test("parte de Jarvis: sin pedirlo, no se llama a la IA", () => {
   assert.ok(salidaPorReglas > 0 && salidaPorReglas < funcion.indexOf("generateContent"), "la salida por reglas va antes de cualquier llamada al modelo");
   assert.match(ruta, /conIa: url\.searchParams\.get\("ia"\) === "1"/);
   assert.doesNotMatch(pantalla, /jarvis\/parte\?[^`"']*ia=1/, "la carga de la pantalla no pide la redacción con IA");
+  // La de arriba se corta en la comilla invertida del `&desde=` de la dirección: un `&ia=1` al final no lo veía.
+  assert.match(pantalla, /\/api\/jarvis\/parte\?/, "la pantalla pide el parte");
+  assert.doesNotMatch(pantalla, /[?&]ia=1|\bia:\s*["']1["']|["']ia["'],\s*["']1["']/, "la pantalla no pide IA de ninguna forma");
 });
 
 test("parte de Jarvis: la redacción con IA tiene plazo corto, corte real y recuerda las fallas", () => {

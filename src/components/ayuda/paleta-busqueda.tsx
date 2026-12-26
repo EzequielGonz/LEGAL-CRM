@@ -6,11 +6,13 @@ import { useRouter } from "next/navigation";
 import { useDialogo } from "@/components/ui/use-dialogo";
 import { abrirAsistente } from "@/lib/asistente/eventos";
 import { aplicarModo, leerModo as leerModoColor } from "@/components/ui/selector-modo";
-import { EVENTO_BUSCAR, modoTutorialActual, cambiarModoTutorial, perfilDeLaPantalla, verRecorrido } from "@/components/ayuda/eventos";
+import { EVENTO_BUSCAR, modoTutorialActual, cambiarModoTutorial, menuDeLaPantalla, perfilDeLaPantalla, verRecorrido } from "@/components/ayuda/eventos";
 import {
   agruparResultados,
   anuncioResultados,
+  cambioDeAncla,
   debeBuscarEnServidor,
+  destinoDeResultado,
   esAtajoBuscar,
   filtrarLocales,
   indiceActivo,
@@ -20,6 +22,8 @@ import {
   type ResultadoPaleta,
 } from "@/lib/paleta-busqueda";
 import type { SlugPerfil } from "@/lib/marca";
+import type { MenuPersonal } from "@/lib/personalizacion/menu";
+import { irAlAncla } from "@/lib/ancla";
 
 /**
  * Búsqueda con Ctrl+K o Cmd+K (B1). Diálogo accesible: el campo es un `combobox` que maneja una `listbox`
@@ -30,9 +34,11 @@ import type { SlugPerfil } from "@/lib/marca";
 export function PaletaBusqueda() {
   const [abierta, setAbierta] = useState(false);
   const [slug, setSlug] = useState<SlugPerfil | null>(null);
+  const [menu, setMenu] = useState<MenuPersonal | null>(null);
   const [q, setQ] = useState("");
   const [remotos, setRemotos] = useState<ResultadoPaleta[]>([]);
   const [buscando, setBuscando] = useState(false);
+  const [intento, setIntento] = useState(0);
   const [error, setError] = useState(false);
   // 11/12: la opción activa por id (ver indiceActivo).
   const [activoId, setActivoId] = useState<string | null>(null);
@@ -45,6 +51,7 @@ export function PaletaBusqueda() {
 
   const abrir = useCallback(() => {
     setSlug(perfilDeLaPantalla());
+    setMenu(menuDeLaPantalla());
     setTutorial(modoTutorialActual());
     setQ("");
     setRemotos([]);
@@ -97,11 +104,11 @@ export function PaletaBusqueda() {
       window.clearTimeout(t);
       control.abort();
     };
-  }, [abierta, slug, q]);
+  }, [abierta, slug, q, intento]);
 
   // 11/12: el modo de color actual, para que la acción diga «Pasar a modo claro» u «oscuro».
   const modoColor = useMemo(() => (abierta && typeof document !== "undefined" && document.documentElement.dataset.modo === "claro" ? "claro" : "oscuro"), [abierta]);
-  const locales = useMemo(() => filtrarLocales(itemsLocales(slug, tutorial, modoColor), q, q.trim() ? 8 : 10), [slug, tutorial, modoColor, q]);
+  const locales = useMemo(() => filtrarLocales(itemsLocales(slug, tutorial, modoColor, menu), q, q.trim() ? 8 : 10), [slug, tutorial, modoColor, menu, q]);
   const grupos = useMemo(() => agruparResultados([...remotos, ...locales], q.trim().length > 0), [remotos, locales, q]);
   const lista = useMemo(() => ordenVisible(grupos), [grupos]);
   const indice = indiceActivo(lista, activoId);
@@ -130,7 +137,13 @@ export function PaletaBusqueda() {
       window.open(r.href, "_blank", "noopener,noreferrer");
       return;
     }
-    if (r.href) router.push(r.href);
+    if (r.href) {
+      // Misma página y solo cambia el ancla (p. ej. /perfiles → /perfiles#central): router.push no avisaría
+      // «hashchange» y la vista elegida por el ancla no cambiaría. Se salta como el navegador, con aviso.
+      const ancla = cambioDeAncla(r.href, window.location.href);
+      if (ancla !== null) irAlAncla(ancla);
+      else router.push(destinoDeResultado(r, window.location.pathname + window.location.search));
+    }
   };
 
   const alTeclearCampo = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -208,10 +221,11 @@ export function PaletaBusqueda() {
             </li>
           ))}
         </ul>
-        {!lista.length && !buscando && <p className="paleta-vacio">{hayTexto ? "No encontré nada con eso. Probá con otra palabra." : "Escribí para buscar."}</p>}
+        {!lista.length && !buscando && !error && <p className="paleta-vacio">{hayTexto ? "No encontré nada con eso. Probá con otra palabra." : "Escribí para buscar."}</p>}
         {error && (
           <p className="paleta-vacio" role="alert">
-            No pude buscar contactos ahora. Las pantallas siguen funcionando.
+            No pude buscar contactos ahora.{" "}
+            <button type="button" className="underline" disabled={buscando} onClick={() => setIntento(n => n + 1)}>Reintentar</button>
           </p>
         )}
         {slug && hayTexto && !debeBuscarEnServidor(q) && <p className="paleta-pie">Escribí dos letras o más para buscar personas, chats y campañas.</p>}
@@ -219,7 +233,7 @@ export function PaletaBusqueda() {
           ↑ ↓ para moverte · Enter para abrir · Esc para cerrar
         </p>
         <p className="sr-only" role="status" aria-live="polite">
-          {anuncioResultados(lista.length, buscando)}
+          {anuncioResultados(lista.length, buscando, error)}
         </p>
       </div>
     </div>,

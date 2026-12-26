@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { esSlugPerfil } from "@/lib/marca";
-import { ultimaVisitaValida } from "@/lib/jarvis/parte";
+import { datosSinLeer, ultimaVisitaValida } from "@/lib/jarvis/parte";
 import { enlaceEsperan } from "@/lib/cifras";
 import { leerDatosParte, redactarParte } from "@/lib/jarvis/servidor";
 import { avisoCreditoVigente } from "@/lib/ia/credito-servidor";
@@ -35,7 +35,7 @@ export async function GET(request: Request) {
       conLimite(avisoCreditoVigente(ahora).catch(() => false), PLAZOS_JARVIS.lecturaMs, false),
     ]);
     const conAviso = sinCredito && parte.fuente === "reglas" ? { ...parte, frases: [...parte.frases, fraseParteSinIA("sin_credito")] } : parte;
-    return NextResponse.json({ parte: conAviso, pendientes, otrasEnAsistente });
+    return NextResponse.json({ parte: conAviso, pendientes, otrasEnAsistente, sinLeer: datosSinLeer(datos) });
   } catch (err) {
     console.error("[jarvis/parte]", (err as Error)?.message ?? err);
     return NextResponse.json({ error: "No pude armar el parte del día ahora." }, { status: 502 });

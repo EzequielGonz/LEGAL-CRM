@@ -6,7 +6,8 @@
  * (Coberturas quedó así desde el 09/12). Ahora las dos hacen lo mismo: el tope frena el día, no la campaña; al día
  * siguiente, dentro de la ventana de envío (lunes a sábado, horario de la campaña y calendario), sigue sola.
  *
- * No cambia ninguna otra pausa: 131049, 131042, el freno de la línea y las pausas a mano del dueño siguen manuales.
+ * No cambia ninguna otra pausa: 131042, la calidad roja de la línea y las pausas a mano del dueño siguen manuales.
+ * (19/12: el 131049 ya no pausa nada; esas personas vuelven solas a la cola a los 4 días.)
  */
 
 /** Motivo con el que el código viejo pausaba las campañas de Meta. Las que ya quedaron así las reanuda el dueño. */

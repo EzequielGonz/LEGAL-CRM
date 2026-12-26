@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { EnlaceAlPasar } from "@/components/enlace-al-pasar";
 import { usePathname, useSearchParams } from "next/navigation";
 import { seccionActiva, seccionesDePerfil } from "@/lib/menu";
 import { esPantallaMas } from "@/lib/mas-pantallas";
@@ -53,7 +53,7 @@ export function EncabezadoPanel({ slug, nombre, menu = null }: { slug: SlugPerfi
         <button
           type="button"
           onClick={verRecorrido}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm hover:border-slate-300 hover:text-slate-950"
+          className="inline-flex h-11 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm hover:border-slate-300 hover:text-slate-950"
         >
           <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4">
             <circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
@@ -97,7 +97,9 @@ export function PestanasSeccion({ slug, menu = null }: { slug: SlugPerfil; menu?
   const hrefActivo = activa?.tab.href ?? null;
   useEffect(() => {
     const actual = riel.current?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (actual && riel.current) riel.current.scrollLeft = Math.max(0, actual.offsetLeft - 48);
+    // 12/12 (PO-09/PC-09): si la pestaña ya se ve entera, la tira no se corre (antes la primera quedaba bajo la flecha «‹»).
+    const nav = riel.current;
+    if (actual && nav && actual.offsetLeft + actual.offsetWidth > nav.clientWidth - 44) nav.scrollLeft = Math.max(0, actual.offsetLeft - 48);
   }, [hrefActivo]);
   // 22/11 (lista del 20/11, punto i): si hay más pestañas a un costado, el borde se desvanece y
   // aparece una flecha que las trae (antes se cortaban sin ninguna señal de deslizar).
@@ -130,9 +132,9 @@ export function PestanasSeccion({ slug, menu = null }: { slug: SlugPerfil; menu?
     <div ref={caja} className="pestanas-riel" data-sin-entrada="">
       <nav ref={riel} aria-label={`Vistas de ${activa.seccion.label}`} className="pestanas-seccion">
         {visibles.map((t) => (
-          <Link key={t.href} href={t.href} aria-current={t.href === activa.tab.href ? "page" : undefined} className="pestana">
+          <EnlaceAlPasar key={t.href} href={t.href} aria-current={t.href === activa.tab.href ? "page" : undefined} className="pestana">
             {t.label}
-          </Link>
+          </EnlaceAlPasar>
         ))}
       </nav>
       {/* Las flechas son una ayuda para el dedo y el mouse; con teclado se recorren las pestañas con Tab. */}

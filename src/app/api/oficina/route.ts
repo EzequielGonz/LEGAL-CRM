@@ -4,6 +4,8 @@ import { destinoDeCuerpo } from "@/lib/bandeja-claude";
 import { esArea } from "@/lib/oficina/reglas";
 import { crearTareasOficina, leerOficina } from "@/lib/oficina/servidor";
 import { motorDeRequest } from "@/lib/ia/motor";
+import { firmaDe } from "@/lib/sondeo/reglas";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +15,10 @@ export async function GET(request: Request) {
   if (!auth.ok) return auth.response;
   const oficina = await leerOficina();
   if (!oficina) return NextResponse.json({ error: "No se pudo leer la oficina." }, { status: 500 });
-  return NextResponse.json(oficina);
+  // 11/12 noche (auditoría C8): si el panel ya tiene esta misma versión (?firma=), no se manda de nuevo.
+  const firma = firmaDe(oficina);
+  if (new URL(request.url).searchParams.get("firma") === firma) return NextResponse.json({ sinCambios: true, firma });
+  return NextResponse.json({ ...oficina, firma });
 }
 
 /**
@@ -28,6 +33,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("encargar una tarea a la Oficina");
+  if (freno) return freno;
   const body = await request.json().catch(() => ({}));
   const destino = destinoDeCuerpo(body);
   if (!destino.ok) return NextResponse.json({ error: destino.error }, { status: 400 });

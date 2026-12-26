@@ -6,6 +6,8 @@ import { requirePageSession } from "@/lib/acceso/pagina";
 import { EnlaceVolver } from "@/components/ui/enlaces-navegacion";
 import { inicioDePerfil, volverSeguro } from "@/lib/navegacion";
 import { MarcoPerfil } from "@/components/perfiles/marco-perfil";
+import { AreaDelCaso } from "@/components/ui/badge";
+import { etiquetaPenal } from "@/lib/juridico/marca-penal-vista";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +25,7 @@ export default async function FichaPage(
   const supabase = createClient();
   const { data: contact } = await supabase
     .from("contacts")
-    .select("id, full_name, phone, email, dni_cuil, source, rubros(name, emoji, slug), conversations(id)")
+    .select("id, full_name, phone, email, dni_cuil, source, area, qualification_data, rubros(name, emoji, slug), conversations(id)")
     .eq("id", params.id)
     .maybeSingle();
   if (!contact) notFound();
@@ -35,16 +37,17 @@ export default async function FichaPage(
       <div className="mx-auto max-w-3xl space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-sm text-slate-600">Ficha · {rubro?.name ?? "Perfil"}</p>
-            <h1 className="text-2xl font-semibold text-slate-900 [overflow-wrap:anywhere]">{contact.full_name ?? "Sin nombre"}</h1>
-            <p className="text-sm text-slate-700 [overflow-wrap:anywhere]">
+            <p className="text-sm text-[var(--e-texto-2)]">Ficha · {rubro?.name ?? "Perfil"}</p>
+            <h1 className="[overflow-wrap:anywhere]">{contact.full_name ?? "Sin nombre"}</h1>
+            <p className="text-sm text-[var(--e-texto-2)] [overflow-wrap:anywhere]">
               {contact.phone ?? "—"}
               {contact.dni_cuil ? ` · DNI ${contact.dni_cuil}` : ""}
             </p>
+            <AreaDelCaso perfil={rubro?.slug} area={contact.area} etiqueta={etiquetaPenal(contact.qualification_data as Record<string, unknown> | null, contact.area)} />
           </div>
           <EnlaceVolver volver={volver} respaldo={inicioDePerfil(temaDe(rubro?.slug))} />
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
+        <div className="rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] p-4 [box-shadow:var(--e-sombra)] sm:p-6">
           <FichaSection contactId={contact.id} />
         </div>
       </div>

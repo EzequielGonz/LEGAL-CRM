@@ -10,9 +10,13 @@ interface ScrapeSummary {
   creados: number;
   duplicados: number;
   invalidos: number;
+  /** Campaña preparada, siempre en borrador: la lanza el dueño. */
   campaign_id: string | null;
   warning?: string;
 }
+
+/** 25/12: sin respuesta no se sabe si la búsqueda cargó algo: antes de repetirla se mira la lista. */
+const SIN_CONFIRMAR = "No se pudo confirmar la búsqueda. Fijate en la lista antes de repetirla.";
 
 export function ScrapingForm() {
   const router = useRouter();
@@ -39,32 +43,35 @@ export function ScrapingForm() {
     setError(null);
     setSummary(null);
 
-    const res = await fetch("/api/marketing/scraping", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        rubro,
-        zona,
-        cantidad,
-        auto_send: autoSend,
-        message_template_name: autoSend ? template : undefined,
-        min_send_delay_seconds: minDelaySeconds,
-        max_send_delay_seconds: maxDelaySeconds,
-        batch_size: batchSize,
-        batch_pause_seconds: batchPauseSeconds,
-        daily_send_limit: dailyLimit === "" ? null : dailyLimit,
-      }),
-    });
-    const data = await res.json();
-    setLoading(false);
-
-    if (!res.ok || data.error) {
-      setError(data.error ?? "No se pudo completar la búsqueda. Probá de nuevo.");
-      return;
+    try {
+      const res = await fetch("/api/marketing/scraping", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rubro,
+          zona,
+          cantidad,
+          auto_send: autoSend,
+          message_template_name: autoSend ? template : undefined,
+          min_send_delay_seconds: minDelaySeconds,
+          max_send_delay_seconds: maxDelaySeconds,
+          batch_size: batchSize,
+          batch_pause_seconds: batchPauseSeconds,
+          daily_send_limit: dailyLimit === "" ? null : dailyLimit,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) {
+        setError(data.error ?? SIN_CONFIRMAR);
+        return;
+      }
+      setSummary(data);
+      router.refresh();
+    } catch {
+      setError(SIN_CONFIRMAR);
+    } finally {
+      setLoading(false);
     }
-
-    setSummary(data);
-    router.refresh();
   }
 
   if (summary) {
@@ -76,9 +83,7 @@ export function ScrapingForm() {
           <li>{summary.creados} leads nuevos</li>
           <li>{summary.duplicados} ya estaban cargados de una búsqueda anterior</li>
           <li>{summary.invalidos} sin teléfono publicado</li>
-          {summary.campaign_id && (
-            <li>Se lanzó el primer mensaje automático a los {summary.creados} leads nuevos.</li>
-          )}
+          {summary.campaign_id && <li>La campaña quedó en borrador: la lanzás desde Campañas.</li>}
         </ul>
         {summary.warning && <p className="mt-2 text-amber-700">{summary.warning}</p>}
         <div className="mt-3 flex gap-2">
@@ -155,7 +160,7 @@ export function ScrapingForm() {
 
       <label className="flex items-center gap-2 text-sm text-slate-600">
         <input type="checkbox" checked={autoSend} onChange={(e) => setAutoSend(e.target.checked)} />
-        Enviar el primer mensaje de WhatsApp automáticamente a los leads nuevos
+        Dejar preparada una campaña con el primer mensaje para los leads nuevos (la lanzás desde Campañas, con su línea y su plantilla)
       </label>
 
       {autoSend && (

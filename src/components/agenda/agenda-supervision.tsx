@@ -191,10 +191,10 @@ export async function AgendaSupervision({
           <table className="w-full text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs font-semibold text-slate-700">
               <tr>
-                <th className="px-4 py-3">Nombre</th>
-                <th className="px-4 py-3">Teléfono</th>
-                <th className="px-4 py-3">{tab === "citas" ? "Cita" : "Estado"}</th>
-                <th className="px-4 py-3">{tab === "citas" ? "Fecha" : tab === "seguimientos" ? "Próximo" : "Desde"}</th>
+                <th scope="col" className="px-4 py-3">Nombre</th>
+                <th scope="col" className="px-4 py-3">Teléfono</th>
+                <th scope="col" className="px-4 py-3">{tab === "citas" ? "Cita" : "Estado"}</th>
+                <th scope="col" className="px-4 py-3">{tab === "citas" ? "Fecha" : tab === "seguimientos" ? "Próximo" : "Desde"}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -204,7 +204,7 @@ export async function AgendaSupervision({
                     <Link
                       href={href({ tab: tab === "citas" ? undefined : tab, ficha: r.contactId, pagina: page > 1 ? String(page) : undefined })}
                       scroll={false}
-                      className="font-medium text-slate-900 hover:underline"
+                      className="tactil inline-flex items-center py-1 font-medium text-slate-900 hover:underline"
                     >
                       {r.name ?? "Sin nombre"}
                     </Link>

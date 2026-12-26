@@ -6,7 +6,20 @@
  */
 .cz.czf {
   background: rgb(var(--d-fondo));
-  font-size: 15px;
+  font-size: 16px;
+  /* 24/12: /cerebro no va dentro de .marco-panel; el universo pinta con estos tokens de la guía y sin ellos el
+     buscador quedaba sin borde ni foco. Salen de los --d-* del sistema: siguen el modo claro u oscuro. */
+  --e-superficie: rgb(var(--d-tarjeta));
+  --e-superficie-2: rgb(var(--d-tarjeta-2));
+  --e-borde: var(--d-linea-fuerte);
+  --e-control: rgb(var(--d-apagado));
+  --e-texto: var(--d-texto);
+  --e-texto-2: var(--d-texto-2);
+  --e-texto-3: var(--d-texto-3);
+  --e-foco: var(--e-aro-fuerte);
+  --e-ok: color-mix(in srgb, rgb(var(--d-ok)) 65%, var(--d-texto));
+  --e-error: color-mix(in srgb, rgb(var(--d-mal)) 65%, var(--d-texto));
+  --e-sombra-alta: var(--pc-sombra-alta, var(--pc-sombra));
 }
 .czf-ancho {
   max-width: 72rem;
@@ -31,21 +44,50 @@
 
 /* Cabecera: título simple, sin recuadros */
 .czf-cab { display: grid; gap: 4px; }
-.czf .czf-h1 { font-size: clamp(1.5rem, 4.5vw, 2rem); font-weight: 650; letter-spacing: -0.02em; line-height: 1.15; color: var(--pc-t); }
-.czf-bajada { color: var(--pc-t2); font-size: 0.95rem; }
-.czf .czf-h2 { font-size: 1.05rem; font-weight: 600; letter-spacing: -0.01em; color: var(--pc-t); }
-.czf .czf-h3 { font-size: 0.98rem; font-weight: 600; color: var(--pc-t); }
+.czf .czf-h1 { font-size: clamp(1.5rem, 4.5vw, 2rem); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; color: var(--pc-t); }
+.czf-bajada { color: var(--pc-t2); font-size: 1rem; }
+.czf .czf-h2 { font-size: 1.125rem; font-weight: 600; letter-spacing: -0.01em; color: var(--pc-t); }
+.czf .czf-h3 { font-size: 1rem; font-weight: 600; color: var(--pc-t); }
 .czf-bloque-pag { display: grid; gap: 12px; min-width: 0; }
 
 /* Caja de mando: la misma barra; acá sin vidrio ni blur, como una tarjeta del panel */
 .czf-mando .cz-mando {
-  width: 100%; margin-top: 0; border-radius: 16px;
+  display: grid; gap: 12px; padding: 16px;
+  width: 100%; border-radius: 12px;
   background: var(--pc-sup); border: 1px solid var(--pc-linea);
-  -webkit-backdrop-filter: none; backdrop-filter: none;
   box-shadow: var(--pc-brillo), var(--pc-sombra);
 }
 .czf-mando[data-pensando="1"] .cz-mando { border-color: var(--pc-linea-fuerte); box-shadow: var(--pc-brillo), var(--pc-sombra), 0 0 0 3px rgb(255 255 255 / 0.06); }
-@media (max-width: 640px) { .czf-mando .cz-mando { grid-template-columns: 1fr; padding: 10px; } }
+@media (max-width: 640px) { .czf-mando .cz-mando { padding: 12px; } }
+/* 24/12: la estructura de la caja vivía en centro.css (archivada el 12/12) y la barra quedó sin forma. */
+.czf .cz-modos { display: flex; flex-wrap: wrap; gap: 8px; }
+.czf .cz-mando__form { display: flex; gap: 8px; align-items: flex-end; min-width: 0; }
+.czf .cz-mando__form textarea {
+  flex: 1; min-width: 0; min-height: 48px; max-height: 160px; resize: none; field-sizing: content;
+  padding: 12px 16px; border-radius: 12px; border: 1px solid var(--e-control);
+  background: var(--e-superficie-2); color: var(--e-texto); font: inherit; line-height: 1.375;
+}
+.czf .cz-mando__form textarea::placeholder { color: var(--e-texto-3); }
+.czf .cz-mando__ayuda { font-size: 0.875rem; line-height: 1.45; color: var(--pc-t2); }
+.czf .cz-mando__ayuda b { color: var(--pc-t); }
+.czf .cz-mando__tecla { padding: 2px 6px; border-radius: 6px; border: 1px solid var(--e-borde); font-size: 0.75rem; }
+.czf .cz-giro { width: 18px; height: 18px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: czfGira 0.7s linear infinite; }
+.czf .cz-resp-zona { display: grid; gap: 12px; }
+.czf .cz-resp-zona:empty { display: none; }
+.czf .cz-resp-caja {
+  display: grid; gap: 12px; max-height: min(46vh, 460px); overflow: auto; padding: 16px;
+  border-radius: 12px; border: 1px solid var(--e-aro); background: var(--e-superficie-2); color: var(--e-texto);
+}
+.czf .cz-fuentes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.czf .cz-fuentes li { display: grid; gap: 4px; padding: 12px; border-radius: 8px; border: 1px solid var(--e-borde); background: var(--e-superficie); font-size: 0.875rem; }
+.czf .cz-fuente-chip { justify-self: start; padding: 4px 8px; border-radius: 999px; font-size: 0.75rem; line-height: 1rem; color: var(--e-oro-texto); background: var(--e-oro-suave); }
+.czf .cz-resp-acc, .czf .cz-inline, .czf .cz-ruta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.czf .cz-ruta { list-style: none; margin: 0; padding: 0; counter-reset: r; }
+.czf .cz-ruta li { counter-increment: r; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--e-borde); font-size: 0.875rem; }
+.czf .cz-ruta li::before { content: counter(r) " · "; }
+.czf .cz-resp-caja label { display: grid; gap: 4px; font-size: 0.875rem; color: var(--e-texto-2); }
+.czf .cz-resp-caja :is(select, input) { min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--e-control); background: var(--e-superficie); color: var(--e-texto); font: inherit; }
+.czf .cz-resp-caja .cz-ens-fila { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
 
 /* Grilla de tarjetas: una columna en el celular */
 .czf-tarjetas { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
@@ -55,7 +97,7 @@
 .czf-tarjeta {
   position: relative;
   flex: 1; display: grid; align-content: start; gap: 12px; padding: 18px;
-  border-radius: 18px; border: 1px solid var(--e-aro);
+  border-radius: 12px; border: 1px solid var(--e-aro);
   background: radial-gradient(130% 80% at 100% 0%, var(--e-oro-suave), transparent 55%), var(--pc-sup);
   color: var(--pc-t); box-shadow: var(--pc-brillo), var(--pc-sombra);
   transition: border-color 0.2s, box-shadow 0.2s;
@@ -70,22 +112,22 @@
 }
 .czf-tarjeta[data-estado="atencion"]::before { background: linear-gradient(90deg, transparent, rgb(var(--d-aviso)), transparent); }
 .czf-tarjeta__cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.czf-tarjeta__tit { font-size: 0.8rem; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pc-t2); }
+.czf-tarjeta__tit { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pc-t2); }
 .czf-tarjeta__cifra { position: relative; display: flex; align-items: center; gap: 14px; min-width: 0; }
-.czf-tarjeta__uni { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; font-size: 0.92rem; line-height: 1.35; color: var(--pc-t2); }
+.czf-tarjeta__uni { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; font-size: 0.875rem; line-height: 1.35; color: var(--pc-t2); }
 .czf-tarjeta__det { font-size: 0.875rem; line-height: 1.45; color: var(--pc-t2); overflow-wrap: anywhere; }
 .czf-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .czf-chips li {
   padding: 4px 10px; border-radius: 999px; border: 1px solid var(--pc-linea);
-  background: var(--pc-sup2); color: var(--pc-t); font-size: 0.8rem; line-height: 1.35; overflow-wrap: anywhere;
+  background: var(--pc-sup2); color: var(--pc-t); font-size: 0.75rem; line-height: 1.35; overflow-wrap: anywhere;
 }
 .czf-tarjeta__foco { display: flex; gap: 8px; align-items: baseline; font-size: 0.875rem; line-height: 1.4; color: var(--pc-t); overflow-wrap: anywhere; }
 .czf-tarjeta__foco::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--e-oro); transform: translateY(-1px); }
-.czf-tarjeta__paraque { padding-top: 10px; border-top: 1px solid var(--pc-linea); font-size: 0.82rem; line-height: 1.45; color: var(--pc-t2); }
+.czf-tarjeta__paraque { padding-top: 10px; border-top: 1px solid var(--pc-linea); font-size: 0.875rem; line-height: 1.45; color: var(--pc-t2); }
 .czf-tarjeta__accion {
   justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px;
   border-radius: 12px; border: 1px solid var(--e-aro-fuerte); background: var(--e-oro-suave);
-  color: var(--e-oro-texto); font-size: 0.875rem; font-weight: 650; text-decoration: none;
+  color: var(--e-oro-texto); font-size: 0.875rem; font-weight: 600; text-decoration: none;
   touch-action: manipulation; transition: background-color 0.15s, border-color 0.15s;
 }
 .czf-tarjeta__accion:hover { border-color: var(--e-oro); background: rgb(var(--c-gold-500) / 0.16); }
@@ -98,11 +140,11 @@
 
 /* Todas las funciones: lista plegable */
 .czf-secciones { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.czf-seccion { border-radius: 14px; border: 1px solid var(--pc-linea); background: var(--pc-sup); box-shadow: var(--pc-brillo); min-width: 0; }
+.czf-seccion { border-radius: 12px; border: 1px solid var(--pc-linea); background: var(--pc-sup); box-shadow: var(--pc-brillo); min-width: 0; }
 .czf-seccion[open] { border-color: var(--pc-linea-fuerte); }
 .czf-seccion__cab {
   list-style: none; cursor: pointer; display: grid; gap: 2px; min-height: 44px;
-  padding: 12px 44px 12px 16px; position: relative; border-radius: 14px;
+  padding: 12px 44px 12px 16px; position: relative; border-radius: 12px;
 }
 .czf-seccion__cab::-webkit-details-marker { display: none; }
 .czf-seccion__cab::after {
@@ -111,7 +153,7 @@
 }
 .czf-seccion[open] > .czf-seccion__cab::after { transform: rotate(225deg); margin-top: -2px; }
 .czf-seccion__tit { font-weight: 600; color: var(--pc-t); }
-.czf-seccion__res { font-size: 0.85rem; color: var(--pc-t2); overflow-wrap: anywhere; }
+.czf-seccion__res { font-size: 0.875rem; color: var(--pc-t2); overflow-wrap: anywhere; }
 .czf-seccion__cuerpo { padding: 0 12px 12px; min-width: 0; }
 .czf-seccion { scroll-margin-top: 16px; }
 
@@ -120,19 +162,19 @@
 .czf-det { display: grid; gap: 10px; align-content: start; padding: 16px; border-radius: 12px; background: var(--pc-sup2); border: 1px solid var(--pc-linea); min-width: 0; overflow-wrap: anywhere; }
 @media (min-width: 900px) { .czf-det--ancho { grid-column: 1 / -1; } }
 
-.czf-lista, .czf-lista-num { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; color: var(--pc-t); font-size: 0.92rem; }
+.czf-lista, .czf-lista-num { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; color: var(--pc-t); font-size: 0.875rem; }
 .czf-lista { list-style: disc; }
-.czf-lista small { display: block; color: var(--pc-t2); font-size: 0.8rem; }
+.czf-lista small { display: block; color: var(--pc-t2); font-size: 0.75rem; }
 .czf-cifras { margin: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); }
 .czf-cifras > div { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--pc-linea); background: var(--pc-sup); }
-.czf-cifras dt { font-size: 0.8rem; color: var(--pc-t2); }
+.czf-cifras dt { font-size: 0.75rem; color: var(--pc-t2); }
 .czf-cifras dd { margin: 2px 0 0; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.czf-cifras dd b { font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--pc-t); }
-.czf-cifras dd span { font-size: 0.8rem; color: var(--pc-t2); }
+.czf-cifras dd b { font-size: 1.125rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--pc-t); }
+.czf-cifras dd span { font-size: 0.75rem; color: var(--pc-t2); }
 .czf-cifras dd span[data-flecha="sube"] { color: rgb(var(--d-ok)); }
 .czf-cifras dd span[data-flecha="baja"] { color: rgb(var(--d-mal)); }
 .czf-marcas { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
-.czf-marcas li { display: grid; gap: 4px; padding: 12px; border-radius: 10px; border: 1px solid var(--pc-linea); background: var(--pc-sup); font-size: 0.88rem; color: var(--pc-t2); }
+.czf-marcas li { display: grid; gap: 4px; padding: 12px; border-radius: 10px; border: 1px solid var(--pc-linea); background: var(--pc-sup); font-size: 0.875rem; color: var(--pc-t2); }
 .czf-marcas b { color: var(--pc-t); }
 
 .czf-enlace { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--pc-linea-fuerte); color: var(--pc-t); text-decoration: none; font-size: 0.875rem; font-weight: 600; background: var(--pc-sup); }
@@ -141,7 +183,7 @@
 /* Vista animada (opcional) */
 .czf-animada { display: grid; gap: 10px; padding-top: 8px; border-top: 1px solid var(--pc-linea); min-width: 0; }
 .czf-animada__cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.czf-animada__escena { border-radius: 16px; overflow: hidden; border: 1px solid var(--pc-linea); }
+.czf-animada__escena { border-radius: 12px; overflow: hidden; border: 1px solid var(--pc-linea); }
 .czf-animada__escena .cz-centro { min-height: 0; }
 .czf-nota { color: var(--pc-t2); font-size: 0.875rem; }
 .czf-interruptor { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--pc-linea); background: var(--pc-sup); color: var(--pc-t); font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; }
@@ -161,7 +203,7 @@
 }
 .czf-animada .cz-pant__et { color: color-mix(in srgb, var(--c) 70%, #fff); }
 
-.czf-pie { color: var(--pc-t3); font-size: 0.8rem; }
+.czf-pie { color: var(--pc-t3); font-size: 0.75rem; }
 
 /* Foco visible y movimiento reducido */
 .czf a:focus-visible, .czf button:focus-visible, .czf summary:focus-visible { outline: 2px solid var(--e-oro); outline-offset: 3px; }
@@ -180,10 +222,10 @@
 }
 .czf-vivo {
   display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; padding: 2px 10px; border-radius: 999px;
-  border: 1px solid var(--e-aro); color: var(--e-oro-texto); font-size: 0.8rem; font-weight: 600; white-space: nowrap;
+  border: 1px solid var(--e-aro); color: var(--e-oro-texto); font-size: 0.75rem; font-weight: 600; white-space: nowrap;
 }
-.czf-vivo__luz { width: 7px; height: 7px; border-radius: 50%; background: rgb(var(--d-ok)); box-shadow: 0 0 0 3px rgb(var(--d-ok) / 0.2); animation: czfLatido 2.4s ease-in-out infinite; }
-@keyframes czfLatido { 50% { box-shadow: 0 0 0 6px rgb(var(--d-ok) / 0.05); } }
+/* Revisión ola 1 (20/12): el punto queda quieto; la guía no deja nada que lata mientras se lee (§5). */
+.czf-vivo__luz { width: 7px; height: 7px; border-radius: 50%; background: rgb(var(--d-ok)); box-shadow: 0 0 0 3px rgb(var(--d-ok) / 0.2); }
 
 .czf-tit-bloque { display: grid; gap: 2px; min-width: 0; }
 .czf-ayuda { color: var(--pc-t2); font-size: 0.875rem; line-height: 1.45; }
@@ -196,21 +238,21 @@
 .czf .cz-neu:focus-visible, .czf .cz-ens-acc--col textarea:focus-visible, .czf .cz-ens-acc--col input:focus-visible, .czf .cz-ens-acc--col select:focus-visible { outline-color: var(--e-oro); }
 .czf .cz-resp-caja { border-color: var(--e-aro); }
 .czf .cz-ruta li::before, .czf .cz-resp-sub { color: var(--e-oro-texto); }
-.czf-modos { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px 16px; grid-template-columns: minmax(0, 1fr); font-size: 0.85rem; line-height: 1.45; color: var(--pc-t2); }
+.czf-modos { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px 16px; grid-template-columns: minmax(0, 1fr); font-size: 0.875rem; line-height: 1.45; color: var(--pc-t2); }
 @media (min-width: 900px) { .czf-modos { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .czf-modos li { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
 .czf-modos li::before { content: ""; width: 7px; height: 7px; flex: none; border-radius: 50%; border: 1.5px solid var(--e-oro); transform: translateY(-1px); }
-.czf-modos b { color: var(--pc-t); font-weight: 650; }
+.czf-modos b { color: var(--pc-t); font-weight: 600; }
 
 /* «Para qué sirve» arriba de cada función (en la lista y dentro del anillo). */
 .czf-con-ayuda { display: grid; gap: 12px; min-width: 0; }
 .czf-paraque { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin: 0; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--e-aro); background: linear-gradient(var(--e-oro-suave), var(--e-oro-suave)), var(--pc-sup); color: var(--pc-t); font-size: 0.875rem; line-height: 1.45; }
-.czf-paraque__rot { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--e-oro-texto); }
+.czf-paraque__rot { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--e-oro-texto); }
 
 /* El anillo, protagonista: más aire, fondo profundo con un halo dorado y borde fino. */
 .czf-animada { border-top: 0; padding-top: 0; }
 .czf-animada__escena {
-  position: relative; border-radius: 22px; border: 1px solid var(--e-aro);
+  position: relative; border-radius: 12px; border: 1px solid var(--e-aro);
   background: radial-gradient(70% 60% at 50% 45%, rgb(var(--c-gold-500) / 0.09), transparent 70%), radial-gradient(120% 80% at 50% 0%, #121019 0%, #08080c 60%);
   box-shadow: var(--pc-brillo), var(--pc-sombra);
 }
@@ -241,7 +283,7 @@
 .czf-escena-quieta .czf-nota { color: var(--pc-t2); }
 
 @media (prefers-reduced-motion: reduce) {
-  .czf-vivo__luz, .czf-escena-quieta__aros i { animation: none; }
+  .czf-vivo__luz, .czf-escena-quieta__aros i, .czf .cz-giro { animation: none; }
   .czf-tarjeta__accion { transition: none; }
 }
 
@@ -252,7 +294,9 @@
 /* Botones de la caja (Preguntale, Enseñale, Ordenale y flechas): eran neumórficos claros, fuera del estilo
    oscuro dorado del 22/11. Ahora superficie oscura con anillo dorado fino; el elegido, con el dorado lleno. */
 .czf .cz-neu {
-  color: var(--pc-t, #ecebe7);
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 16px 4px 8px;
+  border-radius: 12px; font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer;
+  color: #ecebe7; /* 25/12: fijo, porque el fondo del botón es oscuro en los dos temas */
   background: linear-gradient(145deg, rgb(32 33 38), rgb(21 22 26));
   border: 1px solid var(--e-aro);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 10px 22px -14px rgb(0 0 0 / 0.85);
@@ -263,6 +307,30 @@
   border-color: var(--e-oro);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 0 0 3px var(--e-oro-suave);
 }
-.czf .cz-neu__ic { color: var(--ic); background: rgb(255 255 255 / 0.05); box-shadow: none; }
+.czf .cz-neu:disabled { opacity: 0.55; cursor: not-allowed; }
+.czf .cz-neu__ic { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--ic); background: rgb(255 255 255 / 0.05); box-shadow: none; }
 .czf .cz-neu[aria-checked="true"] .cz-neu__ic { color: rgb(20 18 13); background: var(--ic); }
-.czf .cz-neu--ir { color: var(--ic); }
+.czf .cz-neu--ir { flex: none; justify-content: center; width: 48px; height: 48px; padding: 0; color: var(--ic); }
+
+/* 11/12 (auditoría de interfaz): el verde de «ok» en claro daba 3,6:1 sobre la tarjeta; un paso más oscuro, 5,2:1. */
+html:not([data-modo="oscuro"]) .czf-estado[data-estado="ok"] { color: rgb(4 120 87); }
+
+/* 25/12 (accesibilidad): en claro, las secciones del Cerebro seguían con los colores oscuros de «.cz» y el texto
+   casi no se leía. Pasan a los del tema; los acentos, un paso más oscuros (4,5:1 o más sobre la tarjeta). */
+html[data-modo="claro"] .cz.czf {
+  color-scheme: light;
+  --bg: rgb(var(--d-fondo)); --bg2: rgb(var(--d-tarjeta-2)); --card: rgb(var(--d-tarjeta)); --card2: rgb(var(--d-tarjeta-2)); --line: var(--d-linea-fuerte);
+  --fg: var(--d-texto); --muted: var(--d-texto-2); --dim: var(--d-texto-2); --oro-t: #714d0c; --box: #714d0c;
+  --green: #17663f; --amber: #7a4a00; --red: #a3271f; --cyan: #0b5f69; --vita: #714d0c; --cob: #14624c; --auto: #1a5a99; --mkt: #a13c06;
+  --e-foco: #805b15; /* solo el anillo de foco: 3:1 o más */
+}
+html[data-modo="claro"] .czf .cz-rfilter button[aria-pressed="true"] { color: var(--d-texto); }
+html[data-modo="claro"] .czf .cz-tag.urg { background: #fbe9e7; }
+html[data-modo="claro"] .czf :is(.cz-resp small, .cz-apr small, .cz-dec-fecha) { color: #714d0c; }
+html[data-modo="claro"] .czf :is(input, textarea)::placeholder { color: var(--d-texto-2); opacity: 1; }
+html[data-modo="claro"] .czf-cifras dd span[data-flecha="sube"] { color: var(--green); }
+html[data-modo="claro"] .czf-cifras dd span[data-flecha="baja"] { color: var(--red); }
+html[data-modo="claro"] .czf .cz-acceso { background: var(--card); }
+
+/* 25/12: enlaces de texto con 44 px para el dedo. */
+.czf .cz-link { min-height: 44px; display: inline-flex; align-items: center; }

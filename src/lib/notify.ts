@@ -1,8 +1,10 @@
 import { lineaAvisoRama } from "@/lib/juridico/rama-penal";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { exigirSalida } from "@/lib/entorno/salidas";
 import { enviarAvisoInterno } from "@/lib/wasender/avisos";
 import { normalizePhoneAR } from "@/lib/phone";
 import type { Area } from "@/lib/supabase/database.types";
+import { anotar, FallaDeBase } from "@/lib/base/resultado";
 
 const SOURCE_LABEL: Record<string, string> = {
   organico_instagram: "Instagram",
@@ -42,10 +44,15 @@ export async function getAdminPhones(): Promise<string[]> {
     .map((p) => normalizePhoneAR(p.trim()).phone)
     .filter((p): p is string => Boolean(p));
 
-  const [{ data: profiles }, { data: extraPhones }] = await Promise.all([
+  const [perfiles, extras] = await Promise.all([
     supabase.from("admin_profiles").select("phone"),
     supabase.from("notification_phones").select("phone").is("archived_at", null),
   ]);
+  // 19/12 (tanda T5): si una fuente no se pudo leer, queda en el registro y el aviso sale a las demás.
+  if (perfiles.error) console.error(`[avisos] No se pudieron leer los teléfonos de admin_profiles: ${perfiles.error.message}`);
+  if (extras.error) console.error(`[avisos] No se pudieron leer los teléfonos de notification_phones: ${extras.error.message}`);
+  const profiles = perfiles.error ? [] : perfiles.data;
+  const extraPhones = extras.error ? [] : extras.data;
 
   const profilePhones = (profiles ?? [])
     .map((p) => (p.phone ? normalizePhoneAR(p.phone).phone : null))
@@ -55,7 +62,11 @@ export async function getAdminPhones(): Promise<string[]> {
     .map((p) => (p.phone ? normalizePhoneAR(p.phone).phone : null))
     .filter((p): p is string => Boolean(p));
 
-  return Array.from(new Set([...envPhones, ...profilePhones, ...extraPhonesNormalized]));
+  const telefonos = Array.from(new Set([...envPhones, ...profilePhones, ...extraPhonesNormalized]));
+  // Sin ningún teléfono por una falla de la base: se lanza, nunca se confunde con «no hay teléfonos configurados».
+  const falla = perfiles.error ?? extras.error;
+  if (telefonos.length === 0 && falla) throw new FallaDeBase("leer los teléfonos de aviso", falla);
+  return telefonos;
 }
 
 /**
@@ -65,6 +76,7 @@ export async function getAdminPhones(): Promise<string[]> {
  * para poder auditar envíos fallidos.
  */
 export async function notifyAdminOfClosedAppointment(appointmentId: string) {
+  exigirSalida("whatsapp", "equipo");
   const supabase = createAdminClient();
 
   const { data: appointment } = await supabase
@@ -112,7 +124,8 @@ export async function notifyAdminOfClosedAppointment(appointmentId: string) {
     startsAt.toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23", hour: "2-digit", minute: "2-digit" }),
   ].join("\n");
 
-  const { data: notification } = await supabase
+  // 19/12 (tanda T5): si el alta del registro falla, queda en el log y el aviso sale igual.
+  const { data: notification, error: errorAlta } = await supabase
     .from("admin_notifications")
     .insert({
       appointment_id: appointment.id,
@@ -123,6 +136,7 @@ export async function notifyAdminOfClosedAppointment(appointmentId: string) {
     })
     .select()
     .single();
+  if (errorAlta) console.error(`[avisos] No se pudo registrar el aviso en admin_notifications: ${errorAlta.message}`);
 
   const adminPhones = await getAdminPhones();
 
@@ -147,13 +161,18 @@ export async function notifyAdminOfClosedAppointment(appointmentId: string) {
     }
   }
 
-  await supabase
-    .from("admin_notifications")
-    .update({
-      sent: anySent,
-      error: sendErrors.length > 0 ? sendErrors.join(" | ") : null,
-    })
-    .eq("id", notification!.id);
+  if (notification) {
+    await anotar(
+      supabase
+        .from("admin_notifications")
+        .update({
+          sent: anySent,
+          error: sendErrors.length > 0 ? sendErrors.join(" | ") : null,
+        })
+        .eq("id", notification.id),
+      `actualizar el aviso ${notification.id}`
+    );
+  }
 
   if (anySent) {
     await supabase
@@ -176,6 +195,7 @@ export async function notifyAdminOfClosedAppointment(appointmentId: string) {
  * estudio se ponga en contacto.
  */
 export async function notifyAdminOfQualifiedIntake(contactId: string) {
+  exigirSalida("whatsapp", "equipo");
   const supabase = createAdminClient();
 
   const { data: contact } = await supabase
@@ -213,7 +233,8 @@ export async function notifyAdminOfQualifiedIntake(contactId: string) {
     formatQualificationData(contact.qualification_data ?? {}),
   ].join("\n");
 
-  const { data: notification } = await supabase
+  // 19/12 (tanda T5): si el alta del registro falla, queda en el log y el aviso sale igual.
+  const { data: notification, error: errorAlta } = await supabase
     .from("admin_notifications")
     .insert({
       contact_id: contact.id,
@@ -223,6 +244,7 @@ export async function notifyAdminOfQualifiedIntake(contactId: string) {
     })
     .select()
     .single();
+  if (errorAlta) console.error(`[avisos] No se pudo registrar el aviso en admin_notifications: ${errorAlta.message}`);
 
   const adminPhones = await getAdminPhones();
 
@@ -244,13 +266,18 @@ export async function notifyAdminOfQualifiedIntake(contactId: string) {
     }
   }
 
-  await supabase
-    .from("admin_notifications")
-    .update({
-      sent: anySent,
-      error: sendErrors.length > 0 ? sendErrors.join(" | ") : null,
-    })
-    .eq("id", notification!.id);
+  if (notification) {
+    await anotar(
+      supabase
+        .from("admin_notifications")
+        .update({
+          sent: anySent,
+          error: sendErrors.length > 0 ? sendErrors.join(" | ") : null,
+        })
+        .eq("id", notification.id),
+      `actualizar el aviso ${notification.id}`
+    );
+  }
 
   if (sendErrors.length > 0 && !anySent) {
     throw new Error(sendErrors.join(" | "));

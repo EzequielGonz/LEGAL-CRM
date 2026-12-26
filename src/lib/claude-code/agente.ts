@@ -59,11 +59,13 @@ export async function correrAgenteCode(o: {
   enviar?: (ev: Record<string, unknown>) => void;
   /** Para poder cortar el stream en curso desde afuera. */
   alStream?: (s: { abort: () => void } | null) => void;
+  /** Orden 22: el núcleo común del Cerebro (`contextoDelCerebro`), fijo durante todo el pedido. */
+  contexto?: string | null;
 }): Promise<ResultadoAgente> {
   const { sesion, modelo, esfuerzo, mensajes } = o;
   const enviar = o.enviar ?? (() => undefined);
   const herramientasApi = definicionesHerramientas();
-  const sistema = sistemaAgente(sesion.rama);
+  const sistema = o.contexto ? `${sistemaAgente(sesion.rama)}\n\n${o.contexto}` : sistemaAgente(sesion.rama);
   const textos: string[] = [];
   const usadas: HerramientaUsada[] = [];
   let estado: "ok" | "cortado" | "error" = "ok";

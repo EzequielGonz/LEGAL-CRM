@@ -39,6 +39,7 @@ import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { resumenSemanaEnMemoria } from "@/lib/asistente/semana-cache";
 import { diasDeLaSemana, type CampanaTablero, type PuntoSerie, type TableroJarvis } from "@/lib/jarvis/tablero";
 import { conLimite, PLAZOS_JARVIS, type CampanaPausada, type PanelSinIA } from "@/lib/jarvis/sin-ia";
+import { conUltimaLectura, type UltimasLecturas } from "@/lib/jarvis/ultima-lectura";
 import { geminiFrenadoPorCredito, marcarCreditoIAOk, marcarSinCreditoIA } from "@/lib/ia/credito-servidor";
 
 export interface PropuestaPendiente {
@@ -76,10 +77,10 @@ async function seguro<T>(p: PromiseLike<T>, porDefecto: T, que: string, ms: numb
   }
 }
 
-/** Propuestas que esperan el OK en este perfil (últimos 7 días), sin lo que Jarvis no hace. */
-export async function propuestasPendientes(slug: SlugPerfil, ahora: Date = new Date()): Promise<{ visibles: PropuestaPendiente[]; otrasEnAsistente: number }> {
+/** Propuestas que esperan el OK en este perfil (últimos 7 días), sin lo que Jarvis no hace. Lanza si no se pudo leer. */
+export async function leerPropuestasPendientes(slug: SlugPerfil, ahora: Date = new Date()): Promise<{ visibles: PropuestaPendiente[]; otrasEnAsistente: number }> {
   const desde = new Date(ahora.getTime() - 7 * 86_400_000).toISOString();
-  const { data } = await createAdminClient()
+  const { data, error } = await createAdminClient()
     .from("asistente_acciones" as any)
     .select("id, tipo, titulo, resumen, estado, payload")
     .eq("rubro_id", RUBRO_IDS[slug])
@@ -87,14 +88,24 @@ export async function propuestasPendientes(slug: SlugPerfil, ahora: Date = new D
     .gte("created_at", desde)
     .order("created_at", { ascending: false })
     .limit(30);
+  if (error) throw new Error(`propuestas: ${error.message}`);
   const todas: PropuestaPendiente[] = ((data ?? []) as any[]).map((r) => ({ id: r.id, tipo: r.tipo, titulo: r.titulo, resumen: r.resumen, estado: r.estado, detalle: r.payload }));
   const { visibles, vedadas } = sinVedadas(todas);
   return { visibles, otrasEnAsistente: vedadas.length };
 }
 
+/** Igual, para quien ya comprueba aparte el total (`resumen/lista`): si no se pudo leer, viene vacía. */
+export async function propuestasPendientes(slug: SlugPerfil, ahora: Date = new Date()): ReturnType<typeof leerPropuestasPendientes> {
+  return leerPropuestasPendientes(slug, ahora).catch((err) => {
+    console.error("[jarvis] No se pudieron leer las propuestas:", (err as Error)?.message ?? err);
+    return { visibles: [], otrasEnAsistente: 0 };
+  });
+}
+
 async function lineasConProblema(slug: SlugPerfil): Promise<number | null> {
   const s = createAdminClient();
-  const { data } = await s.from("profile_lines").select("credential_key").eq("rubro_id", RUBRO_IDS[slug]).eq("active", true).eq("use_for_campaigns", true);
+  const { data, error } = await s.from("profile_lines").select("credential_key").eq("rubro_id", RUBRO_IDS[slug]).eq("active", true).eq("use_for_campaigns", true);
+  if (error) throw new Error(`líneas: ${error.message}`);
   const claves = ((data ?? []) as any[]).map((l) => l.credential_key).filter(Boolean);
   if (claves.length === 0) return 0;
   const estados = await consultarEstadosLineas(claves, { memoria: true });
@@ -122,7 +133,7 @@ export async function leerDatosParte(slug: SlugPerfil, ahora: Date, ultimaVisita
     seguro(contar(s.from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("capture_state", "captado").gte("captured_at", inicioAyer.toISOString()).lt("captured_at", inicioHoy.toISOString())), NULO, "captados de ayer"),
     seguro(contar(s.from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("capture_state", "captado").eq("derivation_state", "no_derivado")), NULO, "captados sin derivar"),
     seguro(getProfileMetrics(rubroId), null, "las cifras del perfil"),
-    seguro(propuestasPendientes(slug, ahora) as Promise<{ visibles: PropuestaPendiente[]; otrasEnAsistente: number } | null>, null, "las propuestas"),
+    seguro(leerPropuestasPendientes(slug, ahora) as Promise<{ visibles: PropuestaPendiente[]; otrasEnAsistente: number } | null>, null, "las propuestas"),
     seguro(contar(s.from("asistente_acciones" as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("estado", "ejecutada").gte("decidida_at", inicioHoy.toISOString())), NULO, "las tareas resueltas"),
     seguro(lineasConProblema(slug), NULO, "las líneas"),
     // 10/12: «esperan» sale de la misma lista que Hoy; si no se pudo leer, null («—»), nunca cero.
@@ -158,6 +169,8 @@ export async function leerDatosParte(slug: SlugPerfil, ahora: Date, ultimaVisita
  * lista que Hoy), captados de hoy, captados sin derivar y campañas pausadas con su motivo. Todo en paralelo,
  * cada lectura con su límite y solo conteos o pocas filas (sin datos de personas). null = no se pudo leer.
  */
+const _ultimas = new Map<SlugPerfil, UltimasLecturas>();
+
 export async function leerPanelSinIA(slug: SlugPerfil, ahora: Date = new Date()): Promise<PanelSinIA> {
   const s = createAdminClient();
   const rubroId = RUBRO_IDS[slug];
@@ -183,7 +196,10 @@ export async function leerPanelSinIA(slug: SlugPerfil, ahora: Date = new Date())
       "las campañas pausadas"
     ),
   ]);
-  return { perfil: marcaDe(slug).nombre, esperan, captadosHoy, captadosSinDerivar, campanasPausadas };
+  // 25/12: lo que no se pudo leer sale con la última lectura buena de este perfil y su hora (memoria de esta instancia).
+  const { panel, memoria } = conUltimaLectura({ perfil: marcaDe(slug).nombre, esperan, captadosHoy, captadosSinDerivar, campanasPausadas }, _ultimas.get(slug) ?? {}, ahora.getTime());
+  _ultimas.set(slug, memoria);
+  return panel;
 }
 
 // ---------------------------------------------------------------------------
@@ -339,7 +355,7 @@ async function buscarEnInternet(pregunta: string, ctx: CtxJarvis): Promise<Recor
   // leerían el mismo «hechas» y se pasaría el tope por turno.
   const hechas = ctx.busquedas?.hechas ?? 0;
   if (ctx.busquedas) ctx.busquedas.hechas += 1;
-  const tope = process.env.GEMINI_API_KEY ? await chequearTopeGemini({ rubroId: ctx.rubroGasto ?? null }) : null;
+  const tope = process.env.GEMINI_API_KEY ? await chequearTopeGemini({ rubroId: ctx.rubroGasto ?? null }, new Date(), "en_vivo") : null;
   const permiso = puedeBuscarEnInternet({ tieneClave: Boolean(process.env.GEMINI_API_KEY), estadoPresupuesto: tope?.estado ?? "tope_mes", busquedasEnTurno: hechas });
   if (!permiso.puede) {
     if (ctx.busquedas) ctx.busquedas.hechas -= 1;
@@ -393,15 +409,18 @@ export async function ejecutarHerramientaJarvis(nombre: string, args: Record<str
     }
     case "estado_lineas": {
       const s = createAdminClient();
-      const [{ data: lineas }, { data: was }] = await Promise.all([
+      const [{ data: lineas, error: sinLineas }, { data: was, error: sinWas }] = await Promise.all([
         s.from("profile_lines").select("label, credential_key, daily_limit, active, use_for_campaigns").eq("rubro_id", ctx.rubroId).eq("active", true),
         (s.from("wasender_lineas" as any) as any).select("nombre, estado, habilitada, limite_diario").eq("rubro_id", ctx.rubroId).is("archivada_at", null),
       ]);
+      if (sinLineas && sinWas) return { error: "No pude leer las líneas ahora: decilo así, no digas que no hay." };
       const filas = (lineas ?? []) as any[];
       const estados = await consultarEstadosLineas(filas.map((l) => l.credential_key).filter(Boolean), { memoria: true });
       return {
         lineas_oficiales: filas.map((l) => ({ nombre: l.label, estado_en_meta: estados[l.credential_key]?.etiqueta ?? "sin comprobar", puede_enviar: estados[l.credential_key]?.ok === true, limite_diario: l.daily_limit })),
         lineas_wasender: ((was ?? []) as any[]).map((l) => ({ nombre: l.nombre, conectada: l.estado === "connected" && l.habilitada === true, limite_diario: l.limite_diario })),
+        ...(sinLineas ? { lineas_oficiales: "no se pudieron leer" } : {}),
+        ...(sinWas ? { lineas_wasender: "no se pudieron leer" } : {}),
         nota: "Los números de teléfono no se muestran.",
       };
     }
@@ -457,14 +476,15 @@ export async function leerTablero(slug: SlugPerfil, ahora: Date = new Date()): P
     cuenta(s.from("opportunities").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("capture_state", "captado").gte("captured_at", desde).lt("captured_at", hasta));
 
   const leerCampanas = async (): Promise<CampanaTablero[]> => {
-    const { data } = await s.from("campaigns").select("id, name").in("area", areas).is("archived_at", null).order("created_at", { ascending: false }).limit(3);
+    const { data, error } = await s.from("campaigns").select("id, name").in("area", areas).is("archived_at", null).order("created_at", { ascending: false }).limit(3);
+    if (error) throw new Error(`campañas: ${error.message}`);
     return Promise.all(
       ((data ?? []) as any[]).map(async (c) => {
         const [env, resp] = await Promise.all([
           cuenta(s.from("campaign_contacts").select("id", { count: "exact", head: true }).eq("campaign_id", c.id).in("status", ENVIADOS)),
           cuenta(s.from("campaign_contacts").select("id", { count: "exact", head: true }).eq("campaign_id", c.id).eq("status", "respondio")),
         ]);
-        return { nombre: String(c.name ?? "Campaña").slice(0, 40), enviados: env ?? 0, respondieron: resp ?? 0 };
+        return { nombre: String(c.name ?? "Campaña").slice(0, 40), enviados: env, respondieron: resp };
       })
     );
   };
@@ -473,7 +493,7 @@ export async function leerTablero(slug: SlugPerfil, ahora: Date = new Date()): P
     Promise.all(dias.map((d) => enviadosDia(d.desde, d.hasta))),
     Promise.all(dias.map((d) => captadosDia(d.desde, d.hasta))),
     seguro(resumenSemanaEnMemoria(), null, "la semana").then((r) => r?.perfiles.find((p) => p.perfil === slug)?.cifras ?? null),
-    seguro(leerCampanas(), [] as CampanaTablero[], "las campañas"),
+    seguro(leerCampanas() as Promise<CampanaTablero[] | null>, null, "las campañas"),
   ]);
   const serie = (valores: (number | null)[]): PuntoSerie[] => dias.map((d, i) => ({ dia: d.dia, etiqueta: d.etiqueta, valor: valores[i] }));
   const t: TableroJarvis = { perfil: slug, enviadosPorDia: serie(env), captadosPorDia: serie(cap), semana, campanas };

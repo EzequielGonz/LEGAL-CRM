@@ -14,12 +14,14 @@ import { randomBytes } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { contar, exigir, FallaDeBase } from "@/lib/base/resultado";
 import { leerSaludCompleta } from "@/lib/salud/completa";
 import { contextoParaGemini } from "@/lib/oficina/contexto-servidor";
+import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
 import { gemini } from "@/lib/oficina/servidor";
 import { identificadorModelo } from "@/lib/agentes/modelo";
 import { llamarGemini } from "@/lib/presupuesto/llamada";
-import { chequearTopeClaude, leerConfigPresupuesto, vaciarCachePresupuestoClaude } from "@/lib/presupuesto/servidor";
+import { chequearTopeClaude, leerConfigPresupuesto, resumenPresupuestoClaude, vaciarCachePresupuestoClaude } from "@/lib/presupuesto/servidor";
 import { CONFIG_PRESUPUESTO_POR_DEFECTO, costoEstimadoUsd, inicioDeMesArgentina, tokensDeRespuestaGemini } from "@/lib/presupuesto/reglas";
 import { startOfArgentinaDay } from "@/lib/horario";
 import { geminiFrenadoPorCredito, marcarSinCreditoIA } from "@/lib/ia/credito-servidor";
@@ -53,6 +55,7 @@ import {
   type PrecioMillon,
   type ProveedorEmpresa,
   type TopesEmpresa,
+  HORARIO,
 } from "./presupuesto";
 import {
   candidatosDeAuditoria,
@@ -65,12 +68,14 @@ import {
   type FuenteCandidato,
   type ItemSaludLeido,
 } from "./fuentes";
-import { maxColaPara, planificar, rangoDeCandidato } from "./director";
+import { maxColaPara, planificar, rangoDeCandidato, type EntradaPlan, type PlanDirector } from "./director";
+import { registrarEnAuditoria, turnoDelComite } from "./auditoria-servidor";
+import { accionDeEntrega } from "./manos";
 import {
   briefCodigo,
   datoPersonalEnEntrega,
   exigirSinBoton,
-  filaParaTuOk,
+  filaInforme,
   leerProduccion,
   leerRevision,
   leerRevisionCodigo,
@@ -81,6 +86,9 @@ import {
   type TareaParaPrompt,
 } from "./salidas";
 import { armarEstadoEmpresa, estadoEmpresaSinBase, type EstadoEmpresa, type FilaEntrega, type FilaRegistro, type FilaTareaEmpresa, type FilaTurno } from "./tipos";
+import { frenosDeLaOficina } from "./frenos";
+import { estadoInterruptores } from "./interruptores-servidor";
+import { taparClaves, taparClavesProfundo } from "@/lib/seguridad/claves";
 
 export const AVISO_FALTA_MIGRACION_EMPRESA = "Falta aplicar la migración 0705 (la empresa de agentes) en la base. La aplican los dueños.";
 
@@ -135,7 +143,7 @@ export async function guardarConfigEmpresa(cuerpo: unknown, quien: string): Prom
     if (typeof o.encendida !== "boolean") return { ok: false, status: 400, error: "El interruptor tiene que ser prendido o apagado." };
     if (o.encendida !== actual.encendida) {
       cambios.encendida = o.encendida;
-      notas.push(o.encendida ? "Encendiste la empresa: trabaja sola de 8 a 22, cada 30 minutos." : "Apagaste la empresa: no corre ningún turno automático.");
+      notas.push(o.encendida ? `Encendiste la empresa: trabaja sola ${HORARIO.texto.toLowerCase()}.` : "Apagaste la empresa: los agentes no trabajan solos. Las campañas y los recontactos automáticos siguen.");
     }
   }
   if (o.topes !== undefined) {
@@ -167,8 +175,11 @@ async function anotar(r: { tipo: string; texto: string; proveedor?: ProveedorEmp
     const costo = redondo(Math.max(0, r.costoUsd ?? 0));
     const { error } = await db()
       .from("oficina_empresa_registro")
-      .insert({ tipo: r.tipo, texto: r.texto.slice(0, 1200) || "—", proveedor: r.proveedor ?? null, costo_usd: costo, tarea_id: r.tareaId ?? null, turno_id: r.turnoId ?? null });
+      // 12/12: las claves nunca quedan guardadas en texto (ORDENES 12).
+      .insert({ tipo: r.tipo, texto: taparClaves(r.texto).slice(0, 1200) || "—", proveedor: r.proveedor ?? null, costo_usd: costo, tarea_id: r.tareaId ?? null, turno_id: r.turnoId ?? null });
     if (error) console.error("[oficina/empresa] No se pudo anotar en el registro:", error.message, { tipo: r.tipo, costo });
+    // Orden 22: cada entrega de la empresa también queda en la bitácora común del Cerebro.
+    if (r.tipo === "entrega") anotarAlTerminar({ pieza: "empresa", rol: "entrega", queHizo: r.texto, pendiente: "La vota el comité de auditoría; el dueño recibe el informe y puede deshacerla.", referencia: r.tareaId ? `tarea ${r.tareaId}` : null });
   } catch (e) {
     console.error("[oficina/empresa] No se pudo anotar en el registro:", (e as Error)?.message ?? e);
   }
@@ -192,6 +203,21 @@ async function leerGastoEmpresa(ahora: Date): Promise<{ gemini: GastoProveedor; 
   return out;
 }
 
+/**
+ * Gasto del mes de la Oficina contra sus topes, para la barra de uso de /claude (12/12). Solo lee lo
+ * que ya existe (la misma función del tablero) y nunca lanza: null si falta la migración o falla.
+ */
+export async function leerUsoOficina(ahora: Date = new Date()): Promise<{ geminiUsd: number; claudeUsd: number; topes: TopesEmpresa } | null> {
+  try {
+    const config = await leerConfigEmpresa();
+    if (!config) return null;
+    const g = await leerGastoEmpresa(ahora);
+    return { geminiUsd: g.gemini.mesUsd, claudeUsd: g.claude.mesUsd, topes: config.topes };
+  } catch {
+    return null;
+  }
+}
+
 /** Gasto de Gemini del mes que no es de la Oficina (bots y resto del panel), en USD. null si no se pudo medir. */
 async function leerGeminiNoOficinaUsd(ahora: Date): Promise<number | null> {
   try {
@@ -211,17 +237,31 @@ const COLUMNAS_TAREA =
 
 /** Estado completo de la empresa. Nunca lanza: si falta la migración, el edificio con todos libres. */
 export async function estadoEmpresa(ahora: Date = new Date()): Promise<EstadoEmpresa> {
-  let config: ConfigEmpresa | null = null;
+  // Auditoría ola 1: db() puede lanzar al armar las consultas (por ejemplo, sin la URL de la base) antes de que exista
+  // la tanda en paralelo; acá se atrapa y queda el edificio libre, como prometía el contrato.
   try {
-    config = await leerConfigEmpresa();
+    return await leerEstadoEmpresa(ahora);
   } catch (e) {
-    console.error("[oficina/empresa] estado:", (e as Error).message);
+    console.error("[oficina/empresa] estado:", (e as Error)?.message ?? e);
+    return { ...estadoEmpresaSinBase(ahora), sinLeer: true };
   }
-  if (!config) return estadoEmpresaSinBase(ahora);
+}
+
+async function leerEstadoEmpresa(ahora: Date): Promise<EstadoEmpresa> {
   const hace7 = new Date(ahora.getTime() - 7 * 86_400_000).toISOString();
   const avisos: string[] = [];
-  const [gasto, bots, tareas, registro, turno] = await Promise.all([
+  // 20/12 (ola 1, velocidad): la configuración se lee en la misma tanda que el resto (antes, una espera previa
+  // y recién después las cinco lecturas). Si falta la migración, se descarta lo leído y queda el edificio libre.
+  let gastoLeido = true;
+  let sinLeer = false;
+  const [config, gasto, bots, tareas, registro, turno, general, interruptores] = await Promise.all([
+    leerConfigEmpresa().catch((e) => {
+      console.error("[oficina/empresa] estado:", (e as Error).message);
+      sinLeer = true;
+      return null;
+    }),
     leerGastoEmpresa(ahora).catch(() => {
+      gastoLeido = false;
       avisos.push("No pude leer el gasto de la empresa ahora: las cifras de abajo pueden estar en cero.");
       return { gemini: { diaUsd: 0, mesUsd: 0 }, claude: { diaUsd: 0, mesUsd: 0 } };
     }),
@@ -229,12 +269,19 @@ export async function estadoEmpresa(ahora: Date = new Date()): Promise<EstadoEmp
     db().from("oficina_empresa_tareas").select(COLUMNAS_TAREA).or(`estado.in.(en_cola,produciendo,revisando,trabada),updated_at.gte.${hace7}`).order("created_at", { ascending: false }).limit(150),
     db().from("oficina_empresa_registro").select("id, created_at, tipo, texto, proveedor, costo_usd, tarea_id").order("created_at", { ascending: false }).limit(40),
     db().from("oficina_empresa_turnos").select("id, origen, estado, motivo, inicio_at, fin_at, asignadas, entregadas").order("inicio_at", { ascending: false }).limit(1).maybeSingle(),
+    resumenPresupuestoClaude(ahora).catch(() => null),
+    estadoInterruptores(ahora),
   ]);
+  // 25/12: los interruptores se leen aparte. El latido no depende de esta configuración, así que se muestran igual.
+  if (!config) return { ...estadoEmpresaSinBase(ahora), sinLeer, interruptores };
   const filas = (tareas.data ?? []) as FilaTareaEmpresa[];
   const ids = filas.filter((t) => t.estado === "entregada" && t.bandeja_id).map((t) => t.bandeja_id!);
   let entregas: FilaEntrega[] = [];
+  let sinEntregas = false;
   if (ids.length) {
     const r = await db().from("bandeja_claude").select("id, titulo, estado, decision, costo_usd, cerrada_at").in("id", ids.slice(0, 100));
+    // 19/12: si la Bandeja no se pudo leer, la pantalla lo dice; no muestra «sin entregas» como si no hubiera.
+    sinEntregas = !!r.error;
     entregas = (r.data ?? []) as FilaEntrega[];
   }
   const estado = armarEstadoEmpresa({
@@ -251,8 +298,12 @@ export async function estadoEmpresa(ahora: Date = new Date()): Promise<EstadoEmp
     registro: (registro.data ?? []) as FilaRegistro[],
     ultimoTurno: (turno.data ?? null) as FilaTurno | null,
   });
-  if (tareas.error || registro.error) avisos.push("No pude leer toda la empresa ahora; probá recargar en un rato.");
-  return { ...estado, avisos: [...avisos, ...estado.avisos] };
+  // 19/12: el último turno y las entregas también avisan (antes una falla se veía como «sin turnos»). Esta
+  // función no lanza (la usan la página y el tablero): la falla llega como aviso, nunca como dato vacío callado.
+  if (tareas.error || registro.error || turno.error || sinEntregas) avisos.push("No pude leer toda la empresa ahora; probá recargar en un rato.");
+  // 25/12: todos los motivos juntos, no solo el primero que frenó el último turno.
+  const frenos = frenosDeLaOficina({ encendida: config.encendida, general, gastoLeido, gemini: estado.gasto.gemini, claude: estado.gasto.claude, pausaBots: estado.gasto.pausaBots });
+  return { ...estado, frenos, interruptores, avisos: [...avisos, ...estado.avisos] };
 }
 
 // --- Fuentes del Director -----------------------------------------------------------------------
@@ -326,7 +377,7 @@ async function leerErrores(ahora: Date): Promise<Candidato[]> {
 }
 
 /** Todas las fuentes en paralelo; si una falla, sigue con las demás y lo dice. */
-async function juntarCandidatos(ahora: Date): Promise<{ candidatos: Candidato[]; fallas: string[] }> {
+export async function juntarCandidatos(ahora: Date): Promise<{ candidatos: Candidato[]; fallas: string[] }> {
   const fallas: string[] = [];
   const probar = async (nombre: string, f: () => Candidato[] | Promise<Candidato[]>): Promise<Candidato[]> => {
     try {
@@ -385,14 +436,28 @@ interface ResultadoTarea {
  * Un turno de la empresa. `origen: "cron"` es el latido automático (necesita la empresa encendida y el
  * horario); `"panel"` es el botón «Correr un turno ahora» del dueño (corre igual, con los mismos topes).
  */
-export async function correrTurno(origen: OrigenTurno, ahora: Date = new Date()): Promise<ResumenTurno> {
-  const inicio = Date.now();
+/**
+ * Quién arma el plan del turno. Por defecto, `planificar` del Director; el latido del Cerebro inyecta el
+ * mismo planificador con el voto del directorio para lo grande (12/12). Recibe el costo estimado por tipo.
+ */
+export type Planificador = (e: EntradaPlan, costos: { porTipo: Record<TipoTrabajo, number>; topeTareaUsd: number }) => PlanDirector;
+
+export interface OpcionesTurno {
+  planificador?: Planificador;
+  /** Candidatos que agrega el Cerebro (captación) a los que junta la empresa. */
+  candidatosExtra?: readonly Candidato[];
+  /** Cuándo empezó el pedido (ms): el plazo del turno se cuenta desde ahí, no desde que arranca el turno. */
+  inicio?: number;
+}
+
+export async function correrTurno(origen: OrigenTurno, ahora: Date = new Date(), opciones: OpcionesTurno = {}): Promise<ResumenTurno> {
+  const inicio = opciones.inicio ?? Date.now();
   const config = await leerConfigEmpresa();
   if (!config) return noCorrio(AVISO_FALTA_MIGRACION_EMPRESA);
   const horario = dentroDeHorario(ahora);
   // El latido no anota nada cuando está apagada o fuera de horario (serían 20 líneas por día sin valor).
   if (origen === "cron" && !config.encendida) return noCorrio("La empresa está apagada.");
-  if (origen === "cron" && !horario) return noCorrio("Fuera de horario: la empresa trabaja de 8 a 22.");
+  if (origen === "cron" && !horario) return noCorrio(`Fuera de horario: la empresa trabaja ${HORARIO.texto.toLowerCase()}.`);
 
   let gasto: { gemini: GastoProveedor; claude: GastoProveedor };
   try {
@@ -436,7 +501,12 @@ export async function correrTurno(origen: OrigenTurno, ahora: Date = new Date())
 
   // Un solo turno a la vez: se cierran los colgados y se abre este.
   const colgado = new Date(Date.now() - TURNO_COLGADO_MS).toISOString();
-  await db().from("oficina_empresa_turnos").update({ estado: "error", motivo: "Quedó colgado (la función terminó antes de cerrarlo).", fin_at: new Date().toISOString() }).eq("estado", "corriendo").lt("inicio_at", colgado);
+  // 19/12: si no se pudieron cerrar los colgados, el alta de abajo chocaría con el índice único sin decir
+  // por qué: la falla llega al llamador (latido o botón), que la registra.
+  exigir(
+    await db().from("oficina_empresa_turnos").update({ estado: "error", motivo: "Quedó colgado (la función terminó antes de cerrarlo).", fin_at: new Date().toISOString() }).eq("estado", "corriendo").lt("inicio_at", colgado),
+    "cerrar turnos colgados"
+  );
   const abierto = await db().from("oficina_empresa_turnos").insert({ origen, estado: "corriendo" }).select("id").single();
   if (abierto.error) return noCorrio(abierto.error.code === "23505" ? "Ya hay un turno corriendo." : "No pude abrir el turno.");
   const turnoId: string = abierto.data.id;
@@ -460,7 +530,7 @@ export async function correrTurno(origen: OrigenTurno, ahora: Date = new Date())
   let motivoTurno: string | null = null;
   try {
     await recuperarColgadas();
-    asignadas = await turnoDelDirector(ctx, ahora, hayGemini);
+    asignadas = await turnoDelDirector(ctx, ahora, hayGemini, opciones);
 
     // Ejecución: como mucho N tareas por turno, en el orden del Director, mientras haya cupo y tiempo.
     const cola = await leerCola();
@@ -485,13 +555,31 @@ export async function correrTurno(origen: OrigenTurno, ahora: Date = new Date())
         continue;
       }
       let r: ResultadoTarea;
+      // 19/12: lo que la tarea ya gastó se cuenta aunque después falle la base (si no, el cupo del turno lo pierde).
+      const gastoTarea = { geminiUsd: 0, claudeUsd: 0 };
       try {
-        r = tipo === "codigo" ? await ejecutarCodigo(t, ctx, est.produccion.usd) : await ejecutarTexto(t, ctx);
+        r = tipo === "codigo" ? await ejecutarCodigo(t, ctx, est.produccion.usd, gastoTarea) : await ejecutarTexto(t, ctx, gastoTarea);
       } catch (e) {
         const msg = (e as Error)?.message ?? String(e);
         console.error("[oficina/empresa] tarea:", msg);
-        await trabar(t, `Falló: ${msg}`.slice(0, 600), ctx.turnoId);
-        r = { geminiUsd: 0, claudeUsd: 0, entregada: false };
+        // 19/12: un tropiezo de la base antes de gastar nada no traba la tarea (una trabada no se reintenta
+        // sola): queda como estaba y la retoma el próximo turno o la recuperación de colgadas.
+        if (e instanceof FallaDeBase && gastoTarea.geminiUsd === 0 && gastoTarea.claudeUsd === 0) {
+          // La Bandeja ya pudo quedar «en curso» por `adoptar`: se devuelve para que el próximo turno la pueda
+          // adoptar de nuevo (si no, la empresa la vería «tomada por otro» y la archivaría). Si esto también
+          // falla, solo se registra: recuperarColgadas la suelta cuando la tarea se corte.
+          if (t.fuente === "oficina" && t.bandeja_id) {
+            try {
+              await soltarAdoptada(t.bandeja_id, "La empresa la soltó: falló la base antes de empezar.");
+            } catch (e2) {
+              console.error("[oficina/empresa] soltar tarea adoptada:", (e2 as Error)?.message ?? String(e2));
+            }
+          }
+          r = { geminiUsd: 0, claudeUsd: 0, entregada: false };
+        } else {
+          await trabar(t, `Falló: ${msg}`.slice(0, 600), ctx.turnoId);
+          r = { geminiUsd: gastoTarea.geminiUsd, claudeUsd: gastoTarea.claudeUsd, entregada: false };
+        }
       }
       gastado = { gemini: gastado.gemini + r.geminiUsd, claude: gastado.claude + r.claudeUsd };
       gemini = sumarGasto(gemini, r.geminiUsd, topes);
@@ -506,21 +594,40 @@ export async function correrTurno(origen: OrigenTurno, ahora: Date = new Date())
         break;
       }
     }
+    // 12/12: el comité de auditoría vota las entregas pendientes con lo que queda de Claude en este turno
+    // (sin la migración 0712 no hace nada). Nunca vota quien produjo; 2 de 3.
+    if (estadoTurno === "terminado" && claude.estado !== "cortado" && Date.now() < ctx.limite) {
+      const comite = await turnoDelComite({
+        votar: (prompt, etiqueta, presupuestoUsd) => revisarConClaude(prompt, ctx, presupuestoUsd, etiqueta),
+        presupuestoUsd: Math.min(claude.restanteUsd, topes.topeTareaUsd),
+        maxEntregas: topes.tareasPorTurno,
+        anotar: (texto, costoUsd, tareaId) => anotar({ tipo: "revision", texto, proveedor: costoUsd > 0 ? "claude" : null, costoUsd, tareaId, turnoId }),
+      });
+      gastado = { gemini: gastado.gemini, claude: gastado.claude + comite.claudeUsd };
+      claude = sumarGasto(claude, comite.claudeUsd, topes);
+      if (comite.corte) {
+        estadoTurno = "cortado";
+        motivoTurno = comite.corte;
+      }
+    }
   } catch (e) {
     estadoTurno = "error";
     motivoTurno = `El turno falló: ${(e as Error)?.message ?? e}`.slice(0, 600);
     console.error("[oficina/empresa] turno:", motivoTurno);
   } finally {
-    await db()
+    const cierre = await db()
       .from("oficina_empresa_turnos")
       .update({ estado: estadoTurno, motivo: motivoTurno, asignadas, entregadas, gasto_gemini_usd: redondo(gastado.gemini), gasto_claude_usd: redondo(gastado.claude), fin_at: new Date().toISOString() })
       .eq("id", turnoId);
     vaciarCachePresupuestoClaude();
+    // 19/12: un cierre que no se guardó no se da por bueno. Si falla, el turno queda «corriendo» y el próximo
+    // lo cierra como colgado al pasar TURNO_COLGADO_MS.
+    exigir(cierre, "cerrar el turno");
   }
   const total = gastado.gemini + gastado.claude;
   await anotar({
     tipo: "turno",
-    texto: `Turno ${origen === "panel" ? "a pedido" : "automático"}: ${asignadas} asignadas, ${entregadas} entregadas para tu OK, USD ${total.toFixed(4)} gastados.${motivoTurno ? ` ${motivoTurno}` : ""}`,
+    texto: `Turno ${origen === "panel" ? "a pedido" : "automático"}: ${asignadas} asignadas, ${entregadas} entregadas al comité de auditoría, USD ${total.toFixed(4)} gastados.${motivoTurno ? ` ${motivoTurno}` : ""}`,
     turnoId,
   });
   return { corrio: true, motivo: motivoTurno ?? "", turnoId, asignadas, entregadas, gastoUsd: { gemini: redondo(gastado.gemini), claude: redondo(gastado.claude) }, avisos: decision.avisos };
@@ -529,23 +636,29 @@ export async function correrTurno(origen: OrigenTurno, ahora: Date = new Date())
 /** Las tareas que quedaron en producción o revisión de un turno que se cortó vuelven a la cola (o se traban). */
 async function recuperarColgadas(): Promise<void> {
   const limite = new Date(Date.now() - TAREA_COLGADA_MS).toISOString();
-  const { data } = await db().from("oficina_empresa_tareas").select("id, intentos, bandeja_id, fuente").in("estado", ["produciendo", "revisando"]).lt("updated_at", limite).limit(20);
+  const data = exigir(
+    await db().from("oficina_empresa_tareas").select("id, intentos, bandeja_id, fuente").in("estado", ["produciendo", "revisando"]).lt("updated_at", limite).limit(20),
+    "leer tareas colgadas"
+  );
   for (const t of (data ?? []) as { id: string; intentos: number; bandeja_id: string | null; fuente: string }[]) {
     const vuelve = num(t.intentos) < MAX_INTENTOS;
-    await db()
-      .from("oficina_empresa_tareas")
-      .update({ estado: vuelve ? "en_cola" : "trabada", motivo: vuelve ? "Se cortó en el turno anterior: vuelve a la cola." : "Se cortó dos veces: queda trabada para que la mires.", updated_at: new Date().toISOString() })
-      .eq("id", t.id)
-      .in("estado", ["produciendo", "revisando"]);
+    exigir(
+      await db()
+        .from("oficina_empresa_tareas")
+        .update({ estado: vuelve ? "en_cola" : "trabada", motivo: vuelve ? "Se cortó en el turno anterior: vuelve a la cola." : "Se cortó dos veces: queda trabada para que la mires.", updated_at: new Date().toISOString() })
+        .eq("id", t.id)
+        .in("estado", ["produciendo", "revisando"]),
+      "devolver o trabar tarea colgada"
+    );
     if (t.fuente === "oficina" && t.bandeja_id) await soltarAdoptada(t.bandeja_id, "La empresa la soltó: el turno se cortó.");
   }
 }
 
 /** El Director: lee la cola, junta candidatos, planifica y deja las asignaciones con su porqué. */
-async function turnoDelDirector(ctx: Contexto, ahora: Date, hayGemini: boolean): Promise<number> {
+async function turnoDelDirector(ctx: Contexto, ahora: Date, hayGemini: boolean, opciones: OpcionesTurno = {}): Promise<number> {
   exigirSinBoton("leer_panel");
-  const activas = await db().from("oficina_empresa_tareas").select("id", { count: "exact", head: true }).in("estado", ["en_cola", "produciendo", "revisando"]);
-  const enCola = activas.count ?? 0;
+  // 19/12: la cola llena es un tope; si no se puede contar, no se asigna nada (nunca se toma como 0).
+  const enCola = contar(await db().from("oficina_empresa_tareas").select("id", { count: "exact", head: true }).in("estado", ["en_cola", "produciendo", "revisando"]), "contar la cola de la empresa");
   const maxCola = maxColaPara(ctx.topes.tareasPorTurno);
   if (enCola >= maxCola) {
     await anotar({ tipo: "decision", texto: `La cola está llena (${enCola} tareas): este turno no asigno nuevas, sigo con las que hay.`, turnoId: ctx.turnoId });
@@ -557,8 +670,14 @@ async function turnoDelDirector(ctx: Contexto, ahora: Date, hayGemini: boolean):
     db().from("oficina_empresa_tareas").select("clave").gte("archivado_at", desde).limit(5000),
     juntarCandidatos(ahora),
   ]);
-  const yaVistas = new Set<string>([...((vigentes.data ?? []) as { clave: string }[]), ...((recientes.data ?? []) as { clave: string }[])].map((r) => r.clave));
-  const plan = planificar({ candidatos, yaVistas, n: ctx.topes.tareasPorTurno, enCola, maxCola, permiteCodigo: ctx.permiteCodigo, usaGemini: hayGemini });
+  // 19/12: sin estas listas el Director repetiría tareas ya hechas o archivadas: se corta antes de planificar.
+  const filasVigentes = exigir(vigentes, "leer claves de tareas vigentes") as { clave: string }[] | null;
+  const filasRecientes = exigir(recientes, "leer claves archivadas recientes") as { clave: string }[] | null;
+  const yaVistas = new Set<string>([...(filasVigentes ?? []), ...(filasRecientes ?? [])].map((r) => r.clave));
+  const entradaPlan: EntradaPlan = { candidatos: [...candidatos, ...(opciones.candidatosExtra ?? [])], yaVistas, n: ctx.topes.tareasPorTurno, enCola, maxCola, permiteCodigo: ctx.permiteCodigo, usaGemini: hayGemini };
+  const porTipo = { texto: 0, analisis: 0, codigo: 0 } as Record<TipoTrabajo, number>;
+  for (const t of ["texto", "analisis", "codigo"] as const) porTipo[t] = estimarTarea(t, ctx.precios, ctx.topes.topeTareaUsd).totalUsd;
+  const plan = opciones.planificador ? opciones.planificador(entradaPlan, { porTipo, topeTareaUsd: ctx.topes.topeTareaUsd }) : planificar(entradaPlan);
   await anotar({ tipo: "decision", texto: `${plan.resumen}${fallas.length ? ` (No pude leer: ${fallas.join(", ")}.)` : ""}`, turnoId: ctx.turnoId });
   exigirSinBoton("poner_en_cola");
   let asignadas = 0;
@@ -570,9 +689,9 @@ async function turnoDelDirector(ctx: Contexto, ahora: Date, hayGemini: boolean):
       .insert({
         clave: c.clave.slice(0, 200),
         fuente: c.fuente,
-        titulo: c.titulo.slice(0, 160),
-        detalle: c.detalle.slice(0, 1500),
-        referencia: c.referencia?.slice(0, 300) ?? null,
+        titulo: taparClaves(c.titulo).slice(0, 160),
+        detalle: taparClaves(c.detalle).slice(0, 1500),
+        referencia: c.referencia ? taparClaves(c.referencia).slice(0, 300) : null,
         rubro: c.rubro,
         piso_id: c.piso,
         tipo: a.tipo,
@@ -580,7 +699,7 @@ async function turnoDelDirector(ctx: Contexto, ahora: Date, hayGemini: boolean):
         orden: Math.min(a.orden, 32_000),
         productor_rol: a.productor.id,
         revisor_rol: a.revisor.id,
-        porque: a.porque.slice(0, 1200),
+        porque: taparClaves(a.porque).slice(0, 1200),
         presupuesto_usd: est.totalUsd,
         tope_usd: ctx.topes.topeTareaUsd,
         estado: "en_cola",
@@ -621,19 +740,27 @@ function paraPrompt(t: FilaTareaEmpresa): TareaParaPrompt {
   };
 }
 
-async function marcar(t: FilaTareaEmpresa, estadoPrevio: string, cambios: Record<string, unknown>): Promise<boolean> {
-  const { data } = await db()
-    .from("oficina_empresa_tareas")
-    .update({ ...cambios, updated_at: new Date().toISOString() })
-    .eq("id", t.id)
-    .eq("estado", estadoPrevio)
-    .select("id")
-    .maybeSingle();
-  return !!data;
+/**
+ * Pasa la tarea de `estadoPrevio` a lo que diga `cambios`. `false` solo si no había fila en ese estado (otro la
+ * movió); una falla de la base lanza (19/12: antes se leía como «otro la tomó» y el turno seguía a ciegas).
+ */
+export async function marcar(t: FilaTareaEmpresa, estadoPrevio: string, cambios: Record<string, unknown>): Promise<boolean> {
+  const fila = exigir(
+    await db()
+      .from("oficina_empresa_tareas")
+      .update({ ...taparClavesProfundo(cambios), updated_at: new Date().toISOString() })
+      .eq("id", t.id)
+      .eq("estado", estadoPrevio)
+      .select("id")
+      .maybeSingle(),
+    "marcar tarea"
+  );
+  return fila !== null && fila !== undefined;
 }
 
 async function trabar(t: FilaTareaEmpresa, motivo: string, turnoId: string): Promise<void> {
-  await db().from("oficina_empresa_tareas").update({ estado: "trabada", motivo: motivo.slice(0, 600), updated_at: new Date().toISOString() }).eq("id", t.id).in("estado", ["en_cola", "produciendo", "revisando"]);
+  // 19/12: si no se pudo trabar, no se anota «quedó trabada» ni se suelta la Bandeja.
+  exigir(await db().from("oficina_empresa_tareas").update({ estado: "trabada", motivo: motivo.slice(0, 600), updated_at: new Date().toISOString() }).eq("id", t.id).in("estado", ["en_cola", "produciendo", "revisando"]), "trabar tarea");
   await anotar({ tipo: "error", texto: `«${t.titulo}» quedó trabada: ${motivo}`, tareaId: t.id, turnoId });
   if (t.fuente === "oficina" && t.bandeja_id) await soltarAdoptada(t.bandeja_id, `La empresa no la pudo terminar: ${motivo}`);
 }
@@ -641,11 +768,14 @@ async function trabar(t: FilaTareaEmpresa, motivo: string, turnoId: string): Pro
 async function archivar(t: FilaTareaEmpresa, motivo: string, turnoId: string): Promise<void> {
   exigirSinBoton("archivar_con_motivo");
   const ahora = new Date().toISOString();
-  await db()
-    .from("oficina_empresa_tareas")
-    .update({ estado: "archivada", archivado_at: ahora, archivado_motivo: motivo.slice(0, 600), motivo: motivo.slice(0, 600), updated_at: ahora })
-    .eq("id", t.id)
-    .neq("estado", "archivada");
+  exigir(
+    await db()
+      .from("oficina_empresa_tareas")
+      .update({ estado: "archivada", archivado_at: ahora, archivado_motivo: motivo.slice(0, 600), motivo: motivo.slice(0, 600), updated_at: ahora })
+      .eq("id", t.id)
+      .neq("estado", "archivada"),
+    "archivar tarea"
+  );
   await anotar({ tipo: "archivo", texto: `Archivé «${t.titulo}»: ${motivo}`, tareaId: t.id, turnoId });
   if (t.fuente === "oficina" && t.bandeja_id) await soltarAdoptada(t.bandeja_id, `La empresa la dejó: ${motivo}`);
 }
@@ -656,7 +786,10 @@ async function devolver(t: FilaTareaEmpresa, nota: string, intentos: number, tur
     await archivar(t, `La revisión la devolvió ${intentos} veces. Última nota: ${nota}`, turnoId);
     return;
   }
-  await db().from("oficina_empresa_tareas").update({ estado: "en_cola", nota_revision: nota.slice(0, 800), motivo: "La revisión la devolvió: se rehace en el próximo turno.", updated_at: new Date().toISOString() }).eq("id", t.id).in("estado", ["produciendo", "revisando"]);
+  exigir(
+    await db().from("oficina_empresa_tareas").update({ estado: "en_cola", nota_revision: taparClaves(nota).slice(0, 800), motivo: "La revisión la devolvió: se rehace en el próximo turno.", updated_at: new Date().toISOString() }).eq("id", t.id).in("estado", ["produciendo", "revisando"]),
+    "devolver tarea a la cola"
+  );
   await anotar({ tipo: "revision", texto: `La revisión devolvió «${t.titulo}»: ${nota}`, tareaId: t.id, turnoId });
   if (t.fuente === "oficina" && t.bandeja_id) await soltarAdoptada(t.bandeja_id, "La revisión de la empresa la devolvió: se rehace.");
 }
@@ -667,51 +800,80 @@ const pasoBandeja = (nota: string, ejecutor: "gemini" | "claude") => ({ area: "d
 
 /** Toma una tarea pendiente de la Bandeja (solo si sigue pendiente y nadie la tomó). */
 async function adoptar(bandejaId: string, ejecutor: "gemini" | "claude"): Promise<boolean> {
-  const { data: fila } = await db().from("bandeja_claude").select("id, estado, ejecutor, recorrido, updated_at").eq("id", bandejaId).maybeSingle();
+  // 19/12: una falla de la base lanza; `false` queda solo para «la tomó otro», que es lo que se archiva.
+  const fila = exigir(await db().from("bandeja_claude").select("id, estado, ejecutor, recorrido, updated_at").eq("id", bandejaId).maybeSingle(), "leer tarea de la Bandeja") as {
+    estado: string;
+    ejecutor: string | null;
+    recorrido: unknown;
+    updated_at: string;
+  } | null;
   if (!fila || fila.estado !== "pendiente" || fila.ejecutor) return false;
   const recorrido = [...(Array.isArray(fila.recorrido) ? fila.recorrido : []), pasoBandeja("La empresa de agentes tomó esta tarea.", ejecutor)];
-  const { data } = await db()
-    .from("bandeja_claude")
-    .update({ estado: "en_curso", ejecutor, tomada_at: new Date().toISOString(), recorrido })
-    .eq("id", bandejaId)
-    .eq("estado", "pendiente")
-    .eq("updated_at", fila.updated_at)
-    .select("id")
-    .maybeSingle();
-  return !!data;
+  const tomada = exigir(
+    await db()
+      .from("bandeja_claude")
+      .update({ estado: "en_curso", ejecutor, tomada_at: new Date().toISOString(), recorrido })
+      .eq("id", bandejaId)
+      .eq("estado", "pendiente")
+      .eq("updated_at", fila.updated_at)
+      .select("id")
+      .maybeSingle(),
+    "tomar tarea de la Bandeja"
+  );
+  return tomada !== null && tomada !== undefined;
 }
 
 /** Devuelve a «pendiente» una tarea adoptada que la empresa no terminó (nada se pierde). */
 async function soltarAdoptada(bandejaId: string, nota: string): Promise<void> {
-  const { data: fila } = await db().from("bandeja_claude").select("id, estado, recorrido, repaso").eq("id", bandejaId).maybeSingle();
+  // 19/12: si no se puede leer o soltar, lanza: la tarea no puede quedar «en curso» sin dueño en silencio.
+  const fila = exigir(await db().from("bandeja_claude").select("id, estado, recorrido, repaso").eq("id", bandejaId).maybeSingle(), "leer tarea adoptada") as {
+    estado: string;
+    recorrido: unknown;
+    repaso: unknown;
+  } | null;
   if (!fila || fila.estado !== "en_curso") return;
   const recorrido = [...(Array.isArray(fila.recorrido) ? fila.recorrido : []), pasoBandeja(nota, "claude")];
   // Vuelve como estaba: pendiente y sin ejecutor (si ya tenía un repaso, el ejecutor se deja).
   const cambios: Record<string, unknown> = { estado: "pendiente", recorrido, motivo_espera: null };
   if (!fila.repaso) cambios.ejecutor = null;
-  await db()
-    .from("bandeja_claude")
-    .update(cambios)
-    .eq("id", bandejaId)
-    .eq("estado", "en_curso");
+  exigir(await db().from("bandeja_claude").update(taparClavesProfundo(cambios)).eq("id", bandejaId).eq("estado", "en_curso"), "soltar tarea adoptada");
 }
 
-/** Entrega en «Para tu OK»: actualiza la tarea adoptada o crea la fila nueva. Devuelve el id de la Bandeja. */
+/** Entrega al comité (informe para el dueño): actualiza la tarea adoptada o crea la fila nueva. Devuelve el id de la Bandeja. */
 async function entregar(t: FilaTareaEmpresa, e: Entrega): Promise<string | null> {
   exigirSinBoton("entregar_para_ok");
-  const fila = filaParaTuOk(e, new Date());
+  // 12/12: lo que escriben los modelos de la Oficina no guarda claves en texto (ORDENES 12).
+  const fila = taparClavesProfundo(filaInforme(e, new Date()));
   if (t.fuente === "oficina" && t.bandeja_id) {
-    const { data: previa } = await db().from("bandeja_claude").select("recorrido").eq("id", t.bandeja_id).maybeSingle();
+    // 19/12: sin leer el recorrido previo no se escribe (se borraría el historial de la tarea).
+    const previa = exigir(await db().from("bandeja_claude").select("recorrido").eq("id", t.bandeja_id).maybeSingle(), "leer recorrido de la Bandeja") as { recorrido: unknown } | null;
     // La tarea adoptada conserva su rubro, alcance, título, pedido y ruta: solo se completa la entrega.
     const cambios: Record<string, unknown> = { ...fila };
     for (const k of ["rubro_id", "alcance", "origen", "titulo", "pedido", "area", "ruta"]) delete cambios[k];
-    const recorrido = [...(Array.isArray(previa?.recorrido) ? previa!.recorrido : []), ...((fila.recorrido as unknown[]) ?? [])];
-    const { data } = await db().from("bandeja_claude").update({ ...cambios, recorrido }).eq("id", t.bandeja_id).eq("estado", "en_curso").select("id").maybeSingle();
+    const recorrido = [...(Array.isArray(previa?.recorrido) ? (previa!.recorrido as unknown[]) : []), ...((fila.recorrido as unknown[]) ?? [])];
+    // 19/12: la entrega ya gastó Gemini o Claude. Se reintenta una vez; si la base sigue fallando no se da por
+    // entregada ni se dice «cambió mientras tanto»: queda en el registro del servidor con los ids y lanza, y el
+    // turno traba la tarea con el motivo (no se reencola sola, así no se vuelve a pagar).
+    const guardar = () => db().from("bandeja_claude").update({ ...cambios, recorrido }).eq("id", t.bandeja_id).eq("estado", "en_curso").select("id").maybeSingle();
+    let r = await guardar();
+    if (r.error) r = await guardar();
+    if (r.error) {
+      console.error(`[oficina/empresa] entrega sin guardar (tarea ${t.id}, Bandeja ${t.bandeja_id}): ${r.error.message ?? "error de la base"}`);
+      throw new FallaDeBase("guardar la entrega en la Bandeja", r.error);
+    }
+    const data = r.data as { id: string } | null;
+    if (data?.id) await abrirAuditoria(t, e, data.id);
     return data?.id ?? null;
   }
   const { data, error } = await db().from("bandeja_claude").insert(fila).select("id").single();
   if (error) throw new Error(`No pude dejar la entrega en la Bandeja: ${error.message}`);
+  await abrirAuditoria(t, e, data.id);
   return data.id;
+}
+
+/** 12/12: toda entrega abre su ejecución «En auditoría» (si la 0712 está aplicada). Nunca corta la entrega. */
+async function abrirAuditoria(t: FilaTareaEmpresa, e: Entrega, bandejaId: string): Promise<void> {
+  await registrarEnAuditoria({ tareaId: t.id, bandejaId, cargo: e.productor.id, accion: accionDeEntrega(e.tipo), rubro: e.rubro, participantes: [e.productor.id, e.revisor.id] });
 }
 
 // --- Texto y análisis: produce Gemini, revisa Claude --------------------------------------------
@@ -731,7 +893,10 @@ async function revisarConClaude(prompt: string, ctx: Contexto, presupuestoUsd: n
   return { texto: r.texto, costoUsd: r.costoUsd };
 }
 
-async function ejecutarTexto(t: FilaTareaEmpresa, ctx: Contexto): Promise<ResultadoTarea> {
+/** Lo que una tarea ya gastó: lo lee el turno si la tarea falla a mitad de camino (19/12). */
+type GastoTarea = { geminiUsd: number; claudeUsd: number };
+
+async function ejecutarTexto(t: FilaTareaEmpresa, ctx: Contexto, gasto: GastoTarea = { geminiUsd: 0, claudeUsd: 0 }): Promise<ResultadoTarea> {
   exigirSinBoton("producir_borrador");
   const productor = rolPorId(t.productor_rol);
   const revisor = rolPorId(t.revisor_rol);
@@ -750,7 +915,7 @@ async function ejecutarTexto(t: FilaTareaEmpresa, ctx: Contexto): Promise<Result
   const tope = Math.min(ctx.topes.topeTareaUsd, num(t.tope_usd) || ctx.topes.topeTareaUsd);
   // Corte duro dentro de la tarea: la salida de Gemini se limita a lo que deja libre el tope, reservando la revisión.
   const reservaRevision = estimarTarea(tarea.tipo, ctx.precios, tope).revision.usd;
-  const prompt = promptProduccion(tarea, productor, puestoDeRol(productor)?.tarea ?? null, contextoParaGemini(t.titulo, tarea.detalle));
+  const prompt = promptProduccion(tarea, productor, puestoDeRol(productor)?.tarea ?? null, await contextoParaGemini(t.titulo, tarea.detalle, { para: "empresa", rubro: t.rubro }));
   const maxSalida = tokensSalidaParaTope(tope - reservaRevision, tokensEstimados(prompt), ctx.precios.gemini, 8_192);
   if (maxSalida < 512) {
     await trabar(t, `El tope por tarea (USD ${tope}) no alcanza para producir y revisar.`, ctx.turnoId);
@@ -775,6 +940,7 @@ async function ejecutarTexto(t: FilaTareaEmpresa, ctx: Contexto): Promise<Result
     return { geminiUsd: 0, claudeUsd: 0, entregada: false };
   }
   const geminiUsd = costoEstimadoUsd(tokensDeRespuestaGemini(respuesta), ctx.configGemini);
+  gasto.geminiUsd = geminiUsd;
   await anotar({ tipo: "produccion", texto: `${productor.oficio} hizo el borrador de «${t.titulo}».`, proveedor: "gemini", costoUsd: geminiUsd, tareaId: t.id, turnoId: ctx.turnoId });
   const produccion = leerProduccion(textoGemini(respuesta));
   if (!produccion) {
@@ -796,6 +962,7 @@ async function ejecutarTexto(t: FilaTareaEmpresa, ctx: Contexto): Promise<Result
     return { geminiUsd, claudeUsd: 0, entregada: false };
   }
   const claudeUsd = rv.costoUsd;
+  gasto.claudeUsd = claudeUsd;
   await guardarGasto(t, geminiUsd, claudeUsd);
   const revision = leerRevision(rv.texto);
   await anotar({ tipo: "revision", texto: `${revisor.oficio} revisó «${t.titulo}»: ${revision.veredicto}. ${revision.nota}`, proveedor: "claude", costoUsd: claudeUsd, tareaId: t.id, turnoId: ctx.turnoId });
@@ -814,18 +981,30 @@ async function ejecutarTexto(t: FilaTareaEmpresa, ctx: Contexto): Promise<Result
     await trabar(t, "No pude dejar la entrega en la Bandeja (cambió mientras tanto).", ctx.turnoId);
     return { geminiUsd, claudeUsd, entregada: false };
   }
-  await marcar(t, "revisando", { estado: "entregada", entregada_at: new Date().toISOString(), bandeja_id: bandejaId, motivo: null });
-  await anotar({ tipo: "entrega", texto: `«${t.titulo}» quedó en «Para tu OK» (USD ${(geminiUsd + claudeUsd).toFixed(4)}).`, tareaId: t.id, turnoId: ctx.turnoId });
+  // 19/12: si la tarea ya no estaba en revisión (otro la movió), no se cuenta como entregada.
+  if (!(await marcar(t, "revisando", { estado: "entregada", entregada_at: new Date().toISOString(), bandeja_id: bandejaId, motivo: null }))) {
+    await anotar({ tipo: "error", texto: `«${t.titulo}» quedó en la Bandeja, pero la tarea cambió mientras tanto y no la marqué entregada.`, tareaId: t.id, turnoId: ctx.turnoId });
+    return { geminiUsd, claudeUsd, entregada: false };
+  }
+  await anotar({ tipo: "entrega", texto: `«${t.titulo}» quedó en auditoría (USD ${(geminiUsd + claudeUsd).toFixed(4)}).`, tareaId: t.id, turnoId: ctx.turnoId });
   return { geminiUsd, claudeUsd, entregada: true };
 }
 
+/**
+ * Guarda en la tarea lo que ya se gastó. Nunca lanza (se llama después de pagar): reintenta una vez y, si la
+ * base sigue fallando, deja el error con el id y los montos en el registro del servidor (19/12). El gasto
+ * igual queda en `oficina_empresa_registro` y en el registro de cada proveedor.
+ */
 async function guardarGasto(t: FilaTareaEmpresa, geminiUsd: number, claudeUsd: number): Promise<void> {
-  await db().from("oficina_empresa_tareas").update({ gasto_gemini_usd: redondo(geminiUsd), gasto_claude_usd: redondo(claudeUsd), updated_at: new Date().toISOString() }).eq("id", t.id);
+  const guardar = () => db().from("oficina_empresa_tareas").update({ gasto_gemini_usd: redondo(geminiUsd), gasto_claude_usd: redondo(claudeUsd), updated_at: new Date().toISOString() }).eq("id", t.id);
+  let r = await guardar();
+  if (r.error) r = await guardar();
+  if (r.error) console.error(`[oficina/empresa] gasto sin guardar (tarea ${t.id}, Gemini USD ${redondo(geminiUsd)}, Claude USD ${redondo(claudeUsd)}): ${r.error.message ?? "error de la base"}`);
 }
 
 // --- Código: el agente programador del panel propone en su rama; revisa otro rol -----------------
 
-async function ejecutarCodigo(t: FilaTareaEmpresa, ctx: Contexto, presupuestoAgente: number): Promise<ResultadoTarea> {
+async function ejecutarCodigo(t: FilaTareaEmpresa, ctx: Contexto, presupuestoAgente: number, gasto: GastoTarea = { geminiUsd: 0, claudeUsd: 0 }): Promise<ResultadoTarea> {
   exigirSinBoton("crear_rama_propuesta");
   const productor = rolPorId(t.productor_rol);
   const revisor = rolPorId(t.revisor_rol);
@@ -859,7 +1038,15 @@ async function ejecutarCodigo(t: FilaTareaEmpresa, ctx: Contexto, presupuestoAge
       throw new Error("La rama ya existía.");
     }
     sesion = { id: s.id, rama };
-    await db().from("oficina_empresa_tareas").update({ rama, code_sesion_id: s.id, updated_at: new Date().toISOString() }).eq("id", t.id);
+    // 19/12: la rama ya está en GitHub. Si no se puede guardar en la tarea (se reintenta una vez), no se sigue
+    // gastando en una rama que después no se encuentra: queda en el registro y la tarea se traba con el motivo.
+    const guardarRama = () => db().from("oficina_empresa_tareas").update({ rama, code_sesion_id: s.id, updated_at: new Date().toISOString() }).eq("id", t.id);
+    let g = await guardarRama();
+    if (g.error) g = await guardarRama();
+    if (g.error) {
+      console.error(`[oficina/empresa] rama sin guardar (tarea ${t.id}, rama ${rama}, sesión ${s.id}): ${g.error.message ?? "error de la base"}`);
+      throw new Error(`la rama ${rama} (sesión ${s.id}) quedó creada pero no pude guardarla en la tarea: ${g.error.message ?? "error de la base"}`);
+    }
   } catch (e) {
     await trabar(t, `No pude abrir la rama: ${(e as any)?.name === "ErrorGithub" ? mensajeErrorGithub(e) : (e as Error)?.message ?? e}`, ctx.turnoId);
     return { geminiUsd: 0, claudeUsd: 0, entregada: false };
@@ -877,11 +1064,13 @@ async function ejecutarCodigo(t: FilaTareaEmpresa, ctx: Contexto, presupuestoAge
     plazoMs: Math.max(30_000, Math.min(150_000, restante - 60_000)),
     maxPasos: 15,
     topeUsd: presupuestoAgente,
+    contexto: await contextoParaGemini(t.titulo, t.detalle ?? "", { para: "empresa", rubro: t.rubro }),
   });
   const textoAgente = r.textos.join("\n\n");
   await guardarMensajeCode({ sesionId: sesion.id, rol: "claude", texto: textoAgente || r.aviso || "", herramientas: r.usadas, modelo: ctx.modelo.id, esfuerzo: ctx.esfuerzo, estado: r.estado, tokensEntrada: r.total.entrada + r.total.cacheEscritura + r.total.cacheLectura, tokensSalida: r.total.salida, costoUsd: r.costoUsd, error: r.error });
   await actualizarSesion(sesion.id, {}).catch(() => null);
   let claudeUsd = r.costoUsd;
+  gasto.claudeUsd = claudeUsd;
   await anotar({ tipo: "produccion", texto: `${productor.oficio} propuso el cambio de «${t.titulo}» en la rama ${sesion.rama}.${r.aviso ? ` ${r.aviso}` : ""}`, proveedor: "claude", costoUsd: claudeUsd, tareaId: t.id, turnoId: ctx.turnoId });
   await guardarGasto(t, 0, claudeUsd);
   const cerrarSesion = (motivo: string) => actualizarSesion(sesion.id, { estado: "archivada", archivado_at: new Date().toISOString(), archivado_motivo: motivo.slice(0, 300) }).catch(() => null);
@@ -912,6 +1101,7 @@ async function ejecutarCodigo(t: FilaTareaEmpresa, ctx: Contexto, presupuestoAge
     return { geminiUsd: 0, claudeUsd, entregada: false };
   }
   claudeUsd += rv.costoUsd;
+  gasto.claudeUsd = claudeUsd;
   await guardarGasto(t, 0, claudeUsd);
   const revision = leerRevisionCodigo(rv.texto);
   await anotar({ tipo: "revision", texto: `${revisor.oficio} revisó la propuesta de «${t.titulo}»: ${revision.veredicto}. ${revision.nota}`, proveedor: "claude", costoUsd: rv.costoUsd, tareaId: t.id, turnoId: ctx.turnoId });
@@ -944,8 +1134,12 @@ async function ejecutarCodigo(t: FilaTareaEmpresa, ctx: Contexto, presupuestoAge
     await trabar(t, "No pude dejar la entrega en la Bandeja (cambió mientras tanto).", ctx.turnoId);
     return { geminiUsd: 0, claudeUsd, entregada: false };
   }
-  await marcar(t, "revisando", { estado: "entregada", entregada_at: new Date().toISOString(), bandeja_id: bandejaId, motivo: null });
-  await anotar({ tipo: "entrega", texto: `La propuesta de código «${t.titulo}» quedó en «Para tu OK» (rama ${sesion.rama}, USD ${claudeUsd.toFixed(4)}).`, tareaId: t.id, turnoId: ctx.turnoId });
+  // 19/12: si la tarea ya no estaba en revisión (otro la movió), no se cuenta como entregada.
+  if (!(await marcar(t, "revisando", { estado: "entregada", entregada_at: new Date().toISOString(), bandeja_id: bandejaId, motivo: null }))) {
+    await anotar({ tipo: "error", texto: `La propuesta de «${t.titulo}» quedó en la Bandeja (rama ${sesion.rama}), pero la tarea cambió mientras tanto y no la marqué entregada.`, tareaId: t.id, turnoId: ctx.turnoId });
+    return { geminiUsd: 0, claudeUsd, entregada: false };
+  }
+  await anotar({ tipo: "entrega", texto: `La propuesta de código «${t.titulo}» quedó en auditoría (rama ${sesion.rama}, USD ${claudeUsd.toFixed(4)}).`, tareaId: t.id, turnoId: ctx.turnoId });
   return { geminiUsd: 0, claudeUsd, entregada: true };
 }
 

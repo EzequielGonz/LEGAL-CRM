@@ -162,6 +162,27 @@ export function declaracionesAHerramientas(declaraciones: unknown[]): { name: st
     .filter((h) => /^[a-zA-Z0-9_-]{1,64}$/.test(h.name));
 }
 
+/**
+ * De los bloques de una respuesta de Claude a partes al estilo de Gemini
+ * (texto y llamadas a función, con su id si vino una): el camino inverso de
+ * `contenidosGeminiAClaude`. Así el bucle de herramientas del agente (o
+ * cualquier código escrito para Gemini) sigue igual sea cual sea el proveedor
+ * que respondió. Pura.
+ */
+export interface ParteGemini {
+  text?: string;
+  functionCall?: { id?: string; name: string; args: Record<string, unknown> };
+}
+
+export function partesGeminiDeClaude(bloques: unknown[]): ParteGemini[] {
+  const out: ParteGemini[] = [];
+  for (const b of (bloques ?? []) as any[]) {
+    if (b?.type === "text" && typeof b.text === "string") out.push({ text: b.text });
+    else if (b?.type === "tool_use") out.push({ functionCall: { ...(b.id ? { id: String(b.id) } : {}), name: String(b.name ?? ""), args: (b.input ?? {}) as Record<string, unknown> } });
+  }
+  return out;
+}
+
 /** El texto de una respuesta (solo bloques de texto). Pura. */
 export function textoDeBloques(content: unknown): string {
   return ((content ?? []) as any[])
@@ -176,6 +197,24 @@ export function avisoDeCorte(stopReason: unknown): string | null {
   if (stopReason === "refusal") return "Claude no quiso responder esto (su filtro de seguridad lo frenó). Probá reformularlo.";
   if (stopReason === "max_tokens") return "La respuesta llegó al largo máximo y quedó cortada. Pedile que siga.";
   return null;
+}
+
+/** Qué hace el chat con Claude en cada vuelta: llamar, seguir el turno, usar herramientas, terminar o cortar. */
+export type SiguienteVuelta = "llamar" | "continuar_turno" | "usar_herramientas" | "terminar" | "cortado";
+
+/**
+ * 19/12 (revisión): «¿arranco otra llamada a Claude?», la decisión de cada vuelta del chat, pura para
+ * probarla. `motivo` es el stop_reason de la respuesta de esta vuelta; null quiere decir que todavía no
+ * hubo respuesta (antes de llamar). Si el dueño cortó, no se inicia ninguna llamada paga más ni se usan
+ * herramientas; una respuesta que ya terminó sola se da por terminada igual. `tool_use` y `pause_turn`
+ * piden otra llamada solo si queda alguna vuelta; cualquier otro motivo termina la respuesta. Pura.
+ */
+export function siguienteVueltaClaude(o: { cortado: boolean; vuelta: number; maxVueltas: number; motivo: string | null }): SiguienteVuelta {
+  if (o.motivo === null) return o.cortado ? "cortado" : o.vuelta < o.maxVueltas ? "llamar" : "terminar";
+  const pide = o.motivo === "tool_use" ? "usar_herramientas" : o.motivo === "pause_turn" ? "continuar_turno" : null;
+  if (!pide) return "terminar";
+  if (o.cortado) return "cortado";
+  return o.vuelta < o.maxVueltas - 1 ? pide : "terminar";
 }
 
 /** Pedido para que el modelo más barato ponga título al chat nuevo. Pura. */

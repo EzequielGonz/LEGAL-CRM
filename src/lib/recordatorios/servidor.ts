@@ -1,8 +1,11 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { esTablaFaltante } from "@/lib/base/falta-tabla";
+import { esPenal } from "@/lib/chats/servidor-tipos";
+import { leerTodasLasPaginas } from "@/lib/cifras/paginar";
+import { RECORDATORIOS_DEL_FORMULARIO } from "@/lib/landing-lead";
 import { AREA_TO_RUBRO_ID, RUBRO_IDS } from "@/lib/rubros";
 import type { SlugPerfil } from "@/lib/marca";
-import { MENSAJE_MOTIVO, finDelDiaAR, motivoDeArchivo, posponer, type OpcionPosponer, type OrigenRecordatorio } from "@/lib/recordatorios/reglas";
+import { MENSAJE_MOTIVO, finDelDiaAR, motivoDeArchivo, posponer, proximoPorContacto, type OpcionPosponer, type OrigenRecordatorio } from "@/lib/recordatorios/reglas";
 
 /**
  * Recordatorios por contacto (05/12, plan B2). Lectura y escritura con la clave de servicio; quien llama ya
@@ -84,17 +87,46 @@ export async function tablaRecordatoriosLista(): Promise<boolean> {
 /**
  * Pendientes del perfil que vencen hoy o ya vencieron, con el nombre del contacto. null = no se pudo leer;
  * SIN_TABLA = falta aplicar la 0680.
+ * 25/12: son los 50 más viejos y, aparte, los del formulario web (los más nuevos primero, hasta 200), para que
+ * los atrasados no los dejen afuera: a esa persona ya se le dijo que su consulta llegó.
  */
 export async function recordatoriosDeHoyDelPerfil(rubroId: string, ahora: Date = new Date()): Promise<RecordatorioConNombre[] | null | typeof SIN_TABLA> {
-  const { data, error } = await tabla()
-    .select(`${CAMPOS}, contacts(full_name)`)
-    .eq("rubro_id", rubroId)
-    .eq("estado", "pendiente")
-    .lt("vence_at", finDelDiaAR(ahora).toISOString())
-    .order("vence_at", { ascending: true })
-    .limit(50);
+  const pendientes = () => tabla().select(`${CAMPOS}, contacts(full_name)`).eq("rubro_id", rubroId).eq("estado", "pendiente").lt("vence_at", finDelDiaAR(ahora).toISOString());
+  const [viejos, delFormulario] = await Promise.all([
+    pendientes().order("vence_at", { ascending: true }).limit(50),
+    pendientes().in("texto", RECORDATORIOS_DEL_FORMULARIO).order("vence_at", { ascending: false }).limit(200),
+  ]);
+  const error = viejos.error ?? delFormulario.error;
   if (error) return esTablaFaltante(error) ? SIN_TABLA : null;
-  return ((data ?? []) as any[]).map((r) => ({ ...r, nombre: r.contacts?.full_name ?? null, contacts: undefined }));
+  const unicos = new Map<string, any>([...(viejos.data ?? []), ...(delFormulario.data ?? [])].map((r: any) => [r.id, r]));
+  return [...unicos.values()]
+    .sort((a, b) => Date.parse(a.vence_at) - Date.parse(b.vence_at))
+    .map((r) => ({ ...r, nombre: r.contacts?.full_name ?? null, contacts: undefined }));
+}
+
+export type RecordatorioPendiente = RecordatorioConNombre & { area: string | null; penal: boolean; ia: boolean | null };
+
+/**
+ * Todos los pendientes del perfil, también los que vencen más adelante (25/12, grupo Seguimiento de Chats), con el
+ * nombre y el área del contacto, si es una consulta penal y si el chat lo atiende el asistente (`ia`; null = sin chat).
+ * null = no se pudo leer entera; SIN_TABLA = falta aplicar la 0680.
+ */
+export async function recordatoriosPendientesDelPerfil(rubroId: string): Promise<RecordatorioPendiente[] | null | typeof SIN_TABLA> {
+  try {
+    const { filas, completa } = await leerTodasLasPaginas<any>((desde, hasta) =>
+      tabla()
+        .select(`${CAMPOS}, contacts(full_name, area, qualification_data), conversations(ai_enabled, area)`)
+        .eq("rubro_id", rubroId)
+        .eq("estado", "pendiente")
+        .order("vence_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(desde, hasta)
+    );
+    if (!completa) return null;
+    return filas.map(({ contacts, conversations, ...r }) => ({ ...r, nombre: contacts?.full_name ?? null, area: contacts?.area ?? null, penal: esPenal({ area: contacts?.area ?? null, contacts, conversations }), ia: conversations?.ai_enabled ?? null }));
+  } catch (error) {
+    return esTablaFaltante(error as any) ? SIN_TABLA : null;
+  }
 }
 
 /** Marca hecho, pospone o archiva. El recordatorio tiene que ser del perfil desde el que se pide. */
@@ -116,4 +148,16 @@ export async function cambiarRecordatorio(e: { perfil: SlugPerfil; id: string; a
   const { data, error } = await tabla().update(cambios).eq("id", e.id).eq("estado", "pendiente").select(CAMPOS).single();
   if (error) throw new ErrorRecordatorio("No se pudo guardar el cambio.", 500);
   return data as Recordatorio;
+}
+
+/**
+ * El próximo recordatorio pendiente de cada contacto de la lista, solo de ese rubro (lista de Captados).
+ * null = no se pudo leer; SIN_TABLA = falta aplicar la 0680. Una sola consulta para toda la página.
+ */
+export async function proximosRecordatoriosDeContactos(rubroId: string, contactIds: string[]): Promise<Map<string, Recordatorio> | null | typeof SIN_TABLA> {
+  const ids = [...new Set(contactIds.filter(Boolean))].slice(0, 200);
+  if (ids.length === 0) return new Map();
+  const { data, error } = await tabla().select(CAMPOS).eq("rubro_id", rubroId).eq("estado", "pendiente").in("contact_id", ids).order("vence_at", { ascending: true }).limit(500);
+  if (error) return esTablaFaltante(error) ? SIN_TABLA : null;
+  return proximoPorContacto((data ?? []) as Recordatorio[]);
 }

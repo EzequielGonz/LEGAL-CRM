@@ -21,10 +21,15 @@ import { BotonesNeumorficos } from "@/components/jarvis/jv-neumorfico";
 import type { DatosParte } from "@/components/jarvis/jarvis";
 import { cuerpoAdjuntos, prepararAdjunto, type AdjuntoListo } from "@/components/jarvis/jv-adjuntos";
 import { ACEPTA_ADJUNTOS } from "@/lib/jarvis/adjuntos";
+import { MAX_MENSAJE_JARVIS, avisoTextoLargo, cajaTrasEnviar } from "@/lib/jarvis/largo";
 import { AYUDA_ALCANCE, ETIQUETA_ALCANCE, claveCharla } from "@/lib/jarvis/alcance";
 import { JvBorrador } from "@/components/jarvis/jv-borrador";
+import { lecturaDePedido, limitesDe } from "@/lib/jarvis/pedido-cliente";
+import { LimitesVigentes } from "@/components/jarvis/limites-vigentes";
 import { InterruptorClaude } from "@/components/ia/interruptor-claude";
 import { motorParaEnviar } from "@/components/ia/preferencia-claude";
+import { InterruptorBarato } from "@/components/ia/interruptor-barato";
+import { baratoParaEnviar } from "@/components/ia/preferencia-barato";
 
 type Alcance = "perfil" | "todos";
 /** Arreglos 06/12: el alcance se guarda por perfil, así elegir «Los cuatro» en uno no abre así los otros. */
@@ -43,10 +48,17 @@ interface PropsHoja {
   nombrePerfil: string;
   ruta: string;
   pedido: { texto: string; n: number } | null;
+  /** 25/12: avisa que el pedido ya está en la caja (acuse del traspaso). */
+  alRecibirPedido: (texto: string) => void;
   datosParte: DatosParte | null;
   alCerrar: () => void;
   alLeerParte: () => void;
   alCambiarPendiente: (p: Propuesta) => void;
+}
+
+/** Lo que viaja a Jarvis. La charla guardada lleva solo los nombres de los adjuntos, nunca su contenido. */
+function mensajeCompleto(escrito: string, adjuntos: AdjuntoListo[]): string {
+  return [escrito.trim() || "Mirá lo que te adjunto.", adjuntos.length > 0 ? `(Adjuntos: ${adjuntos.map((a) => a.nombre).join(", ")})` : ""].filter(Boolean).join("\n");
 }
 
 /** Web Speech API (sin servicios pagos): solo si el navegador la trae. */
@@ -73,7 +85,7 @@ function crearReconocedor(): Reconocedor | null {
  * derecha, acciones neumórficas, lo que espera tu OK en tarjetas de vidrio y lo que confirmaste hoy.
  * Todo lo que cambia algo pasa por «¿Lo hago?». Ctrl/Cmd+J abre y cierra; Esc cierra; el foco vuelve.
  */
-export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCerrar, alLeerParte, alCambiarPendiente }: PropsHoja) {
+export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, alRecibirPedido, datosParte, alCerrar, alLeerParte, alCambiarPendiente }: PropsHoja) {
   const [mensajes, setMensajes] = useState<MensajeJarvis[]>([]);
   const [nuevo, setNuevo] = useState<number | null>(null);
   const [escribiendo, setEscribiendo] = useState(false);
@@ -164,6 +176,10 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
       window.setTimeout(() => entrada.current?.focus(), 60);
     }
   }, [pedido]);
+  // 25/12: el acuse del traspaso sale recién cuando el pedido se ve en la caja.
+  useEffect(() => {
+    if (pedido?.texto && texto === pedido.texto) alRecibirPedido(texto);
+  }, [pedido, texto, alRecibirPedido]);
 
   useEffect(() => {
     if (mensajes.length === 0 && !pensando) return;
@@ -188,17 +204,15 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
   };
 
   const enviar = useCallback(
-    async (contenido: string) => {
-      const escrito = contenido.trim();
-      const conAdjuntos = adjuntos.length > 0;
-      if ((!escrito && !conAdjuntos) || pensando || leyendo) return;
+    async (contenido: string, seguir?: NonNullable<MensajeJarvis["pendiente"]>["seguir"]) => {
+      if ((!contenido.trim() && adjuntos.length === 0) || pensando || leyendo) return;
+      const limpio = mensajeCompleto(contenido, adjuntos);
+      if (avisoTextoLargo(limpio, MAX_MENSAJE_JARVIS)) return;
       callar();
-      // La charla guardada lleva solo los nombres de los adjuntos, nunca su contenido.
-      const limpio = [escrito || "Mirá lo que te adjunto.", conAdjuntos ? `(Adjuntos: ${adjuntos.map((a) => a.nombre).join(", ")})` : ""].filter(Boolean).join("\n");
-      const historial: MensajeJarvis[] = [...mensajes, { rol: "usuario", texto: limpio }];
+      const historial: MensajeJarvis[] = [...mensajes.map((m) => (seguir && m.pendiente ? { ...m, pendiente: undefined } : m)), { rol: "usuario", texto: limpio }];
       const envio = cuerpoAdjuntos(adjuntos);
       setMensajes(historial);
-      setTexto("");
+      setTexto((t) => cajaTrasEnviar(t, contenido));
       setAdjuntos([]);
       setAvisoAdjunto(null);
       setPensando(true);
@@ -212,8 +226,11 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
             ruta,
             mensajes: historial.filter((m) => !m.error).map((m) => ({ rol: m.rol === "jarvis" ? "asistente" : "usuario", texto: m.texto })),
             ...envio,
+            restricciones: limitesDe(mensajes),
+            ...(seguir ? { seguir } : {}),
             // 11/12 (ORDENES 19): interruptor «Usar Claude» (mismo que en /asistente).
             motor: motorParaEnviar("jarvis") ?? { usar: "gemini" },
+            ...baratoParaEnviar(),
           }),
         });
         const data = await res.json().catch(() => ({}));
@@ -221,7 +238,7 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
         const descartados = Number(data?.adjuntosDescartados) || 0;
         const textoRespuesta =
           descartados > 0 ? `${data.texto}\n\n(${descartados === 1 ? "Un adjunto no llegó" : `${descartados} adjuntos no llegaron`}: entre imágenes y PDF el máximo es 3 MB por mensaje. Mandalos en otro mensaje.)` : data.texto;
-        const respuesta: MensajeJarvis = { rol: "jarvis", texto: textoRespuesta, propuestas: data.propuestas ?? [], enlaces: data.enlaces ?? [], borradores: data.borradores ?? [], tarjetas: data.tarjetas ?? [] };
+        const respuesta: MensajeJarvis = { rol: "jarvis", texto: textoRespuesta, propuestas: data.propuestas ?? [], enlaces: data.enlaces ?? [], borradores: data.borradores ?? [], tarjetas: data.tarjetas ?? [], ...lecturaDePedido(data, limpio) };
         setMensajes((m) => {
           setNuevo(m.length);
           return [...m, respuesta];
@@ -312,6 +329,8 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
     }
   }
 
+  const limites = limitesDe(mensajes);
+  const avisoLargo = avisoTextoLargo(mensajeCompleto(texto, adjuntos), MAX_MENSAJE_JARVIS);
   const hayParaDecidir = (parte?.decisiones.length ?? 0) > 0 || pendientes.length > 0;
 
   return (
@@ -410,6 +429,13 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
                             ))}
                           </div>
                         )}
+                        {m.pendiente && (
+                          <div className="jv-fila-botones">
+                            <button type="button" className="jv-boton" disabled={pensando} onClick={() => enviar(m.pendiente!.texto, m.pendiente!.seguir)}>
+                              Seguir con este pedido
+                            </button>
+                          </div>
+                        )}
                         {(m.enlaces ?? []).length > 0 && (
                           <div className="jv-fila-botones">
                             {m.enlaces!.map((e) => (
@@ -473,7 +499,14 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
                   )}
                 </div>
               )}
+              <LimitesVigentes limites={limites} className="jv-nota-chica" />
+              {avisoLargo && (
+                <p id="jarvis-largo" role="status" className="jv-nota-chica jv-adjunto-aviso">
+                  {avisoLargo}
+                </p>
+              )}
               <InterruptorClaude ambito="jarvis" compacto className="jv-claude" />
+              <InterruptorBarato compacto className="jv-claude" />
               <form
                 className={escuchando ? "jv-form2 jv-form2-escucha" : "jv-form2"}
                 onSubmit={(e) => {
@@ -497,6 +530,8 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
                     }
                   }}
                   placeholder={escuchando ? "Te escucho…" : alcance === "todos" ? "Preguntá lo que quieras de los cuatro perfiles" : "Preguntá lo que quieras o pedile algo"}
+                  aria-invalid={!!avisoLargo}
+                  aria-describedby={avisoLargo ? "jarvis-largo" : undefined}
                   className="jv-texto2"
                 />
                 <OndaVoz activa={escuchando} />
@@ -521,7 +556,7 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
                     </svg>
                   </button>
                 )}
-                <button type="submit" className="jv-redondo jv-redondo-enviar" disabled={pensando || leyendo || (!texto.trim() && adjuntos.length === 0)} aria-label="Enviar">
+                <button type="submit" className="jv-redondo jv-redondo-enviar" disabled={pensando || leyendo || !!avisoLargo || (!texto.trim() && adjuntos.length === 0)} aria-label="Enviar">
                   <Icono nombre="enviar" className="h-4 w-4" />
                 </button>
               </form>
@@ -546,8 +581,9 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, datosParte, alCer
                 <span className="jv-circ jv-circ-3" aria-hidden="true" />
                 {!hayParaDecidir && (
                   <div className="jv-vidrio">
-                    <p className="jv-vidrio-titulo">Todo al día</p>
-                    <p className="jv-vidrio-texto">No hay nada esperando tu decisión.</p>
+                    {/* 25/12: «todo al día» solo con el parte leído entero. */}
+                    <p className="jv-vidrio-titulo">{!datosParte ? "Sin datos todavía" : datosParte.sinLeer?.length ? "No pude leer todo" : "Todo al día"}</p>
+                    <p className="jv-vidrio-texto">{!datosParte ? "Todavía no leí el estado del día." : datosParte.sinLeer?.length ? `Falta: ${datosParte.sinLeer.join(", ")}.` : "No hay nada esperando tu decisión."}</p>
                   </div>
                 )}
                 {(parte?.decisiones ?? []).map((d) => (

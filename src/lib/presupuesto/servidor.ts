@@ -2,15 +2,17 @@
  * Tope de gasto de Gemini: lectura del gasto y decisión (22/11). Acceso a
  * datos con la clave de servicio; las reglas están en ./reglas (puras).
  *
- * Nunca rompe a un bot: si no se puede leer el gasto o la configuración, la
- * decisión es «libre» (se deja el aviso en el registro del servidor). Un
- * monitor caído no puede cortar una conversación.
+ * Si no se puede leer el gasto (11/12 noche, auditoría B4): decide con la
+ * última lectura buena (hasta 6 horas, mismo mes); sin ninguna, lo de fondo
+ * espera y lo que tiene a una persona esperando sigue con un máximo de
+ * llamadas por minuto (`decidirSinLectura`). Ya no deja pasar todo.
  */
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AREA_TO_RUBRO_ID, RUBRO_IDS } from "@/lib/rubros";
 import { startOfArgentinaDay } from "@/lib/horario";
 import {
   calcularGasto,
+  decidirSinLectura,
   CLAVE_PRESUPUESTO_CLAUDE,
   CLAVE_PRESUPUESTO_GEMINI,
   CONFIG_PRESUPUESTO_CLAUDE_POR_DEFECTO,
@@ -25,14 +27,19 @@ import {
   type DecisionPresupuesto,
   type FilaGasto,
   type GastoCalculado,
+  type ModoTope,
 } from "./reglas";
 
 const VIGENCIA_CACHE_MS = 60_000;
+// La memoria guarda la última lectura buena aunque venza: si la base falla, el tope decide con ella.
 let _cache: { at: number; config: ConfigPresupuesto; gasto: GastoCalculado } | null = null;
+/** Momentos de las llamadas en vivo que pasaron sin medir el gasto (último minuto). */
+const _sinMedir: number[] = [];
 
 /** Solo pruebas: vacía la memoria. */
 export function vaciarCachePresupuesto() {
   _cache = null;
+  _sinMedir.length = 0;
 }
 
 export async function leerConfigPresupuesto(): Promise<ConfigPresupuesto> {
@@ -67,21 +74,26 @@ export async function leerGastoGeminiConCache(ahora: Date = new Date()): Promise
   return { config, gasto };
 }
 
-const LIBRE: DecisionPresupuesto = { estado: "libre", bloquea: false, gastoMesUsd: 0, gastoDiaPerfilUsd: 0, porcentajeMes: 0, motivo: "" };
-
 /**
  * ¿Puede este perfil llamar a la IA ahora? `area` o `rubroId` identifican el
  * perfil. Con la memoria de un minuto: el gasto de un turno se ve en el
  * siguiente minuto, y el margen de los topes absorbe esa demora.
+ * `modo`: «en_vivo» si hay una persona esperando (el bot, Jarvis, el
+ * asistente); por defecto «fondo», que espera si no se puede medir.
  */
-export async function chequearTopeGemini(quien: { area?: string | null; rubroId?: string | null }, ahora: Date = new Date()): Promise<DecisionPresupuesto> {
+export async function chequearTopeGemini(quien: { area?: string | null; rubroId?: string | null }, ahora: Date = new Date(), modo: ModoTope = "fondo"): Promise<DecisionPresupuesto> {
+  const rubro = quien.rubroId ?? (quien.area ? AREA_TO_RUBRO_ID[quien.area] : null) ?? null;
   try {
-    const rubro = quien.rubroId ?? (quien.area ? AREA_TO_RUBRO_ID[quien.area] : null) ?? null;
     const { config, gasto } = await leerConCache(ahora);
     return evaluarPresupuesto({ mesUsd: gasto.mesUsd, diaPerfilUsd: rubro ? gasto.porRubro[rubro]?.diaUsd ?? 0 : 0 }, config);
   } catch (err) {
-    console.error("[presupuesto] No se pudo medir el gasto; el bot sigue sin tope:", (err as any)?.message ?? err);
-    return LIBRE;
+    const t = ahora.getTime();
+    while (_sinMedir.length && t - _sinMedir[0] > 60_000) _sinMedir.shift();
+    const anterior = _cache ? { at: _cache.at, config: _cache.config, mesUsd: _cache.gasto.mesUsd, diaPerfilUsd: rubro ? _cache.gasto.porRubro[rubro]?.diaUsd ?? 0 : 0 } : null;
+    const { decision, cuenta } = decidirSinLectura({ ahora, anterior, modo, llamadasSinMedirUltimoMinuto: _sinMedir.length });
+    if (cuenta) _sinMedir.push(t);
+    console.error(`[presupuesto] No se pudo medir el gasto de Gemini (${modo}); ${decision.bloquea ? "frena" : cuenta ? "sigue con límite por minuto" : "decide con la última lectura"}:`, (err as any)?.message ?? err);
+    return decision;
   }
 }
 
@@ -122,9 +134,17 @@ export async function vigilarPresupuesto(ahora: Date = new Date()): Promise<{ av
   const { sendToDevices } = await import("@/lib/push");
   const dia = new Date(ahora.getTime() - 3 * 3_600_000).toISOString().slice(0, 10);
   let avisados = 0;
-  const enviar = async (clave: string, d: DecisionPresupuesto, perfil?: string) => {
-    const t = textoAvisoPresupuesto(d, perfil);
-    const { results } = await sendToDevices({ ...t, tag: "presupuesto-gemini", kind: "aviso", eventKey: clave });
+  // 25/12: el tope diario es de un negocio: avisa a los dispositivos de ese negocio y abre su Salud. El del mes es de todos.
+  const enviar = async (clave: string, d: DecisionPresupuesto, perfil?: { slug: keyof typeof RUBRO_IDS; nombre: string }) => {
+    const t = textoAvisoPresupuesto(d, perfil?.nombre);
+    const { results } = await sendToDevices({
+      ...t,
+      ...(perfil ? { url: `/salud?perfil=${perfil.slug}` } : {}),
+      tag: perfil ? `presupuesto-gemini:${perfil.slug}` : "presupuesto-gemini",
+      kind: "aviso",
+      eventKey: clave,
+      rubroId: perfil ? RUBRO_IDS[perfil.slug] : null,
+    });
     if (results.some((x) => x.status === "enviado")) avisados++;
   };
   const mesDecision = evaluarPresupuesto({ mesUsd: r.mesUsd, diaPerfilUsd: 0 }, r.config);
@@ -133,7 +153,7 @@ export async function vigilarPresupuesto(ahora: Date = new Date()): Promise<{ av
   for (const p of r.perfiles) {
     if (!p.topeado) continue;
     const d = evaluarPresupuesto({ mesUsd: r.mesUsd, diaPerfilUsd: p.diaUsd }, r.config);
-    if (d.estado === "tope_dia") await enviar(`presupuesto:gemini:tope_dia:${p.slug}:${dia}`, d, p.nombre);
+    if (d.estado === "tope_dia") await enviar(`presupuesto:gemini:tope_dia:${p.slug}:${dia}`, d, p);
   }
   return { avisados, estadoMes: mesDecision.estado };
 }

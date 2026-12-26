@@ -1,14 +1,18 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Boton } from "@/components/premium/boton";
+import { Cifra } from "@/components/premium/cifra";
 import { Tarjeta } from "@/components/premium/tarjeta";
 import { VerMas } from "@/components/premium/ver-mas";
 import { ResolverAca } from "@/components/inicio/resolver-aca";
+import { ReintentarHoy } from "@/components/inicio/reintentar-hoy";
 import { RecordatoriosHoy, type RecordatorioDeHoy } from "@/components/recordatorios/recordatorios-hoy";
+import { Icono } from "@/components/ui/icono-seccion";
 import { QueSignifica } from "@/components/ui/que-significa";
 import { significaCifraHoy } from "@/lib/didactico";
 import type { SlugPerfil } from "@/lib/marca";
 import type { FilaDecidir, Franja } from "@/lib/hoy/resumen-hoy";
+import type { AvisoPidenPersona } from "@/lib/hoy/piden-persona";
 
 /**
  * «Hoy» compacto (05/12, plan A7 + B2). Reemplaza al bento del 22/11 (archivado en src/archivo/inicio/).
@@ -29,26 +33,42 @@ export interface DatosHoyBento {
   slug: SlugPerfil;
   saludo: string;
   frases: [string, string?];
+  /** 19/12 (auditoría, prioridad 5): aviso destacado «Piden hablar con alguien». null = nadie lo pidió. */
+  pidenPersona?: AvisoPidenPersona | null;
   decidir: FilaDecidir[];
   recordatorios: RecordatorioDeHoy[] | null;
   /** 11/12: la tabla de recordatorios todavía no existe (falta aplicar la 0680). No es «faltan cifras». */
   recordatoriosSinMigracion?: boolean;
   semana: CifraSemana[];
   franja: Franja;
+  /** «Ver solo un grupo» y la lista elegida (24/12): a la vista, debajo de «Para decidir». */
+  grupos: ReactNode;
   /** Lo que no entra en la pantalla principal: líneas y campaña, descartes, lo que hace el bot. */
   detalle: ReactNode;
   verMasAbierto?: boolean;
-  /** Cifras que no se pudieron leer (06/12): con alguna, «Para decidir» no dice «Todo al día». */
+  /** Lecturas de «Para decidir» que fallaron (06/12): con alguna, no dice «Nada para decidir». */
   cifrasSinLeer?: number;
 }
 
 /** Filas visibles de «Para decidir» antes de «Ver más». */
 const FILAS_VISIBLES = 5;
 
+const ICONO_SEMANA: Record<string, string> = {
+  contactados: "prospectos",
+  escribieron: "consultas",
+  interesados: "objetivo",
+  captados: "cerrados",
+  derivados: "enviar",
+};
+
 export function HoyBento({ d }: { d: DatosHoyBento }) {
   const visibles = d.decidir.slice(0, FILAS_VISIBLES);
   const resto = d.decidir.slice(FILAS_VISIBLES);
   const hayRecordatorios = (d.recordatorios?.length ?? 0) > 0;
+  const sinRecordatorios = d.recordatorios === null && !d.recordatoriosSinMigracion;
+  const sinFilas = d.decidir.length === 0 && !hayRecordatorios;
+  // 11/12 (revisión de Dirección): si solo fallaron los recordatorios, el resto sí se comprobó.
+  const sinComprobar = sinFilas && (d.cifrasSinLeer ?? 0) > 0;
   const franja = (
     <section className="hy-franja" data-estado={d.franja.estado} role={d.franja.estado === "mal" ? "alert" : "status"} aria-label="Estado del sistema">
       <span className="hy-franja__luz" aria-hidden="true" />
@@ -78,7 +98,9 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
         </p>
       </header>
 
-      <section id="hoy-decidir" aria-labelledby="hoy-decidir-t" className="scroll-mt-24" style={{ display: "grid" }}>
+      {d.pidenPersona ? <AvisoPiden aviso={d.pidenPersona} /> : null}
+
+      <section id="hoy-decidir" aria-labelledby="hoy-decidir-t" className="grid scroll-mt-24">
         <Tarjeta titulo={<span id="hoy-decidir-t">Para decidir</span>} nivelTitulo={2}>
           {hayRecordatorios ? (
             <div className="hy-bloque">
@@ -88,24 +110,35 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
           ) : null}
           {d.recordatoriosSinMigracion ? (
             <p className="hy-vacio" role="status">
-              Recordatorios: falta aplicar la migración 0680 de la base. Hasta entonces no se pueden anotar ni ver acá. Nada se perdió.
+              Los recordatorios no se pueden mostrar ahora. Avisá al equipo técnico; lo que ya cargaste no se perdió.
             </p>
-          ) : d.recordatorios === null ? (
-            <p className="hy-vacio">No se pudieron leer los recordatorios de hoy. Probá de nuevo en un rato.</p>
           ) : null}
-          {d.decidir.length === 0 && !hayRecordatorios ? (
-            <p className="hy-vacio">
-              {/* 11/12 (revisión de Dirección): «faltan cifras» solo si faltan cifras; si solo fallaron los
-                  recordatorios, ya lo dice el aviso de arriba y el resto sí se comprobó. */}
-              {(d.cifrasSinLeer ?? 0) > 0
-                ? "No pude comprobar si hay algo para decidir: faltan cifras. Probá de nuevo en un rato."
-                : d.recordatorios === null || d.recordatoriosSinMigracion
-                ? "Fuera de los recordatorios, no hay nada para decidir."
-                : "Todo al día. Cuando haya algo para decidir, aparece acá."}
-            </p>
+          {/* 21/12 (ola 3): un error con aviso y salida (guía §6), no una línea suelta.
+              24/12: uno solo, que nombra todo lo que faltó leer. */}
+          {sinRecordatorios || sinComprobar ? (
+            <AvisoError
+              texto={[sinRecordatorios ? "No se pudieron leer los recordatorios de hoy." : "", sinComprobar ? "No pude comprobar si hay algo para decidir." : ""].filter(Boolean).join(" ")}
+              que={sinComprobar ? "los datos de hoy" : "los recordatorios de hoy"}
+            />
+          ) : null}
+          {sinFilas ? (
+            // 21/12 (ola 3): el vacío dice qué se comprobó y adónde seguir.
+            sinComprobar ? null : (
+              <div className="hy-vacio flex items-start gap-3 text-sm">
+                <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[var(--e-superficie-2)] text-[var(--e-ok)] [box-shadow:inset_0_0_0_1px_var(--e-borde)]" aria-hidden="true">
+                  <Icono nombre="check" className="h-4 w-4" />
+                </span>
+                <p className="m-0 min-w-0">
+                  <strong className="font-semibold text-[var(--e-texto)]">
+                    {d.recordatorios === null || d.recordatoriosSinMigracion ? "Fuera de los recordatorios, no hay nada para decidir." : "Nada para decidir ahora."}
+                  </strong>{" "}
+                  Nadie espera respuesta y no falta derivar a nadie. Lo que lleva el bot está en «Ver más».
+                </p>
+              </div>
+            )
           ) : (
             <>
-              <FilasDecidir filas={visibles} slug={d.slug} />
+              <FilasDecidir filas={visibles} slug={d.slug} destacar={!graveArriba || !d.franja.href || !d.franja.accion} />
               {resto.length > 0 ? (
                 <VerMas cerrado={`Ver ${resto.length === 1 ? "una más" : `${resto.length} más`}`}>
                   <FilasDecidir filas={resto} slug={d.slug} />
@@ -115,6 +148,8 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
           )}
         </Tarjeta>
       </section>
+
+      {d.grupos}
 
       <section aria-labelledby="hoy-semana-t" className="hy-semana-fila">
         <h2 id="hoy-semana-t" className="hy-semana-fila__titulo">
@@ -127,10 +162,13 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
             return (
               <li key={c.clave} className="hy-cifra-caja">
                 <Link prefetch={false} href={c.href} className="hy-cifra">
-                  <span className="hy-cifra__valor">{c.valor === null ? "—" : c.valor.toLocaleString("es-AR")}</span>
-                  <span className="hy-cifra__nombre">{c.nombre}</span>
+                  <span className="hy-cifra__nombre">
+                    <Icono nombre={ICONO_SEMANA[c.clave] ?? "estadisticas"} className="h-4 w-4 shrink-0" />
+                    {c.nombre}
+                  </span>
+                  <span className="hy-cifra__valor">{c.valor === null ? "—" : <Cifra valor={c.valor} tamano="l" duracionMs={300} />}</span>
                   <span className="hy-cifra__ver" aria-hidden="true">
-                    Ver la lista →
+                    Ver la lista <Icono nombre="flecha" className="h-4 w-4 shrink-0" />
                   </span>
                   <span className="sr-only">{c.valor === null ? " (no se pudo leer)" : ""}: ver la lista</span>
                 </Link>
@@ -152,10 +190,46 @@ export function HoyBento({ d }: { d: DatosHoyBento }) {
   );
 }
 
-function FilasDecidir({ filas, slug }: { filas: FilaDecidir[]; slug: SlugPerfil }) {
+/** 21/12 (ola 3): error de «Hoy» con un solo formato: ícono, una línea y «Reintentar» (guía §3 y §6). */
+function AvisoError({ texto, que }: { texto: string; que: string }) {
+  return (
+    <div className="mt-3 flex min-h-[44px] flex-wrap items-center gap-3 rounded-lg border border-[var(--e-borde)] bg-[var(--e-superficie-2)] px-3 py-2 text-sm text-[var(--e-texto-2)]" role="alert">
+      <span className="shrink-0 text-[var(--e-error)]" aria-hidden="true">
+        <Icono nombre="alerta" className="h-4 w-4" />
+      </span>
+      <p className="m-0 min-w-0 flex-1 basis-48 break-words">{texto}</p>
+      <ReintentarHoy que={que} />
+    </div>
+  );
+}
+
+/**
+ * 19/12 (auditoría, prioridad 5): cuántas personas pidieron hablar con alguien del equipo, arriba de «Para decidir».
+ * Formato único de avisos (guía §3): marca + una línea + una acción. La cifra es lo que se ve primero. Ya están
+ * dentro de «Responder a N»: el aviso las destaca, no las suma.
+ */
+function AvisoPiden({ aviso }: { aviso: AvisoPidenPersona }) {
+  return (
+    <section className="hy-piden" role="status" aria-labelledby="hoy-piden-t">
+      <span className="hy-piden__cifra" aria-hidden="true">
+        {aviso.cifra.toLocaleString("es-AR")}
+      </span>
+      <p className="hy-piden__texto">
+        <strong id="hoy-piden-t">{aviso.titulo}</strong>
+        <span>{aviso.detalle}</span>
+      </p>
+      <Boton href={aviso.href} variante="secundario">
+        {aviso.boton}
+        <span className="sr-only"> · {aviso.titulo}</span>
+      </Boton>
+    </section>
+  );
+}
+
+function FilasDecidir({ filas, slug, destacar = false }: { filas: FilaDecidir[]; slug: SlugPerfil; destacar?: boolean }) {
   return (
     <ul className="hy-decidir">
-      {filas.map((f) => (
+      {filas.map((f, i) => (
         <li key={f.clave}>
           <span className="hy-quien">
             <strong>{f.titulo}</strong>
@@ -163,16 +237,16 @@ function FilasDecidir({ filas, slug }: { filas: FilaDecidir[]; slug: SlugPerfil 
           </span>
           {/* 11/12: una sola acción por fila. Si se puede resolver acá, el botón abre la lista debajo (con el
               enlace a la pantalla completa adentro); si no, lleva a la lista. Antes había dos casi iguales. */}
-          <span className="hy-acciones">
+          <div className="hy-acciones">
             {f.enLugar ? (
-              <ResolverAca slug={slug} clave={f.enLugar} titulo={f.titulo} hrefLista={f.href} etiqueta={f.boton} primario={f.urgencia === 1} />
+              <ResolverAca slug={slug} clave={f.enLugar} titulo={f.titulo} hrefLista={f.href} etiqueta={f.boton} primario={destacar && i === 0} />
             ) : (
-              <Boton href={f.href} variante={f.urgencia === 1 ? "primario" : "secundario"}>
+              <Boton href={f.href} variante={destacar && i === 0 ? "primario" : "secundario"}>
                 {f.boton}
                 <span className="sr-only"> · {f.titulo}</span>
               </Boton>
             )}
-          </span>
+          </div>
         </li>
       ))}
     </ul>
@@ -188,8 +262,8 @@ export function EsqueletoHoyBento({ saludo }: { saludo: string }) {
           <strong className="hy-saludo__hola">{saludo}.</strong> <span>Estoy armando tu resumen de hoy.</span>
         </p>
       </header>
-      <div className="d-esqueleto" style={{ minHeight: 220, borderRadius: 20 }} />
-      <div className="d-esqueleto" style={{ minHeight: 72, borderRadius: 16 }} />
+      <div className="d-esqueleto min-h-[220px] rounded-xl" aria-hidden="true" />
+      <div className="d-esqueleto min-h-[72px] rounded-xl" aria-hidden="true" />
     </div>
   );
 }

@@ -2,10 +2,11 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { EnlaceAlPasar } from "@/components/enlace-al-pasar";
 import { usePathname, useSearchParams } from "next/navigation";
 import { LogoutButton } from "@/components/acceso/logout-button";
 import { marcaDe, type SlugPerfil } from "@/lib/marca";
-import { seccionActiva, seccionesDePerfil } from "@/lib/menu";
+import { barraCelular, seccionActiva, seccionesDePerfil } from "@/lib/menu";
 import type { MenuPersonal } from "@/lib/personalizacion/menu";
 import { Icono } from "@/components/ui/icono-seccion";
 import { LogoPerfil } from "@/components/ui/logo-perfil";
@@ -24,6 +25,8 @@ import { cookiePlegado } from "@/lib/menu-plegado";
  * Barra del menú (10/12, B1): Hoy · Chats · Contactos · Campañas · Resultados · Más (11/12: Salud entra al
  * menú principal en la computadora y arriba en el celular, con contador rojo). Jarvis y la Bandeja
  * son los dos asistentes (Jarvis en el encabezado, la Bandeja en «Más»).
+ * 19/12 (guía §7): en el celular la barra de abajo lleva cuatro destinos y «Más»; Resultados se abre desde «Más»
+ * (ver `barraCelular` en src/lib/menu.ts). En la computadora el menú sigue igual.
  */
 const CLAVE_PLEGADO = "menu-plegado";
 
@@ -50,11 +53,13 @@ export function MenuPerfil({
   const secciones = seccionesDePerfil(slug, menu);
   const activa = seccionActiva(secciones, pathname, search?.toString() ?? null);
   const principales = secciones.filter((s) => s.grupo === "trabajo" && !s.oculta);
-  // 11/12: Salud pasa al menú principal. En el celular la barra de abajo sigue con cinco destinos y «Más»;
-  // Salud va arriba, a la vista, en el lugar del ícono de Jarvis (Jarvis queda en la burbuja).
+  // 11/12: Salud pasa al menú principal. En el celular va arriba, a la vista, en el lugar del ícono de Jarvis
+  // (Jarvis queda en la burbuja). 19/12: la barra de abajo lleva cuatro destinos y «Más»; lo que no entra
+  // (Resultados) se abre desde la hoja «Más» en el celular.
   const seccionSalud = principales.find((s) => s.clave === "salud") ?? null;
-  const principalesMovil = principales.filter((s) => s.clave !== "salud");
+  const { barra: principalesMovil, aMas: masSoloCelular } = barraCelular(secciones);
   const enMas = activa?.seccion.grupo === "mas";
+  const enMasCelular = enMas || masSoloCelular.some((s) => s.clave === activa?.seccion.clave);
   // 22/11: «Más» es una hoja (diálogo) en computadora y celular; ya no hay menú lateral desplegable en el celular.
   const [masAbierto, setMasAbierto] = useState(false);
   const botonMas = useRef<HTMLButtonElement | null>(null);
@@ -153,7 +158,7 @@ export function MenuPerfil({
       <div data-no-inerte="" className="barra-movil sticky top-0 z-30 flex items-center justify-between gap-2 px-3 py-2.5 sm:px-4 lg:hidden">
         <div className="flex min-w-0 items-center gap-2.5">
           <LogoPerfil slug={slug} src={logoUrl} tamano="sm" />
-          <p className="truncate text-sm font-semibold text-slate-950">{titulo}</p>
+          <p title={titulo} className="truncate text-sm font-semibold text-slate-950">{titulo}</p>
         </div>
         <div className="flex items-center gap-1">
           {/* 10/12 (B1): buscar en el perfil desde el celular. */}
@@ -166,7 +171,7 @@ export function MenuPerfil({
           {/* 11/12: Salud a la vista en el celular, con el contador rojo cuando algo frena la operación.
               Jarvis ya no va acá: queda en un solo lugar, la burbuja de abajo a la derecha. */}
           {seccionSalud ? (
-            <Link
+            <EnlaceAlPasar
               href={seccionSalud.href}
               aria-current={activa?.seccion.clave === "salud" ? "page" : undefined}
               className="menu-salud-movil tactil relative inline-flex items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100"
@@ -174,29 +179,29 @@ export function MenuPerfil({
               <Icono nombre="salud" className="h-5 w-5" />
               <span className="sr-only">{seccionSalud.label}</span>
               {contadorSalud}
-            </Link>
+            </EnlaceAlPasar>
           ) : null}
         </div>
       </div>
 
-      {/* 22/11: barra inferior del celular con los cinco destinos y «Más». La activa muestra su nombre. */}
+      {/* 22/11: barra inferior del celular; 19/12: cuatro destinos y «Más» (guía §7). La activa muestra su nombre. */}
       <nav aria-label="Secciones principales" className="barra-inferior lg:hidden">
         <ul>
           {principalesMovil.map((s) => {
             const esActiva = activa?.seccion.clave === s.clave;
             return (
               <li key={s.clave}>
-                <Link href={s.href} aria-current={esActiva ? "page" : undefined} aria-label={s.label} className="barra-inferior-item">
+                <EnlaceAlPasar href={s.href} aria-current={esActiva ? "page" : undefined} aria-label={s.label} className="barra-inferior-item">
                   <Icono nombre={s.icono} className="h-5 w-5 shrink-0" />
                   <span className="barra-inferior-nombre" aria-hidden="true">
                     {s.label}
                   </span>
-                </Link>
+                </EnlaceAlPasar>
               </li>
             );
           })}
           <li>
-            <button type="button" onClick={() => setMasAbierto(true)} aria-haspopup="dialog" aria-expanded={masAbierto} aria-controls="hoja-mas" aria-label="Más secciones" data-activa={enMas ? "1" : undefined} className="barra-inferior-item">
+            <button type="button" onClick={() => setMasAbierto(true)} aria-haspopup="dialog" aria-expanded={masAbierto} aria-controls="hoja-mas" aria-label="Más secciones" data-activa={enMasCelular ? "1" : undefined} className="barra-inferior-item">
               <Icono nombre="puntos" className="h-5 w-5 shrink-0" />
               <span className="barra-inferior-nombre" aria-hidden="true">
                 Más
@@ -206,7 +211,7 @@ export function MenuPerfil({
         </ul>
       </nav>
 
-      <HojaMas abierto={masAbierto} alCerrar={() => setMasAbierto(false)} secciones={secciones.filter((s) => s.grupo === "mas" && !s.oculta)} activaClave={activa?.seccion.clave ?? null} slug={slug} plegado={plegado} />
+      <HojaMas abierto={masAbierto} alCerrar={() => setMasAbierto(false)} secciones={secciones.filter((s) => s.grupo === "mas" && !s.oculta)} soloCelular={masSoloCelular} activaClave={activa?.seccion.clave ?? null} slug={slug} plegado={plegado} />
 
       <aside
         id="menu-perfil"
@@ -214,13 +219,13 @@ export function MenuPerfil({
         data-plegado={plegado ? "1" : "0"}
         className="menu-estudio z-20 hidden h-screen w-[16rem] shrink-0 flex-col lg:sticky lg:top-0 lg:flex"
       >
-        <Link href="/perfiles" className="menu-marca mx-3 mt-4 flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-slate-50" title="Cambiar de perfil">
+        <EnlaceAlPasar href="/perfiles" className="menu-marca mx-3 mt-4 flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-slate-50" title="Cambiar de perfil">
           <LogoPerfil slug={slug} src={logoUrl} tamano="sm" />
           <span className="menu-texto min-w-0">
-            <span className="block truncate text-sm font-semibold text-slate-950">{titulo}</span>
-            <span className="block truncate text-xs text-slate-500">{marca.bajada}</span>
+            <span title={titulo} className="block truncate text-sm font-semibold text-slate-950">{titulo}</span>
+            <span title={marca.bajada} className="block truncate text-xs text-slate-500">{marca.bajada}</span>
           </span>
-        </Link>
+        </EnlaceAlPasar>
         <button
           type="button"
           onClick={plegar}
@@ -242,11 +247,11 @@ export function MenuPerfil({
               const esActiva = activa?.seccion.clave === s.clave;
               return (
                 <li key={s.clave}>
-                  <Link href={s.href} aria-current={esActiva ? "page" : undefined} title={plegado ? s.label : undefined} className="menu-item flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium">
+                  <EnlaceAlPasar href={s.href} aria-current={esActiva ? "page" : undefined} title={plegado ? s.label : undefined} className="menu-item flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium">
                     <Icono nombre={s.icono} className="h-[18px] w-[18px] shrink-0" />
                     <span className="menu-texto">{s.label}</span>
                     {s.clave === "salud" ? contadorSalud : null}
-                  </Link>
+                  </EnlaceAlPasar>
                 </li>
               );
             })}
@@ -276,21 +281,19 @@ export function MenuPerfil({
               Cerebro<span className="sr-only"> (se abre en una pestaña nueva)</span>
             </span>
           </Link>
-          {/* 11/12 (ORDENES 19): Claude, al lado del Cerebro y aparte de Jarvis: chat con modelo y esfuerzo. */}
+          {/* 11/12 (ORDENES 19): Claude, al lado del Cerebro y aparte de Jarvis. Un solo acceso (pedido del dueño, 11/12: «simplificalo en uno solo»): el agente y el chat viven en la misma pantalla; /claude-code redirige ahí. */}
           <Link href="/claude" prefetch={false} target="_blank" rel="noopener" title={plegado ? "Claude (se abre en una pestaña nueva)" : undefined} className="menu-item menu-pie-claude flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium">
             <Icono nombre="claude" className="h-[18px] w-[18px] shrink-0" />
             <span className="menu-texto">
               Claude<span className="sr-only"> (se abre en una pestaña nueva)</span>
             </span>
           </Link>
-          {/* 11/12 (traspaso p7/interfaz): un solo botón «Claude». Claude Code del panel y claude.ai/code
-              están adentro de Claude, en su menú «⋯» (y en Ctrl+K). */}
           <div className="menu-texto">
             <SelectorModo />
             <InterruptorTutorial />
-            <Link href="/perfiles" className="block min-h-[2.75rem] content-center rounded-lg px-3 py-1.5 text-xs font-medium lg:min-h-0">
+            <EnlaceAlPasar href="/perfiles" className="block min-h-[2.75rem] content-center rounded-lg px-3 py-1.5 text-xs font-medium lg:min-h-0">
               Cambiar de perfil
-            </Link>
+            </EnlaceAlPasar>
             <LogoutButton className="block min-h-[2.75rem] w-full rounded-lg px-3 py-1.5 text-left text-xs font-medium lg:min-h-0" />
           </div>
         </div>

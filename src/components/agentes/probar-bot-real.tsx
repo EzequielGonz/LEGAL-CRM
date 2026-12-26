@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useEffect, useState } from "react";
 
 interface Turno {
@@ -138,7 +139,7 @@ export function ProbarBotReal({ perfil, areas }: { perfil: string; areas: string
         <span className="text-xs text-slate-500">Separá cada mensaje con una línea en blanco (hasta 8).</span>
       </label>
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button type="button" className="btn-gold" onClick={probar} disabled={busy || !texto.trim()}>
+        <button type="button" aria-busy={busy} className={clasesBoton("primario")} onClick={probar} disabled={busy || !texto.trim()}>
           {busy ? "El bot está respondiendo…" : "Probar"}
         </button>
         {rolUsado ? <span className="text-xs text-slate-600">Respondió con: {rolUsado}</span> : null}

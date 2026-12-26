@@ -11,6 +11,7 @@ import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { TableroHoy } from "@/components/inicio/tablero-hoy";
 import { EsqueletoHoyBento } from "@/components/inicio/hoy-bento";
 import { horaEnBuenosAires, saludoPorHora } from "@/lib/hoy/resumen-hoy";
+import { ColumnaDecisiones, EsqueletoDecisiones } from "@/components/decisiones/columna-decisiones";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Hoy" };
@@ -35,16 +36,27 @@ export default async function InicioPerfilPage(
   // armado que viaja como dato: el navegador no vuelve a leer la hora, así que no hay diferencias de hidratación.
   const saludo = saludoPorHora(horaEnBuenosAires(new Date()));
   return (
-    // 11/12: sin `sinSalud`: el aviso único del sistema va también en Hoy (igual que en todas las pantallas).
+    <>
+    {/* 20/12 (dueño): la entrada 3D ya no se muestra al abrir cada perfil; va al ingresar el PIN, en /perfiles. */}
     <MarcoPerfil slug={slug} sinSalud={false}>
       <div className="mx-auto max-w-[80rem]">
         <h1 className="sr-only">Hoy</h1>
-        {/* 13/11: el marco y el saludo se pintan enseguida; los datos llegan apenas están. */}
-        <Suspense fallback={<EsqueletoHoyBento saludo={saludo} />}>
-          <CuerpoHoy slug={slug} rubroId={rubroId} searchParams={searchParams} saludo={saludo} />
-        </Suspense>
+        {/* 20/12 (Ola 1, pista B): lo que depende del dueño, con tilde o cruz, al costado del perfil abierto
+            (lo general y lo de este perfil). Llega en su propio bloque: no demora el tablero. */}
+        <div className="dd-diseno dd-diseno--ancho">
+          <Suspense fallback={<EsqueletoDecisiones />}>
+            <ColumnaDecisiones slug={slug} />
+          </Suspense>
+          <div className="dd-principal">
+            {/* 13/11: el marco y el saludo se pintan enseguida; los datos llegan apenas están. */}
+            <Suspense fallback={<EsqueletoHoyBento saludo={saludo} />}>
+              <CuerpoHoy slug={slug} rubroId={rubroId} searchParams={searchParams} saludo={saludo} />
+            </Suspense>
+          </div>
+        </div>
       </div>
     </MarcoPerfil>
+    </>
   );
 }
 
@@ -60,9 +72,9 @@ async function CuerpoHoy({ slug, rubroId, searchParams, saludo }: { slug: SlugPe
 
       {slug === "marketing" ? <CircuitosMarketing /> : null}
 
-      <p className="text-sm text-slate-600">
+      <p className="text-sm text-[var(--e-texto-2)]">
         Los números de la semana y del mes, con de dónde vino cada persona, están en{" "}
-        <Link prefetch={false} href={`/resultados?perfil=${slug}`} className="font-medium text-slate-900 underline underline-offset-2">
+        <Link prefetch={false} href={`/resultados?perfil=${slug}`} className="tactil inline-flex items-center font-medium text-[var(--e-texto)] underline underline-offset-2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
           Resultados
         </Link>
         .

@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export default async function CampaignDetailPage(
   props: {
     params: Promise<{ id: string }>;
-    searchParams: Promise<{ pagina?: string; estado?: string }>;
+    searchParams: Promise<{ pagina?: string; estado?: string; volver?: string }>;
   }
 ) {
   const searchParams = await props.searchParams;

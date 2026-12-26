@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { validarPedidoCampana } from "@/lib/campanas/perfil-campana";
 import { setCampaignArchived } from "@/lib/archive";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
@@ -6,6 +7,8 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { validarEleccionWasender } from "@/lib/wasender/campanas";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { apagaEntrenamiento, esResultadoSemana, valoresDeEntrenamiento } from "@/lib/campanas/entrenamiento";
+import { anotar } from "@/lib/base/resultado";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 /**
  * Las campañas ya no se eliminan (pregunta 20): un DELETE la archiva (y la
@@ -16,8 +19,10 @@ export async function DELETE(request: Request, props: { params: Promise<{ id: st
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const body = await request.json().catch(() => null);
   try {
-    await setCampaignArchived(params.id, true, "Archivada desde el panel");
+    const rechazo = await setCampaignArchived(request, body, params.id, true, "Archivada desde el panel");
+    if (rechazo) return NextResponse.json({ error: rechazo.error }, { status: rechazo.status });
     return NextResponse.json({ ok: true, archivada: true });
   } catch (err: any) {
     return NextResponse.json({ error: String(err?.message ?? err) }, { status: 400 });
@@ -33,6 +38,8 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("cambiar la campaña");
+  if (freno) return freno;
   const body = await request.json().catch(() => ({}));
   const supabase = createAdminClient();
   const { data: campaign } = await supabase
@@ -41,6 +48,9 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
     .eq("id", params.id)
     .maybeSingle() as { data: any };
   if (!campaign) return NextResponse.json({ error: "Campaña no encontrada" }, { status: 404 });
+
+  const rechazo = validarPedidoCampana(campaign.area, request, body);
+  if (rechazo) return NextResponse.json({ error: rechazo.error }, { status: rechazo.status });
 
   const update: Record<string, unknown> = {};
   // 17/11: el método de envío (Meta o Wasender) se puede cambiar con la campaña sin enviar.
@@ -135,25 +145,28 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
   }
   if (Object.keys(update).length === 0) return NextResponse.json({ error: "Nada para guardar" }, { status: 400 });
 
-  const { error } = await supabase.from("campaigns").update(update).eq("id", params.id);
+  const { error } = await supabase.from("campaigns").update(update).eq("id", params.id).eq("area", campaign.area).select("id").single();
   if (error) return respuestaErrorInterno(error, "campaigns/[id]");
-  await supabase.from("ops_change_log").insert({
-    actor: "panel",
-    action: "configurar_campana",
-    target: `campaigns:${params.id}`,
-    before: {
-      proveedor: (campaign as any).proveedor ?? "meta",
-      line_id: campaign.line_id,
-      run_days: campaign.run_days,
-      template_id: campaign.template_id,
-      message_template_name: campaign.message_template_name,
-      daily_send_limit: (campaign as any).daily_send_limit,
-      entrenamiento_desde: (campaign as any).entrenamiento_desde ?? null,
-      ...((campaign as any).proveedor === "wasender"
-        ? { wasender_line_id: (campaign as any).wasender_line_id, wasender_plantilla_id: (campaign as any).wasender_plantilla_id }
-        : {}),
-    },
-    after: update,
-  });
+  await anotar(
+    supabase.from("ops_change_log").insert({
+      actor: "panel",
+      action: "configurar_campana",
+      target: `campaigns:${params.id}`,
+      before: {
+        proveedor: (campaign as any).proveedor ?? "meta",
+        line_id: campaign.line_id,
+        run_days: campaign.run_days,
+        template_id: campaign.template_id,
+        message_template_name: campaign.message_template_name,
+        daily_send_limit: (campaign as any).daily_send_limit,
+        entrenamiento_desde: (campaign as any).entrenamiento_desde ?? null,
+        ...((campaign as any).proveedor === "wasender"
+          ? { wasender_line_id: (campaign as any).wasender_line_id, wasender_plantilla_id: (campaign as any).wasender_plantilla_id }
+          : {}),
+      },
+      after: update,
+    }),
+    "campaigns/[id] bitácora"
+  );
   return NextResponse.json({ ok: true });
 }

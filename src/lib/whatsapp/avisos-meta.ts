@@ -16,6 +16,7 @@
  * No envía mensajes a personas. Nunca devuelve ni registra el token; los
  * textos son propios.
  */
+import { frenarSalida } from "@/lib/entorno/salidas";
 import { META_GRAPH_VERSION } from "@/lib/plantillas/meta";
 
 type Fetcher = (
@@ -119,6 +120,9 @@ export async function appsSuscriptas(clave: string, opciones: OpcionesAvisos = {
  */
 export async function suscribirAvisos(clave: string, opciones: OpcionesAvisos = {}): Promise<ResultadoAvisos> {
   const env = opciones.env ?? process.env;
+  // 25/12: fuera de producción no se cambia a dónde avisa la cuenta real.
+  const freno = frenarSalida("whatsapp", clave, env);
+  if (freno) return { ok: false, mensaje: freno.mensaje };
   const { waba, token } = acceso(clave, env);
   if (!waba || !token) return { ok: false, mensaje: `Faltan ${clave}_WABA_ID o ${clave}_ACCESS_TOKEN en Vercel.` };
   const callback = urlWebhook(env);
@@ -128,12 +132,60 @@ export async function suscribirAvisos(clave: string, opciones: OpcionesAvisos = 
   try {
     const url = `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(waba)}/subscribed_apps`;
     const { res, json } = await llamar(fetchImpl, url, token, "POST", { override_callback_uri: callback, verify_token: verify }, opciones.timeoutMs ?? 15000);
-    if (!res.ok || json?.error || json?.success === false) {
+    if (!res.ok || json?.error || json?.success !== true) {
       const e = json?.error ?? {};
       return { ok: false, http: res.status, mensaje: interpretarErrorAvisos(res.status, typeof e.code === "number" ? e.code : null) };
     }
-    return { ok: true, http: res.status, mensaje: "Cuenta suscripta: Meta va a mandar los mensajes y estados de esta línea al panel." };
+    return { ok: true, http: res.status, mensaje: "Meta confirmó la suscripción de la cuenta. Falta verificar la recepción." };
   } catch {
     return { ok: false, mensaje: "No hubo respuesta de Meta a tiempo." };
+  }
+}
+
+export type DestinoMarketing = "panel" | "numero_desviado" | "otro" | "desconocido";
+
+/** Meta da prioridad a la dirección del número sobre la de la cuenta y la de la app.
+ * No se exponen URLs de terceros ni se deduce el destino de un POST exitoso. */
+export async function destinoMarketing(opciones: OpcionesAvisos = {}): Promise<DestinoMarketing> {
+  const env = opciones.env ?? process.env;
+  const numero = env.WHATSAPP_MARKETING_PHONE_NUMBER_ID?.trim();
+  const token = env.WHATSAPP_MARKETING_ACCESS_TOKEN?.trim();
+  const destino = urlWebhook(env);
+  if (!numero || !token || !destino) return "desconocido";
+  const fetchImpl: Fetcher = opciones.fetchImpl ?? ((u, i) => fetch(u, i));
+  try {
+    const url = `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(numero)}?fields=webhook_configuration`;
+    const { res, json } = await llamar(fetchImpl, url, token, "GET", null, opciones.timeoutMs ?? 3500);
+    const c = json?.webhook_configuration;
+    if (!res.ok || json?.error || json?.id !== numero || !c) return "desconocido";
+    const efectiva = c.phone_number || c.whatsapp_business_account || c.application;
+    if (!efectiva) return "desconocido";
+    if (efectiva === destino || efectiva === destino.replace(/whatsapp$/, "meta")) return "panel";
+    if (typeof c.phone_number === "string" && c.phone_number && c.whatsapp_business_account === destino) return "numero_desviado";
+    return "otro";
+  } catch {
+    return "desconocido";
+  }
+}
+
+/** Solo corrige una excepción del número de Marketing cuando la cuenta ya apunta a este panel. */
+export async function corregirDestinoMarketing(opciones: OpcionesAvisos = {}): Promise<ResultadoAvisos | null> {
+  const env = opciones.env ?? process.env;
+  const numero = env.WHATSAPP_MARKETING_PHONE_NUMBER_ID?.trim();
+  const token = env.WHATSAPP_MARKETING_ACCESS_TOKEN?.trim();
+  const destino = urlWebhook(env);
+  const verify = env.WHATSAPP_VERIFY_TOKEN?.trim();
+  if (!numero || !token || !verify || !destino?.startsWith("https://") || (env.VERCEL_ENV && env.VERCEL_ENV !== "production")) return null;
+  if (frenarSalida("whatsapp", numero, env)) return null;
+  if (await destinoMarketing(opciones) !== "numero_desviado") return null;
+  const fetchImpl: Fetcher = opciones.fetchImpl ?? ((u, i) => fetch(u, i));
+  try {
+    const url = `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(numero)}`;
+    const body = { webhook_configuration: { override_callback_uri: destino, verify_token: verify } };
+    const { res, json } = await llamar(fetchImpl, url, token, "POST", body, opciones.timeoutMs ?? 8000);
+    if (!res.ok || json?.success !== true) return { ok: false, mensaje: interpretarErrorAvisos(res.status, json?.error?.code ?? null) };
+    return { ok: true, mensaje: "Meta aceptó el cambio de destino del número de Marketing. Falta comprobar la recepción." };
+  } catch {
+    return { ok: false, mensaje: "Meta no confirmó el destino del número de Marketing." };
   }
 }
