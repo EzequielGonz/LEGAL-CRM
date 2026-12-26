@@ -3,6 +3,7 @@
  * del perfil y prepara acciones que quedan como propuesta hasta que se
  * confirman. Usa el mismo Gemini que los bots (GEMINI_API_KEY / GEMINI_MODEL).
  */
+import { esFaltaDeCreditoGemini } from "@/lib/ia/credito";
 import { GoogleGenAI } from "@google/genai";
 import { contextoCrm, contextoCrmGeneral } from "@/lib/asistente/contexto-crm";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -26,7 +27,7 @@ import { taparDatosPersonales } from "@/lib/bandeja-claude";
 import { DECLARACIONES_GENERALES, NOMBRE_PERFIL, NOMBRES_GENERALES, declaracionesConPerfil, resolverPerfil, sinPerfil, textoArchivosParaModelo, type ResumenArchivo } from "@/lib/asistente/general";
 import { ejecutarHerramientaGeneral, type CtxGeneral } from "@/lib/asistente/general-servidor";
 import { bloqueJarvis } from "@/lib/jarvis/prompt";
-import { textoDeObjeto, type ObjetoMirado } from "@/lib/jarvis/contexto-servidor";
+import { nombresDeObjeto, textoDeAccion, textoDeObjeto, type AccionConfirmada, type ObjetoMirado } from "@/lib/jarvis/contexto-servidor";
 import { DECLARACIONES_JARVIS, JARVIS_SIN_PERFIL, NOMBRES_JARVIS } from "@/lib/jarvis/herramientas";
 import { HERRAMIENTAS_VEDADAS, sinVedadas } from "@/lib/jarvis/seguridad";
 import { ejecutarHerramientaJarvis, registrarGastoJarvis, type BorradorJarvis, type CtxJarvis, type UsoModelo } from "@/lib/jarvis/servidor";
@@ -498,7 +499,8 @@ async function bucleConHerramientas(
   frenar?: () => Error | null,
   /** 25/12: con el relevo, cada intento tiene solo el tiempo que queda de la ruta. */
   totalMs?: number,
-  avance?: AvanceBucle
+  avance?: AvanceBucle,
+  senal?: AbortSignal
 ): Promise<string> {
   const r = await correrBucle({
     conversar: conectorGemini({ cliente: gemini(), modelo: identificadorModelo(), precio: null }),
@@ -509,6 +511,7 @@ async function bucleConHerramientas(
     totalMs,
     alUso,
     frenar,
+    senal,
     ...avance,
   });
   return r.texto;
@@ -574,7 +577,8 @@ export async function conversarConAsistente(
     );
     await anotar(texto ? "enviado" : "sin_texto");
   } catch (err) {
-    await anotar("error", String((err as Error)?.message ?? err));
+    // Salud reconoce la falta de crédito por este texto; el del conector ya viene traducido.
+    await anotar("error", `${esFaltaDeCreditoGemini(err) ? "402 prepayment credits · " : ""}${String((err as Error)?.message ?? err)}`);
     throw err;
   } finally {
     await gasto.cerrar(true);
@@ -656,6 +660,10 @@ export interface OpcionesJarvis {
   avance?: AvanceBucle;
   /** 26/12: el chat, la ficha o la campaña que tiene abierta, ya comprobada. */
   mirado?: ObjetoMirado | null;
+  /** 26/12: lo último que confirmó, ya leído de la base. */
+  ultimaAccion?: AccionConfirmada | null;
+  /** 26/12: «Detener». Corta la llamada al modelo; lo que ya se guardó sigue. */
+  senal?: AbortSignal;
 }
 
 /** Arreglos 06/12: en «Los cuatro perfiles», el pedido de código también puede ser de todo el panel («todos»). */
@@ -713,7 +721,8 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
     rubroCerebro,
     busquedas,
     rubroGasto,
-    nombresDelTurno: () => leidos.flatMap((l) => nombresDeResultados(l.resultado)),
+    // El nombre de lo abierto también lo conoce el modelo: tampoco sale a internet.
+    nombresDelTurno: () => [...leidos.flatMap((l) => nombresDeResultados(l.resultado)), ...nombresDeObjeto(opciones.mirado ?? null)],
     mirado: opciones.mirado,
     guardar: async (tipo, titulo, resumen, payload) => {
       const prop = await guardarPropuesta(RUBRO_IDS[slug], tipo, titulo, resumen, payload, retomadas);
@@ -805,7 +814,7 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
   const guardadoAhora = (visibles: PropuestaVista[]): GuardadoJarvis => ({ propuestas: visibles, enlaces: [...enlaces], borradores: [...borradores], pedidos, pedidosIds: [...pedidosIds], hechas: [...hechas], inciertas: [...new Set([...inciertas, ...enCurso.keys()])] });
   const sinRepetir = (lista: PropuestaVista[]) => [...new Map(lista.map((p) => [p.id, p])).values()];
   // Las restricciones y lo ya guardado van con el pedido, como datos del dueño: nunca adentro de las instrucciones.
-  extra = [extra, textoDeObjeto(opciones.mirado ?? null), bloqueRestricciones(permiso.restricciones), bloqueRetomar(retomar)].filter(Boolean).join("\n\n") || undefined;
+  extra = [extra, textoDeObjeto(opciones.mirado ?? null), textoDeAccion(opciones.ultimaAccion ?? null), bloqueRestricciones(permiso.restricciones), bloqueRetomar(retomar)].filter(Boolean).join("\n\n") || undefined;
   const contents = armarContenidos(mensajes, imagenes, opciones.textos ?? [], extra);
   let gasto: GastoDeTurno | null = null;
   let usoConocido = !opciones.claude;
@@ -874,6 +883,7 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
       },
       frenar: contador.frenar,
       avance: opciones.avance,
+      senal: opciones.senal,
     };
     texto = opciones.claude
       ? // Con Claude no se llama a `alUso`: su gasto va a claude_gasto y `registrarGastoJarvis` no anota nada de Gemini.
@@ -891,7 +901,8 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
       },
       contador.frenar,
       totalMs,
-      opciones.avance
+      opciones.avance,
+      opciones.senal
     );
     // Sin texto y sin nada guardado no hay respuesta: es una falla más, y la puede tomar el otro modelo.
     if (!texto && propuestas.length === 0 && borradores.length === 0 && pedidos === 0) throw new RespuestaVaciaError(opciones.claude ? "Claude" : "Gemini");
@@ -899,7 +910,8 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
     await registrarGastoJarvis(rubroGasto, uso, Date.now() - t0, "error", Array.from(usadas));
     // 11/12 (revisión): si se cortó (tiempo agotado, 402, caída) después de guardar propuestas o borradores, no se
     // pierden: viajan pegados al error y la respuesta sin IA los muestra y lo dice.
-    await gasto?.cerrar(usoConocido);
+    // Detenida a mitad de una llamada no se sabe cuánto alcanzó a cobrar: queda lo reservado.
+    await gasto?.cerrar(usoConocido && !opciones.senal?.aborted);
     const { visibles } = sinVedadas(sinRepetir(propuestas));
     if (err && typeof err === "object" && (visibles.length > 0 || borradores.length > 0 || pedidos > 0 || enCurso.size > 0 || inciertas.size > 0)) {
       const parciales: CortadoConParciales["parcialesJarvis"] = guardadoAhora(visibles);

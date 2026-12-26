@@ -25,7 +25,7 @@ import { ACEPTA_ADJUNTOS } from "@/lib/jarvis/adjuntos";
 import { MAX_MENSAJE_JARVIS, avisoTextoLargo, cajaTrasEnviar } from "@/lib/jarvis/largo";
 import { AYUDA_ALCANCE, ETIQUETA_ALCANCE, claveCharla } from "@/lib/jarvis/alcance";
 import { JvBorrador } from "@/components/jarvis/jv-borrador";
-import { ACEPTA_PARTES, idsDelEnvio, lecturaDePedido, leerRespuesta, limitesDe, type EnVivo } from "@/lib/jarvis/pedido-cliente";
+import { ACEPTA_PARTES, idsDelEnvio, lecturaDePedido, leerRespuesta, limitesDe, SE_CORTO, type EnVivo } from "@/lib/jarvis/pedido-cliente";
 import { LimitesVigentes } from "@/components/jarvis/limites-vigentes";
 import { InterruptorClaude } from "@/components/ia/interruptor-claude";
 import { motorParaEnviar } from "@/components/ia/preferencia-claude";
@@ -124,6 +124,10 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
   const [pensando, setPensando] = useState(false);
   /** Lo que va escribiendo mientras contesta (26/12). */
   const [enVivo, setEnVivo] = useState<EnVivo | null>(null);
+  /** El último envío, entero y solo en memoria: «Detener» usa su turno y «Probar de nuevo» lo manda igual. */
+  const enviado = useRef<{ turnoId?: string; charlaId?: string; limpio: string; cuerpo: string } | null>(null);
+  const [deteniendo, setDeteniendo] = useState(false);
+  const [avisoDetener, setAvisoDetener] = useState<string | null>(null);
   const [listo, setListo] = useState(false);
   const [vozOk, setVozOk] = useState(false);
   const [escuchando, setEscuchando] = useState(false);
@@ -297,58 +301,95 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
       setTexto((t) => cajaTrasEnviar(t, contenido));
       setAdjuntos([]);
       setAvisoAdjunto(null);
-      setPensando(true);
-      acompanar.current = true;
-      let quedoEn: string | undefined;
-      try {
-        const res = await fetch("/api/jarvis/mensaje", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Accept: ACEPTA_PARTES },
-          body: JSON.stringify({
-            alcance,
-            ...(slug ? { perfil: slug } : {}),
-            ruta: rutaEnviada,
-            objeto,
-            mensajes: historial.filter((m) => !m.error).map((m) => ({ rol: m.rol === "jarvis" ? "asistente" : "usuario", texto: m.texto })),
-            ...envio,
-            restricciones: limitesDe(mensajes),
-            ...(seguir ? { seguir } : {}),
-            ...ids,
-            // 11/12 (ORDENES 19): interruptor «Usar Claude» (mismo que en /asistente).
-            motor: motorParaEnviar("jarvis") ?? { usar: "gemini" },
-            ...baratoParaEnviar(),
-          }),
-        });
-        const { ok, status, data, vivo } = await leerRespuesta(res, setEnVivo);
-        quedoEn = vivo?.charlaId;
-        if (status === 404 && ids.charlaId && data?.code !== "objeto") {
-          // Se archivó en otra pestaña: el próximo envío empieza una charla nueva, con lo que ya se ve acá.
-          setMensajes((m) => m.map((x) => ({ ...x, charlaId: undefined })));
-          throw new Error("Esa charla ya no está disponible. Mandalo de nuevo y sigo en una nueva.");
-        }
-        if (!ok) throw new Error(data?.error ?? "No pude responder.");
-        const descartados = Number(data?.adjuntosDescartados) || 0;
-        const textoRespuesta =
-          descartados > 0 ? `${data.texto}\n\n(${descartados === 1 ? "Un adjunto no llegó" : `${descartados} adjuntos no llegaron`}: entre imágenes y PDF el máximo es 3 MB por mensaje. Mandalos en otro mensaje.)` : data.texto;
-        const conAviso = data.avisoCharla ? `${textoRespuesta}\n\n(${data.avisoCharla})` : textoRespuesta;
-        const respuesta: MensajeJarvis = { rol: "jarvis", texto: conAviso, propuestas: data.propuestas ?? [], enlaces: data.enlaces ?? [], borradores: data.borradores ?? [], tarjetas: data.tarjetas ?? [], ...lecturaDePedido(data, limpio), ...(data.charlaId ? { charlaId: data.charlaId } : {}) };
-        // Si ya se vio escribirse, no se escribe otra vez.
-        const animar = !vivo?.texto;
-        setMensajes((m) => {
-          setNuevo(animar ? m.length : null);
-          return [...m, respuesta];
-        });
-        setEscribiendo(animar);
-        if (leerVoz) hablar(String(data.texto ?? ""), () => setHablando(true), () => setHablando(false));
-      } catch (e) {
-        setMensajes((m) => [...m, { rol: "jarvis", texto: (e as Error).message, error: true, ...(quedoEn ? { charlaId: quedoEn } : {}) }]);
-      } finally {
-        setPensando(false);
-        setEnVivo(null);
-      }
+      enviado.current = {
+        ...ids,
+        limpio,
+        cuerpo: JSON.stringify({
+          alcance,
+          ...(slug ? { perfil: slug } : {}),
+          ruta: rutaEnviada,
+          objeto,
+          mensajes: historial.filter((m) => !m.error).map((m) => ({ rol: m.rol === "jarvis" ? "asistente" : "usuario", texto: m.texto })),
+          ...envio,
+          restricciones: limitesDe(mensajes),
+          ...(seguir ? { seguir } : {}),
+          ...ids,
+          ultimaAccionId: hechos[0]?.id,
+          // 11/12 (ORDENES 19): interruptor «Usar Claude» (mismo que en /asistente).
+          motor: motorParaEnviar("jarvis") ?? { usar: "gemini" },
+          ...baratoParaEnviar(),
+        }),
+      };
+      await mandar();
     },
-    [mensajes, pensando, leyendo, adjuntos, alcance, slug, rutaEnviada, objeto, leerVoz]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [mensajes, pensando, leyendo, adjuntos, alcance, slug, rutaEnviada, objeto, leerVoz, hechos]
   );
+
+  /** Manda lo que está en `enviado`: la primera vez y en «Probar de nuevo», con el mismo turno. */
+  async function mandar() {
+    const envio = enviado.current;
+    if (!envio) return;
+    setPensando(true);
+    setAvisoDetener(null);
+    acompanar.current = true;
+    let quedoEn: string | undefined;
+    // Hasta que haya una respuesta firme, la misma pregunta se puede volver a mandar sin que corra dos veces.
+    let sinRespuesta = true;
+    try {
+      const res = await fetch("/api/jarvis/mensaje", { method: "POST", headers: { "Content-Type": "application/json", Accept: ACEPTA_PARTES }, body: envio.cuerpo }).catch(() => {
+        throw new Error(SE_CORTO);
+      });
+      const { ok, status, data, vivo } = await leerRespuesta(res, setEnVivo);
+      quedoEn = vivo?.charlaId;
+      sinRespuesta = status === 0 || data?.code === "en_curso";
+      if (status === 404 && envio.charlaId && data?.code !== "objeto") {
+        // Se archivó en otra pestaña: el próximo envío empieza una charla nueva, con lo que ya se ve acá.
+        setMensajes((m) => m.map((x) => ({ ...x, charlaId: undefined })));
+        throw new Error("Esa charla ya no está disponible. Mandalo de nuevo y sigo en una nueva.");
+      }
+      if (!ok) throw new Error(data?.error ?? "No pude responder.");
+      const descartados = Number(data?.adjuntosDescartados) || 0;
+      const textoRespuesta =
+        descartados > 0 ? `${data.texto}\n\n(${descartados === 1 ? "Un adjunto no llegó" : `${descartados} adjuntos no llegaron`}: entre imágenes y PDF el máximo es 3 MB por mensaje. Mandalos en otro mensaje.)` : data.texto;
+      const conAviso = data.avisoCharla ? `${textoRespuesta}\n\n(${data.avisoCharla})` : textoRespuesta;
+      const respuesta: MensajeJarvis = { rol: "jarvis", texto: conAviso, propuestas: data.propuestas ?? [], enlaces: data.enlaces ?? [], borradores: data.borradores ?? [], tarjetas: data.tarjetas ?? [], ...lecturaDePedido(data, envio.limpio), ...(data.charlaId ? { charlaId: data.charlaId } : {}) };
+      // Si ya se vio escribirse, no se escribe otra vez.
+      const animar = !vivo?.texto;
+      setMensajes((m) => {
+        setNuevo(animar ? m.length : null);
+        return [...m, respuesta];
+      });
+      setEscribiendo(animar);
+      if (leerVoz) hablar(String(data.texto ?? ""), () => setHablando(true), () => setHablando(false));
+    } catch (e) {
+      setMensajes((m) => [...m, { rol: "jarvis", texto: (e as Error).message, error: true, ...(quedoEn ? { charlaId: quedoEn } : {}), ...(sinRespuesta && envio.turnoId ? { reintentar: envio.turnoId } : {}) }]);
+    } finally {
+      setPensando(false);
+      setDeteniendo(false);
+      setEnVivo(null);
+    }
+  }
+
+  function reintentar() {
+    if (pensando) return;
+    // El aviso del corte se va: si vuelve a fallar, aparece otro.
+    setMensajes((m) => m.filter((x) => !x.reintentar));
+    void mandar();
+  }
+
+  async function detener() {
+    const turnoId = enviado.current?.turnoId;
+    if (!turnoId || deteniendo) return;
+    setDeteniendo(true);
+    setAvisoDetener(null);
+    // La respuesta cortada llega por el mismo camino: acá solo se avisa.
+    const r = await fetch("/api/jarvis/detener", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ turnoId, alcance, ...(slug ? { perfil: slug } : {}), ruta: rutaEnviada }) }).catch(() => null);
+    if (!r?.ok) {
+      setDeteniendo(false);
+      setAvisoDetener("No pude detenerlo. Probá de nuevo.");
+    }
+  }
 
   function cambiarAlcance(a: Alcance) {
     if (a === alcance) return;
@@ -548,6 +589,13 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
                             ))}
                           </div>
                         )}
+                        {m.reintentar && m.reintentar === enviado.current?.turnoId && (
+                          <div className="jv-fila-botones">
+                            <button type="button" className="jv-boton" disabled={pensando} onClick={reintentar}>
+                              Probar de nuevo
+                            </button>
+                          </div>
+                        )}
                         {m.pendiente && (
                           <div className="jv-fila-botones">
                             <button type="button" className="jv-boton" disabled={pensando} onClick={() => enviar(m.pendiente!.texto, m.pendiente!.seguir)}>
@@ -631,6 +679,11 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
                 </div>
               )}
               <LimitesVigentes limites={limites} className="jv-nota-chica" />
+              {avisoDetener && (
+                <p role="alert" className="jv-nota-chica jv-adjunto-aviso">
+                  {avisoDetener}
+                </p>
+              )}
               {avisoLargo && (
                 <p id="jarvis-largo" role="status" className="jv-nota-chica jv-adjunto-aviso">
                   {avisoLargo}
@@ -703,6 +756,11 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
                       <rect x="9" y="3" width="6" height="11" rx="3" />
                       <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" />
                     </svg>
+                  </button>
+                )}
+                {pensando && enviado.current?.turnoId && (
+                  <button type="button" className="jv-boton jv-boton-chico" onClick={detener} aria-disabled={deteniendo}>
+                    {deteniendo ? "Deteniendo…" : "Detener"}
                   </button>
                 )}
                 <button type="submit" className="jv-redondo jv-redondo-enviar" disabled={pensando || leyendo || !!avisoLargo || (!texto.trim() && adjuntos.length === 0)} aria-label="Enviar">

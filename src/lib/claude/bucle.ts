@@ -21,6 +21,7 @@ export interface OpcionesBucleClaude {
   /** 25/12: antes de cada vuelta nueva, ¿lo gastado en este turno todavía deja seguir? */
   frenar?: () => Error | null;
   avance?: AvanceBucle;
+  senal?: AbortSignal;
 }
 
 export async function bucleConHerramientasClaude(
@@ -63,6 +64,7 @@ export async function bucleConHerramientasClaude(
         opciones.alCosto?.(u.costoUsd ?? 0);
       },
       frenar: opciones.frenar,
+      senal: opciones.senal,
       ...opciones.avance,
     });
     await anotar(r.texto && r.corte !== "rechazo" ? "enviado" : "sin_texto", r.corte === "rechazo" ? "refusal" : null);

@@ -193,11 +193,11 @@ test("sin la 0746 contesta sin_base, lo recuerda 10 minutos y el asistente guard
   }) as typeof fetch;
 
   const p = pedido();
-  assert.deepEqual(await abrirTurnoGuardado(p), { modo: "sin_base", nuevo: true });
-  assert.deepEqual(await abrirTurnoGuardado(p), { modo: "sin_base", nuevo: false });
+  assert.deepEqual(await abrirTurnoGuardado(p), { modo: "sin_base", nuevo: true, respuesta: null });
+  assert.deepEqual(await abrirTurnoGuardado(p), { modo: "sin_base", nuevo: false, respuesta: null });
   assert.deepEqual(await cerrarTurnoGuardado(cierre(p, "x")), { modo: "sin_base" });
   assert.equal(intentos, 1);
-  assert.deepEqual(await abrirTurnoGuardado({ ...p, seguir: true }), { modo: "sin_base", nuevo: true });
+  assert.deepEqual(await abrirTurnoGuardado({ ...p, seguir: true }), { modo: "sin_base", nuevo: true, respuesta: null });
   await crearCharla({ ambito: "general", perfil: null }, [{ rol: "usuario", texto: "hola persona@ejemplo.test", propuestas: [], enlaces: [] }]);
   assert.equal(guardado.p_mensajes[0].texto, "hola •••");
   assert.deepEqual(base.sinSimular, []);
@@ -224,8 +224,8 @@ test("el candado en memoria es parcial: otro servidor no se entera", async (t) =
     String(entrada?.url ?? entrada).includes("/rpc/jarvis_turno_") ? new Response(JSON.stringify({ code: "PGRST202", message: "no está" }), { status: 404 }) : conDoble(entrada, init)) as typeof fetch;
   const [uno, otro] = [cargar(), cargar()];
   const p = pedido();
-  assert.deepEqual(await uno.abrirTurnoGuardado(p), { modo: "sin_base", nuevo: true });
-  assert.deepEqual(await otro.abrirTurnoGuardado(p), { modo: "sin_base", nuevo: true });
+  assert.deepEqual(await uno.abrirTurnoGuardado(p), { modo: "sin_base", nuevo: true, respuesta: null });
+  assert.deepEqual(await otro.abrirTurnoGuardado(p), { modo: "sin_base", nuevo: true, respuesta: null });
 });
 
 // --- La lista y las rutas -------------------------------------------------------

@@ -100,11 +100,11 @@ export async function cerrarTurno(t: TurnoAbierto, o: { respondio: boolean; guar
  * Guarda la respuesta en la charla (26/12). Nunca lanza: lo contestado ya se pagó y se muestra igual, pero si no quedó
  * guardado se dice.
  */
-export async function guardarRespuesta(t: TurnoAbierto, o: { respuesta: RespuestaTurno; respondio: boolean; guardado: GuardadoJarvis | null; intentos: IntentoTurno[] }): Promise<{ charlaId: string | null; avisoCharla: string | null }> {
+export async function guardarRespuesta(t: TurnoAbierto, o: { respuesta: RespuestaTurno; respondio: boolean; detenido?: boolean; guardado: GuardadoJarvis | null; intentos: IntentoTurno[] }): Promise<{ charlaId: string | null; avisoCharla: string | null }> {
   if (!t.guardado) return { charlaId: null, avisoCharla: null };
-  const { respuesta, ...ficha } = o;
+  const { respuesta, detenido, ...ficha } = o;
   try {
-    const c = await cerrarTurnoGuardado({ turnoId: t.id, charlaId: t.guardado.modo === "base" ? t.guardado.charlaId : null, alcance: t.alcance, respuesta, estado: o.respondio ? "ok" : "error", ficha });
+    const c = await cerrarTurnoGuardado({ turnoId: t.id, charlaId: t.guardado.modo === "base" ? t.guardado.charlaId : null, alcance: t.alcance, respuesta, estado: o.respondio ? "ok" : detenido ? "cortado" : "error", ficha });
     return { charlaId: c.modo === "base" ? c.charlaId : null, avisoCharla: null };
   } catch (err) {
     console.error("[jarvis] No pude guardar la respuesta:", (err as Error)?.message ?? err);
@@ -115,7 +115,7 @@ export async function guardarRespuesta(t: TurnoAbierto, o: { respuesta: Respuest
 const AVISO_A_MANO = "El modelo que elegiste no pudo responder. No pasé a Claude solo porque gasta más: elegí otro o «Automático».";
 
 /** Corre el pedido con su relevo. Lanza `RelevoAgotadoError` si ningún proveedor pudo. */
-export function correrTurno(t: TurnoAbierto, o: { inicial: MotorTurno; /** Clave, tope y crédito de Gemini, que controla la ruta. */ descarteDeGemini: () => Promise<CausaRespaldo | null>; restanteMs: () => number; /** Eligió el modelo a mano: el relevo no pasa solo a uno más caro. */ aMano?: boolean; responder: (motor: MotorTurno, retomar: GuardadoJarvis | null) => Promise<RespuestaJarvis> }) {
+export function correrTurno(t: TurnoAbierto, o: { inicial: MotorTurno; /** Clave, tope y crédito de Gemini, que controla la ruta. */ descarteDeGemini: () => Promise<CausaRespaldo | null>; restanteMs: () => number; /** Eligió el modelo a mano: el relevo no pasa solo a uno más caro. */ aMano?: boolean; senal?: AbortSignal; responder: (motor: MotorTurno, retomar: GuardadoJarvis | null) => Promise<RespuestaJarvis> }) {
   return correrConRelevo<RespuestaJarvis, GuardadoJarvis["propuestas"][number], GuardadoJarvis["borradores"][number]>({
     inicial: o.inicial,
     retomar: t.retomar,
@@ -130,6 +130,7 @@ export function correrTurno(t: TurnoAbierto, o: { inicial: MotorTurno; /** Clave
       if (proveedor === "gemini") void marcarSinCreditoIA(err).catch(() => {});
     },
     restanteMs: o.restanteMs,
+    detenido: () => !!o.senal?.aborted,
   });
 }
 

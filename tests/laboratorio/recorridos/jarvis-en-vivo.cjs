@@ -81,6 +81,38 @@ const ok = (que, vale, detalle = "") => {
     });
     ok(`${vista}: si subís a leer, no te baja mientras escribe`, subio === 0, String(subio));
 
+    // «Detener»: corta en el servidor, queda lo escrito y la caja se libera.
+    const cuantas = await respuestas.count();
+    await caja.fill("Contame y te freno");
+    await panel.locator(".jv-redondo-enviar").click();
+    await vivo.getByText("Todo en").waitFor();
+    const freno = panel.getByRole("button", { name: "Detener", exact: true });
+    ok(`${vista}: «Detener» a la vista y tocable`, (await abajo('[data-parte="en-vivo"]')) <= 4 && (await freno.boundingBox()).height >= 36, JSON.stringify(await freno.boundingBox()));
+    await p.screenshot({ path: path.join(CARPETA, `${vista}-detener.png`) });
+    await freno.click();
+    await vivo.waitFor({ state: "detached" });
+    const cortada = (await respuestas.last().locator(".sr-only").textContent()) ?? "";
+    ok(`${vista}: detenida, queda lo escrito y lo dice`, (await respuestas.count()) === cuantas + 1 && /^Todo en[\s\S]*…[\s\S]*Lo detuviste\.$/.test(cortada) && !cortada.includes("por qué frenaron"), cortada);
+    ok(`${vista}: después de detener no queda el botón`, (await freno.count()) === 0);
+
+    // Se corta la red cuando el servidor ya contestó: «Probar de nuevo» trae esa respuesta, no otra.
+    let vueltas = 0;
+    await p.route("**/api/jarvis/mensaje", async (r) => {
+      if (++vueltas > 1) return r.continue();
+      await r.fetch();
+      await r.abort();
+    });
+    await caja.fill("Se me corta la red");
+    await panel.locator(".jv-redondo-enviar").click();
+    const otra = panel.getByRole("button", { name: "Probar de nuevo" });
+    await otra.waitFor();
+    const respuesta = p.waitForResponse((r) => r.url().includes("/api/jarvis/mensaje"));
+    await otra.click();
+    const llego = await (await respuesta).json();
+    await otra.waitFor({ state: "detached" });
+    ok(`${vista}: después de un corte, trae lo ya contestado sin correr de nuevo`, llego.repetido === true && /por qué frenaron\.$/.test(llego.texto) && !(await panel.locator(".jv-charla-lista").textContent()).includes("Se cortó la conexión"), JSON.stringify(llego).slice(0, 200));
+    await p.unroute("**/api/jarvis/mensaje");
+
     visto = await mirar("Mirá qué pasa si se cae");
     ok(`${vista}: si el modelo se cae, contesta con las cifras del panel`, visto.some((t) => t.startsWith("Dame un")) && !(await respuestas.last().textContent()).includes("Dame un"), JSON.stringify(visto).slice(0, 300));
     ok(`${vista}: se puede seguir escribiendo`, await caja.isEnabled());

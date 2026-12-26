@@ -59,7 +59,7 @@ export function avanzar(v: EnVivo | null, e: EventoTurno): EnVivo {
 }
 
 export const ACEPTA_PARTES = `${TIPO_POR_PARTES}, application/json`;
-const SE_CORTO = "Se cortó la conexión. Antes de mandarlo de nuevo, fijate si lo que pediste ya quedó en lo que espera tu OK.";
+export const SE_CORTO = "Se cortó la conexión antes de que llegara la respuesta.";
 
 /** Lee la respuesta de Jarvis, venga entera o por partes. `alCambiar` recibe lo que se ve hasta ahí. */
 export async function leerRespuesta(res: Response, alCambiar: (v: EnVivo) => void): Promise<{ ok: boolean; status: number; data: any; vivo: EnVivo | null }> {

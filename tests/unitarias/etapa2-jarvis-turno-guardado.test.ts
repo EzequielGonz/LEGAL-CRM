@@ -8,12 +8,14 @@ import { readFileSync } from "node:fs";
 import { after, before, test, type TestContext } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 
+import { POST as DETENER } from "@/app/api/jarvis/detener/route";
 import { POST } from "@/app/api/jarvis/mensaje/route";
 import { GET as MIRANDO } from "@/app/api/jarvis/mirando/route";
 import { GET } from "@/app/api/jarvis/modelos/route";
 import { invalidateSessionVersionCache, SESSION_COOKIE, signSession } from "@/lib/acceso/session";
 import { olvidarSinBase } from "@/lib/jarvis/historial-servidor";
 import { ACEPTA_PARTES, avanzar, charlaDe, idsDelEnvio, leerRespuesta, type EnVivo } from "@/lib/jarvis/pedido-cliente";
+import { seguirTurno } from "@/lib/jarvis/detener-servidor";
 import { modelosParaElegir } from "@/lib/jarvis/modelos-servidor";
 import { textoDePaso } from "@/lib/jarvis/por-partes";
 import { crearLectorDeEventos, lineaDeEvento, type EventoTurno } from "@/lib/jarvis/turno";
@@ -395,4 +397,70 @@ test("el nombre para «Mirando» pide sesión y respeta el negocio", async (t) =
   assert.deepEqual(await ver(`tipo=campana&id=${id}&perfil=juridico`), [404, undefined]);
   assert.deepEqual(await ver(`tipo=campana&id=${id}&perfil=otro`), [400, undefined]);
   assert.equal((await ver(`tipo=campana&id=${id}&perfil=marketing`, {}))[0], 401);
+});
+
+// ---------------------------------------------------------------- detener y volver a pedir (plano 02 · 3.5)
+
+/** Gemini que manda un pedazo y se queda esperando hasta que lo corten. */
+function lento(primero: string) {
+  const estado = { cortado: false };
+  const gemini = () =>
+    new Response(new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(dice([{ text: primero }]))}\n\n`)), cancel: () => void (estado.cortado = true) }), { status: 200, headers: { "content-type": "text/event-stream", "x-armado": "1" } });
+  return { estado, gemini };
+}
+async function pedirDetener(cuerpo: Record<string, unknown>) {
+  const cookie = `${SESSION_COOKIE}=${await signSession({ v: 1, iat: Math.floor(Date.now() / 1000), sid: "prueba" })}`;
+  const r = await DETENER(new Request("http://panel.prueba/api/jarvis/detener", { method: "POST", headers: { "content-type": "application/json", cookie, origin: "http://panel.prueba", host: "panel.prueba" }, body: JSON.stringify({ alcance: "perfil", perfil: "juridico", ruta: "/hoy?perfil=juridico", ...cuerpo }) }));
+  return [r.status, (await r.json()).detenido];
+}
+
+for (const sinMigracion of [false, true]) {
+  test(`detener ${sinMigracion ? "sin" : "con"} la 0746: queda lo escrito, no contesta nadie más y no lo corta otro negocio`, async (t) => {
+    const { gemini } = lento("Voy por la mitad");
+    const { alModelo } = red(t, { gemini, sinMigracion });
+    const turnoId = randomUUID();
+    const r = await llamar({ turnoId, mensajes: digo("Contame largo") }, POR_PARTES);
+    const lector = r.body!.getReader();
+    const leer = crearLectorDeEventos();
+    const ev: EventoTurno[] = [];
+    const seguir = async (hasta: (e: EventoTurno) => boolean) => {
+      while (!ev.some(hasta)) {
+        const { done, value } = await lector.read();
+        if (done) break;
+        ev.push(...leer(new TextDecoder().decode(value)));
+      }
+    };
+    await seguir((e) => e.tipo === "texto");
+    assert.deepEqual(await pedirDetener({ turnoId, perfil: "marketing", ruta: "/hoy?perfil=marketing" }), [200, false]);
+    assert.deepEqual(await pedirDetener({ turnoId }), [200, true]);
+    await seguir((e) => e.tipo === "fin");
+    const fin = ev.at(-1)!;
+    assert.ok(fin.tipo === "fin" && fin.respuesta.detenido === true && !fin.respuesta.sinIA);
+    assert.equal(fin.respuesta.texto, "Voy por la mitad…\n\nLo detuviste.");
+    assert.ok(!ev.some((e) => e.tipo === "descartar" || e.tipo === "cambio_de_modelo"));
+    assert.equal(alModelo.length, 1);
+    assert.deepEqual(await pedirDetener({ turnoId }), [200, false]);
+    if (!sinMigracion) assert.deepEqual((await mensajesDe(fin.respuesta.charlaId as string)).map((m) => m.estado), ["ok", "cortado"]);
+  });
+}
+
+test("detener desde otro servidor: se ve en la ficha", async (t) => {
+  let estado = "en_curso";
+  red(t, { filas: new Proxy({}, { get: (_, k) => (k === "jarvis_pedidos" ? { estado } : undefined) }) as Record<string, unknown> });
+  const { senal, soltar } = seguirTurno(randomUUID(), RUBRO_IDS.juridico, Promise.resolve(true), 10);
+  await new Promise((ok) => setTimeout(ok, 60));
+  assert.equal(senal.aborted, false);
+  estado = "pendiente";
+  await new Promise((ok) => setTimeout(ok, 80));
+  assert.equal(senal.aborted, true);
+  soltar();
+});
+
+test("volver a pedir después de un corte de red, sin la 0746: trae la respuesta sin correr de nuevo, y solo en su negocio", async (t) => {
+  const { alModelo } = red(t, { sinMigracion: true });
+  const pedido = { turnoId: randomUUID(), mensajes: digo("Se me cortó") };
+  const uno = await pedir(pedido);
+  const dos = await pedir(pedido);
+  assert.deepEqual([dos.status, dos.cuerpo.texto, dos.cuerpo.repetido, alModelo.length], [200, uno.cuerpo.texto, true, 1]);
+  assert.equal((await pedir({ ...pedido, perfil: "marketing", ruta: "/hoy?perfil=marketing" })).status, 404);
 });

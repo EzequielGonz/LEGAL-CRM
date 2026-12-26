@@ -99,6 +99,8 @@ export interface DepsRelevo<R, P, B> {
   guardadoDelError: (err: unknown) => LoGuardado<P, B> | null;
   alFallar?: (proveedor: ProveedorTurno, err: unknown) => void;
   restanteMs: () => number;
+  /** Lo detuvo la persona: no sigue nadie más. */
+  detenido?: () => boolean;
 }
 
 export interface ResultadoRelevo<R> {
@@ -146,6 +148,7 @@ export async function correrConRelevo<R, P = unknown, B = unknown>(d: DepsRelevo
       return { respuesta, motor, intentos };
     } catch (err) {
       const fallo = motor.proveedor;
+      if (d.detenido?.()) throw new RelevoAgotadoError(err, d.guardadoDelError(err) ?? guardado, null, [...intentos, { proveedor: fallo, resultado: "fallo", motivo: "detenido" }]);
       const causa = causaDeRespaldo(err);
       intentos.push({ proveedor: fallo, resultado: "fallo", motivo: causa ?? "error" });
       d.alFallar?.(fallo, err);

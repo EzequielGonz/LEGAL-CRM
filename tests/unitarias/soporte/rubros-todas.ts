@@ -129,6 +129,7 @@ export const RUTAS_CONOCIDAS: string[] = [
   "jarvis/charlas",
   "jarvis/charlas/[id]",
   "jarvis/chat/[id]",
+  "jarvis/detener",
   "jarvis/mensaje",
   "jarvis/mirando",
   "jarvis/modelos",

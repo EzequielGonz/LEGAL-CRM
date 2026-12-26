@@ -19,7 +19,8 @@ import { responderPorPartes, textoDePaso, type Emitir } from "@/lib/jarvis/por-p
 import type { MotorTurno } from "@/lib/jarvis/relevo";
 import { esTareaSencilla, leerPedidoBarato, type CausaRespaldo } from "@/lib/jarvis/respaldo";
 import { leerObjeto } from "@/lib/jarvis/contexto";
-import { resolverObjeto } from "@/lib/jarvis/contexto-servidor";
+import { leerUltimaAccion, resolverObjeto } from "@/lib/jarvis/contexto-servidor";
+import { seguirTurno } from "@/lib/jarvis/detener-servidor";
 import { leerModeloPedido } from "@/lib/jarvis/modelos-servidor";
 import { avisoInciertas } from "@/lib/jarvis/ficha";
 import { esIdCharla } from "@/lib/asistente/charlas";
@@ -142,9 +143,10 @@ async function atender(request: Request, emitir: Emitir): Promise<Response> {
   }
   // El mismo envío otra vez (doble clic, otra pestaña, reintento de la red): no se corre ni se gasta de nuevo.
   if (turno.guardado?.nuevo === false) {
-    const ya = turno.guardado.modo === "base" ? turno.guardado : null;
-    if (!ya?.respuesta) return NextResponse.json({ error: "Ya estoy con ese pedido.", code: "en_curso", charlaId: ya?.charlaId ?? null }, { status: 409 });
-    return NextResponse.json({ ...ya.respuesta, descartadas: 0, charlaId: ya.charlaId, repetido: true });
+    const ya = turno.guardado;
+    const charla = ya.modo === "base" ? ya.charlaId : null;
+    if (!ya.respuesta) return NextResponse.json({ error: "Ya estoy con ese pedido.", code: "en_curso", charlaId: charla }, { status: 409 });
+    return NextResponse.json({ ...ya.respuesta, descartadas: 0, charlaId: charla, repetido: true });
   }
   const conAviso = descartados > 0 ? avisoDescartados(mensajes, descartados) : mensajes;
   const ruta = rutaSegura(body?.ruta);
@@ -157,6 +159,14 @@ async function atender(request: Request, emitir: Emitir): Promise<Response> {
   };
   const { venceEn, restanteMs } = relojDelTurno(t0);
   let contesta: ModeloUsado | null = null;
+  // Lo escrito que vale hasta ahora: si la persona lo detiene, es lo que queda.
+  let escrito = "";
+  const descartar = () => {
+    escrito = "";
+    emitir({ tipo: "descartar" });
+  };
+  const ultimaAccion = await leerUltimaAccion(rubroDelAlcance(alcance), body?.ultimaAccionId);
+  const { senal, soltar } = seguirTurno(turno.id, rubroDelAlcance(alcance), turno.guardado?.modo === "base" ? Promise.resolve(true) : turno.ficha);
   try {
     // 25/12 (plan página 19): un solo camino para elegir proveedor, relevarlo y seguir desde lo ya guardado.
     const { respuesta: r, motor: usado, intentos } = await correrTurno(turno, {
@@ -164,12 +174,14 @@ async function atender(request: Request, emitir: Emitir): Promise<Response> {
       descarteDeGemini,
       restanteMs,
       aMano,
+      senal,
       responder: (m, retomar) => {
         const modelo = modeloDe(m);
         if (!contesta) emitir({ tipo: "inicio", charlaId: turno.guardado?.modo === "base" ? turno.guardado.charlaId : null, turnoId: turno.id, modelo });
-        else if (contesta.id === modelo.id) emitir({ tipo: "descartar" });
+        else if (contesta.id === modelo.id) descartar();
         else emitir({ tipo: "cambio_de_modelo", de: contesta, a: modelo, motivo: m.aviso ?? `Sigue ${modelo.nombre}.` });
         contesta = modelo;
+        escrito = "";
         return conversarConJarvis(alcance, conAviso, imagenes, {
           pantalla: pantallaDeRuta(ruta).pantalla,
           ruta,
@@ -184,9 +196,14 @@ async function atender(request: Request, emitir: Emitir): Promise<Response> {
           retomar,
           permiso: turno.permiso,
           mirado: abierto.mirado,
+          ultimaAccion,
+          senal,
           avance: {
-            alTexto: (agrega) => emitir({ tipo: "texto", agrega }),
-            alDescartar: () => emitir({ tipo: "descartar" }),
+            alTexto: (agrega) => {
+              escrito += agrega;
+              emitir({ tipo: "texto", agrega });
+            },
+            alDescartar: descartar,
             alUsar: (nombres) => emitir({ tipo: "paso", texto: textoDePaso(nombres) }),
           },
         });
@@ -211,9 +228,17 @@ async function atender(request: Request, emitir: Emitir): Promise<Response> {
     return NextResponse.json({ ...respuesta, texto: visto, modelo, motor: usado.proveedor, respaldo: usado.respaldo, adjuntosDescartados: descartados, ...delPedido, ...(turno.guardado ? enCharla : {}) });
   } catch (falla) {
     const { causa: err, guardado, aviso, intentos } = fallaDelTurno(falla);
+    if (senal.aborted) {
+      // «Detener»: queda lo escrito y lo que ya se había guardado. No contesta nadie más, ni por reglas.
+      const delPedido = await cerrarTurno(turno, { respondio: false, guardado, intentos });
+      const texto = [escrito.trim() ? `${escrito.trim()}…` : "", "Lo detuviste.", avisoInciertas(guardado?.inciertas.length ?? 0)].filter(Boolean).join("\n\n");
+      const respuesta = { texto, propuestas: guardado?.propuestas ?? [], borradores: guardado?.borradores ?? [], enlaces: guardado?.enlaces ?? [], tarjetas: [] };
+      const enCharla = await guardarRespuesta(turno, { respuesta: { ...respuesta, pedidos: [], modelo: contesta, aviso: null, sinIA: false, leidoA: new Date().toISOString(), costoUsd: null }, respondio: false, detenido: true, guardado, intentos });
+      return NextResponse.json({ ...respuesta, descartadas: 0, detenido: true, ...delPedido, ...(turno.guardado ? enCharla : {}) });
+    }
     console.error("[jarvis]", (err as Error)?.message ?? err);
     // Lo que llegó a escribirse no vale: ahora contesta por reglas.
-    if (contesta) emitir({ tipo: "descartar" });
+    if (contesta) descartar();
     // 5/12: sin crédito no sirve «probá de nuevo»; contesta con los números del panel y dice por qué.
     // 11/12: tiempo agotado o cualquier otra falla: Jarvis contesta igual, por reglas, con las cifras y lo guardado.
     try {
@@ -227,5 +252,7 @@ async function atender(request: Request, emitir: Emitir): Promise<Response> {
     } catch {
       return NextResponse.json({ error: "No pude responder ahora. Probá de nuevo en unos segundos." }, { status: 502 });
     }
+  } finally {
+    soltar();
   }
 }

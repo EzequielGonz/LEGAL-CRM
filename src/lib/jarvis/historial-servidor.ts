@@ -60,16 +60,18 @@ function fallar(error: { code?: string; message: string }): never {
 // --- Candado para cuando no hay base ---------------------------------------
 // Vive en la memoria de este servidor: entre dos servidores no frena nada (la 0746 sí).
 
-const candados = new Map<string, { vence: number; cerrado: boolean }>();
+const candados = new Map<string, { vence: number; cerrado: boolean; ambito: string; respuesta: RespuestaTurno | null }>();
+const claveDeAmbito = (a: AlcanceJarvis) => (a.tipo === "perfil" ? a.perfil : "todos");
 
-function tomarTurno(turnoId: string, seguir: boolean): boolean {
+function tomarTurno(turnoId: string, seguir: boolean, ambito: string): { nuevo: boolean; respuesta: RespuestaTurno | null } {
   const ahora = Date.now();
   for (const [id, c] of candados) if (c.vence <= ahora) candados.delete(id);
   const c = candados.get(turnoId);
   // «Seguir» vuelve a correr el mismo turno, pero recién cuando el anterior terminó.
-  if (c && !(seguir && c.cerrado)) return false;
-  candados.set(turnoId, { vence: ahora + PLAZO_EN_CURSO_MS, cerrado: false });
-  return true;
+  if (c && c.ambito !== ambito) throw new NoEsDeEsteNegocio();
+  if (c && !(seguir && c.cerrado)) return { nuevo: false, respuesta: c.respuesta };
+  candados.set(turnoId, { vence: ahora + PLAZO_EN_CURSO_MS, cerrado: false, ambito, respuesta: null });
+  return { nuevo: true, respuesta: null };
 }
 
 // --- Abrir y cerrar un turno ------------------------------------------------
@@ -100,8 +102,8 @@ export interface PedidoDeTurno {
 
 export type TurnoGuardado =
   | { modo: "base"; nuevo: boolean; charlaId: string | null; estado: "en_curso" | "respondido" | "cortado"; respuesta: RespuestaTurno | null }
-  /** `nuevo: false`: este servidor ya está con ese turno. */
-  | { modo: "sin_base"; nuevo: boolean };
+  /** `nuevo: false`: este servidor ya está con ese turno, o ya lo contestó hace poco y trae la respuesta. */
+  | { modo: "sin_base"; nuevo: boolean; respuesta: RespuestaTurno | null };
 
 /** La respuesta guardada, como la vio la pantalla. */
 async function aRespuesta(f: any): Promise<RespuestaTurno> {
@@ -126,7 +128,7 @@ async function aRespuesta(f: any): Promise<RespuestaTurno> {
 export async function abrirTurnoGuardado(o: PedidoDeTurno): Promise<TurnoGuardado> {
   if (!esIdCharla(o.turnoId)) throw new Error("Turno no válido.");
   if ((o.charlaId !== null && !esIdCharla(o.charlaId)) || (o.sigueDe && o.alcance.tipo !== "todos")) throw new NoEsDeEsteNegocio();
-  const enMemoria = (): TurnoGuardado => ({ modo: "sin_base", nuevo: tomarTurno(o.turnoId, !!o.seguir) });
+  const enMemoria = (): TurnoGuardado => ({ modo: "sin_base", ...tomarTurno(o.turnoId, !!o.seguir, claveDeAmbito(o.alcance)) });
   if (sinBase()) return enMemoria();
 
   const mensaje = taparTexto(o.mensaje.trim()).slice(0, MAX_TEXTO_JARVIS) || "(sin texto)";
@@ -193,7 +195,7 @@ function armarExtra(o: CierreDeTurno): Record<string, unknown> {
 export async function cerrarTurnoGuardado(o: CierreDeTurno): Promise<TurnoCerrado> {
   const enMemoria = (): TurnoCerrado => {
     const c = candados.get(o.turnoId);
-    if (c) c.cerrado = true;
+    if (c) Object.assign(c, { cerrado: true, respuesta: o.respuesta });
     return { modo: "sin_base" };
   };
   if (sinBase()) return enMemoria();

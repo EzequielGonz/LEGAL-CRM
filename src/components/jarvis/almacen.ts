@@ -26,6 +26,8 @@ export interface MensajeJarvis {
   restricciones?: string[];
   /** 26/12: la charla de la base donde quedó esta respuesta. Sin la migración 0746 no viene. */
   charlaId?: string;
+  /** 26/12: no llegó la respuesta. Con el mismo turno, el servidor devuelve lo que haya contestado sin repetirlo. */
+  reintentar?: string;
 }
 
 const MAX_MENSAJES = 30;
