@@ -1,0 +1,568 @@
+From b559f9267b423cb7900bb3844bea270314bf82d7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 12:18:08 +0000
+Subject: [PATCH 1/3] =?UTF-8?q?Campa=C3=B1as:=20si=20la=20l=C3=ADnea=20se?=
+ =?UTF-8?q?=20apaga=20o=20cambia=20despu=C3=A9s=20de=20reservar,=20no=20sa?=
+ =?UTF-8?q?le=20y=20la=20persona=20vuelve=20a=20la=20cola?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Pedido de Codex. Antes la última comprobación miraba la pausa, el estado y la baja, pero no la línea.
+El mensaje de campaña guarda además por qué línea salió.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/campaigns.ts                          | 16 +++++-
+ src/lib/campanas/cambio-de-linea.ts           | 25 +++++++++
+ .../campanas-canal-whatsapp.int.test.ts       | 56 +++++++++++++++++++
+ 3 files changed, 94 insertions(+), 3 deletions(-)
+ create mode 100644 src/lib/campanas/cambio-de-linea.ts
+
+diff --git a/src/lib/campaigns.ts b/src/lib/campaigns.ts
+index 59226d79..d816e3d0 100644
+--- a/src/lib/campaigns.ts
++++ b/src/lib/campaigns.ts
+@@ -27,6 +27,7 @@ import { notaSinVerificar } from "@/lib/envios/sin-verificar";
+ import { decidirAntesDeEnviar, QUE_ANALISIS, QUE_DETENCION, QUE_RESERVA } from "@/lib/campanas/reglas-motor";
+ import { motivoMismaPlantilla, QUE_MISMA_PLANTILLA } from "@/lib/campanas/misma-plantilla";
+ import { PREFIJO_DIFERIDO, reservarEnvio, textoConflicto } from "@/lib/campanas/reserva-telefono";
++import { motivoCambioDeLinea } from "@/lib/campanas/cambio-de-linea";
+ import { taparTelefono, taparTelefonosEnObjeto } from "@/lib/privacidad/registros";
+ import { pausarPorCalidadMeta } from "@/lib/whatsapp/calidad-servidor";
+ import { asegurarCanalCampana } from "@/lib/campanas/canal-whatsapp";
+@@ -614,10 +615,12 @@ async function tickLocked(
+ 
+   // Revalidación inmediatamente antes de llamar a Meta: pausa general,
+   // estado de la campaña y detención, leídos de nuevo.
+-  const [pauseNow, { data: fresh }, blockNow] = await Promise.all([
++  const [pauseNow, { data: fresh }, blockNow, lineaNow] = await Promise.all([
+     getAutomationPause(),
+-    supabase.from("campaigns").select("status, archived_at").eq("id", campaignId).maybeSingle(),
++    (supabase.from("campaigns") as any).select("status, archived_at, line_id, wasender_line_id").eq("id", campaignId).maybeSingle(),
+     contactBlockReason(claim.contact_id),
++    // La de Wasender la vuelve a mirar `enviarPorWasender`.
++    wa ? null : supabase.from("profile_lines").select("active, credential_key").eq("id", line!.id).maybeSingle(),
+   ]);
+   if (detencionSinVerificar(blockNow)) return cerrarSinVerificar(supabase, campaignId, claim.id, token, QUE_DETENCION);
+   const stopReason = pauseNow.outboundPaused
+@@ -633,6 +636,13 @@ async function tickLocked(
+     });
+     return { campaignId, action: "not_running", detail: `${stopReason}: no se envió` };
+   }
++  // 26/12 (pedido de Codex): entre la reserva y el envío pueden apagar la línea o cambiarle la línea a la campaña. No sale
++  // por la de antes: la persona vuelve a la cola con el motivo.
++  const cambioDeLinea = motivoCambioDeLinea({ campana: campaign as any, fresca: fresh as any, linea: line, lineaFresca: lineaNow });
++  if (cambioDeLinea) {
++    await finishClaim(supabase, claim.id, token, "pendiente", { error: cambioDeLinea });
++    return { campaignId, action: "not_running", detail: cambioDeLinea };
++  }
+ 
+   // Marca de inicio: a partir de acá, si la ejecución se corta, el caso va a
+   // revisión y nunca se reenvía solo.
+@@ -765,7 +775,7 @@ async function tickLocked(
+       external_message_id: messageId,
+       delivery_status: "enviado",
+       delivery_status_at: sentAt,
+-      metadata: { campaign_id: campaign.id, template: template!.name, template_id: template!.id, template_language: template!.language },
++      metadata: { campaign_id: campaign.id, template: template!.name, template_id: template!.id, template_language: template!.language, line_id: line!.id },
+       origin: "inicio_campana",
+     };
+     let { error: msgError } = await insertMessageRow(supabase, messageRow);
+diff --git a/src/lib/campanas/cambio-de-linea.ts b/src/lib/campanas/cambio-de-linea.ts
+new file mode 100644
+index 00000000..b41bb429
+--- /dev/null
++++ b/src/lib/campanas/cambio-de-linea.ts
+@@ -0,0 +1,25 @@
++import { PREFIJO_DIFERIDO } from "@/lib/campanas/reserva-telefono";
++
++type LineasDeCampana = { line_id?: string | null; wasender_line_id?: string | null };
++type Lectura = { data: { active: boolean | null; credential_key: string | null } | null; error: unknown };
++
++/**
++ * 26/12: qué cambió en la línea desde que se reservó al destinatario, o `null` si sigue siendo la misma. Con un motivo no se
++ * envía y la persona vuelve a la cola. `linea` y `lineaFresca` en `null`: sale por Wasender, que la vuelve a mirar al enviar. Pura.
++ */
++export function motivoCambioDeLinea(d: {
++  campana: LineasDeCampana;
++  fresca: LineasDeCampana;
++  linea: { label: string; credential_key: string } | null;
++  lineaFresca: Lectura | null;
++}): string | null {
++  const queda = "No se le envió y sigue en la cola.";
++  if ((d.campana.line_id ?? null) !== (d.fresca.line_id ?? null) || (d.campana.wasender_line_id ?? null) !== (d.fresca.wasender_line_id ?? null)) {
++    return `${PREFIJO_DIFERIDO}: le cambiaron la línea a la campaña justo antes de enviar. ${queda}`;
++  }
++  if (!d.linea || !d.lineaFresca) return null;
++  if (d.lineaFresca.error) return `${PREFIJO_DIFERIDO}: no se pudo volver a comprobar la línea «${d.linea.label}» antes de enviar. ${queda}`;
++  if (!d.lineaFresca.data?.active) return `${PREFIJO_DIFERIDO}: apagaron la línea «${d.linea.label}» justo antes de enviar. ${queda}`;
++  if (d.lineaFresca.data.credential_key !== d.linea.credential_key) return `${PREFIJO_DIFERIDO}: la línea «${d.linea.label}» cambió de conexión justo antes de enviar. ${queda}`;
++  return null;
++}
+diff --git a/tests/integracion/campanas-canal-whatsapp.int.test.ts b/tests/integracion/campanas-canal-whatsapp.int.test.ts
+index 7f60c0c0..855edfb5 100644
+--- a/tests/integracion/campanas-canal-whatsapp.int.test.ts
++++ b/tests/integracion/campanas-canal-whatsapp.int.test.ts
+@@ -314,3 +314,59 @@ test("el presupuesto de quien solo escribió por Instagram abre su hilo de Whats
+   // Sin mensajes por WhatsApp no hay ventana abierta: nada queda escrito en el hilo de la red.
+   assert.deepEqual(await ok(s.from("messages").select("id").eq("conversation_id", ig)), []);
+ });
++
++/** Corre `cambiar` justo después de reservar el teléfono, antes de la última comprobación. */
++async function alReservar(cambiar: () => void, hacer: () => Promise<unknown>) {
++  const real = globalThis.fetch;
++  let veces = 0;
++  globalThis.fetch = (async (input: any, init?: any) => {
++    const r = await real(input, init);
++    const url = String(input?.url ?? input);
++    if (/\/rpc\/[a-z_]*reserv/.test(url) && !veces++) cambiar();
++    return r;
++  }) as typeof fetch;
++  try {
++    await hacer();
++  } finally {
++    globalThis.fetch = real;
++  }
++  assert.equal(veces, 1, "la prueba no pasó por la reserva");
++}
++const estadoDe = (id: string) => sql(`select status || '|' || coalesce(error, '') from public.campaign_contacts where campaign_id = '${id}'`);
++
++test("la línea se apaga entre la reserva y el envío: no sale nada, la persona vuelve a la cola con el motivo y después sale una vez", async () => {
++  const c = await campana({ canal: "whatsapp", estado: "en_curso" });
++  await alReservar(() => sql(`update public.profile_lines set active = false where id = '${lineId}'`), () => tickCampaign(c.id, EN_HORARIO));
++  assert.equal(red.enviosA(c.persona.phone).length, 0);
++  assert.match(estadoDe(c.id), /^pendiente\|Diferido: apagaron la línea/);
++  sql(`update public.profile_lines set active = true where id = '${lineId}'`);
++  await tickCampaign(c.id, EN_HORARIO);
++  assert.equal(red.enviosA(c.persona.phone).length, 1);
++  assert.match(estadoDe(c.id), /^enviado\|/);
++});
++
++test("le cambian la línea a la campaña entre la reserva y el envío: no sale por la de antes", async () => {
++  const c = await campana({ canal: "whatsapp", estado: "en_curso" });
++  const otra = sql(`insert into public.profile_lines (rubro_id, area, label, credential_key, use_for_campaigns) values ('${JURIDICO}', 'civil', 'Otra de prueba', 'PRUEBA_CANAL_OTRA_${randomUUID().slice(0, 4).toUpperCase()}', true) returning id`).split("\n")[0];
++  await alReservar(() => sql(`update public.campaigns set line_id = '${otra}' where id = '${c.id}'`), () => tickCampaign(c.id, EN_HORARIO));
++  assert.equal(red.enviosA(c.persona.phone).length, 0);
++  assert.match(estadoDe(c.id), /^pendiente\|Diferido: le cambiaron la línea/);
++});
++
++test("caso de Codex: una ficha que habló por dos líneas del mismo rubro tiene un solo hilo, cada mensaje dice por cuál fue y se contesta por la última en que escribió", async () => {
++  const c = await campana({ canal: "whatsapp", estado: "en_curso" });
++  const otra = sql(`insert into public.profile_lines (rubro_id, area, label, credential_key) values ('${JURIDICO}', 'civil', 'Segunda de prueba', 'PRUEBA_CANAL_SEGUNDA_${randomUUID().slice(0, 4).toUpperCase()}') returning id`).split("\n")[0];
++  const escribe = (linea: string, numero: string, texto: string) =>
++    handleInboundMessage({ area: "civil", channelType: "whatsapp", externalUserId: c.persona.phone, phone: c.persona.phone, body: texto, lineId: linea, metadata: { phone_number_id: numero }, externalMessageId: `wamid.${randomUUID()}` } as any);
++  await escribe(otra, "100000000000099", "Hola, por la segunda");
++  await tickCampaign(c.id, EN_HORARIO);
++  assert.equal(red.enviosA(c.persona.phone).length, 1, "la campaña sale por su línea");
++  const hilo = () => sql(`select count(*) || '|' || min(line_id::text) from public.conversations where contact_id = '${c.persona.id}'`);
++  assert.equal(hilo(), `1|${otra}`, "un envío no cambia por dónde se le contesta");
++  await escribe(lineId, "100000000000077", "Respondo a la campaña");
++  assert.equal(hilo(), `1|${lineId}`);
++  assert.deepEqual(
++    sql(`select m.direction || ' ' || coalesce(m.metadata->>'phone_number_id', m.metadata->>'line_id') from public.messages m join public.conversations h on h.id = m.conversation_id where h.contact_id = '${c.persona.id}' order by m.created_at`).split("\n"),
++    ["entrante 100000000000099", `saliente ${lineId}`, "entrante 100000000000077"]
++  );
++});
+-- 
+2.43.0
+
+
+From eeab21b0de61a365e3c59d02f2633e028159f338 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 12:26:33 +0000
+Subject: [PATCH 2/3] =?UTF-8?q?Pruebas=20de=20la=20l=C3=ADnea=20que=20camb?=
+ =?UTF-8?q?ia:=20con=20la=20hora=20de=20prueba?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ tests/integracion/campanas-canal-whatsapp.int.test.ts | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/tests/integracion/campanas-canal-whatsapp.int.test.ts b/tests/integracion/campanas-canal-whatsapp.int.test.ts
+index 855edfb5..3b5567e4 100644
+--- a/tests/integracion/campanas-canal-whatsapp.int.test.ts
++++ b/tests/integracion/campanas-canal-whatsapp.int.test.ts
+@@ -336,11 +336,11 @@ const estadoDe = (id: string) => sql(`select status || '|' || coalesce(error, ''
+ 
+ test("la línea se apaga entre la reserva y el envío: no sale nada, la persona vuelve a la cola con el motivo y después sale una vez", async () => {
+   const c = await campana({ canal: "whatsapp", estado: "en_curso" });
+-  await alReservar(() => sql(`update public.profile_lines set active = false where id = '${lineId}'`), () => tickCampaign(c.id, EN_HORARIO));
++  await alReservar(() => sql(`update public.profile_lines set active = false where id = '${lineId}'`), () => tickCampaign(c.id, { now: EN_HORARIO }));
+   assert.equal(red.enviosA(c.persona.phone).length, 0);
+   assert.match(estadoDe(c.id), /^pendiente\|Diferido: apagaron la línea/);
+   sql(`update public.profile_lines set active = true where id = '${lineId}'`);
+-  await tickCampaign(c.id, EN_HORARIO);
++  await tickCampaign(c.id, { now: EN_HORARIO });
+   assert.equal(red.enviosA(c.persona.phone).length, 1);
+   assert.match(estadoDe(c.id), /^enviado\|/);
+ });
+@@ -348,7 +348,7 @@ test("la línea se apaga entre la reserva y el envío: no sale nada, la persona
+ test("le cambian la línea a la campaña entre la reserva y el envío: no sale por la de antes", async () => {
+   const c = await campana({ canal: "whatsapp", estado: "en_curso" });
+   const otra = sql(`insert into public.profile_lines (rubro_id, area, label, credential_key, use_for_campaigns) values ('${JURIDICO}', 'civil', 'Otra de prueba', 'PRUEBA_CANAL_OTRA_${randomUUID().slice(0, 4).toUpperCase()}', true) returning id`).split("\n")[0];
+-  await alReservar(() => sql(`update public.campaigns set line_id = '${otra}' where id = '${c.id}'`), () => tickCampaign(c.id, EN_HORARIO));
++  await alReservar(() => sql(`update public.campaigns set line_id = '${otra}' where id = '${c.id}'`), () => tickCampaign(c.id, { now: EN_HORARIO }));
+   assert.equal(red.enviosA(c.persona.phone).length, 0);
+   assert.match(estadoDe(c.id), /^pendiente\|Diferido: le cambiaron la línea/);
+ });
+@@ -359,7 +359,7 @@ test("caso de Codex: una ficha que habló por dos líneas del mismo rubro tiene
+   const escribe = (linea: string, numero: string, texto: string) =>
+     handleInboundMessage({ area: "civil", channelType: "whatsapp", externalUserId: c.persona.phone, phone: c.persona.phone, body: texto, lineId: linea, metadata: { phone_number_id: numero }, externalMessageId: `wamid.${randomUUID()}` } as any);
+   await escribe(otra, "100000000000099", "Hola, por la segunda");
+-  await tickCampaign(c.id, EN_HORARIO);
++  await tickCampaign(c.id, { now: EN_HORARIO });
+   assert.equal(red.enviosA(c.persona.phone).length, 1, "la campaña sale por su línea");
+   const hilo = () => sql(`select count(*) || '|' || min(line_id::text) from public.conversations where contact_id = '${c.persona.id}'`);
+   assert.equal(hilo(), `1|${otra}`, "un envío no cambia por dónde se le contesta");
+-- 
+2.43.0
+
+
+From fc371c0bdb976c4e8b6726b49fb294c7203b7c39 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 12:26:33 +0000
+Subject: [PATCH 3/3] =?UTF-8?q?Campa=C3=B1as:=20los=20tel=C3=A9fonos=20que?=
+ =?UTF-8?q?=20parecen=20fijos=20van=20al=20final=20de=20la=20cola?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+En 60 días, en Marketing llegó el 47 % de los que parecen fijos y el 82 % del resto; en Coberturas, 51 % y 72 %.
+En Jurídico no cambia nada: ahí manda la gravedad.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/campaign-recipients.ts                | 24 ++++++++++++++++++-
+ src/lib/phone.ts                              | 20 ++++++++++++++++
+ .../campanas-base-archivada.int.test.ts       | 20 +++++++++++++++-
+ tests/unitarias/parece-fijo-2612.test.ts      | 14 +++++++++++
+ 4 files changed, 76 insertions(+), 2 deletions(-)
+ create mode 100644 tests/unitarias/parece-fijo-2612.test.ts
+
+diff --git a/src/lib/campaign-recipients.ts b/src/lib/campaign-recipients.ts
+index 5f00f981..be6706f6 100644
+--- a/src/lib/campaign-recipients.ts
++++ b/src/lib/campaign-recipients.ts
+@@ -1,5 +1,6 @@
+ import { esUuid } from "@/lib/rutas/comprobar";
+ import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
++import { pareceFijo } from "@/lib/phone";
+ import { createAdminClient } from "@/lib/supabase/admin";
+ import { exigir } from "@/lib/base/resultado";
+ import { COLUMNAS_PARA_CAMPANA, motivoDeLaBase } from "@/lib/bases/utilizable";
+@@ -227,9 +228,30 @@ export function planConHistorial(
+   };
+ }
+ 
++/** Al final de la cola: los que parecen fijos, a los que casi siempre no les llega. Va después de cualquier otra prioridad. */
++export const PRIORIDAD_FIJO = 9;
++
++/**
++ * 26/12: quiénes parecen tener un teléfono fijo, para dejarlos al final. En Jurídico no: ahí manda la gravedad y casi no hay
++ * diferencia. Si no se puede leer, quedan en su orden: no es motivo para no armar la campaña.
++ */
++async function conTelefonoFijo(supabase: ReturnType<typeof createAdminClient>, ids: string[]): Promise<Set<string>> {
++  const fijos = new Set<string>();
++  for (const part of chunk(ids, ID_CHUNK)) {
++    const { data, error } = await supabase.from("contacts").select("id, phone, rubro_id").in("id", part).neq("rubro_id", AREA_TO_RUBRO_ID.civil);
++    if (error) {
++      console.error("[campañas] No se pudo mirar qué teléfonos parecen fijos:", error.message);
++      return new Set();
++    }
++    for (const c of data ?? []) if (pareceFijo(c.phone)) fijos.add(c.id);
++  }
++  return fijos;
++}
++
+ /** Agrega a la cola como pendientes. No lanza la campaña. */
+ export async function attachRecipients(campaignId: string, plan: RecipientPlan): Promise<number> {
+   const supabase = createAdminClient();
++  const fijos = await conTelefonoFijo(supabase, plan.elegibles);
+   let added = 0;
+   for (const part of chunk(plan.elegibles, 500)) {
+     const { data, error } = await supabase
+@@ -239,7 +261,7 @@ export async function attachRecipients(campaignId: string, plan: RecipientPlan):
+           campaign_id: campaignId,
+           contact_id,
+           status: "pendiente",
+-          priority: plan.priority.get(contact_id) ?? 1,
++          priority: fijos.has(contact_id) ? PRIORIDAD_FIJO : plan.priority.get(contact_id) ?? 1,
+         })),
+         { onConflict: "campaign_id,contact_id", ignoreDuplicates: true }
+       )
+diff --git a/src/lib/phone.ts b/src/lib/phone.ts
+index a66a7894..18bec03f 100644
+--- a/src/lib/phone.ts
++++ b/src/lib/phone.ts
+@@ -180,3 +180,23 @@ function interpretarTelefono(texto: string): TelefonoEditado {
+   // «15 2345-6789» es un celular sin código de área.
+   return r.phone && r.confidence === "alta" && EMPIEZA_COMO_ARGENTINO.test(r.phone.slice(3)) ? { phone: r.phone } : { error: TEXTO_TELEFONO_INVALIDO };
+ }
++
++/**
++ * Códigos de área argentinos de tres cifras. El 11 tiene dos y los demás, cuatro. Algunos de cuatro empiezan igual que uno
++ * de tres (343 y 3435): ahí se lee el de tres. Alcanza para una pista que solo cambia el orden.
++ */
++const AREAS_DE_TRES = new Set(
++  "220 221 223 230 236 237 249 260 261 263 264 266 280 291 294 297 298 299 336 341 342 343 345 348 351 353 358 362 364 370 376 379 380 381 383 385 387 388".split(" ")
++);
++
++/**
++ * ¿Parece un teléfono fijo? El número propio, después del código de área, empieza con 4. Es una pista, no una prueba: hay
++ * negocios con WhatsApp en el fijo. En 60 días (26/12), en Marketing llegó el 47 % de estos y el 82 % del resto; en
++ * Coberturas, 51 % y 72 %. Recibe el teléfono ya normalizado (549 + 10 cifras). Pura.
++ */
++export function pareceFijo(telefono: string | null | undefined): boolean {
++  const nacional = /^549(\d{10})$/.exec((telefono ?? "").replace(/\D/g, ""))?.[1];
++  if (!nacional) return false;
++  const area = nacional.startsWith("11") ? 2 : AREAS_DE_TRES.has(nacional.slice(0, 3)) ? 3 : 4;
++  return nacional[area] === "4";
++}
+diff --git a/tests/integracion/campanas-base-archivada.int.test.ts b/tests/integracion/campanas-base-archivada.int.test.ts
+index cfe411b3..3f31380c 100644
+--- a/tests/integracion/campanas-base-archivada.int.test.ts
++++ b/tests/integracion/campanas-base-archivada.int.test.ts
+@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
+ import { randomUUID } from "node:crypto";
+ import { RedSimulada, SIN_PAUSA, canalId, crearContacto, db, esperarApi, fijarPausa, pedido, prepararSesionDePrueba } from "./soporte/entorno";
+ import { AGENCIA, crearCampana } from "./soporte/campanas";
+-import { baseContacts, SeleccionInvalida } from "@/lib/campaign-recipients";
++import { attachRecipients, baseContacts, planRecipients, SeleccionInvalida } from "@/lib/campaign-recipients";
+ import { ejecutarBase } from "@/lib/marketing/ejecutar-base";
+ import { POST as crear } from "@/app/api/campaigns/route";
+ import { POST as planear } from "@/app/api/campaigns/plan/route";
+@@ -84,3 +84,21 @@ test("si no se puede leer la base, no se toma como activa", async (t) => {
+   );
+   await assert.rejects(baseContacts(randomUUID()), (e: Error) => !(e instanceof SeleccionInvalida));
+ });
++
++// 26/12: a los teléfonos que parecen fijos casi siempre no les llega. Van al final, salvo en Jurídico, donde manda la gravedad.
++test("al armar la cola, los que parecen fijos quedan al final; en Jurídico no cambia nada", async () => {
++  for (const area of ["agencia_0km", "civil"]) {
++    const { campaignId: id } = await crearCampana(`fijos ${area}`, 0);
++    const personas = [];
++    for (const primera of ["4", "5", "4", "6"]) {
++      const c = await crearContacto(area === "agencia_0km" ? { area, rubroId: AGENCIA } : { area });
++      const telefono = `549341${primera}${String(Math.floor(Math.random() * 1e6)).padStart(6, "0")}`;
++      assert.equal((await db().from("contacts").update({ phone: telefono }).eq("id", c.id)).error, null);
++      personas.push(c.id);
++    }
++    await attachRecipients(id, await planRecipients(personas, { campaignId: id, priority: new Map(personas.map((p) => [p, 1])) }));
++    const { data } = await db().from("campaign_contacts").select("contact_id, priority").eq("campaign_id", id);
++    const prioridad = new Map((data ?? []).map((f: any) => [f.contact_id, f.priority]));
++    assert.deepEqual(personas.map((p) => prioridad.get(p)), area === "civil" ? [1, 1, 1, 1] : [9, 1, 9, 1], area);
++  }
++});
+diff --git a/tests/unitarias/parece-fijo-2612.test.ts b/tests/unitarias/parece-fijo-2612.test.ts
+new file mode 100644
+index 00000000..71714118
+--- /dev/null
++++ b/tests/unitarias/parece-fijo-2612.test.ts
+@@ -0,0 +1,14 @@
++/** 26/12: los teléfonos que parecen fijos van al final de la cola. Números inventados. */
++import test from "node:test";
++import assert from "node:assert/strict";
++import { pareceFijo } from "@/lib/phone";
++
++test("mira la primera cifra después del código de área, tenga dos, tres o cuatro", () => {
++  for (const t of ["5491140000000", "5493414000000", "5492944400000", "5492901400000", "+54 9 341 400-0000"]) assert.equal(pareceFijo(t), true, t);
++  // Con la cifra 4 en el código de área y no en el número propio.
++  for (const t of ["5491150000000", "5493415000000", "5492495000000", "5492901500000", "5492954600000"]) assert.equal(pareceFijo(t), false, t);
++});
++
++test("lo que no es un número argentino completo no se toma por fijo", () => {
++  for (const t of [null, undefined, "", "4000000", "59894000000", "549114000000"]) assert.equal(pareceFijo(t), false, String(t));
++});
+-- 
+2.43.0
+
+From 283c13b6e492348df0fd93a01ca2cc0278d345d8 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 12:34:59 +0000
+Subject: [PATCH] =?UTF-8?q?Campa=C3=B1as:=20la=20lista=20dice=20cu=C3=A1nd?=
+ =?UTF-8?q?o=20una=20campa=C3=B1a=20en=20curso=20no=20puede=20enviar=20por?=
+ =?UTF-8?q?que=20su=20l=C3=ADnea=20est=C3=A1=20apagada?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Decía «Enviando, con el ritmo configurado». Había dos de Jurídico con 565 personas esperando así.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ .../campanas/campanas-list-view.tsx           | 30 +++++++++++--------
+ src/lib/campanas/en-curso-sin-linea.ts        | 21 +++++++++++++
+ .../unitarias/en-curso-sin-linea-2612.test.ts | 20 +++++++++++++
+ 3 files changed, 58 insertions(+), 13 deletions(-)
+ create mode 100644 src/lib/campanas/en-curso-sin-linea.ts
+ create mode 100644 tests/unitarias/en-curso-sin-linea-2612.test.ts
+
+diff --git a/src/components/campanas/campanas-list-view.tsx b/src/components/campanas/campanas-list-view.tsx
+index fd7d73c6..bca471aa 100644
+--- a/src/components/campanas/campanas-list-view.tsx
++++ b/src/components/campanas/campanas-list-view.tsx
+@@ -15,6 +15,7 @@ import { textoDeAntes } from "@/lib/cifras/edad";
+ import { agendadosPorCampana } from "@/lib/campanas/agendados";
+ import { turnoDeCifras } from "@/lib/cifras/turnos";
+ import { CAMPAIGN_STATUS_LABEL } from "@/lib/campaign-status";
++import { enCursoSinLinea } from "@/lib/campanas/en-curso-sin-linea";
+ import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
+ import { opcionesWasender } from "@/lib/wasender/campanas";
+ import { cantidad, motivoPausaLegible } from "@/lib/textos/pantalla";
+@@ -78,7 +79,7 @@ function porcentajeEntero(n: number, d: number): number {
+  * Tarjeta de una campaña (22/11): estado en pastilla, dos anillos chicos (enviados y respuestas) y el
+  * botón «Dejar lista» en las que están preparándose. «Dejar lista» solo abre el detalle: nada se lanza desde acá.
+  */
+-export function TarjetaCampana({ c, f, m, basePath, rubro, texto, volver }: { c: any; f: any; m: any; basePath: string; rubro: SlugPerfil; texto: string; volver?: string }) {
++export function TarjetaCampana({ c, f, m, basePath, rubro, texto, volver, trabada }: { c: any; f: any; m: any; basePath: string; rubro: SlugPerfil; texto: string; volver?: string; trabada?: string | null }) {
+   // 25/12: al volver del detalle se conserva el filtro de la lista.
+   const detalle = (resto = "") => conVolver(`${basePath}/${c.id}${resto}`, volver);
+   const enviados = m?.enviados ?? f?.enviados ?? 0;
+@@ -98,7 +99,7 @@ export function TarjetaCampana({ c, f, m, basePath, rubro, texto, volver }: { c:
+         </h3>
+         <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+           <Pastilla>{c.proveedor === "wasender" ? "Wasender" : "Meta"}</Pastilla>
+-          <Pastilla estado={ESTADO_PASTILLA[c.status] ?? "neutro"}>{CAMPAIGN_STATUS_LABEL[c.status] ?? c.status}</Pastilla>
++          <Pastilla estado={trabada ? "atencion" : ESTADO_PASTILLA[c.status] ?? "neutro"}>{trabada ? "Sin línea activa" : CAMPAIGN_STATUS_LABEL[c.status] ?? c.status}</Pastilla>
+         </span>
+       </div>
+       {sinLeer ? (
+@@ -137,8 +138,8 @@ export function TarjetaCampana({ c, f, m, basePath, rubro, texto, volver }: { c:
+       </div>
+       )}
+       {deAntes ? <p className="cc-camp__linea">{deAntes}: la base está tardando en dar las de ahora.</p> : null}
+-      <p className={`cc-camp__linea${c.status === "pausada" && c.pause_reason ? " cc-camp__linea--aviso" : ""}`}>
+-        {texto}
++      <p className={`cc-camp__linea${trabada || (c.status === "pausada" && c.pause_reason) ? " cc-camp__linea--aviso" : ""}`}>
++        {trabada ?? texto}
+         {m?.fallidos ? (
+           <>
+             {" · "}
+@@ -193,7 +194,7 @@ export async function CampanasListView({
+   if (metodo !== "todas") filtros.set("metodo", metodo);
+   const volver = `${basePath}${filtros.size ? `?${filtros}` : ""}`;
+   const supabase = createClient();
+-  const [{ data: campaigns, error }, { data: channels }, { data: campaignLines }, { data: basesCargadas }, { data: rolesPerfil }] = await Promise.all([
++  const [{ data: campaigns, error }, { data: channels }, { data: lineasDelPerfil }, { data: basesCargadas }, { data: rolesPerfil }] = await Promise.all([
+     supabase
+       .from("campaigns")
+       .select("*")
+@@ -203,10 +204,8 @@ export async function CampanasListView({
+     supabase.from("channels").select("id, label").eq("area", channelArea).eq("type", "whatsapp"),
+     supabase
+       .from("profile_lines")
+-      .select("id, label")
++      .select("id, label, active, use_for_campaigns")
+       .eq("rubro_id", rubroId)
+-      .eq("active", true)
+-      .eq("use_for_campaigns", true)
+       .order("created_at"),
+     // 24/10: al preparar la campaña se elige una base ya cargada y el rol del bot.
+     // 25/12 (B1): una base a medias o que se está importando no se ofrece.
+@@ -229,12 +228,16 @@ export async function CampanasListView({
+   const funnels = new Map(
+     await Promise.all(ids.map(async (id) => [id, metricas.get(id) ? (agendados ? { agendados: agendados.get(id) ?? 0 } : null) : await conTope(turnoDeCifras(() => embudoEnMemoria(id)), TOPE_RESPALDO_MS, null)] as const))
+   );
+-  const cuenta = (estado: string) => (campaigns ?? []).filter((c: any) => c.status === estado).length;
++  const campaignLines = (lineasDelPerfil ?? []).filter((l) => l.active && l.use_for_campaigns);
++  const trabadas = new Map((campaigns ?? []).map((c: any) => [c.id as string, enCursoSinLinea(c, lineasDelPerfil)] as const));
++  const deEstado = (estado: string) => (campaigns ?? []).filter((c: any) => c.status === estado && !trabadas.get(c.id));
++  const cuenta = (estado: string) => deEstado(estado).length;
++  const sinLinea = (campaigns ?? []).filter((c: any) => trabadas.get(c.id));
+   const enCurso = cuenta("en_curso");
+   const rubroPerfil = perfilDe(basePath);
+   if (!rubroPerfil) notFound();
+   // La campaña que se muestra en el anillo grande: la que está enviando; si no, la última con envíos.
+-  const principal: any = (campaigns ?? []).find((c: any) => c.status === "en_curso") ?? (campaigns ?? []).find((c: any) => (metricas.get(c.id)?.enviados ?? 0) > 0) ?? null;
++  const principal: any = deEstado("en_curso")[0] ?? (campaigns ?? []).find((c: any) => (metricas.get(c.id)?.enviados ?? 0) > 0) ?? null;
+   const sinCifras = ids.some((id) => !metricas.get(id));
+   const mp = principal ? metricas.get(principal.id) : null;
+   const tasaPrincipal = mp ? porcentajeEntero(mp.personas_responden, mp.enviados) : 0;
+@@ -291,11 +294,12 @@ export async function CampanasListView({
+                   <span style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+                     {([
+                       ["en_curso", enCurso ? "ok" : "neutro", `${enCurso} enviando ahora`],
++                      ["sin_linea", "atencion", `${sinLinea.length} sin línea activa`],
+                       ["borrador", "info", cantidad(cuenta("borrador"), "preparada")],
+                       ["pausada", "atencion", cantidad(cuenta("pausada"), "pausada")],
+                     ] as const).map(([estado, tono, texto]) => {
+-                      const deEste = (campaigns ?? []).filter((c: any) => c.status === estado);
+-                      if (deEste.length === 0 && estado === "pausada") return null;
++                      const deEste = estado === "sin_linea" ? sinLinea : deEstado(estado);
++                      if (deEste.length === 0 && (estado === "pausada" || estado === "sin_linea")) return null;
+                       const href = deEste.length === 1 ? conVolver(`${basePath}/${deEste[0].id}`, volver) : "#lista-campanas";
+                       return deEste.length === 0 ? (
+                         <Pastilla key={estado} estado={tono}>{texto}</Pastilla>
+@@ -375,7 +379,7 @@ export async function CampanasListView({
+ 
+       {(() => {
+         const visibles = (campaigns ?? []).filter((c: any) => metodo === "todas" || (metodo === "wasender") === (c.proveedor === "wasender"));
+-        const tarjeta = (c: any) => <TarjetaCampana key={c.id} c={c} f={funnels.get(c.id)} m={metricas.get(c.id)} basePath={basePath} volver={volver} rubro={rubroPerfil} texto={queHace(c, metricas.get(c.id) ? metricas.get(c.id)!.pendientes + (metricas.get(c.id)!.a_revisar ?? 0) : null)} />;
++        const tarjeta = (c: any) => <TarjetaCampana key={c.id} c={c} f={funnels.get(c.id)} m={metricas.get(c.id)} trabada={trabadas.get(c.id)} basePath={basePath} volver={volver} rubro={rubroPerfil} texto={queHace(c, metricas.get(c.id) ? metricas.get(c.id)!.pendientes + (metricas.get(c.id)!.a_revisar ?? 0) : null)} />;
+         return (
+           <>
+             <ul id="lista-campanas" className="cc-camp scroll-mt-24" aria-label="Campañas">
+diff --git a/src/lib/campanas/en-curso-sin-linea.ts b/src/lib/campanas/en-curso-sin-linea.ts
+new file mode 100644
+index 00000000..35259288
+--- /dev/null
++++ b/src/lib/campanas/en-curso-sin-linea.ts
+@@ -0,0 +1,21 @@
++/**
++ * 26/12: una campaña «en curso» con la línea apagada no manda nada, y la lista decía «Enviando». Había dos de Jurídico con
++ * 565 personas esperando así. Devuelve qué decir, o null si no aplica o no se pudieron leer las líneas. Pura.
++ */
++export interface LineaDeLista {
++  id: string;
++  label: string;
++  active: boolean | null;
++}
++
++export function enCursoSinLinea(
++  campana: { status: string; proveedor?: string | null; line_id?: string | null },
++  lineas: readonly LineaDeLista[] | null | undefined
++): string | null {
++  // Las líneas por QR tienen su propio aviso.
++  if (campana.status !== "en_curso" || campana.proveedor === "wasender" || !lineas) return null;
++  if (!campana.line_id) return "En curso, pero no sale nada: no tiene una línea asignada. Abrila y elegí una.";
++  const linea = lineas.find((l) => l.id === campana.line_id);
++  if (!linea || linea.active) return null;
++  return `En curso, pero no sale nada: su línea «${linea.label}» está apagada. Abrila y asignale la que está activa, o pausala.`;
++}
+diff --git a/tests/unitarias/en-curso-sin-linea-2612.test.ts b/tests/unitarias/en-curso-sin-linea-2612.test.ts
+new file mode 100644
+index 00000000..e2c3b01a
+--- /dev/null
++++ b/tests/unitarias/en-curso-sin-linea-2612.test.ts
+@@ -0,0 +1,20 @@
++/** 26/12: la lista de campañas no puede decir «Enviando» si la línea está apagada. Datos inventados. */
++import test from "node:test";
++import assert from "node:assert/strict";
++import { enCursoSinLinea } from "@/lib/campanas/en-curso-sin-linea";
++
++const lineas = [{ id: "vieja", label: "Línea vieja", active: false }, { id: "nueva", label: "Línea nueva", active: true }];
++const c = (extra: Record<string, unknown> = {}) => ({ status: "en_curso", proveedor: "meta", line_id: "vieja", ...extra });
++
++test("en curso con la línea apagada o sin línea: lo dice, con el nombre y qué hacer", () => {
++  assert.match(enCursoSinLinea(c(), lineas)!, /no sale nada: su línea «Línea vieja» está apagada/);
++  assert.match(enCursoSinLinea(c({ line_id: null }), lineas)!, /no tiene una línea asignada/);
++});
++
++test("no aplica: línea activa, otro estado, por QR o sin poder leer las líneas", () => {
++  assert.equal(enCursoSinLinea(c({ line_id: "nueva" }), lineas), null);
++  assert.equal(enCursoSinLinea(c({ status: "pausada" }), lineas), null);
++  assert.equal(enCursoSinLinea(c({ proveedor: "wasender" }), lineas), null);
++  assert.equal(enCursoSinLinea(c(), null), null);
++  assert.equal(enCursoSinLinea(c({ line_id: "de otro perfil" }), lineas), null);
++});
+-- 
+2.43.0
+

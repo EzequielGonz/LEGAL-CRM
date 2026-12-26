@@ -13,7 +13,7 @@ const { BASE, DB, VISTAS, cerrarNavegador, navegador, soltarFrenoDelPin } = requ
 const { resumir, marcarConocidas } = require("./veredicto.cjs");
 
 // En este orden: primero lo que solo mira y compara cifras; al final, el registro de salidas.
-const RECORRIDOS = ["pin", "cifras", "diseno", "bandeja", "perfiles", "doble-clic", "salidas"];
+const RECORRIDOS = ["pin", "cifras", "diseno", "bandeja", "perfiles", "doble-clic", "presupuesto", "salidas"];
 
 (async () => {
   const args = process.argv.slice(2);

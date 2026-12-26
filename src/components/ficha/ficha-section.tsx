@@ -14,7 +14,8 @@ import { ReviewAction } from "@/components/revision/review-action";
 import { AdjuntosLista } from "@/components/adjuntos/adjuntos-lista";
 import { ResultadoPosteriorForm } from "@/components/ficha/resultado-posterior-form";
 import { FUENTE_LABEL, esFuente } from "@/lib/fuente";
-import { estadoCorto, siguientePasoFicha } from "@/lib/inicio";
+import { SIN_PRESUPUESTO_SOLO } from "@/lib/ai-agent/espera";
+import { estadoCorto, quedoSoloElPresupuesto, siguientePasoFicha } from "@/lib/inicio";
 import { atencionVisible } from "@/lib/definiciones/estado-chat";
 import { fuenteDe, origenEnPalabras } from "@/lib/resultados";
 import { cuandoCorto, enlaceConversacion } from "@/lib/cartera";
@@ -136,13 +137,17 @@ export async function FichaSection({
   // 12/11: estado real del chat, para que el «siguiente paso» no diga que no hay nada que hacer
   // cuando la persona escribió y la IA está apagada en esa conversación.
   const convId = (opp as any)?.conversation_id as string | null | undefined;
-  const [{ data: conv }, { data: ultimoMsj }, { data: ultimoEntranteMsj }] = convId
+  const [{ data: conv }, { data: ultimoMsj }, { data: ultimoEntranteMsj }, { data: presupuestoSolo }] = convId
     ? await Promise.all([
         supabase.from("conversations").select("ai_enabled, channels(type)").eq("id", convId).maybeSingle(),
-        supabase.from("messages").select("direction").eq("conversation_id", convId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+        // 26/12: un presupuesto que salió solo no contesta: se mira lo último de verdad y, aparte, si salió después.
+        supabase.from("messages").select("direction, created_at").eq("conversation_id", convId).is(SIN_PRESUPUESTO_SOLO, null).order("created_at", { ascending: false }).limit(1).maybeSingle(),
         supabase.from("messages").select("created_at, metadata").eq("conversation_id", convId).eq("direction", "entrante").order("created_at", { ascending: false }).limit(1).maybeSingle(),
+        contact.area === "marketing"
+          ? supabase.from("messages").select("created_at").eq("conversation_id", convId).eq(SIN_PRESUPUESTO_SOLO, "true").order("created_at", { ascending: false }).limit(1).maybeSingle()
+          : Promise.resolve({ data: null }),
       ])
-    : [{ data: null }, { data: null }, { data: null }];
+    : [{ data: null }, { data: null }, { data: null }, { data: null }];
   // 05/12 (plan 27/11, A8): ventana de 24 h de Meta. Cerrada → «Qué sigue» propone reabrir con plantilla, no «respondé».
   const canalChat = ((conv as any)?.channels?.type as string | undefined) ?? null;
   const entranteEn = (ultimoEntranteMsj as any)?.created_at ? new Date((ultimoEntranteMsj as any).created_at) : null;
@@ -172,6 +177,7 @@ export async function FichaSection({
       ? {
           chatTomado: conv ? (conv as any).ai_enabled === false : false,
           esperaRespuesta: (ultimoMsj as any)?.direction === "entrante",
+          soloPresupuesto: quedoSoloElPresupuesto(ultimoMsj as any, (presupuestoSolo as any)?.created_at ?? null, ahoraFicha),
           ventanaCerrada,
           capture_state: opp.capture_state,
           attention_state: opp.attention_state,

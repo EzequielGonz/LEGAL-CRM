@@ -17,8 +17,9 @@
 | Dos mensajes seguidos mientras salía el documento podían recibir dos respuestas | Contesta uno solo, que lee los dos |
 | Si el modelo fallaba después del documento, el rescate no veía la pregunta | La rescata, sin repetir el documento |
 | «Esperan respuesta», el formulario web y los retenidos tomaban ese documento por una respuesta del equipo | Solo cuenta lo que escribe el equipo |
+| Con las respuestas en pausa o fuera de horario salía el documento y la pregunta no figuraba en ninguna lista | A los 10 minutos queda en Prioritarios: «Solo salió el presupuesto» |
 
-Pruebas: `tests/integracion/presupuesto-y-pregunta.int.test.ts` (19 casos; 12 fallan con el código publicado). Integración 504 de 504, unitarias 5.266 bien y 0 mal. Meta y el modelo, simulados.
+Pruebas: `tests/integracion/presupuesto-y-pregunta.int.test.ts` (20 casos). Integración 505 de 505, unitarias 5.271 bien y 0 mal. Meta y el modelo, simulados.
 
 ## Pruebas de la etapa publicada
 
@@ -57,6 +58,8 @@ Para repetir los 25 casos: `tests/laboratorio/LEEME.md`.
 - La esfera de Jarvis puede tapar un «Derivar» en el celular: se destapa deslizando.
 - Si se apaga el asistente de WhatsApp porque Instagram está tomado, al devolver Instagram no vuelve solo: se enciende a mano.
 - Si la persona escribe justo mientras se le devuelve el chat al asistente, puede tardar hasta 2 minutos en contestarle.
+- Ese caso, y el del chat que atendés vos, están en Prioritarios pero no suman a «Esperan respuesta»: esa cifra sale de una marca que pone la base (`ultima_palabra`) y corregirla pide una migración.
+- Si el chat está en pausa simple y la persona escribe otra vez mientras sale el presupuesto, el asistente no se enciende solo: queda en Prioritarios.
 
 ## Le toca a otros
 

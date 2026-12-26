@@ -23,7 +23,7 @@ let turnos = 0;
 const turno = () => `44444444-4444-4444-8444-${String(++turnos).padStart(12, "0")}`;
 const pedido = (p: Partial<PedidoLectura> = {}): PedidoLectura => ({ perfil: "juridico", conversationId: CHAT, turnoId: turno(), tarea: "leer", ...p });
 
-type Fila = { id: string; direction: string; body: string | null; audio_texto?: string | null; audio_texto_estado?: string | null; delivery_status?: string | null };
+type Fila = { id: string; direction: string; body: string | null; audio_texto?: string | null; audio_texto_estado?: string | null; delivery_status?: string | null; al_escribir?: string | null };
 /** De la más nueva a la más vieja, como las pide el servidor. */
 const CHARLA: Fila[] = [
   { id: "m3", direction: "entrante", body: "Sí, llámenme mañana a la tarde. Mi número es 11 5555-0000" },
@@ -356,4 +356,10 @@ test("la lente cuenta su estado y las citas van entre «»", () => {
   const ficha = tarjeta({ enHilo: false });
   assert.match(ficha, /«llámenme mañana»/);
   assert.doesNotMatch(ficha, /<q>/);
+});
+
+test("un presupuesto que salió solo no cuenta como respuesta: sigue tocando responder", async () => {
+  const filas = (al_escribir: string | null): Fila[] => [{ id: "m2", direction: "saliente", body: "[Documento]", al_escribir }, { id: "m1", direction: "entrante", body: "¿Hacen páginas para una heladería?" }];
+  assert.ok((await leer({ filas: filas("true") })).l.pasos.includes("responder"));
+  assert.ok((await leer({ filas: filas(null) })).l.pasos.includes("esperar"));
 });

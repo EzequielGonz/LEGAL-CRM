@@ -1,5 +1,5 @@
 // El relieve no puede devolver un valor inválido en el borde de la pantalla: dejaba rayas blancas.
-{const k='bumpmap_pars_fragment',v='return normalize( abs( fDet ) * surf_norm - vGrad );';if(!T.ShaderChunk[k].includes(v))console.warn('relieve sin corregir');
+{const k='bumpmap_pars_fragment',v='return normalize( abs( fDet ) * surf_norm - vGrad );';if(!T.ShaderChunk[k].includes(v)&&!T.ShaderChunk[k].includes('inversesqrt(lr)'))console.warn('relieve sin corregir');
 T.ShaderChunk[k]=T.ShaderChunk[k].replace(v,'vec3 nr=abs(fDet)*surf_norm-vGrad;float lr=dot(nr,nr);return lr>1e-24&&lr<1e24?nr*inversesqrt(lr):surf_norm;')}
 'use strict'
 const $=id=>document.getElementById(id),PI=Math.PI, tau=PI*2, sin=Math.sin,cos=Math.cos,V=(x,y,z)=>new T.Vector3(x,y,z)

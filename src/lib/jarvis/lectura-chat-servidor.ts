@@ -80,6 +80,8 @@ interface FilaMensaje {
   audio_texto: string | null;
   audio_texto_estado: string | null;
   delivery_status: string | null;
+  /** «true»: el presupuesto que salió solo. */
+  al_escribir?: string | null;
 }
 
 /** «[Audio]», «[Imagen]»: el renglón que se guarda cuando no hay texto. */
@@ -111,12 +113,13 @@ async function leer(p: PedidoLectura, d: DepsLectura): Promise<ResultadoLectura>
     // La misma que muestra la ficha: la más nueva del contacto.
     s.from("opportunities").select("id, capture_state, derivation_state").eq("contact_id", chat.contact_id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     // Más de 30, porque las fotos y los audios sin transcribir se saltean.
-    s.from("messages").select("id, direction, body, created_at, audio_texto, audio_texto_estado, delivery_status").eq("conversation_id", p.conversationId).is("duplicate_of", null).order("created_at", { ascending: false }).limit(MENSAJES * 2),
+    s.from("messages").select("id, direction, body, created_at, audio_texto, audio_texto_estado, delivery_status, al_escribir:metadata->>presupuesto_al_escribir").eq("conversation_id", p.conversationId).is("duplicate_of", null).order("created_at", { ascending: false }).limit(MENSAJES * 2),
   ]);
   const opp = exigir(oportunidad, "jarvis chat: oportunidad") as { id: string; capture_state: string | null; derivation_state: string | null } | null;
   // Lo nuestro que no salió no le llegó a nadie.
   const llegaron = ((exigir(filas, "jarvis chat: mensajes") ?? []) as FilaMensaje[]).filter((m) => m.delivery_status !== "fallido");
-  const ultimo = llegaron[0];
+  // Un presupuesto que salió solo no contesta (como en la ficha): si después de escribir solo salió eso, sigue esperando.
+  const ultimo = llegaron.find((m) => m.al_escribir !== "true");
   const mensajes: MensajeLeible[] = llegaron
     .flatMap((m): MensajeLeible[] => {
       const texto = textoDe(m);
