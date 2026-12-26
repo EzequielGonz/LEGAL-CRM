@@ -123,3 +123,18 @@ test("la semana de Hoy: si una cifra vence, muestra las otras y no vuelve a pedi
   assert.equal(c.captados, 3);
   assert.equal(pedidos.length, 5);
 });
+
+test("una copia vencida de la caché no se retiene otro minuto en la memoria", async (t) => {
+  callar(t);
+  const { getProfileMetrics } = await import("@/lib/metrics");
+  let reloj = Date.now();
+  t.mock.method(Date, "now", () => reloj);
+  const con = (hechaHace: number, oportunidades: number) => ({ oportunidades, atencion: { requiere_humano: 0 }, calculado_en: new Date(reloj - hechaHace).toISOString() });
+  fetchFalso(t, [
+    { tabla: "rpc/profile_metrics", filas: con(120_000, 61), veces: 1 },
+    { tabla: "rpc/profile_metrics", filas: con(-6_000, 4) },
+  ]);
+  assert.equal((await getProfileMetrics("rubro-vencido"))?.oportunidades, 61);
+  reloj += 6_000;
+  assert.equal((await getProfileMetrics("rubro-vencido"))?.oportunidades, 4, "a los pocos segundos ya es la nueva");
+});

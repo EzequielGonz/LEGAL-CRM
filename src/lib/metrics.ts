@@ -93,7 +93,7 @@ export const ETIQUETA_METRICAS = "profile-metrics";
 const enCamino = crearEnCamino<ProfileMetrics>();
 const leerCompartida = (rubroId: string) => enCamino(rubroId, () => leerProfileMetrics(rubroId));
 const metricasEnCache = unstable_cache(leerCompartida, ["profile-metrics-60"], { revalidate: SEGUNDOS_MEMORIA_METRICAS, tags: [ETIQUETA_METRICAS] });
-const memoriaMetricas = crearMemoriaCorta<ProfileMetrics>(SEGUNDOS_MEMORIA_METRICAS * 1000, Date.now, { deCifras: true });
+const memoriaMetricas = crearMemoriaCorta<ProfileMetrics>(SEGUNDOS_MEMORIA_METRICAS * 1000, () => Date.now(), { deCifras: true });
 
 async function leerConCache(rubroId: string): Promise<ProfileMetrics> {
   try {
@@ -109,7 +109,10 @@ async function leerConCache(rubroId: string): Promise<ProfileMetrics> {
 /** `alFallar` recibe la causa, para que quien mide anote el código (57014 = venció la consulta). */
 export async function getProfileMetrics(rubroId: string, alFallar?: (causa: unknown) => void): Promise<ProfileMetrics | null> {
   try {
-    return await memoriaMetricas.leer(rubroId, () => leerConCache(rubroId));
+    const m = await memoriaMetricas.leer(rubroId, () => leerConCache(rubroId));
+    // 26/12: la caché puede dar la copia vencida mientras trae la nueva; esa copia no se retiene otro minuto acá.
+    if (Date.now() - Date.parse(m.calculado_en) > SEGUNDOS_MEMORIA_METRICAS * 1000) memoriaMetricas.acortar(rubroId, 5_000);
+    return m;
   } catch (e) {
     alFallar?.(e);
     return null;
