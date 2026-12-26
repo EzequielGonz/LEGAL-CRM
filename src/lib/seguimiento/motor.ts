@@ -16,7 +16,8 @@ import { buildBodyParameters, previewBody } from "@/lib/plantillas/catalogo";
 import { sendWhatsAppTemplate } from "@/lib/whatsapp/client";
 import { classifySendFailure, failureNote, resultadoFallaSeguimiento } from "@/lib/envios/errores";
 import { setOpportunityState, logOpportunityEvent } from "@/lib/opportunities";
-import { getProfile, getLine, getProfileLines, type ProfileLine } from "@/lib/profiles";
+import { getProfile } from "@/lib/profiles";
+import { lineaDeEnvio, pasarChatALinea } from "@/lib/linea-de-envio";
 import type { Area } from "@/lib/supabase/database.types";
 import { salidaDeConversacion } from "@/lib/wasender/proveedor";
 import { enviarPorWasender } from "@/lib/wasender/envio";
@@ -342,49 +343,6 @@ async function release(
   return false;
 }
 
-type LineCheck = { ok: true; line: ProfileLine } | { ok: false; reason: string };
-
-/**
- * Línea por la que sale el seguimiento. Tiene que ser del perfil de la tarea y
- * del área de la conversación. Si la conversación ya tiene línea, se usa esa o
- * ninguna: nunca se cambia a otro número. Solo una conversación sin línea
- * registrada (anterior a las líneas por perfil) toma la única línea activa del
- * perfil para esa área.
- */
-async function resolveLine(
-  conversation: { line_id: string | null; area: Area; contact_id: string },
-  task: { rubro_id: string; contact_id: string }
-): Promise<LineCheck> {
-  if (conversation.contact_id !== task.contact_id) {
-    return { ok: false, reason: "La conversación no corresponde al contacto de la tarea: no se envía hasta revisarlo." };
-  }
-  if (conversation.line_id) {
-    const line = await getLine(conversation.line_id);
-    if (!line) return { ok: false, reason: "La línea registrada en la conversación ya no existe: no se envía." };
-    if (line.rubro_id !== task.rubro_id) {
-      return {
-        ok: false,
-        reason: `La conversación está asociada a una línea de otro perfil («${line.label}»): no se envía hasta corregir la asociación.`,
-      };
-    }
-    if (line.area !== conversation.area) {
-      return { ok: false, reason: `La línea de la conversación («${line.label}») es de otra área: no se envía hasta corregir la asociación.` };
-    }
-    if (!line.active) {
-      return { ok: false, reason: `La línea de la conversación («${line.label}») está desactivada: no se cambia de número y el seguimiento queda pendiente.` };
-    }
-    return { ok: true, line };
-  }
-  const options = (await getProfileLines(task.rubro_id, true)).filter((l) => l.area === conversation.area && l.answers_with_agent);
-  if (options.length === 0) {
-    return { ok: false, reason: "Falta una línea activa del perfil para esta conversación: el seguimiento queda pendiente." };
-  }
-  if (options.length > 1) {
-    return { ok: false, reason: "Hay más de una línea posible para esta conversación: asignale su línea antes de seguir." };
-  }
-  return { ok: true, line: options[0] };
-}
-
 /** Deja asentado por qué una tarea quedó pendiente (una sola vez por motivo). */
 async function markPending(supabase: Db, task: any, reason: string, fields: Record<string, unknown> = {}) {
   await updateTask(supabase, task.id, { status: "pendiente", status_reason: reason, ...fields });
@@ -515,6 +473,19 @@ async function pasarCompuerta(supabase: Db, task: any, token: string): Promise<E
   }
 
   return null;
+}
+
+/** El chat queda en la línea por la que sale. Si no se pudo guardar, la tarea vuelve a pendiente sin gastar el intento. */
+async function pasarALineaDeSalida(supabase: Db, task: any, token: string, chat: Parameters<typeof pasarChatALinea>[0], lineaId: string): Promise<ExecResult | null> {
+  try {
+    await pasarChatALinea(chat, lineaId, supabase);
+    return null;
+  } catch (err) {
+    if (!esFallaDeBase(err)) throw err;
+    const motivo = `No se pudo pasar el chat a la línea nueva: ${DETALLE_SIN_LEER}.`;
+    await release(supabase, task.id, token, "pendiente", motivo);
+    return { taskId: task.id, action: "pendiente", detail: motivo };
+  }
 }
 
 /**
@@ -853,13 +824,34 @@ async function processTask(supabase: Db, task: any, now: Date, calendar: Contact
     return processTaskWasender(supabase, task, conversation as any, contact, salida.lineaId, timing, clock);
   }
 
-  // La línea se valida antes de elegir plantilla y credenciales.
-  const lineCheck = await resolveLine(conversation as any, task);
-  if (!lineCheck.ok) {
-    await markPending(supabase, task, lineCheck.reason);
-    return { taskId: id, action: "pendiente", detail: lineCheck.reason };
+  // La línea se valida antes de elegir plantilla y credenciales. 25/12, orden del dueño: con la línea del chat apagada
+  // sale por la nueva activa del mismo perfil y área.
+  let destino: Awaited<ReturnType<typeof lineaDeEnvio>>;
+  try {
+    destino =
+      (conversation as any).contact_id !== task.contact_id
+        ? { ok: false, motivo: "La conversación no corresponde al contacto de la tarea: no se envía hasta revisarlo." }
+        : await lineaDeEnvio(conversation as any, supabase, { rubroId: task.rubro_id });
+  } catch (err) {
+    if (!esFallaDeBase(err)) throw err;
+    const motivo = `No se pudo leer la línea del chat: ${DETALLE_SIN_LEER}.`;
+    await markPending(supabase, task, motivo);
+    return { taskId: id, action: "pendiente", detail: motivo };
   }
-  const line = lineCheck.line;
+  // La plantilla se asigna por línea: la conexión de siempre sin línea cargada no alcanza.
+  if (!destino.ok || !destino.line) {
+    const motivo = destino.ok ? "Falta una línea activa del perfil para esta conversación: queda pendiente." : destino.motivo;
+    await markPending(supabase, task, motivo);
+    return { taskId: id, action: "pendiente", detail: motivo };
+  }
+  const line = destino.line;
+  // La compuerta (`followup_gate`) pide la línea del área del chat: un chat de Penal no sale por la de Civil hasta que
+  // se cambie con una migración. Se corta acá, sin reservar el teléfono ni mover el chat.
+  if (line.area !== (conversation as any).area) {
+    const motivo = "Un chat de Penal no puede salir por la línea de Civil hasta cambiar la comprobación de la base: queda pendiente.";
+    await markPending(supabase, task, motivo);
+    return { taskId: id, action: "pendiente", detail: motivo };
+  }
   const aparte = await canalAparte(supabase, conversation, line.area, "meta");
   if (aparte && !aparte.ok) {
     // Corre su hora: una pendiente que no se destraba sola no puede quedar tapando al resto.
@@ -1012,8 +1004,12 @@ async function processTask(supabase: Db, task: any, now: Date, calendar: Contact
     }
   }
 
-  // Teléfono reservado y compuerta en la base inmediatamente antes de enviar.
-  const frenada = (await reservarTelefono(supabase, task, token, clock)) ?? (await pasarCompuerta(supabase, task, token));
+  // Teléfono reservado y compuerta en la base inmediatamente antes de enviar. La compuerta exige que el chat ya esté en
+  // la línea por la que sale.
+  const frenada =
+    (await reservarTelefono(supabase, task, token, clock)) ??
+    (await pasarALineaDeSalida(supabase, task, token, conversation as any, line.id)) ??
+    (await pasarCompuerta(supabase, task, token));
   if (frenada) return frenada;
   // Revisión 15/11: tope único de 3 automáticos sin respuesta por persona.
   try {

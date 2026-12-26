@@ -25,6 +25,7 @@ import { insertMessageRow } from "@/lib/messaging";
 import { contactBlockReason, detencionSinVerificar, manualContactCheck } from "@/lib/detention";
 import { getLeadByContact, logMarketingEvent } from "./leads";
 import { anotar, esFallaDeBase, exigir, FallaDeBase, type ErrorBase } from "@/lib/base/resultado";
+import { claveDeEnvio } from "@/lib/linea-de-envio";
 import { salidaDeConversacion, type Salida } from "@/lib/wasender/proveedor";
 import { enviarPorWasender } from "@/lib/wasender/envio";
 import { notifyMarketingHandoff } from "@/lib/notify-marketing";
@@ -458,7 +459,14 @@ async function enviarDocumento(budget: any, conv: any, quien: "sistema" | "equip
   const { data: firmado, error } = await s.storage.from(BUCKET_PRESUPUESTOS).createSignedUrl(budget.archivo_path, 3600);
   if (error || !firmado?.signedUrl) throw new PresupuestoError("No se pudo abrir el archivo guardado.", 500);
   const caption = textoEnvioPresupuesto({ nombre: conv.contacts?.full_name, monto: budget.monto != null ? Number(budget.monto) : null, moneda: budget.moneda, plazo: budget.plazo_entrega });
-  const credentialKey = conv.profile_lines?.active ? conv.profile_lines.credential_key : null;
+  // 25/12, orden del dueño: con la línea del chat apagada sale por la nueva activa o no sale.
+  let credentialKey: string | null = null;
+  if (salida.proveedor !== "wasender") {
+    const destino = await claveDeEnvio(conv, s, { conexionDeSiempre: true });
+    if (!destino.ok) throw new PresupuestoError(destino.motivo, 409);
+    await destino.pasar();
+    credentialKey = destino.clave;
+  }
   const reservaAt = await reservarEnvio(s, budget);
   let r: Awaited<ReturnType<typeof enviarArchivo>>;
   try {
@@ -566,7 +574,7 @@ async function conversacionDe(budget: any) {
   const conv = exigir(
     await s
       .from("conversations")
-      .select("id, contact_id, area, line_id, contacts(full_name, phone, qualification_data), profile_lines(credential_key, active)")
+      .select("id, contact_id, area, line_id, contacts(full_name, phone, qualification_data), channels(type), profile_lines(credential_key, active)")
       .eq("id", convId)
       .maybeSingle(),
     "leer la conversación del presupuesto"
@@ -706,7 +714,10 @@ async function despacharPresupuesto(budgetId: string, quien: "sistema" | "equipo
   }
   const nombre = (conv.contacts?.full_name ?? "").split(" ")[0] || "¿cómo estás?";
   const negocio = (conv.contacts?.qualification_data?.rubro_buscado as string) || "tu negocio";
-  const credentialKey = conv.profile_lines?.active ? conv.profile_lines.credential_key : null;
+  const destino = await claveDeEnvio(conv, s, { conexionDeSiempre: true });
+  if (!destino.ok) return { estado: "listo", detalle: `El archivo quedó listo pero no se mandó nada. ${destino.motivo}` };
+  await destino.pasar();
+  const credentialKey = destino.clave;
   const r: any = await sendWhatsAppTemplate("marketing", conv.contacts?.phone, (tpl as any).name, (tpl as any).language, [nombre, negocio], { credentialKey });
   await insertMessageRow(s, {
     conversation_id: conv.id,
@@ -733,7 +744,7 @@ export async function entregarPresupuestoPendiente(conversationId: string): Prom
   const conv = exigir(
     await s
       .from("conversations")
-      .select("id, contact_id, area, line_id, contacts(full_name, phone, qualification_data), profile_lines(credential_key, active)")
+      .select("id, contact_id, area, line_id, contacts(full_name, phone, qualification_data), channels(type), profile_lines(credential_key, active)")
       .eq("id", conversationId)
       .maybeSingle(),
     "leer la conversación del presupuesto pendiente"

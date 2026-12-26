@@ -16,6 +16,7 @@ import { loadContactCalendar } from "@/lib/contacto/calendario";
 import { channelWindow, nextAllowedInstant } from "@/lib/contacto/reglas";
 import { decidirSalidaEmpresa } from "@/lib/contacto/origen";
 import { AutomaticSendBlockedError, bloqueoReintentable, sendOutboundMessage } from "@/lib/messaging";
+import { ESPERA_SIN_LINEA_MS } from "@/lib/linea-de-envio";
 import { logOpportunityEvent } from "@/lib/opportunities";
 import { getProfile, profileIdForArea } from "@/lib/profiles";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
@@ -317,6 +318,11 @@ async function ejecutarTarea(t: any, clock: () => Date): Promise<ResultadoTareaC
     }
     return { taskId: t.id, action: "enviada", detail: t.kind };
   } catch (err) {
+    if (err instanceof AutomaticSendBlockedError && err.reason === "linea_no_disponible") {
+      const despues = new Date(clock().getTime() + ESPERA_SIN_LINEA_MS).toISOString();
+      await cerrar(t.id, token, "programada", err.message, { claim_token: null, scheduled_at: despues });
+      return { taskId: t.id, action: "reprogramada", detail: "sin_linea" };
+    }
     if (bloqueoReintentable(err)) return reintentar(t, token, "si correspondía enviar");
     if (err instanceof AutomaticSendBlockedError) {
       await cerrar(t.id, token, "cancelada", err.reason);

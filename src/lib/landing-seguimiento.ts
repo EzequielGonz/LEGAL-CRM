@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { lineaDeEnvio } from "@/lib/linea-de-envio";
 import { findOrCreateConversation } from "@/lib/contacts";
 import { exigir } from "@/lib/base/resultado";
 import { getAutomationPause } from "@/lib/automation-pause";
@@ -206,11 +207,21 @@ export async function contactarFormulariosDeLanding(ahora = new Date(), limite =
       continue;
     }
 
-    const [{ data: canal }, { data: linea }] = await Promise.all([
+    const [{ data: canal }, { data: activa }] = await Promise.all([
       s.from("channels").select("id").eq("area", c.area).eq("type", "whatsapp").limit(1).maybeSingle(),
       s.from("profile_lines").select("id, credential_key").eq("area", c.area).eq("active", true).order("created_at").limit(1).maybeSingle(),
     ]);
     if (!canal) continue;
+    let linea = activa as { id: string; credential_key: string } | null;
+    // 25/12, orden del dueño: sin línea activa del área (Penal usa la de Civil), sale por la nueva o no sale.
+    if (!linea) {
+      const destino = await lineaDeEnvio({ area: c.area, line_id: null }, s, { conexionDeSiempre: true }).catch(() => null);
+      if (!destino?.ok) {
+        pendientes.push(`Formulario de ${c.area} sin primer mensaje: ${destino ? destino.motivo : "no se pudo comprobar la línea"}`);
+        continue;
+      }
+      linea = destino.line;
+    }
     // 4/12 · auditoría: el mensaje se guarda ANTES de llamar a Meta. Ese registro es la reserva: aunque después
     // falle algo, el próximo latido ya lo ve y no vuelve a mandar la plantilla (antes podía repetirse cada minuto).
     let reservaId: string | null = null;
@@ -234,7 +245,7 @@ export async function contactarFormulariosDeLanding(ahora = new Date(), limite =
         continue;
       }
       const r: any = await sendWhatsAppTemplate(c.area, c.phone, (tpl as any).name, (tpl as any).language, [primerNombre(c.full_name)], {
-        credentialKey: (linea as any)?.credential_key ?? null,
+        credentialKey: linea?.credential_key ?? null,
       });
       const ahoraIso = new Date().toISOString();
       const { error: errorCierre } = await (s.from("messages") as any)
@@ -243,7 +254,7 @@ export async function contactarFormulariosDeLanding(ahora = new Date(), limite =
       if (errorCierre) console.error("[formularios] El mensaje salió pero no se pudo completar su registro:", errorCierre.message);
       // 25/12: el aviso de entrega pudo llegar antes de completar la fila. Nunca lanza ni envía.
       else await reaplicarEstadosGuardados(r?.messages?.[0]?.id, s);
-      await s.from("conversations").update({ last_message_at: ahoraIso, ...(linea ? { line_id: (linea as any).id } : {}) } as any).eq("id", conv.id);
+      await s.from("conversations").update({ last_message_at: ahoraIso, ...(linea ? { line_id: linea.id } : {}) } as any).eq("id", conv.id);
       enviados++;
     } catch (err: any) {
       const motivo = String(err?.message ?? err).slice(0, 120);

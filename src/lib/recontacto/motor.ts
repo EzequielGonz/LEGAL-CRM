@@ -36,6 +36,7 @@ import { perfilDeArea } from "@/lib/navegacion";
 import { buildSystemPrompt, criterioDelRubro } from "@/lib/ai-agent/prompt";
 import type { Area } from "@/lib/supabase/database.types";
 import { salidaDeConversacion } from "@/lib/wasender/proveedor";
+import { entroPorOtroNumero, lineaDeEnvio } from "@/lib/linea-de-envio";
 import { RESERVA_TELEFONO_SEGUNDOS, reservarEnvio, textoConflicto } from "@/lib/campanas/reserva-telefono";
 import { classifySendFailure } from "@/lib/envios/errores";
 import { clasificarFallaWasender } from "@/lib/wasender/campanas";
@@ -194,7 +195,7 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
   for (let i = 0; i < ids.length; i += 100) {
     const { data, error } = await s
       .from("conversations")
-      .select("id, area, status, ai_enabled, contact_id, contacts(*), profile_lines(label, active)")
+      .select("id, area, status, ai_enabled, contact_id, line_id, contacts(*), channels(type), profile_lines(label, active, credential_key)")
       .in("id", ids.slice(i, i + 100))
       .eq("ai_enabled", true);
     if (error) return { ...r, estado: `No se pudieron leer las conversaciones: ${error.message}` };
@@ -254,12 +255,18 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
       r.detalle.push({ conversacion: c.id, perfil, accion: "esperar", paso: plan.paso, programado: plan.programado.toISOString() });
       continue;
     }
-    // 25/12: con la línea del chat apagada no se pasa solo a otro número (igual que el seguimiento): sale por la de
-    // Wasender que la reemplaza o espera. Se mira antes de llamar al modelo.
-    if (c.profile_lines?.active === false) {
+    // 25/12, orden del dueño: con la línea del chat apagada (o sin línea) sale por la activa nueva del mismo perfil y
+    // área. Y el texto libre no sale por un número distinto del que usó la persona. Se mira antes de llamar al modelo y solo
+    // en WhatsApp: Instagram y Facebook no dependen de estas líneas.
+    const activa = c.profile_lines?.active ? c.profile_lines : null;
+    if (c.channels?.type === "whatsapp" && (!activa || entrante.metadata?.phone_number_id)) {
       let motivo: string | null = null;
       try {
-        if ((await salidaDeConversacion(c.id, s)).proveedor !== "wasender") motivo = `La línea del chat («${c.profile_lines.label}») está apagada: no se cambia de número.`;
+        if ((await salidaDeConversacion(c.id, s)).proveedor !== "wasender") {
+          const destino = activa ? { ok: true as const, line: activa } : await lineaDeEnvio(c, s);
+          if (!destino.ok) motivo = destino.motivo;
+          else if (entroPorOtroNumero(entrante.metadata, c.area, destino.line)) motivo = "La persona escribió por otro número que el de la línea de salida: el texto libre no sale.";
+        }
       } catch (err) {
         if (!esFallaDeBase(err)) throw err;
         motivo = DETALLE_SIN_LEER;

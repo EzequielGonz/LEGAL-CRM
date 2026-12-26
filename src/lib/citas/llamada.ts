@@ -22,6 +22,7 @@ import { AutomaticSendBlockedError, bloqueoReintentable, insertMessageRow, sendO
 import { logOpportunityEvent } from "@/lib/opportunities";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import { salidaDeConversacion } from "@/lib/wasender/proveedor";
+import { claveDeEnvio, ESPERA_SIN_LINEA_MS } from "@/lib/linea-de-envio";
 import { sendWhatsAppTemplate } from "@/lib/whatsapp/client";
 import { primerNombre } from "@/lib/agentes/cierre-captacion";
 import {
@@ -368,7 +369,7 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrar: Ce
     }
   }
   const { data: conv, error: errorConv } = await (s.from("conversations") as any)
-    .select("id, contact_id, line_id, contacts(full_name, phone), channels(type), profile_lines(credential_key, active)")
+    .select("id, area, contact_id, line_id, contacts(full_name, phone), channels(type), profile_lines(credential_key, active)")
     .eq("id", t.conversation_id ?? cita.conversation_id)
     .maybeSingle();
   if (errorConv) return reintentar("la conversación");
@@ -459,10 +460,20 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrar: Ce
       return { action: "a_revisar", detail: "sin_telefono" };
     }
     const params = t.kind === "recordatorio_dia_antes" ? [cuandoTexto(inicio), quienLlama(area)] : [quienLlama(area)];
-    const linea = conv.profile_lines;
-    const r: any = await sendWhatsAppTemplate(area, phone, tpl.name, tpl.language, params, {
-      credentialKey: linea && linea.active ? linea.credential_key : null,
-    });
+    // 25/12, orden del dueño: con la línea del chat apagada sale por la nueva activa o no sale.
+    let destino: Awaited<ReturnType<typeof claveDeEnvio>>;
+    try {
+      destino = await claveDeEnvio(conv, s, { conexionDeSiempre: true });
+      if (destino.ok) await destino.pasar();
+    } catch (err) {
+      if (!esFallaDeBase(err)) throw err;
+      return reintentar("la línea del chat");
+    }
+    if (!destino.ok) {
+      await cerrar("a_revisar", destino.motivo);
+      return { action: "a_revisar", detail: "sin_linea" };
+    }
+    const r: any = await sendWhatsAppTemplate(area, phone, tpl.name, tpl.language, params, { credentialKey: destino.clave });
     const sentAt = new Date().toISOString();
     const { data: saved } = await insertMessageRow(
       s,
@@ -482,6 +493,11 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrar: Ce
     await cerrar("enviada", null, { message_id: saved?.id ?? null, sent_at: sentAt });
     return { action: "enviada", detail: `${t.kind} (plantilla)` };
   } catch (err) {
+    if (err instanceof AutomaticSendBlockedError && err.reason === "linea_no_disponible") {
+      const despues = new Date(ahora.getTime() + ESPERA_SIN_LINEA_MS).toISOString();
+      await cerrar("programada", err.message, { claim_token: null, scheduled_at: despues });
+      return { action: "reprogramada", detail: "sin_linea" };
+    }
     if (bloqueoReintentable(err)) return reintentar("si correspondía enviar");
     if (err instanceof AutomaticSendBlockedError) {
       await cerrar("cancelada", err.reason);
