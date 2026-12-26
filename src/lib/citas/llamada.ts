@@ -184,6 +184,18 @@ export async function programarTareasLlamada(citaId: string, opts: { now?: Date;
   }
 }
 
+/** Con el día elegido, la pregunta que quedó para una persona ya no hace falta: deja de figurar en Salud y en la agenda. */
+export async function cerrarPreguntaDelDia(citaId: string, now = new Date()): Promise<void> {
+  await anotar(
+    (createAdminClient().from("cita_tareas") as any)
+      .update({ status: "cancelada", status_reason: "El día ya quedó coordinado", updated_at: now.toISOString() })
+      .eq("appointment_id", citaId)
+      .eq("kind", "llamada_pregunta")
+      .in("status", ["programada", "a_revisar"]),
+    "cerrar la pregunta del día de la llamada"
+  );
+}
+
 /** Cambia día y/o franja de una llamada (el que falte queda como estaba) y reprograma. */
 export async function cambiarLlamada(input: {
   citaId: string;
@@ -211,15 +223,7 @@ export async function cambiarLlamada(input: {
     })
     .eq("id", cita.id);
   if (error) throw new Error(`No se pudo cambiar la llamada: ${error.message}`);
-  // Con el día elegido, la pregunta que quedó para una persona ya no hace falta: deja de figurar en Salud y en la agenda.
-  await anotar(
-    (s.from("cita_tareas") as any)
-      .update({ status: "cancelada", status_reason: "El día ya quedó coordinado", updated_at: now.toISOString() })
-      .eq("appointment_id", cita.id)
-      .eq("kind", "llamada_pregunta")
-      .in("status", ["programada", "a_revisar"]),
-    "cerrar la pregunta del día de la llamada"
-  );
+  await cerrarPreguntaDelDia(cita.id, now);
   await programarTareasLlamada(cita.id, { now });
   if (cita.opportunity_id) {
     await logOpportunityEvent({
@@ -283,6 +287,8 @@ export async function atenderRespuestaLlamada(input: { conversationId: string; b
           .eq("status", "programada"),
         "cancelar los recordatorios de la llamada al pedir cambio de día"
       );
+      // Ya dijo qué día: preguntárselo de nuevo es no haberlo leído. Lo confirma una persona.
+      if (p.nombraOtro) return false;
       await sendOutboundMessage({ conversationId: input.conversationId, senderType: "agente_ia", body: textoPedirDia(), origin: "recordatorio_cita" });
       return true;
     }

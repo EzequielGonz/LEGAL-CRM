@@ -125,22 +125,37 @@ export function textoConsultaWeb(consulta: string, pagina: string | null): strin
   return pagina ? `Consulta desde la web (${pagina}):\n${consulta}` : `Consulta desde la web:\n${consulta}`;
 }
 
-export function planFormulario(input: { contactoNuevo: boolean; consulta: string; pagina: string | null; llegada?: string | null }): PlanFormulario {
-  const texto = textoConsultaWeb(input.consulta, input.pagina);
+/** `telefonoDudoso`: lo que escribió como teléfono cuando no se entiende; queda a la vista del equipo, nunca como teléfono de la ficha. */
+export function planFormulario(input: { contactoNuevo: boolean; consulta: string; pagina: string | null; llegada?: string | null; telefonoDudoso?: string | null }): PlanFormulario {
+  const dudoso = input.telefonoDudoso ? `\nTeléfono que escribió (incompleto o mal escrito): ${input.telefonoDudoso}` : "";
+  const texto = textoConsultaWeb(input.consulta, input.pagina) + dudoso;
   const origen = { origen: "formulario_web", verificado: false, pagina: input.pagina, llegada: input.llegada ?? null };
   if (input.contactoNuevo) {
     return { notas: `[Landing] ${texto}`, mensaje: { body: texto, metadata: origen }, acreditarFuente: true, evento: null };
   }
-  const consulta = input.consulta.length > MAX_CONSULTA_EVENTO ? `${input.consulta.slice(0, MAX_CONSULTA_EVENTO)}… [recortado]` : input.consulta;
+  const consulta = (input.consulta.length > MAX_CONSULTA_EVENTO ? `${input.consulta.slice(0, MAX_CONSULTA_EVENTO)}… [recortado]` : input.consulta) + dudoso;
   return { notas: null, mensaje: null, acreditarFuente: false, evento: { reason: MOTIVO_FORMULARIO_EXISTENTE, detail: { ...origen, consulta } } };
 }
 
 /** Texto del recordatorio que queda en «Hoy» (25/12). Dice dónde leer la consulta; no la repite ni lleva datos personales. */
 export const TEXTO_RECORDATORIO_FORMULARIO = "Volvió a consultar por la web: leé su consulta en la ficha, en «Qué pasó con esta persona»";
 
+/** Lo mismo cuando dejó un teléfono que no se entiende (26/12): sin corregirlo, nadie le puede escribir. */
+export const TEXTO_RECORDATORIO_TELEFONO = "Consultó por la web y su teléfono está incompleto o mal escrito: miralo en las notas de la ficha, corregilo y escribile";
+
+/** Los recordatorios que deja el formulario web: en «Hoy» entran siempre, aunque haya muchos atrasados. */
+export const RECORDATORIOS_DEL_FORMULARIO = [TEXTO_RECORDATORIO_FORMULARIO, TEXTO_RECORDATORIO_TELEFONO];
+
 /** Aviso al equipo, sin datos personales (se lee con el teléfono bloqueado). Uno por persona y por día de Argentina. Pura. */
-export function avisoFormularioExistente(contactId: string, ahora: Date): { title: string; body: string; eventKey: string } {
+export function avisoFormularioExistente(contactId: string, ahora: Date, telefonoDudoso = false): { title: string; body: string; eventKey: string } {
   const dia = new Date(ahora.getTime() - 3 * 3_600_000).toISOString().slice(0, 10);
+  if (telefonoDudoso) {
+    return {
+      title: "Consulta web con un teléfono incompleto",
+      body: "Alguien dejó su consulta y el teléfono no se entiende. Está en los recordatorios de Hoy para corregirlo.",
+      eventKey: `formulario-telefono:${contactId}:${dia}`,
+    };
+  }
   return {
     title: "Volvieron a consultar por la web",
     body: "Alguien que ya estaba en la base completó el formulario. Está en los recordatorios de Hoy.",

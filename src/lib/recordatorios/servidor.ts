@@ -2,7 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { esTablaFaltante } from "@/lib/base/falta-tabla";
 import { esPenal } from "@/lib/chats/servidor-tipos";
 import { leerTodasLasPaginas } from "@/lib/cifras/paginar";
-import { TEXTO_RECORDATORIO_FORMULARIO } from "@/lib/landing-lead";
+import { RECORDATORIOS_DEL_FORMULARIO } from "@/lib/landing-lead";
 import { AREA_TO_RUBRO_ID, RUBRO_IDS } from "@/lib/rubros";
 import type { SlugPerfil } from "@/lib/marca";
 import { MENSAJE_MOTIVO, finDelDiaAR, motivoDeArchivo, posponer, proximoPorContacto, type OpcionPosponer, type OrigenRecordatorio } from "@/lib/recordatorios/reglas";
@@ -94,7 +94,7 @@ export async function recordatoriosDeHoyDelPerfil(rubroId: string, ahora: Date =
   const pendientes = () => tabla().select(`${CAMPOS}, contacts(full_name)`).eq("rubro_id", rubroId).eq("estado", "pendiente").lt("vence_at", finDelDiaAR(ahora).toISOString());
   const [viejos, delFormulario] = await Promise.all([
     pendientes().order("vence_at", { ascending: true }).limit(50),
-    pendientes().eq("texto", TEXTO_RECORDATORIO_FORMULARIO).order("vence_at", { ascending: false }).limit(200),
+    pendientes().in("texto", RECORDATORIOS_DEL_FORMULARIO).order("vence_at", { ascending: false }).limit(200),
   ]);
   const error = viejos.error ?? delFormulario.error;
   if (error) return esTablaFaltante(error) ? SIN_TABLA : null;

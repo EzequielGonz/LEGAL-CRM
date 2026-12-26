@@ -16,6 +16,7 @@ import * as corpus from "@/app/api/agentes/corpus/route";
 import * as crear from "@/app/api/agentes/crear/route";
 import * as entrenamiento from "@/app/api/agentes/entrenamiento/route";
 import * as evaluacion from "@/app/api/agentes/evaluacion/route";
+import * as evaluacionReal from "@/app/api/agentes/evaluacion-real/route";
 import * as ficha from "@/app/api/agentes/ficha/route";
 import * as informes from "@/app/api/agentes/informes/route";
 import * as aplicarInforme from "@/app/api/agentes/informes/[id]/aplicar/route";
@@ -60,7 +61,7 @@ import { olvidarCifras } from "@/lib/cifras/memoria";
 import { limpiarCacheConocimiento } from "@/lib/conocimiento/servicio";
 import { claveInstagramEnlace } from "@/lib/redes/instagram-enlace";
 import { verificarEstado } from "@/lib/seo/search-console";
-import { pedirDesde, rechazado, type Contexto, type Pedir, type Respuesta } from "./soporte/separacion";
+import { nadaDelOtro, pedirDesde, rechazado, type Contexto, type Pedir, type Respuesta } from "./soporte/separacion";
 import {
   AMBOS,
   CUBIERTAS,
@@ -163,6 +164,13 @@ test("agentes/asignaciones", async (t) => {
       assert.equal(fila(c, "agent_assignments", uid("a3", propio)).estado, "pausada");
     });
   }
+});
+
+test("agentes/evaluacion-real: un bot de otro perfil no se evalúa", async (t) => {
+  const c = await entrar(t, conIA);
+  const antes = c.foto();
+  const r = await c.pedir(evaluacionReal.POST, { ruta: "/api/agentes/evaluacion-real", perfil: JUR.perfil, cuerpo: { clave: bot(MKT), version: 1, confirmado: true } });
+  nadaDelOtro(c, antes, r, [MKT.marca]);
 });
 
 test("agentes/biblioteca", async (t) => {

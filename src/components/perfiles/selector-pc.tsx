@@ -192,7 +192,7 @@ export function SelectorPerfilesPC({
                 </div>
 
                 {/* Última base y captados */}
-                <div className="mt-6 grid gap-4 sm:grid-cols-2">
+                <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <p className="d-kicker">
                       {b?.tipo === "campana" ? (b.estado === "en_curso" ? "Campaña enviando" : b.estado === "pausada" ? "Campaña pausada" : "Última campaña") : "Última base"}

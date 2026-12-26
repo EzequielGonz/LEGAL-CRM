@@ -105,10 +105,14 @@ export async function findOrCreateContact({
     throw errorDeBase("crear el contacto", error);
   }
 
-  const quien = await attachIdentity(created.id, area, channelType, externalUserId);
+  const quien = await attachIdentity(created.id, area, channelType, externalUserId).catch(async (err) => {
+    // 25/12: sin teléfono ni identidad nadie lo vuelve a encontrar: el reintento crea otro. Con teléfono, encuentra este.
+    if (!phone) await archivarSobrante(created.id, "Contacto a medias: no se pudo guardar su identidad. El mensaje vuelve a entrar en otro contacto.");
+    throw err;
+  });
   if (quien !== created.id) {
     // Dos primeros mensajes a la vez de alguien sin teléfono (Instagram o Facebook): vale el que ganó.
-    await archivarSobrante(created.id);
+    await archivarSobrante(created.id, "Contacto repetido: dos primeros mensajes a la vez. La conversación sigue en el otro.");
     return { contact: await contactoPorId(quien), created: false };
   }
   return { contact: created, created: true };
@@ -133,8 +137,7 @@ async function contactoPorId(id: string) {
  * El contacto vacío que quedó de más no se borra: su oportunidad se cierra con el motivo, así no figura como gente por
  * atender. Si falla queda en el registro: el mensaje de la persona no se frena por esto.
  */
-async function archivarSobrante(contactId: string) {
-  const motivo = "Contacto repetido: dos primeros mensajes a la vez. La conversación sigue en el otro.";
+async function archivarSobrante(contactId: string, motivo: string) {
   try {
     const supabase = createAdminClient();
     leido(await supabase.from("contacts").update({ notes: motivo }).eq("id", contactId), "anotar el contacto repetido");

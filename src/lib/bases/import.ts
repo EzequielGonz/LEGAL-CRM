@@ -5,13 +5,13 @@ import { checkRow } from "./validate";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import type { Area } from "@/lib/supabase/database.types";
 import { fechaHoraAR } from "@/lib/fecha-ar";
+import { guardarEnTandas } from "@/lib/base/tandas";
 
 const UNIQUE_VIOLATION = "23505";
 
-// Cuántas filas se procesan por consulta a la base en cada lote. No es un
-// límite de cuántas filas soporta el importador (eso lo controla
-// `rows.length > 5000` en la API) — es solo el tamaño de cada "paquete" de
-// inserts/selects para no mandar una sola consulta gigante.
+// Cuántas filas se leen por consulta en cada lote. No es un límite de cuántas
+// soporta el importador (eso lo controla `rows.length > 5000` en la API). Lo
+// que se guarda va en tandas que se achican solas (base/tandas.ts).
 const CHUNK_SIZE = 500;
 // Las listas de identificadores viajan en la dirección de la consulta: con
 // lotes más chicos no se supera el largo máximo de la URL.
@@ -382,7 +382,7 @@ async function processImportRows(
   const newPhones = uniquePhones.filter((p) => !contactIdByPhone.has(p));
   const newPhoneSet = new Set(newPhones);
 
-  for (const phones of chunkArray(newPhones, CHUNK_SIZE)) {
+  const alCrear = await guardarEnTandas(newPhones, async (phones) => {
     const rowsToInsert = phones.map((phone) => {
       const row = parsedRows[firstIndexByPhone.get(phone)!];
       const qualification_data: Record<string, unknown> = {};
@@ -415,9 +415,7 @@ async function processImportRows(
       // Carrera rara: alguien escribió por WhatsApp con ese mismo teléfono
       // justo mientras se importaba la base. Buscamos quién ganó la carrera
       // e insertamos solo los que de verdad siguen faltando.
-      if (insertError.code !== UNIQUE_VIOLATION) {
-        throw new Error(`No se pudieron crear los contactos: ${insertError.message}`);
-      }
+      if (insertError.code !== UNIQUE_VIOLATION) return insertError;
       const { data: nowExisting } = await supabase
         .from("contacts")
         .select("id, phone")
@@ -432,9 +430,7 @@ async function processImportRows(
           .from("contacts")
           .insert(stillMissing)
           .select("id, phone");
-        if (retryError) {
-          throw new Error(`No se pudieron crear los contactos: ${retryError.message}`);
-        }
+        if (retryError) return retryError;
         inserted = [...inserted, ...(retryInserted ?? [])];
       }
     }
@@ -442,7 +438,9 @@ async function processImportRows(
     for (const c of inserted ?? []) {
       if (c.phone) contactIdByPhone.set(c.phone, c.id);
     }
-  }
+    return null;
+  });
+  if (alCrear) throw new Error(`No se pudieron crear los contactos: ${alCrear.message}`);
 
   const creados = newPhones.length;
   const duplicados = parsedRows.length - creados;
@@ -450,7 +448,7 @@ async function processImportRows(
   // --- Paso 4: asociar la identidad de WhatsApp a todos los contactos
   // (nuevos y existentes). Si ya existía esa identidad, el `upsert` con
   // `ignoreDuplicates` simplemente no hace nada.
-  for (const phones of chunkArray(uniquePhones, CHUNK_SIZE)) {
+  const alAsociar = await guardarEnTandas(uniquePhones, async (phones) => {
     const identityRows = phones.map((phone) => ({
       contact_id: contactIdByPhone.get(phone)!,
       area: input.area,
@@ -463,10 +461,9 @@ async function processImportRows(
         onConflict: "area,channel_type,external_user_id",
         ignoreDuplicates: true,
       });
-    if (error) {
-      throw new Error(`No se pudieron asociar las identidades: ${error.message}`);
-    }
-  }
+    return error;
+  });
+  if (alAsociar) throw new Error(`No se pudieron asociar las identidades: ${alAsociar.message}`);
 
   // --- Paso 5: guardar el registro auditable de cada fila
   // (`imported_base_rows`), en lote.
@@ -523,12 +520,8 @@ async function processImportRows(
     };
   });
 
-  for (const rows of chunkArray([...invalidRowInserts, ...validRowInserts], CHUNK_SIZE)) {
-    const { error } = await supabase.from("imported_base_rows").insert(rows);
-    if (error) {
-      throw new Error(`No se pudo guardar el detalle de la importación: ${error.message}`);
-    }
-  }
+  const alDetallar = await guardarEnTandas([...invalidRowInserts, ...validRowInserts] as Record<string, unknown>[], async (rows) => (await supabase.from("imported_base_rows").insert(rows as any)).error);
+  if (alDetallar) throw new Error(`No se pudo guardar el detalle de la importación: ${alDetallar.message}`);
 
   const duplicadosEnArchivo = parsedRows.filter((r) => !r.isFirstForPhone).length;
   const summary: ImportBaseSummary = {
