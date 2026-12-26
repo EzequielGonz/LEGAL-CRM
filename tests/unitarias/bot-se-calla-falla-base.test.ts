@@ -314,6 +314,16 @@ test("asistente: soltar_chat falla si la base no guarda el cambio (no se informa
   );
 });
 
+test("asistente: soltar_chat devuelve el chat del todo: vacía la hora de la toma (25/12)", async (t) => {
+  const { pedidos } = fetchFalso(t, [
+    { tabla: "conversations", metodo: "GET", filas: { id: "conv-1", area: "civil", ai_enabled: false } },
+    { tabla: "conversations", metodo: "PATCH", filas: [{ id: "conv-1" }] },
+  ]);
+  await ejecutarAccionChat({ tipo: "soltar_chat", rubro_id: RUBRO_IDS.juridico, payload: { conversation_id: "conv-1" } });
+  const cambio = pedidos.find((p) => p.metodo === "PATCH");
+  assert.deepEqual(cambio?.cuerpo, { ai_enabled: true, human_takeover_at: null, wasender_toma_automatica_at: null, status: "en_conversacion" });
+});
+
 test("asistente: si falla leer el chat, no se ejecuta nada (no se confunde con «el chat ya no existe»)", async (t) => {
   silenciarRegistro(t);
   const { pedidos } = fetchFalso(t, [{ tabla: "conversations", metodo: "GET", falla: { code: "XX000" } }]);
@@ -344,6 +354,13 @@ test("cambiarAtencionDelChat: con la base bien, tomar guarda una sola vez y no l
   await cambiarAtencionDelChat(s, "conv-1", "persona", ahora);
   const [u] = escrituras(s, "conversations");
   assert.equal((u.args[0] as any).ai_enabled, false);
+});
+
+test("cambiarAtencionDelChat: devolver al bot vacía la hora de la toma en el mismo guardado que lo prende (25/12)", async () => {
+  const s = clienteFalso([{ tabla: "conversations", metodo: "update", responde: {} }]);
+  await cambiarAtencionDelChat(s, "conv-1", "ia", ahora);
+  const [u] = escrituras(s, "conversations");
+  assert.deepEqual(u.args[0], { ai_enabled: true, human_takeover_at: null, wasender_toma_automatica_at: null });
 });
 
 test("ruta de oportunidades: la atención del chat va por cambiarAtencionDelChat y un error interno responde 500", () => {

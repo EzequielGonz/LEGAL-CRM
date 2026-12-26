@@ -158,3 +158,30 @@ test("deshacer la limpieza: solo si la persona sigue como la dejó (o ya volvió
   assert.equal(cambioDespuesDeLaLimpieza(antes, despues, { capture_state: "captado" }), true);
   assert.equal(cambioDespuesDeLaLimpieza(undefined, undefined, null), false);
 });
+
+test("por QR, lo que falla antes de llamar al proveedor es seguro que no salió: se suelta la reserva y no queda en duda", async (t) => {
+  const casos: Record<string, ReglaFetch[]> = {
+    "sin número válido": [{ tabla: "conversations", metodo: "GET", filas: [{ ...conversacion, contacts: { ...conversacion.contacts, phone: "sin número" } }] }],
+    "sin poder leer la línea": [{ tabla: "wasender_lineas", metodo: "GET", cuando: (p) => p.url.searchParams.has("id"), falla: {} }],
+  };
+  for (const [caso, reglas] of Object.entries(casos)) {
+    t.mock.restoreAll();
+    const e = escenario(t, { dias: 0.1, metadata: deQr, reglas });
+    await assert.rejects(reprogramarPresupuesto("pres-1", "ahora"), (err: Error) => err.name !== "PresupuestoEnDuda", caso);
+    assert.equal(e.afuera.length, 0, caso);
+    assert.ok(e.cambios().some((c) => c.envio_reservado_at === null), `${caso}: se suelta`);
+    assert.ok(!e.cambios().some((c) => c.programado_error), `${caso}: no queda en duda`);
+  }
+});
+
+test("por QR, si se corta después de llamar al proveedor, queda en duda", async (t) => {
+  const e = escenario(t, { dias: 0.1, metadata: deQr });
+  const deLaBase = globalThis.fetch;
+  globalThis.fetch = (async (u: any, i: any) => (String(u?.url ?? u).includes("/send-message") ? Promise.reject(new TypeError("fetch failed")) : deLaBase(u, i))) as typeof fetch;
+  try {
+    await assert.rejects(reprogramarPresupuesto("pres-1", "ahora"), (err: Error) => err.name === "PresupuestoEnDuda");
+  } finally {
+    globalThis.fetch = deLaBase;
+  }
+  assert.ok(!e.cambios().some((c) => c.envio_reservado_at === null));
+});

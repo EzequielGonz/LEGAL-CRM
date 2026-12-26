@@ -334,6 +334,7 @@ description: Diario de sesiones y aprendizajes. Lo más nuevo arriba. Una entrad
 - **Probado:** 361 de integración y 4.923 unitarias, tipos y estilo en cero, GitHub en verde; laboratorio, 217 pasos, 36 pantallas e ingreso; carga con una base achicada: Campañas pasó de 461 a 91 consultas.
 - **De dónde salió:** entre 04:41 y 04:45 el control posterior abrió varias pantallas pesadas a la vez, con todo sin guardar; la base se llenó y se cortaron dos latidos. Era de noche: ningún envío perdido. Desde ahora los controles abren de a una pantalla.
 - **Falla falsa de GitHub:** la prueba del inicio de cita leía cualquiera de las dos tareas de la cita (el inicio y su reagendamiento). Corregida: exige las dos.
+- **Base de Nano a Micro, 06:39** (orden 52): el panel no respondió entre 06:37:56 y 06:39, faltaron los latidos de 06:38 y 06:39, no salía nada y ningún aviso de Meta falló. Conteos iguales antes y después. Se hace desde Supabase, Project Settings, Infrastructure.
 - **Aprendido:** apagar el panel del laboratorio por la carpeta del proceso, no por el número guardado: quedó uno viejo sirviendo archivos nuevos y dio fallas que no existían.
 
 ## 26/12 · Se publicó todo lo unido (04:37 AR)

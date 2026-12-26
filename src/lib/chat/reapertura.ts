@@ -12,6 +12,8 @@ import { channelWindow } from "@/lib/contacto/reglas";
 import { rubroDeNombre } from "@/lib/plantillas/archivo";
 import { previewBody, variableToken, type BodyParameter, type SourceValues, type TemplateAnalysis } from "@/lib/plantillas/catalogo";
 import { primerNombre } from "@/lib/wasender/ritmo";
+import { leerQuienSigue, type QuienSigue } from "@/lib/chat/quien-sigue";
+import type { SendFailureKind } from "@/lib/envios/errores";
 
 const HORA_MS = 3_600_000;
 
@@ -145,13 +147,19 @@ export function marcaReapertura(asignaciones: readonly AsignacionParaReabrir[]):
   };
 }
 
+/** ¿Es el saludo corto propuesto («jur_saludo_corto») o su repuesto («jur_saludo_corto_b»)? */
+export function esSaludoCorto(nombre: string | null | undefined): boolean {
+  return /_saludo_corto(_b)?$/.test(nombre ?? "");
+}
+
 /**
- * Orden de las plantillas en «Reabrir con plantilla»: la elegida para reabrir, las otras de «Reapertura», las
- * asignadas a la línea para otro uso y al final las del rubro en la cuenta de Meta. Dentro de cada grupo se
- * conserva el orden que traen (estable).
+ * Orden de las plantillas para reabrir: la elegida a mano; el saludo corto y su repuesto (25/12: así, cuando Meta lo
+ * aprueba, viene solo); las otras de «Reapertura»; las asignadas a la línea para otro uso y al final las del rubro en
+ * la cuenta de Meta. Dentro de cada grupo se conserva el orden que traen (estable).
  */
-export function ordenarParaReabrir<T extends MarcaReapertura>(xs: readonly T[]): T[] {
-  const grupo = (x: MarcaReapertura) => (x.elegida ? 0 : x.paraReabrir ? 1 : x.asignada ? 2 : 3);
+export function ordenarParaReabrir<T extends MarcaReapertura & { nombre?: string }>(xs: readonly T[]): T[] {
+  const saludo = (nombre?: string) => (nombre?.endsWith("_b") ? 2 : 1);
+  const grupo = (x: T) => (x.elegida ? 0 : esSaludoCorto(x.nombre) ? saludo(x.nombre) : x.paraReabrir ? 3 : x.asignada ? 4 : 5);
   return xs
     .map((x, i) => ({ x, i }))
     .sort((a, b) => grupo(a.x) - grupo(b.x) || a.i - b.i)
@@ -175,9 +183,10 @@ export const ETIQUETA_FUENTE: Record<string, string> = {
 /**
  * Con qué dato se propone cada variable. Si la plantilla está asignada, manda su asignación. Si no, la convención
  * con que se crean las plantillas del panel: {{1}} = nombre del contacto, {{2}} = presentación del asesor. Lo demás
- * lo completa la persona a mano («»).
+ * lo completa la persona a mano («»). El saludo corto las tiene fijas por nombre, aun asignado: su {{2}} es la marca.
  */
-export function fuentesPropuestas(cantidad: number, asignadas: string[] | null | undefined): string[] {
+export function fuentesPropuestas(cantidad: number, asignadas: string[] | null | undefined, nombre?: string): string[] {
+  if (esSaludoCorto(nombre) && cantidad <= 2) return ["contacto.nombre", "perfil.marca"].slice(0, cantidad);
   const lista = Array.isArray(asignadas) && asignadas.length === cantidad ? asignadas : null;
   return Array.from({ length: cantidad }, (_, i) => {
     if (lista) return typeof lista[i] === "string" && ETIQUETA_FUENTE[lista[i]] ? lista[i] : "";
@@ -259,6 +268,10 @@ export function limpiarVariable(v: string | null | undefined): string {
 export interface PedidoReapertura {
   templateId: string;
   valores: string[];
+  /** Quién sigue cuando la persona conteste. Sin elección (la propuesta de Jarvis), sigue una persona. */
+  quienSigue?: QuienSigue;
+  /** Cómo era la plantilla que vio (`OpcionPlantilla.huella`). Sin ella se compara con el catálogo al empezar el envío. */
+  huella?: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -270,7 +283,11 @@ export function leerPedidoReapertura(body: unknown): { ok: true; pedido: PedidoR
   const templateId = typeof b.template_id === "string" ? b.template_id.trim() : "";
   if (!UUID.test(templateId)) return { ok: false, error: "Elegí una plantilla." };
   const valores = Array.isArray(b.valores) ? b.valores.slice(0, 20).map((v) => (typeof v === "string" ? v : "")) : [];
-  return { ok: true, pedido: { templateId, valores } };
+  const huella = typeof b.huella === "string" && b.huella ? { huella: b.huella.slice(0, 100) } : {};
+  if (b.quien_sigue === undefined) return { ok: true, pedido: { templateId, valores, ...huella } };
+  const quienSigue = leerQuienSigue(b.quien_sigue);
+  if (!quienSigue) return { ok: false, error: "Elegí quién sigue: vos o el asistente." };
+  return { ok: true, pedido: { templateId, valores, quienSigue, ...huella } };
 }
 
 /** Texto que queda guardado en el chat: marca de plantilla + lo que recibió la persona. */
@@ -283,12 +300,14 @@ export function cuerpoGuardado(nombrePlantilla: string, vistaPrevia: string): st
  * Nombre que se propone para {{1}}: el primer nombre, igual que el resto de los envíos de plantillas («Juan Carlos
  * Pérez Gómez» → «Juan»; «PÉREZ, JUAN» → «Juan»). Si lo guardado no parece un nombre de persona (un negocio, por
  * ejemplo), se propone completo y sin gritar (las bases suelen venir en MAYÚSCULAS). Siempre se puede editar.
+ * 25/12: un teléfono, un correo, «Sin nombre» o solo signos no son un nombre: queda vacío y la pantalla lo pide.
  */
 export function nombrePropuesto(nombreCompleto: string | null | undefined): string {
   const t = String(nombreCompleto ?? "").replace(/\s+/g, " ").trim();
-  if (!t) return "";
+  if (!t || noEsUnNombre(t)) return "";
   const primero = primerNombre(t);
-  if (primero) return primero;
+  // `primerNombre` baja todo lo que sigue a la inicial: «María-josé», «D'angelo».
+  if (primero) return primero.replace(/(['-])(\p{Ll})/gu, (_m, signo: string, letra: string) => signo + letra.toLocaleUpperCase("es-AR"));
   const tieneMinusculas = /[a-záéíóúñü]/.test(t);
   if (tieneMinusculas) return t;
   return t
@@ -301,6 +320,12 @@ export function nombrePropuesto(nombreCompleto: string | null | undefined): stri
       return palabra.replace(/(^|['-])([a-záéíóúñü])/g, (_m, a: string, b: string) => a + b.toUpperCase());
     })
     .join(" ");
+}
+
+function noEsUnNombre(t: string): boolean {
+  const letras = t.match(/\p{L}/gu)?.length ?? 0;
+  const digitos = t.match(/\d/g)?.length ?? 0;
+  return letras < 2 || digitos >= 6 || /[@{}]/.test(t) || /\b(sin nombre|sin datos|desconocid[oa]|unknown|undefined|null)\b/i.test(t);
 }
 
 /** Siglas de sociedad que quedan en mayúsculas («TALLER DEMO SRL» → «Taller Demo SRL»). */
@@ -329,10 +354,20 @@ export function reaperturaReciente(ultimaReapertura: Date | null | undefined, ah
  */
 export const ACCION_RESERVA = "reabrir_con_plantilla_reserva";
 export const ACCION_LIBERADA = "reabrir_con_plantilla_liberada";
+/** El sí de Meta. */
+export const ACCION_ENVIADA = "reabrir_con_plantilla";
 
 export interface ReservaRegistrada {
   id: number | string;
   at: string | Date | null;
+}
+
+/**
+ * Con dos pedidos cruzados que se ven entre sí, el que llegó después se retira solo. ¿Las reservas que me frenan son
+ * todas posteriores a la mía? Entonces vale la pena esperar un instante a que se liberen. Pura.
+ */
+export function soloFrenanPosteriores(miReserva: number | string, reservas: ReservaRegistrada[], liberadas: Iterable<number | string>, ahora: Date): boolean {
+  return !ganaLaReserva(miReserva, reservas, liberadas, ahora) && ganaLaReserva(miReserva, reservas.filter((r) => Number(r.id) < Number(miReserva)), liberadas, ahora);
 }
 
 export function ganaLaReserva(
@@ -350,3 +385,58 @@ export function ganaLaReserva(
     return ahora.getTime() - t < ESPERA_ENTRE_REAPERTURAS_MS;
   });
 }
+
+// ---------------------------------------------------------------------
+// Envíos sin confirmar (25/12)
+
+/** Hasta cuándo se avisa de un envío que quedó sin confirmar. */
+export const HORAS_SIN_CONFIRMAR = 24;
+
+export interface FilaDelRegistro {
+  id: number | string;
+  at: string | null;
+  action: string;
+  after: { plantilla?: string; reserva?: number | string } | null;
+}
+
+export interface EnvioSinConfirmar {
+  at: string;
+  plantilla: string;
+}
+
+/**
+ * Lo que quedó en duda, leído del registro: una reserva que no se liberó ni tiene después un sí de Meta. No se guarda un
+ * mensaje en el chat, porque taparía a quien está esperando. `enCurso`: hay una de menos de un minuto, que todavía puede
+ * estar saliendo. `confirmada`: la reserva del último mensaje guardado (por si faltara su fila en el registro). Pura.
+ */
+export function enviosSinConfirmar(filas: readonly FilaDelRegistro[], confirmada: number | null, ahora: Date): { sinConfirmar: EnvioSinConfirmar | null; enCurso: boolean } {
+  const liberadas = new Set(filas.filter((f) => f.action === ACCION_LIBERADA).map((f) => String(f.after?.reserva)));
+  const ultimoSi = Math.max(confirmada ?? 0, ...filas.filter((f) => f.action === ACCION_ENVIADA).map((f) => Number(f.after?.reserva ?? f.id) || 0));
+  const abiertas = filas
+    .filter((f) => f.action === ACCION_RESERVA && !liberadas.has(String(f.id)) && Number(f.id) > ultimoSi)
+    .map((f) => ({ id: Number(f.id), at: f.at ?? "", edad: ahora.getTime() - Date.parse(f.at ?? ""), plantilla: f.after?.plantilla ?? "" }))
+    .filter((f) => f.edad < HORAS_SIN_CONFIRMAR * HORA_MS)
+    .sort((a, b) => b.id - a.id);
+  const vieja = abiertas.find((f) => f.edad >= ESPERA_ENTRE_REAPERTURAS_MS);
+  return { sinConfirmar: vieja ? { at: vieja.at, plantilla: vieja.plantilla } : null, enCurso: abiertas.some((f) => f.edad < ESPERA_ENTRE_REAPERTURAS_MS) };
+}
+
+/** El mismo aviso en el chat, en la ficha y después de un envío dudoso. Pura. */
+export function avisoSinConfirmar(at: string | Date, ahora: Date): string {
+  const en = (d: Date, o: Intl.DateTimeFormatOptions) => d.toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", ...o });
+  const cuando = new Date(at);
+  const dia = (d: Date) => en(d, { year: "numeric", month: "2-digit", day: "2-digit" });
+  const hora = en(cuando, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return `El saludo de ${dia(cuando) === dia(ahora) ? "" : "ayer a "}las ${hora} quedó sin confirmar. Si no le llegó, mandalo de nuevo.`;
+}
+
+/** Por qué no salió y qué hacer, sin códigos ni la respuesta de Meta (eso queda en el registro del servidor). */
+export const TEXTO_NO_SALIO: Record<Exclude<SendFailureKind, "incierto">, string> = {
+  contacto: "No salió: WhatsApp no le puede entregar a este número. Fijate si el teléfono está bien o llamalo.",
+  plantilla: "No salió: Meta no aceptó esta plantilla. Elegí otra o revisala en Plantillas.",
+  cuenta: "No salió: Meta frenó la línea o la cuenta. Revisá la línea en Configuración antes de volver a probar.",
+  transitorio: "No salió por una falla momentánea de Meta. Probá de nuevo en unos minutos.",
+  desconocido: "No salió: Meta no aceptó el envío. Probá con otra plantilla.",
+};
+/** El límite por spam es de la línea: con otra plantilla tampoco sale. */
+export const TEXTO_FRENO_SPAM = "No salió: Meta limitó esta línea por spam (131048). Sus campañas se pausan solas. Probá de nuevo mañana, no con otra plantilla.";
