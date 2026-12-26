@@ -5214,6 +5214,13 @@ html .pin-campo:focus { transform: translateY(-1px); box-shadow: 0 0 0 3px rgb(v
 .vv-celda .pm-anillo { flex-shrink: 0; }
 /* 25/12: en la celda grande el anillo es la única cifra; ahí no se esconde. */
 @media (max-width: 560px) { .vv-celda:not(.vv-c-grande) .pm-anillo { display: none; } }
+@media (max-width: 560px) {
+  html .cc-bento-color .vv-c-grande .cc-ring { flex-direction: row; }
+  html .cc-bento-color .vv-c-grande .pm-anillo { width: 96px !important; height: 96px !important; }
+  .cc-bento-color .vv-c-grande .pm-anillo svg:not(.pm-anillo__tilde) { width: 100%; height: 100%; }
+  .cc-bento-color .vv-c-grande .pm-anillo__numero { font-size: 28px; }
+  .cc-bento-color .vv-c-grande .pm-anillo__meta { font-size: 12px; }
+}
 .vv-variacion { font-size: 0.875rem; font-weight: 600; color: rgb(29 26 40 / 0.8); background: rgb(255 255 255 / 0.45); padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
 .vv-celda .vv-barras { min-height: 96px; margin-top: 8px; }
 .vv-celda .vv-barras__riel { height: 58px; }
