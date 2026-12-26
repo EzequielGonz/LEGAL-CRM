@@ -74,6 +74,7 @@ export function MenuAcciones({ p, onPausar, modo = "pc" }: { p: PerfilStats; onP
     };
     const esc = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      e.preventDefault(); // la tecla ya se usó acá: que no cierre también lo de abajo
       setAbierto(false);
       disparador.current?.focus();
     };
@@ -298,7 +299,7 @@ export function usePerfilesEnVivo<C = unknown>(initial: PerfilStats[], opciones:
   const [aviso, setAviso] = useState<string | null>(null);
   const [avisoError, setAvisoError] = useState(false);
   // 20/12 (ola 2): si falla la actualización de cada 60 s, se dice y se ofrece reintentar (antes, silencio).
-  const ultimoOk = useRef(Date.now());
+  const ultimoOk = useRef<number | null>(initial.length ? Date.now() : null);
   const [datosViejos, setDatosViejos] = useState<string | null>(null);
   const conCifras = opciones.cifras !== undefined;
 
@@ -315,7 +316,7 @@ export function usePerfilesEnVivo<C = unknown>(initial: PerfilStats[], opciones:
         },
         (data) => {
           // 25/12: lo que no llegó (rubro lento o lectura caída) conserva el dato anterior, con su hora.
-          const leidoAntes = new Date(ultimoOk.current).toISOString();
+          const leidoAntes = new Date(ultimoOk.current ?? Date.now()).toISOString();
           if (Array.isArray(data.perfiles)) setPerfiles((antes) => conservarPerfiles(antes, data.perfiles, leidoAntes));
           if (data.cifras) {
             type Filas = Record<string, CifrasEnPantalla | null>;
@@ -385,7 +386,7 @@ export function usePerfilesEnVivo<C = unknown>(initial: PerfilStats[], opciones:
     void consulta.pedir(true);
   }
 
-  return { perfiles, setPerfiles, cifras, aviso, avisoError, pausar, datosViejos, reintentar: () => void consulta.pedir(true), refTarjetas };
+  return { perfiles, setPerfiles, cifras, aviso, avisoError, pausar, datosViejos, reintentar: () => void consulta.pedir(true), refTarjetas, ultimoOk };
 }
 
 /** Aviso de que la actualización automática falló, con el botón para reintentar (se oculta al tener éxito). */

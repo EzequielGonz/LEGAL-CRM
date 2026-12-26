@@ -1,7 +1,7 @@
-From ffc64fce67e5f22b278270541a912ba6a44474f2 Mon Sep 17 00:00:00 2001
+From dee519919289b58d298081e7c2aa292029d7fe5d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 10:21:49 +0000
-Subject: [PATCH 1/4] =?UTF-8?q?Meta:=20avisa=20al=20celular=20cuando=20se?=
+Subject: [PATCH 1/6] =?UTF-8?q?Meta:=20avisa=20al=20celular=20cuando=20se?=
  =?UTF-8?q?=20cae=20una=20l=C3=ADnea=20oficial=20y=20toma=20los=20botones?=
  =?UTF-8?q?=20que=20toca=20la=20gente?=
 MIME-Version: 1.0
@@ -763,10 +763,10 @@ index 00000000..9418f617
 2.43.0
 
 
-From 7e5ac25e7814ffb741ced052dcc5cab0f9a4a6db Mon Sep 17 00:00:00 2001
+From 2195e7464a4ca6e0c789052e8126740314c2217b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 10:21:49 +0000
-Subject: [PATCH 2/4] =?UTF-8?q?L=C3=ADneas=20por=20QR:=20un=20corte=20cort?=
+Subject: [PATCH 2/6] =?UTF-8?q?L=C3=ADneas=20por=20QR:=20un=20corte=20cort?=
  =?UTF-8?q?o=20no=20deja=20el=20bot=20apagado=20y=20lo=20retenido=20se=20v?=
  =?UTF-8?q?e=20en=20Salud?=
 MIME-Version: 1.0
@@ -1667,10 +1667,10 @@ index 00000000..02bba093
 2.43.0
 
 
-From e0f147459220546a07ce02e21fc10167f34040d4 Mon Sep 17 00:00:00 2001
+From 042bb9e4c1fa122a72212340e52e35b40d2a9831 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 10:21:49 +0000
-Subject: [PATCH 3/4] =?UTF-8?q?Bot:=20respeta=20=C2=ABAgente=C2=BB=20desti?=
+Subject: [PATCH 3/6] =?UTF-8?q?Bot:=20respeta=20=C2=ABAgente=C2=BB=20desti?=
  =?UTF-8?q?ldado=20y=20contesta=20lo=20que=20entr=C3=B3=20durante=20una=20?=
  =?UTF-8?q?pausa=20larga?=
 MIME-Version: 1.0
@@ -1741,7 +1741,7 @@ index 4cc34f3a..07eb2d03 100644
        after.ai_replies_paused || after.outbound_automations_paused
          ? "Pausa general activa por decisión desde el panel."
 diff --git a/src/lib/ai-agent/agent.ts b/src/lib/ai-agent/agent.ts
-index a808ffd3..97e54b7f 100644
+index 54121db9..04a7fb92 100644
 --- a/src/lib/ai-agent/agent.ts
 +++ b/src/lib/ai-agent/agent.ts
 @@ -27,6 +27,7 @@ import { analyzeLead } from "@/lib/marketing/analysis";
@@ -1761,7 +1761,7 @@ index a808ffd3..97e54b7f 100644
  import { esPostergaFirme, instruccionUltimaRespuesta } from "@/lib/agentes/plantillas-en-historial";
  import { motivoParaNoResponder, pareceContestador, TEXTO_SILENCIO_ANTE_CONTESTADOR, TEXTO_SIN_RESPUESTA } from "@/lib/agentes/automaticos";
  import { bloqueFichaNegocio, leerFichaNegocio } from "@/lib/agentes/ficha-negocio";
-@@ -359,6 +360,15 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { d
+@@ -375,6 +376,15 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { d
    const bloqueo = await contactBlockReason(contact.id);
    if (bloqueo && (bloqueo.minorReported || !bloqueo.detentionId)) return;
  
@@ -1777,7 +1777,7 @@ index a808ffd3..97e54b7f 100644
    // ¿Viene de una campaña? Se busca en campaign_contacts por contact_id (no
    // por contacts.campaign_id, que solo queda seteado en el flujo viejo de
    // importación directa a una campaña) la más reciente en la que participó.
-@@ -974,7 +984,6 @@ async function captacionSinRegistrar(ctx: ToolContext) {
+@@ -990,7 +1000,6 @@ async function captacionSinRegistrar(ctx: ToolContext) {
  }
  
  /** La baja que se lee en el mensaje, con los mismos datos que usa el descarte automático. */
@@ -1786,10 +1786,10 @@ index a808ffd3..97e54b7f 100644
  const INSTRUCCION_RESPUESTA: Record<string, string> = {
    disculpa_breve: "Respondé solo una disculpa breve y cordial, sin insistir ni ofrecer nada más.",
 diff --git a/src/lib/ai-agent/espera.ts b/src/lib/ai-agent/espera.ts
-index 1c8a14c7..0e789dc7 100644
+index 7821ade0..7802a4b0 100644
 --- a/src/lib/ai-agent/espera.ts
 +++ b/src/lib/ai-agent/espera.ts
-@@ -40,6 +40,16 @@ export function ultimoQueCuenta<T extends MensajeDelChat>(delMasNuevo: T[]): T |
+@@ -58,6 +58,16 @@ export function ultimoQueCuenta<T extends MensajeDelChat>(delMasNuevo: T[]): T |
    return delMasNuevo.find((m) => !noCambiaLaEspera(m)) ?? null;
  }
  
@@ -2167,7 +2167,7 @@ index 568440b3..d33b7173 100644
    chat_tomado: "Una persona tomó la conversación: la IA no responde",
    no_legible: "El mensaje no es legible para el agente (audio, imagen o archivo): queda para una persona",
 diff --git a/src/lib/inbound.ts b/src/lib/inbound.ts
-index 63b29cc4..5ab3cea7 100644
+index 8d4ae651..89506fe9 100644
 --- a/src/lib/inbound.ts
 +++ b/src/lib/inbound.ts
 @@ -30,7 +30,8 @@ import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
@@ -2180,7 +2180,7 @@ index 63b29cc4..5ab3cea7 100644
  import { audioDeAdjunto, transcribirEntrante, type AudioCrudo } from "@/lib/audios/transcribir";
  
  export interface InboundResult {
-@@ -617,6 +618,20 @@ async function afterInboundSaved({
+@@ -621,6 +622,20 @@ async function afterInboundSaved({
      }
    }
  
@@ -2201,7 +2201,7 @@ index 63b29cc4..5ab3cea7 100644
    // 4) Respuesta automática según el origen «respuesta a un entrante»: 24 h
    //    si el perfil la habilitó, el agente está activo, no hay pausa y el
    //    chat no está tomado; si no, el horario general (parche 2.0, 6.3).
-@@ -774,18 +789,25 @@ async function frenarLlamadaDeCaptado({ contactId, opportunityId, baja, now }: {
+@@ -780,18 +795,25 @@ async function frenarLlamadaDeCaptado({ contactId, opportunityId, baja, now }: {
  /**
   * Reserva del pedido de texto (una vez cada 30 min) con comparación y
   * reemplazo: si dos audios llegan juntos, solo uno cambia la marca y envía.
@@ -2678,10 +2678,10 @@ index 00000000..b49e5dac
 2.43.0
 
 
-From 4424079c33ce3a1354fa3b53975456f0110b6a54 Mon Sep 17 00:00:00 2001
+From bb9b22f15371475ad67c9f6c10105e5f1c916a36 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 11:35:11 +0000
-Subject: [PATCH 4/4] =?UTF-8?q?Corte=20de=20una=20l=C3=ADnea=20por=20QR:?=
+Subject: [PATCH 4/6] =?UTF-8?q?Corte=20de=20una=20l=C3=ADnea=20por=20QR:?=
  =?UTF-8?q?=20el=20chat=20vuelve=20al=20bot=20solo=20si=20alguien=20le=20v?=
  =?UTF-8?q?a=20a=20contestar?=
 MIME-Version: 1.0
@@ -3026,6 +3026,718 @@ index 9418f617..53bb16ef 100644
  test("calidad baja: si no se puede guardar, el aviso de calidad sale igual y el de caída espera", async (t) => {
    const vuelta = escenario(t, {
      guardar: { tabla: "system_settings", metodo: "POST", falla: {} },
+-- 
+2.43.0
+
+
+From 41c9694b402a2009588073c62639757f40df761c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 11:55:08 +0000
+Subject: [PATCH 5/6] =?UTF-8?q?Contestadores:=20reconoce=20el=20men=C3=BA?=
+ =?UTF-8?q?=20corto=20que=20pide=20=C2=ABel=20n=C3=BAmero=20de=20la=20opci?=
+ =?UTF-8?q?=C3=B3n=C2=BB?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Con dos opciones no lo reconocía: el bot le agradecía a una máquina y pasaba el chat a una
+persona. Pasó hoy en Marketing. Una persona que enumera dos cosas sigue siendo una persona.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/agentes/automaticos.ts          |  8 +++++++-
+ tests/unitarias/menu-corto-2612.test.ts | 23 +++++++++++++++++++++++
+ 2 files changed, 30 insertions(+), 1 deletion(-)
+ create mode 100644 tests/unitarias/menu-corto-2612.test.ts
+
+diff --git a/src/lib/agentes/automaticos.ts b/src/lib/agentes/automaticos.ts
+index 8901e7d2..81ee1cfe 100644
+--- a/src/lib/agentes/automaticos.ts
++++ b/src/lib/agentes/automaticos.ts
+@@ -97,6 +97,12 @@ const SENALES_AUTOMATICO_1511: RegExp[] = [
+   /\bresponderemos (?:em breve|o mais breve)\b|\bmensagem automatica\b/,
+ ];
+ 
++/**
++ * 26/12: menú corto. Con dos opciones numeradas sola no alcanza (una persona también enumera), pero junto con «escribí el
++ * número de la opción» es de máquina. Caso real: el bot le agradeció a un menú y lo pasó a una persona.
++ */
++const PIDE_EL_NUMERO_DE_OPCION = /\b(?:escrib|ingres|marc|respond|envi|digit|seleccion|indic|presion|tipe|elij|eleg)\w* (?:(?:solo|solamente|unicamente|con) )?(?:el|un) numero (?:de (?:la |tu |su )?opcion|de la lista|correspondiente|que correspond)/;
++
+ /** ¿El mensaje parece un contestador automático y no una persona? Pura. */
+ export function esRespuestaAutomatica(texto: string | null | undefined): boolean {
+   const t = normalizar(texto ?? "");
+@@ -106,7 +112,7 @@ export function esRespuestaAutomatica(texto: string | null | undefined): boolean
+   if (SENALES_AUTOMATICO_1511.some((re) => re.test(t))) return true;
+   // Menú numerado: tres o más opciones en líneas que empiezan con número o emoji de número.
+   const opciones = (texto ?? "").split(/\n/).filter((l) => /^\s*(?:\d{1,2}\s*[).:\-–]|[0-9]️?⃣)/.test(l));
+-  return opciones.length >= 3;
++  return opciones.length >= 3 || (opciones.length === 2 && PIDE_EL_NUMERO_DE_OPCION.test(t));
+ }
+ 
+ /**
+diff --git a/tests/unitarias/menu-corto-2612.test.ts b/tests/unitarias/menu-corto-2612.test.ts
+new file mode 100644
+index 00000000..5c313268
+--- /dev/null
++++ b/tests/unitarias/menu-corto-2612.test.ts
+@@ -0,0 +1,23 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++import { esRespuestaAutomatica, motivoParaNoResponder } from "@/lib/agentes/automaticos";
++
++// 26/12: con un menú de dos opciones el bot agradecía como a una persona y pasaba el chat a la cola humana.
++const MENU = "Escribe solo el número de la opción, por ejemplo, si deseas continuar con la sucursal de Salta escribe: 1\n\n1️⃣ Sí\n2️⃣ Deseo otra sucursal";
++const SALUDO = `¡Hola! Bienvenido a Neumáticos Ejemplo. Te estás comunicando con la sucursal de Salta. ¿Te gustaría continuar? ${MENU}`;
++
++test("un menú de dos opciones que pide el número es un contestador", () => {
++  for (const t of [MENU, SALUDO, "Marcá el número correspondiente:\n1) Ventas\n2) Taller", "Ingrese el número de su opción\n1. Turnos\n2. Precios"]) assert.equal(esRespuestaAutomatica(t), true, t);
++  const m = (direction: string, body: string, created_at: string) => ({ direction, body, created_at, sender_type: direction === "saliente" ? "agente_ia" : "prospecto" });
++  assert.equal(motivoParaNoResponder([m("saliente", "Hola, ¿te muestro la propuesta?", "2026-12-26T11:46:03Z"), m("entrante", SALUDO, "2026-12-26T11:47:00Z")], new Date("2026-12-26T11:47:06Z")), "respuesta_automatica");
++});
++
++test("una persona que enumera o habla de un menú no es un contestador", () => {
++  for (const t of [
++    "1) sí\n2) no me queda claro",
++    "Tengo dos dudas:\n1. cuánto tarda\n2. si es por mes",
++    "Escribí el número de la opción y no me contesta nadie",
++    "te escribo el número de mi socio\n1. Juan\n2. Ana",
++    "Quiero la opción 2",
++  ]) assert.equal(esRespuestaAutomatica(t), false, t);
++});
+-- 
+2.43.0
+
+
+From 997a001f8745fd7c7a4b6d4dcc582d5ce6964860 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 12:12:31 +0000
+Subject: [PATCH 6/6] =?UTF-8?q?Rescate,=20cortes=20y=20pausa:=20ocho=20cor?=
+ =?UTF-8?q?recciones=20de=20la=20segunda=20revisi=C3=B3n?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- A quien se cerró como «Perdido» o pidió la baja después de su mensaje no se le escribe al reanudar ni al volver un corte.
+- Si volvió a escribir ya cerrado: en una pausa corta contesta el bot; en una larga queda para una persona, con aviso.
+- Una lectura que falla ya no gasta el único intento: el próximo latido lo vuelve a tomar.
+- El presupuesto que sale solo no cuenta como respuesta nuestra.
+- El audio con el que se contesta una campaña no se da por contestado.
+- «Pausar» sin poder leer lo guardado pausa igual y avisa.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/app/api/acceso/pausa/route.ts             |   8 +-
+ .../configuracion/pause-control.tsx           |   2 +-
+ src/lib/ai-agent/agent.ts                     |  34 +++--
+ src/lib/ai-agent/espera.ts                    |   2 +-
+ src/lib/ai-agent/rescate.ts                   | 101 +++++++++-----
+ src/lib/inbound.ts                            |   6 +-
+ src/lib/opportunities.ts                      |  18 +++
+ src/lib/wasender/entrada.ts                   |  14 +-
+ .../integracion/bot-linea-y-pausa.int.test.ts | 132 ++++++++++++++++++
+ tests/integracion/lineas-qr-2612.int.test.ts  |  27 ++++
+ .../linea-sin-agente-y-pausa-2612.test.ts     |   7 +
+ 11 files changed, 295 insertions(+), 56 deletions(-)
+
+diff --git a/src/app/api/acceso/pausa/route.ts b/src/app/api/acceso/pausa/route.ts
+index 07eb2d03..4fd02f2f 100644
+--- a/src/app/api/acceso/pausa/route.ts
++++ b/src/app/api/acceso/pausa/route.ts
+@@ -97,5 +97,11 @@ export async function POST(request: Request) {
+   );
+   await logAccessEvent("pausa_general", { origin, device, detail: after });
+ 
+-  return NextResponse.json({ ok: true, ...after, cron_error: cronErr?.message ?? null });
++  return NextResponse.json({
++    ok: true,
++    ...after,
++    cron_error: cronErr?.message ?? null,
++    // Pausar es el freno de emergencia y no espera, pero los tramos anteriores no se pudieron conservar: hay que saberlo.
++    aviso: before.readError ? "quedó en pausa, pero no se pudo leer la pausa anterior. Lo que entró en una pausa de las últimas horas puede quedar sin contestar: revisalo en Chats." : null,
++  });
+ }
+diff --git a/src/components/configuracion/pause-control.tsx b/src/components/configuracion/pause-control.tsx
+index 23487208..ad9ab97b 100644
+--- a/src/components/configuracion/pause-control.tsx
++++ b/src/components/configuracion/pause-control.tsx
+@@ -47,7 +47,7 @@ export function PauseControl({
+       else {
+         setMsg({
+           ok: true,
+-          text: data.cron_error ? `${label}. Atención: ${data.cron_error}` : `${label}.`,
++          text: data.cron_error || data.aviso ? `${label}. Atención: ${[data.cron_error, data.aviso].filter(Boolean).join(" ")}` : `${label}.`,
+         });
+         setTarget(null);
+         router.refresh();
+diff --git a/src/lib/ai-agent/agent.ts b/src/lib/ai-agent/agent.ts
+index 04a7fb92..066de27a 100644
+--- a/src/lib/ai-agent/agent.ts
++++ b/src/lib/ai-agent/agent.ts
+@@ -42,7 +42,7 @@ import {
+ } from "@/lib/captacion";
+ import { clasificarAtencion, type MotivoAtencion } from "@/lib/captacion/reglas";
+ import { crearCitaIa } from "@/lib/citas";
+-import { contactBlockReason, type DetentionMotive } from "@/lib/detention";
++import { contactBlockReason, detencionSinVerificar, type DetentionMotive } from "@/lib/detention";
+ import { instruccionReparacion, validarTextoSalida } from "@/lib/agentes/contrato";
+ import { cierreDeReserva, esCierreValido, instruccionCierre, pedidoDeCierre } from "@/lib/agentes/cierre-captacion";
+ import { armarContexto, armarResumen } from "@/lib/agentes/contexto";
+@@ -269,31 +269,45 @@ export async function runAgentTurn(conversationId: string, opciones: OpcionesDeT
+ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { desdeRescate = false, sinAviso = false, entrante }: OpcionesDeTurno): Promise<ResultadoTurno> {
+   // Pausa general de respuestas de la IA (Configuración → Pausa general).
+   // Mientras está activa, los mensajes quedan para atención manual.
+-  if ((await getAutomationPause()).aiRepliesPaused) return;
++  // 26/12: una lectura que falla no es «no corresponde»: el turno no corrió y quien llama lo puede volver a intentar.
++  const sinLeer = (que: string, error: unknown): ResultadoTurno => {
++    console.error(`[agente] ${conversationId}: no se pudo leer ${que}:`, (error as Error)?.message ?? error);
++    return "sin_salir";
++  };
++  const pausa = await getAutomationPause();
++  if (pausa.readError) return sinLeer("la pausa general", pausa.readError);
++  if (pausa.aiRepliesPaused) return;
+ 
+   const supabase = createAdminClient();
+ 
+-  const { data: conversation } = await supabase
++  const { data: conversation, error: errorChat } = await supabase
+     .from("conversations")
+     .select("*, contacts(*)")
+     .eq("id", conversationId)
+-    .single();
++    .maybeSingle();
++  if (errorChat) return sinLeer("el chat", errorChat);
+ 
+   if (!conversation || !conversation.ai_enabled) return;
+ 
+   const area: Area = conversation.area;
+   const contact = (conversation as any).contacts;
+ 
+-  const { data: agentConfig } = await supabase
++  const { data: agentConfig, error: errorAgente } = await supabase
+     .from("ai_agents")
+     .select("*")
+     .eq("area", area)
+-    .single();
++    .maybeSingle();
++  if (errorAgente) return sinLeer("el agente del área", errorAgente);
+ 
+   if (!agentConfig || !agentConfig.active) return;
+ 
+   // Sin nombre de presentación o marca cargados en el perfil, el agente no responde.
+-  const readiness = await agentReadiness(area);
++  let readiness: Awaited<ReturnType<typeof agentReadiness>>;
++  try {
++    readiness = await agentReadiness(area, true);
++  } catch (err) {
++    return sinLeer("el perfil", err);
++  }
+   if (!readiness.ready) {
+     console.warn(`[agente] No responde en ${area}: falta configurar ${readiness.missing.join(", ")}`);
+     return;
+@@ -304,12 +318,13 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { d
+     brandName: profile?.brand_name?.trim() ?? "",
+   };
+ 
+-  const { data: messageRows } = await supabase
++  const { data: messageRows, error: errorMensajes } = await supabase
+     .from("messages")
+     .select("id, direction, sender_type, body, metadata, created_at, message_type, audio_texto, audio_texto_estado")
+     .eq("conversation_id", conversationId)
+     .order("created_at", { ascending: false })
+     .limit(HISTORY_LIMIT);
++  if (errorMensajes) return sinLeer("la charla", errorMensajes);
+   // Se piden los ÚLTIMOS mensajes (antes se tomaban los primeros 30 y en
+   // charlas largas el agente no veía lo más reciente) y se ordenan.
+   // 13/11: un audio que se pudo pasar a texto se lee como lo que dijo la persona.
+@@ -374,7 +389,8 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { d
+ 
+   // 24/10: un contacto detenido que vuelve a escribir sí recibe respuesta, salvo el número de una menor.
+   const bloqueo = await contactBlockReason(contact.id);
+-  if (bloqueo && (bloqueo.minorReported || !bloqueo.detentionId)) return;
++  if (detencionSinVerificar(bloqueo)) return sinLeer("si está detenido", "sin respuesta");
++  if (bloqueo?.minorReported) return;
+ 
+   // 26/12 (lineas-06): con «Agente» destildado en la línea por la que se contestaría, el bot no responde. Si algo no se
+   // pudo leer o guardar, no se responde y se vuelve a mirar.
+diff --git a/src/lib/ai-agent/espera.ts b/src/lib/ai-agent/espera.ts
+index 7802a4b0..9920943f 100644
+--- a/src/lib/ai-agent/espera.ts
++++ b/src/lib/ai-agent/espera.ts
+@@ -63,7 +63,7 @@ export function ultimoQueCuenta<T extends MensajeDelChat>(delMasNuevo: T[]): T |
+  * recibirlo se pide que lo escriba; si el bot estaba en pausa, el rescate lo pide al reanudar. Pura.
+  */
+ export function esperaSinPoderLeerse<T extends MensajeDelChat>(delMasNuevo: T[]): T | null {
+-  const m = delMasNuevo.find((x) => !sinContenido(x) && !/^\[(?:Reacción|Sticker|Mensaje no compatible)/.test(x.body ?? ""));
++  const m = delMasNuevo.find((x) => !sinContenido(x) && !salioSoloElPresupuesto(x) && !/^\[(?:Reacción|Sticker|Mensaje no compatible)/.test(x.body ?? ""));
+   if (!m || m.direction !== "entrante" || rescatable(m)) return null;
+   return ultimoQueCuenta(delMasNuevo)?.direction === "entrante" ? null : m;
+ }
+diff --git a/src/lib/ai-agent/rescate.ts b/src/lib/ai-agent/rescate.ts
+index f6837126..85f20938 100644
+--- a/src/lib/ai-agent/rescate.ts
++++ b/src/lib/ai-agent/rescate.ts
+@@ -10,14 +10,16 @@
+  * contesta de a poco, hasta 23 horas después de escrito.
+  */
+ import { createAdminClient } from "@/lib/supabase/admin";
+-import { anotar, contar, esFallaDeBase, exigir } from "@/lib/base/resultado";
++import { anotar, contar, exigir, FallaDeBase } from "@/lib/base/resultado";
+ import { esRespuestaVacia } from "@/lib/webhooks/motivo-vacio";
+ import { runAgentTurn } from "@/lib/ai-agent/agent";
+ import { MARCA_FALLA_MODELO } from "@/lib/ai-agent/reintento";
+-import { COLUMNAS_DE_ESPERA, esperaSinPoderLeerse, MIRAR_ATRAS, noCambiaLaEspera, rescatable, ultimoQueCuenta, type MensajeDelChat } from "@/lib/ai-agent/espera";
++import { COLUMNAS_DE_ESPERA, esperaSinPoderLeerse, MIRAR_ATRAS, rescatable, ultimoQueCuenta, type MensajeDelChat } from "@/lib/ai-agent/espera";
+ import { escritoEnPausa, getAutomationPause, HORAS_PARA_CONTESTAR_LO_PAUSADO, type VentanaDePausa } from "@/lib/automation-pause";
+-import { contactBlockReason } from "@/lib/detention";
+-import { ensureOpportunity } from "@/lib/opportunities";
++import { solicitarAtencion } from "@/lib/captacion";
++import { sendToDevices } from "@/lib/push";
++import { contactBlockReason, detencionSinVerificar } from "@/lib/detention";
++import { cuandoSePerdio, ensureOpportunity } from "@/lib/opportunities";
+ import { agentReadiness } from "@/lib/profiles";
+ import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
+ import { loadContactCalendar } from "@/lib/contacto/calendario";
+@@ -127,25 +129,23 @@ async function yaContestados(s: ReturnType<typeof createAdminClient>, ids: Set<s
+     .gte("created_at", desde)
+     .order("created_at", { ascending: false })
+     .limit(1000), "rescate: ver qué chats de la pausa ya se contestaron") ?? []) as unknown as (MensajeDelChat & { conversation_id: string })[];
+-  const mirados = new Set<string>();
+-  const contestados = new Set<string>();
+-  for (const m of filas) {
+-    if (!ids.has(m.conversation_id) || mirados.has(m.conversation_id) || noCambiaLaEspera(m)) continue;
+-    mirados.add(m.conversation_id);
+-    if (m.direction === "saliente") contestados.add(m.conversation_id);
+-  }
+-  return contestados;
++  const porChat = new Map<string, MensajeDelChat[]>();
++  for (const m of filas) if (ids.has(m.conversation_id)) porChat.set(m.conversation_id, [...(porChat.get(m.conversation_id) ?? []), m]);
++  // Un audio que no se puede leer, después de una campaña nuestra, sigue esperando que se le pida escribirlo.
++  return new Set([...porChat].filter(([, ms]) => ultimoQueCuenta(ms)?.direction === "saliente" && !esperaSinPoderLeerse(ms)).map(([id]) => id));
+ }
+ 
+-/** La misma compuerta que un mensaje recién llegado, para un área y un perfil, con el chat sin tomar. */
++/** La misma compuerta que un mensaje recién llegado, para un área y un perfil, con el chat sin tomar. Si algo no se pudo leer, lanza. */
+ export async function compuertaDelRescate(area: Area, rubroDelContacto: string | null, ahora: Date): Promise<DecisionEntrante> {
+   const s = createAdminClient();
+   const pause = await getAutomationPause();
++  if (pause.readError) throw new FallaDeBase("rescate: leer la pausa general", { message: pause.readError });
+   const rubroId = rubroDelContacto ?? AREA_TO_RUBRO_ID[area] ?? null;
+-  const { data: rubro } = rubroId ? await s.from("rubros").select("*").eq("id", rubroId).maybeSingle() : { data: null as any };
+-  const { data: agente } = await s.from("ai_agents").select("active").eq("area", area).maybeSingle();
+-  const agenteActivo = !!agente?.active && !pause.aiRepliesPaused && (await agentReadiness(area)).ready;
+-  const { calendar } = await loadContactCalendar(ahora);
++  const rubro = rubroId ? exigir(await s.from("rubros").select("*").eq("id", rubroId).maybeSingle(), "rescate: leer el negocio") : null;
++  const agente = exigir(await s.from("ai_agents").select("active").eq("area", area).maybeSingle(), "rescate: leer el agente");
++  const agenteActivo = !!agente?.active && !pause.aiRepliesPaused && (await agentReadiness(area, true)).ready;
++  const { calendar, error: sinCalendario } = await loadContactCalendar(ahora);
++  if (sinCalendario) throw new FallaDeBase("rescate: leer el calendario", { message: sinCalendario });
+   return decidirRespuestaEntrante(
+     {
+       entrante24hHabilitado: (rubro as any)?.inbound_24h_enabled === true,
+@@ -162,6 +162,12 @@ export async function compuertaDelRescate(area: Area, rubroDelContacto: string |
+   );
+ }
+ 
++/** Cuándo se cerró a la persona: la detención vigente o la última vez que quedó como perdida. `null`: no hay registro. */
++async function cuandoSeCerro(s: ReturnType<typeof createAdminClient>, detentionId: string | null, opportunityId: string): Promise<string | null> {
++  if (!detentionId) return cuandoSePerdio([opportunityId]);
++  return exigir(await s.from("contact_detentions").select("created_at").eq("id", detentionId).maybeSingle(), "rescate: ver desde cuándo está detenido")?.created_at ?? null;
++}
++
+ /**
+  * 13/11: exportada para «Devolver al bot» desde la ficha. Con `maxMin` se amplía la
+  * franja (por defecto, la del rescate automático): al devolver un chat, el bot
+@@ -231,37 +237,56 @@ export async function rescatarConversacion(conversationId: string, ahora: Date,
+   const liberar = () => anotar((s.from("conversations") as any).update({ turn_rescue_at: previo }).eq("id", conversationId).eq("turn_rescue_at", ahora.toISOString()), "rescate: liberar la reserva");
+   // 4) Misma compuerta que un mensaje recién llegado.
+   const contact = c.contacts;
+-  const bloqueo = await contactBlockReason(contact.id);
+-  // Tras una pausa, a quien está detenido no se le escribe horas después.
+-  if (bloqueo && (porLaPausa || bloqueo.minorReported || !bloqueo.detentionId)) return null;
+   try {
++    const bloqueo = await contactBlockReason(contact.id);
++    if (detencionSinVerificar(bloqueo)) throw new FallaDeBase("rescate: ver si está detenido", { message: "sin respuesta" });
++    if (bloqueo?.minorReported) return null;
+     const opp = await ensureOpportunity({ contactId: contact.id, conversationId });
+     let captado = opp.row?.capture_state === "captado";
+     if (captado && c.area === "marketing") {
+-      const { data: ml } = await s.from("marketing_leads").select("sale_stage").eq("contact_id", contact.id).maybeSingle();
++      const ml = exigir(await s.from("marketing_leads").select("sale_stage").eq("contact_id", contact.id).maybeSingle(), "rescate: leer la etapa de venta");
+       if (["presupuesto_pedido", "presupuesto_enviado"].includes((ml as any)?.sale_stage)) captado = false;
+     }
+     if (captado) return null;
+-  } catch (err) {
+-    if (esFallaDeBase(err)) {
+-      console.error(`[rescate] Conversación ${conversationId}: ${err.message}`);
+-      await liberar();
++    // 26/12: a quien se cerró después de su mensaje (perdido, baja) no se le escribe. Si volvió a escribir ya cerrado, se le
++    // contesta (regla del 24/10), pero no horas después: ahí queda para una persona.
++    if (bloqueo || opp.row?.capture_state === "perdido") {
++      const cierre = await cuandoSeCerro(s, bloqueo?.detentionId ?? null, opp.id);
++      if (cierre && Date.parse(cierre) >= Date.parse(u.created_at)) return null;
++      if (!cierre || edadMin > RESCATE.maxMin) {
++        await solicitarAtencion({ contactId: contact.id, conversationId, motivo: "contacto_detenido_escribio", actor: "sistema", nota: "Escribió durante una pausa del bot, después de cerrado." });
++        // Las listas de quienes esperan no muestran a los cerrados: sin el aviso, nadie se enteraría.
++        await sendToDevices({
++          title: "Volvió a escribir alguien que estaba cerrado",
++          body: "Entró con el bot en pausa y no se le contestó. Abrí el chat y decidí.",
++          url: `/inbox/${conversationId}`,
++          tag: `cerrado-escribio:${conversationId}`,
++          kind: "aviso",
++          rubroId: contact.rubro_id,
++          eventKey: `cerrado-escribio:${conversationId}:${u.created_at}`,
++        }).catch((err) => console.error("[rescate] No se pudo avisar:", err));
++        return null;
++      }
+     }
++    const decision = await compuertaDelRescate(c.area, contact.rubro_id, ahora);
++    if (!decision.responder) {
++      // Lo de la pausa tiene horas por delante: si ahora no corresponde (fuera de horario), no gasta su único intento.
++      if (porLaPausa) await liberar();
++      return null;
++    }
++    if (sinLeer) {
++      // El mismo texto fijo que habría salido al recibirlo. Por una línea sin «Agente», a una persona.
++      if (await atenderLineaSinAgente(s, conversationId)) return null;
++      const pedido = await pedirTexto(s, conversationId, ahora);
++      if (pedido === "reintentar") await liberar();
++      return pedido === "enviado" ? conversationId : null;
++    }
++  } catch (err) {
++    // 26/12: algo no se pudo leer. El único intento no se gasta: lo toma el próximo latido.
++    console.error(`[rescate] Conversación ${conversationId}:`, (err as Error)?.message ?? err);
++    await liberar();
+     return null;
+   }
+-  const decision = await compuertaDelRescate(c.area, contact.rubro_id, ahora);
+-  if (!decision.responder) {
+-    // Lo de la pausa tiene horas por delante: si ahora no corresponde (fuera de horario), no gasta su único intento.
+-    if (porLaPausa) await liberar();
+-    return null;
+-  }
+-  if (sinLeer) {
+-    // El mismo texto fijo que habría salido al recibirlo. Por una línea sin «Agente», a una persona.
+-    if (await atenderLineaSinAgente(s, conversationId)) return null;
+-    const pedido = await pedirTexto(s, conversationId, ahora);
+-    if (pedido === "reintentar") await liberar();
+-    return pedido === "enviado" ? conversationId : null;
+-  }
+   const quedo = await runAgentTurn(conversationId, { desdeRescate: true, sinAviso: opts.sinAviso }).catch(async (err) => {
+     if (err?.sinDerivar) await liberar();
+     throw err;
+diff --git a/src/lib/inbound.ts b/src/lib/inbound.ts
+index 89506fe9..cfe5b8da 100644
+--- a/src/lib/inbound.ts
++++ b/src/lib/inbound.ts
+@@ -798,12 +798,14 @@ async function frenarLlamadaDeCaptado({ contactId, opportunityId, baja, now }: {
+  * «reintentar»: no salió nada porque la base o la línea no respondieron (se devuelve la marca).
+  */
+ export async function pedirTexto(supabase: ReturnType<typeof createAdminClient>, conversationId: string, now: Date): Promise<"enviado" | "no" | "reintentar"> {
+-  const { data: actual } = await supabase.from("conversations").select("text_request_at").eq("id", conversationId).maybeSingle();
++  const { data: actual, error: sinLeer } = await supabase.from("conversations").select("text_request_at").eq("id", conversationId).maybeSingle();
++  if (sinLeer) return "reintentar";
+   const previo: string | null = (actual as any)?.text_request_at ?? null;
+   if (!correspondePedidoTexto(previo ? new Date(previo) : null, now)) return "no";
+   let q: any = supabase.from("conversations").update({ text_request_at: now.toISOString() }).eq("id", conversationId);
+   q = previo ? q.eq("text_request_at", previo) : q.is("text_request_at", null);
+-  const { data: reservada } = await q.select("id").maybeSingle();
++  const { data: reservada, error: sinReservar } = await q.select("id").maybeSingle();
++  if (sinReservar) return "reintentar";
+   if (!reservada) return "no";
+   try {
+     await sendOutboundMessage({ conversationId, senderType: "agente_ia", body: TEXTO_PEDIDO_TEXTO, origin: "respuesta_entrante" });
+diff --git a/src/lib/opportunities.ts b/src/lib/opportunities.ts
+index 841cbde0..31cf9745 100644
+--- a/src/lib/opportunities.ts
++++ b/src/lib/opportunities.ts
+@@ -180,6 +180,24 @@ async function cancelarSeguimientoDelChat(opportunityId: string, chatId: string)
+   else if (data?.length) await logOpportunityEvent({ opportunityId, actor: "sistema", dimension: "seguimiento", to: "cancelado", reason: motivo });
+ }
+ 
++/** La última vez que alguna de estas oportunidades quedó como «Perdido». `null`: no hay registro. Lanza si no se pudo leer. */
++export async function cuandoSePerdio(opportunityIds: string[]): Promise<string | null> {
++  if (!opportunityIds.length) return null;
++  const evento = exigir(
++    await createAdminClient()
++      .from("opportunity_events")
++      .select("at")
++      .in("opportunity_id", opportunityIds)
++      .eq("dimension", "captacion")
++      .eq("to_value", "perdido")
++      .order("at", { ascending: false })
++      .limit(1)
++      .maybeSingle(),
++    "ver cuándo se perdió"
++  );
++  return evento?.at ?? null;
++}
++
+ /**
+  * Oportunidad vigente del contacto (la más reciente). La crea si no existe. `asistenteApagado`: pasó a este chat esperando
+  * a una persona; quien ya tenía leído el chat no tiene que hacerlo contestar.
+diff --git a/src/lib/wasender/entrada.ts b/src/lib/wasender/entrada.ts
+index e8d6f0e8..5ff8b212 100644
+--- a/src/lib/wasender/entrada.ts
++++ b/src/lib/wasender/entrada.ts
+@@ -18,10 +18,11 @@ import { wasenderHabilitado } from "@/lib/wasender/envio";
+ import { antesDeProcesar, cambiosDevolver, cambiosTomar, despuesDeProcesar } from "@/lib/wasender/prueba";
+ import type { Area } from "@/lib/supabase/database.types";
+ import { esCorteTemporal, EVENTO_CORTE, puedeRetomarTrasCorte, sigueTomadoPorElCorte, tomaEnVuelo, loPuedeContestarElBot } from "@/lib/wasender/corte";
+-import { COLUMNAS_DE_ESPERA, sinContenido, type MensajeDelChat } from "@/lib/ai-agent/espera";
++import { COLUMNAS_DE_ESPERA, salioSoloElPresupuesto, sinContenido, type MensajeDelChat } from "@/lib/ai-agent/espera";
+ import { compuertaDelRescate } from "@/lib/ai-agent/rescate";
+ import { DETALLE_SIN_NUMERO, DETALLE_SIN_SECRETO, DETALLE_FIRMA_DISTINTA, retenidoSinNumero } from "@/lib/wasender/retenidos";
+ import { DEVUELTO_AL_ASISTENTE } from "@/lib/atencion/chat";
++import { cuandoSePerdio } from "@/lib/opportunities";
+ import { esperaAUnaPersona, INCIDENCIAS_DE_UNA_PERSONA } from "@/lib/atencion/espera-persona";
+ import { contactBlockReason, detencionSinVerificar } from "@/lib/detention";
+ import { puedePedirBaja } from "@/lib/hoy/baja";
+@@ -222,11 +223,11 @@ async function devolverTrasCorte(supabase: Db, linea: any, conversationId: strin
+   if (bloqueo) return detencionSinVerificar(bloqueo) ? "recibido" : "procesado";
+ 
+   const [opps, incidencias, mensajes] = await Promise.all([
+-    supabase.from("opportunities").select("attention_state, capture_state").eq("contact_id", chat.contact_id).eq("rubro_id", linea.rubro_id),
++    supabase.from("opportunities").select("id, attention_state, capture_state").eq("contact_id", chat.contact_id).eq("rubro_id", linea.rubro_id),
+     (supabase.from("incidences") as any).select("id").eq("contact_id", chat.contact_id).eq("status", "abierta").in("kind", [...INCIDENCIAS_DE_UNA_PERSONA]).limit(1),
+     supabase.from("messages").select(`${COLUMNAS_DE_ESPERA}, audio_texto`).eq("conversation_id", conversationId).gte("created_at", toma).order("created_at", { ascending: false }).limit(200),
+   ]);
+-  const oportunidades = (exigir(opps, "leer la atención") ?? []) as { attention_state: string | null; capture_state: string | null }[];
++  const oportunidades = (exigir(opps, "leer la atención") ?? []) as { id: string; attention_state: string | null; capture_state: string | null }[];
+   const desdeElCorte = (exigir(mensajes, "leer lo que se escribió durante el corte") ?? []) as unknown as (MensajeDelChat & { audio_texto: string | null })[];
+   // También lo que dijo en un audio o escribió junto a una foto.
+   const escribio = desdeElCorte.filter((m) => m.direction === "entrante").flatMap((m) => [m.body ?? null, m.audio_texto, m.epigrafe ?? null]);
+@@ -236,11 +237,16 @@ async function devolverTrasCorte(supabase: Db, linea: any, conversationId: strin
+     incidenciaAbierta: ((exigir(incidencias, "leer las incidencias") ?? []) as unknown[]).length > 0,
+     escribio,
+   });
+-  const leContestaron = desdeElCorte.some((m) => m.sender_type === "admin");
++  const leContestaron = desdeElCorte.some((m) => m.sender_type === "admin" && !salioSoloElPresupuesto(m));
+   const noQuiereSeguir = escribio.some((t) => !!t && (!!descarteDe(t) || puedePedirBaja(t) || diceAhoraNo(t) || esEnojoConNosotros(t)));
+   if (esperaPersona || leContestaron || noQuiereSeguir) return "procesado";
+   // Sin un mensaje nuevo, lo que quedó lo contesta el rescate. Si no puede, el chat sigue a la vista para una persona.
+   const sinContestar = desdeElCorte.find((m) => m.direction === "entrante" && !sinContenido(m));
++  // Se cerró como perdido después de lo que escribió: no se le escribe. Si vuelve a escribir, lo atiende el bot (regla del 24/10).
++  if (pasada && oportunidades.length && oportunidades.every((o) => o.capture_state === "perdido")) {
++    const cierre = await cuandoSePerdio(oportunidades.map((o) => o.id));
++    if (!cierre || !sinContestar || Date.parse(cierre) >= Date.parse(sinContestar.created_at)) return "ignorado";
++  }
+   if (pasada && sinContestar) {
+     if (!loPuedeContestarElBot(sinContestar, new Date(), ESPERA_MAX_CORTE_MIN)) return "ignorado";
+     pasada.sinLugar = true;
+diff --git a/tests/integracion/bot-linea-y-pausa.int.test.ts b/tests/integracion/bot-linea-y-pausa.int.test.ts
+index 63f73211..2fda6132 100644
+--- a/tests/integracion/bot-linea-y-pausa.int.test.ts
++++ b/tests/integracion/bot-linea-y-pausa.int.test.ts
+@@ -12,6 +12,7 @@ import { handleInboundMessage } from "@/lib/inbound";
+ import { registrarDetencion } from "@/lib/captacion";
+ import { POST as pausa } from "@/app/api/acceso/pausa/route";
+ import { TEXTO_PEDIDO_TEXTO } from "@/lib/fuente";
++import { setOpportunityState } from "@/lib/opportunities";
+ 
+ const JURIDICO = "11111111-1111-1111-1111-111111111111";
+ const PIN = () => process.env.ACCESS_PIN && /^[0-9]{6}$/.test(process.env.ACCESS_PIN) ? process.env.ACCESS_PIN : "482915";
+@@ -192,6 +193,7 @@ test("lineas-07: lo último de la pausa no gasta su intento fuera de horario ni
+   const domingo = new Date("2027-01-03T15:00:00Z");
+   const haceMedia = new Date(domingo.getTime() - 30 * 60_000).toISOString();
+   sql(`update public.messages set created_at = '${haceMedia}' where conversation_id in ('${p.conv}', '${baja.conv}')`);
++  sql(`update public.contact_detentions set created_at = '${new Date(domingo.getTime() - 20 * 60_000).toISOString()}' where contact_id = '${baja.id}'`);
+   await fijarPausa({ ...SIN_PAUSA, ai_pause_windows: [{ desde: "2027-01-03T10:00:00Z", hasta: "2027-01-03T14:45:00Z" }] });
+   sql(`update public.rubros set inbound_24h_enabled = false where id = '${JURIDICO}'`);
+   t.after(() => void sql(`update public.rubros set inbound_24h_enabled = true where id = '${JURIDICO}'`));
+@@ -289,3 +291,133 @@ test("pausa general: si no se pudo leer lo guardado, reanudar no lo pisa", async
+   assert.equal(guardado(), antes);
+   await panel(false);
+ });
++
++const perder = async (conv: string) =>
++  setOpportunityState({ opportunityId: sql(`select id from public.opportunities where conversation_id = '${conv}'`), dimension: "captacion", field: "capture_state", value: "perdido", actor: "operador", reason: "Prueba" });
++/** El cierre quedó anotado hace ese tiempo. */
++const cerradoHace = (p: { id: string; conv: string }, intervalo: string) => {
++  // El historial no se edita: solo acá, para simular el paso del tiempo.
++  sql(`set session_replication_role = replica; update public.opportunity_events set at = now() - interval '${intervalo}' where to_value = 'perdido' and opportunity_id = (select id from public.opportunities where conversation_id = '${p.conv}')`);
++  sql(`update public.contact_detentions set created_at = now() - interval '${intervalo}' where contact_id = '${p.id}'`);
++};
++/** Un tramo de pausa que empezó hace `desde` minutos y ya terminó. */
++const pausaTerminada = (desde: number) =>
++  fijarPausa({ ...SIN_PAUSA, ai_pause_windows: [{ desde: new Date(Date.now() - desde * 60_000).toISOString(), hasta: new Date(Date.now() - 1000).toISOString() }] });
++
++test("revisión 26/12: a quien se cerró como «Perdido» durante la pausa no se le escribe al reanudar", async () => {
++  apagarLineas();
++  const l = await linea({ agente: true });
++  sql(`update public.messages set created_at = created_at - interval '3 days'`);
++  await panel(true);
++  pausaVieja();
++  const p = await persona(l);
++  await escribe(p, "Hola, tuve un accidente", l);
++  hace(p.conv, "2 hours");
++  await perder(p.conv);
++  await panel(false);
++  for (let i = 0; i < 3; i++) await rescatarTurnosPerdidos();
++  assert.equal(envios(p.phone), 0);
++});
++
++test("revisión 26/12: quien volvió a escribir ya cerrado: en una pausa corta contesta el bot; en una larga, queda para una persona", async () => {
++  apagarLineas();
++  const l = await linea({ agente: true });
++  for (const [minutos, contesta] of [[20, true], [120, false]] as const) {
++    sql(`update public.messages set created_at = created_at - interval '3 days'`);
++    await fijarPausa({ ai_replies_paused: true, outbound_automations_paused: false });
++    const [perdido, detenido] = [await persona(l), await persona(l)];
++    for (const p of [perdido, detenido]) {
++      await escribe(p, "Hola", l);
++      hace(p.conv, "2 days");
++    }
++    await perder(perdido.conv);
++    await registrarDetencion({ contactId: detenido.id, motivo: "no_contacto", actor: "operador", nota: "Prueba" });
++    for (const p of [perdido, detenido]) {
++      cerradoHace(p, "1 day");
++      const antes = sql(`select id from public.messages where conversation_id = '${p.conv}'`);
++      await escribe(p, "Al final necesito que me ayuden", l);
++      sql(`update public.messages set created_at = now() - interval '${minutos} minutes' where conversation_id = '${p.conv}' and id <> '${antes}'`);
++    }
++    await pausaTerminada(minutos + 60);
++    for (let i = 0; i < 4; i++) await rescatarTurnosPerdidos();
++    for (const p of [perdido, detenido]) {
++      assert.equal(envios(p.phone), contesta ? 1 : 0, `${minutos} minutos`);
++      if (!contesta) assert.equal(motivo(p.conv), "requiere_humano|contacto_detenido_escribio");
++    }
++  }
++});
++
++test("revisión 26/12: si algo no se puede leer, el único intento no se gasta y contesta en el próximo latido", async () => {
++  apagarLineas();
++  const l = await linea({ agente: true });
++  const real = globalThis.fetch;
++  const lecturas: Record<string, (u: string) => boolean> = {
++    "la pausa": (u) => u.includes("system_settings?") && u.includes("automation_pause"),
++    "el negocio": (u) => u.includes("/rubros?select="),
++    "el agente": (u) => u.includes("/ai_agents?select="),
++    "el calendario": (u) => u.includes("/contact_calendar"),
++    "la detención": (u) => u.includes("/rpc/contact_detention"),
++    "el chat del turno": (u) => /conversations\?select=(\*|%2A)/.test(u),
++    "la charla": (u) => u.includes("/messages?select=id%2Cdirection") || u.includes("/messages?select=id,direction"),
++  };
++  for (const [que, es] of Object.entries(lecturas)) {
++    for (let desde = 0; desde < 3; desde++) {
++      sql(`update public.messages set created_at = created_at - interval '3 days'`);
++      await fijarPausa({ ai_replies_paused: true, outbound_automations_paused: false });
++      const p = await persona(l);
++      await escribe(p, "Hola, tuve un accidente", l);
++      hace(p.conv, "2 hours");
++      await pausaTerminada(180);
++      let vistas = 0;
++      let caidas = 0;
++      globalThis.fetch = (async (url: any, init?: any) => {
++        if (es(String(url?.url ?? url)) && vistas++ >= desde) return caidas++, new Response(JSON.stringify({ message: "caída simulada" }), { status: 500 });
++        return real(url, init);
++      }) as typeof fetch;
++      try {
++        await rescatarTurnosPerdidos().catch(() => {});
++      } finally {
++        globalThis.fetch = real;
++      }
++      if (desde === 0) assert.ok(caidas > 0, `${que}: la prueba no cortó ninguna lectura`);
++      for (let i = 0; i < 2; i++) await rescatarTurnosPerdidos();
++      // Si lo que no se pudo leer fue justo antes de enviar, el turno ya corrió: contesta el bot o queda para una persona.
++      const paraUnaPersona = motivo(p.conv).startsWith("requiere_humano|");
++      assert.ok(envios(p.phone) === 1 || (desde > 0 && paraUnaPersona), `${que}, falla desde la lectura ${desde + 1}: ${envios(p.phone)} envíos, ${motivo(p.conv)}`);
++    }
++  }
++});
++
++test("revisión 26/12: el audio con el que contestó una campaña enviada en la pausa no se da por contestado", async () => {
++  apagarLineas();
++  const l = await linea({ agente: true });
++  sql(`update public.messages set created_at = created_at - interval '3 days'`);
++  await panel(true);
++  pausaVieja();
++  const p = await persona(l);
++  sql(`insert into public.messages (conversation_id, sender_type, direction, body, created_at) values ('${p.conv}', 'agente_ia', 'saliente', 'Hola, ¿tuviste un accidente?', now() - interval '3 hours')`);
++  await mandaAudio(p, l);
++  sql(`update public.messages set created_at = now() - interval '2 hours' where conversation_id = '${p.conv}' and direction = 'entrante'`);
++  await panel(false);
++  for (let i = 0; i < 2; i++) await rescatarTurnosPerdidos();
++  assert.equal(envios(p.phone), 1);
++  assert.equal(sql(`select body from public.messages where conversation_id = '${p.conv}' and direction = 'saliente' order by created_at desc limit 1`), TEXTO_PEDIDO_TEXTO);
++});
++
++test("revisión 26/12: «Pausar» con lo guardado sin leer pausa igual y avisa que falta el tramo anterior", async () => {
++  await fijarPausa(SIN_PAUSA);
++  const real = globalThis.fetch;
++  globalThis.fetch = (async (url: any, init?: any) =>
++    String(url?.url ?? url).includes("system_settings?select=value&key=eq.automation_pause")
++      ? new Response(JSON.stringify({ message: "caída simulada" }), { status: 500 })
++      : real(url, init)) as typeof fetch;
++  try {
++    const r = await pausa(pedido("http://panel.pruebas.invalid/api/acceso/pausa", { method: "POST", body: JSON.stringify({ pin: PIN(), ai_replies_paused: true }) }) as any);
++    assert.equal(r.status, 200);
++    assert.match(((await r.json()) as any).aviso, /quedó en pausa/);
++  } finally {
++    globalThis.fetch = real;
++  }
++  assert.equal(sql(`select value->>'ai_replies_paused' from public.system_settings where key = 'automation_pause'`), "true");
++  await panel(false);
++});
+diff --git a/tests/integracion/lineas-qr-2612.int.test.ts b/tests/integracion/lineas-qr-2612.int.test.ts
+index 1a6f730d..a5f80c3d 100644
+--- a/tests/integracion/lineas-qr-2612.int.test.ts
++++ b/tests/integracion/lineas-qr-2612.int.test.ts
+@@ -11,6 +11,7 @@ import { leerFallas } from "@/lib/salud/fallas";
+ import { usarModeloAgente } from "@/lib/ai-agent/agent";
+ import { rescatarTurnosPerdidos } from "@/lib/ai-agent/rescate";
+ import { createAdminClient } from "@/lib/supabase/admin";
++import { setOpportunityState } from "@/lib/opportunities";
+ 
+ const JURIDICO = "11111111-1111-1111-1111-111111111111";
+ const SECRETO = "secreto-de-prueba";
+@@ -296,3 +297,29 @@ test("lineas-08: solo reemplaza a la línea oficial una línea conectada, habili
+   sql(`update public.wasender_lineas set estado = 'disconnected' where id = '${buena.id}'`);
+   assert.equal((await editarLinea(buena.id, { reemplaza_linea_meta_id: null })).reemplaza_linea_meta_id, null, "quitar el reemplazo siempre se puede");
+ });
++
++test("revisión 26/12: a quien se cerró como «Perdido» durante el corte no se le escribe; si vuelve a escribir, contesta el bot", () => conBot(async () => {
++  const l = nuevaLinea({ estado: "disconnected" });
++  const t = await persona();
++  await escribe(l.id, t);
++  const opp = sql(`select id from public.opportunities where contact_id = (select contact_id from public.conversations where id = '${idChat(t)}')`);
++  await setOpportunityState({ opportunityId: opp, dimension: "captacion", field: "capture_state", value: "perdido", actor: "operador", reason: "Prueba" });
++  await sesion(l.id, "connected");
++  await retomarCortesPendientes();
++  assert.match(chat(t), /^false\|/);
++  await escribe(l.id, t, "¿Hola?");
++  assert.match(chat(t), /^true\|/);
++}));
++
++test("revisión 26/12: el presupuesto que sale solo durante el corte no cuenta como respuesta de una persona", () => conBot(async () => {
++  const l = nuevaLinea({ estado: "disconnected" });
++  const [solo, escrito] = [await persona(), await persona()];
++  for (const t of [solo, escrito]) await escribe(l.id, t);
++  const manda = (t: string, meta: string) => sql(`insert into public.messages (conversation_id, sender_type, direction, body, metadata) values ('${idChat(t)}', 'admin', 'saliente', 'Presupuesto', '${meta}')`);
++  manda(solo, '{"presupuesto_al_escribir": true}');
++  manda(escrito, "{}");
++  await sesion(l.id, "connected");
++  await retomarCortesPendientes();
++  assert.match(chat(solo), /^true\|/);
++  assert.match(chat(escrito), /^false\|/);
++}));
+diff --git a/tests/unitarias/linea-sin-agente-y-pausa-2612.test.ts b/tests/unitarias/linea-sin-agente-y-pausa-2612.test.ts
+index b49e5dac..49a39ae5 100644
+--- a/tests/unitarias/linea-sin-agente-y-pausa-2612.test.ts
++++ b/tests/unitarias/linea-sin-agente-y-pausa-2612.test.ts
+@@ -58,3 +58,10 @@ test("un audio sin transcribir queda esperando solo si no hay una pregunta legib
+   assert.equal(esperaSinPoderLeerse([respuesta, audio]), null);
+   assert.equal(esperaSinPoderLeerse([m("entrante", "unsupported", "[Mensaje no compatible]"), respuesta]), null);
+ });
++
++test("revisión 26/12: el presupuesto que salió solo no contesta el audio que quedó esperando", () => {
++  const audio = { direction: "entrante", body: "[Audio]", message_type: "audio", created_at: "2026-12-26T14:00:00Z" } as any;
++  const presupuesto = (al_escribir: boolean) => ({ direction: "saliente", body: "Presupuesto", message_type: "document", created_at: "2026-12-26T14:01:00Z", al_escribir }) as any;
++  assert.equal(esperaSinPoderLeerse([presupuesto(true), audio]), audio);
++  assert.equal(esperaSinPoderLeerse([presupuesto(false), audio]), null);
++});
 -- 
 2.43.0
 
