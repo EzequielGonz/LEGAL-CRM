@@ -185,11 +185,14 @@ async function cerrar(id: string, token: string, status: string, reason: string 
   // 19/12: si el cierre falla, se reintenta una vez y queda registrado con el id: una tarea
   // que se queda en «enviando» no la reintenta nadie.
   for (let intento = 1; intento <= 2; intento++) {
-    const { error } = await supabase
+    let q = supabase
       .from("cita_tareas")
       .update({ status, status_reason: reason, updated_at: new Date().toISOString(), ...extra })
       .eq("id", id)
       .eq("claim_token", token);
+    // 26/12: si mientras tanto la persona pidió que no la llamen, la tarea quedó cancelada y no se vuelve a programar.
+    if (status === "programada") q = q.eq("status", "enviando");
+    const { error } = await q;
     if (!error) return;
     console.error(`[citas] Tarea ${id}: no se pudo cerrar como «${status}» (intento ${intento}): ${error.message}`);
   }

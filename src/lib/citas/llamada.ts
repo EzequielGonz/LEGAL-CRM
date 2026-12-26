@@ -313,12 +313,13 @@ export async function frenarAvisosDeLlamada(contactId: string, motivo: string, n
     "leer las llamadas abiertas"
   ) as { id: string }[] | null;
   if (!citas?.length) return;
+  // La que se está enviando también: si no llega a salir, no se vuelve a programar (`cerrar`).
   exigir(
     await (s.from("cita_tareas") as any)
       .update({ status: "cancelada", status_reason: motivo, updated_at: now.toISOString() })
       .in("appointment_id", citas.map((c) => c.id))
       .in("kind", ["llamada_pregunta", "recordatorio_dia_antes", "recordatorio_1h"])
-      .eq("status", "programada"),
+      .in("status", ["programada", "enviando"]),
     "frenar los avisos de la llamada"
   );
 }
