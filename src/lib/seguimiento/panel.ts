@@ -2,6 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { normalizeTargetHours, FOLLOWUP_RANGE } from "@/lib/contacto/reglas";
 import { logOpportunityEvent } from "@/lib/opportunities";
 import { FallaDeBase, anotar, exigir } from "@/lib/base/resultado";
+import { hacerEnTandas } from "@/lib/base/tandas";
 import { enTandas, leerTodasLasPaginas } from "@/lib/cifras/paginar";
 import { MOTIVO_REPESCA, ORIGEN_REPESCA, repescaCortada, repescaIncompleta } from "@/lib/seguimiento/repesca-base";
 import type { Area } from "@/lib/supabase/database.types";
@@ -342,7 +343,8 @@ async function armarRepesca(rubro: { id: string; name: string }, area: Area): Pr
       match_kind: "contacto_existente",
       previously_contacted: true,
     }));
-    for (const tanda of enTandas(filas, FILAS_POR_TANDA)) exigir(await supabase.from("imported_base_rows").insert(tanda), "guardar las filas de la base");
+    // 26/12: cada fila de una base dispara más trabajo; con la base lenta, las tandas se achican solas.
+    exigir({ data: null, error: await hacerEnTandas(filas, async (tanda) => (await supabase.from("imported_base_rows").insert(tanda)).error) }, "guardar las filas de la base");
     // Las mismas cuentas que una importación, para que el detalle de la base las muestre: todos ya existían y fueron contactados.
     const n = filas.length;
     const cuentas = { base_id: base.id, total: n, creados: 0, duplicados: n, invalidos: 0, filas_a_revisar: 0, duplicados_en_archivo: 0, ya_existian: n, en_bases_anteriores: 0, contactos_existentes: n, contactados_anteriormente: n, detenidos: 0, conflictos: 0 };

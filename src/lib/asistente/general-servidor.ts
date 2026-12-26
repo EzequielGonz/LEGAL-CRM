@@ -479,11 +479,11 @@ interface ResultadoPlan {
 }
 
 /**
- * Si otro pedido está haciendo un paso, se espera. Vence a los 120 s por si se
- * cortó: más que el tiempo máximo de la ruta (60 s), así nunca se toma un
- * paso que todavía está corriendo.
+ * Si otro pedido está haciendo un paso, se espera. Vence por si se cortó: más
+ * que el tiempo máximo de la ruta (5 minutos), así nunca se toma un paso que
+ * todavía está corriendo.
  */
-export const VENCE_PASO_MS = 120_000;
+export const VENCE_PASO_MS = 330_000;
 
 async function guardarResultado(s: Db, id: string, resultado: ResultadoPlan, estado?: string) {
   await s.from("asistente_acciones" as any).update({ resultado, ...(estado ? { estado } : {}) }).eq("id", id);
