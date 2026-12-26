@@ -216,7 +216,8 @@ export async function registrarCaptacion(input: {
     // 05/12: apenas queda captado se crea la llamada con sus recordatorios (los 4 rubros).
     // Nunca frena la captación: si falla, queda en el registro y el equipo agenda a mano.
     try {
-      await crearLlamadaDeCaptado({ opportunityId: opp.id });
+      // 26/12: con la frase textual de la persona; la nota de alguien del equipo no es lo que ella dijo.
+      await crearLlamadaDeCaptado({ opportunityId: opp.id, dicho: input.actor === "ia" ? input.prueba?.cita : null });
     } catch (err) {
       console.error("[captacion] No se pudo crear la llamada del captado:", err);
     }

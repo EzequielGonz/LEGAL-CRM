@@ -226,6 +226,33 @@ export function interpretarPreferencia(texto: string, now: Date): Preferencia {
   return { ...p, pideCambio };
 }
 
+/** Lo que rodea al día cuando alguien acepta: «sí, que me llame el abogado el miércoles a la tarde» (26/12). */
+const AL_ACEPTAR =
+  /\b(?:(?:el|la|los|un|una|con el|con la|con un|con una) )?(?:abogad[oa]s?|asesor(?:a|es|as)?|profesional(?:es)?|especialistas?|vendedor(?:a|es)?|estudio|equipo|persona|alguien)\b|\b(?:llame|contacten?|comuniquen?|acepto|claro|obvio|espero|de acuerdo|esta bien|por whatsapp|por telefono)\b/g;
+
+/**
+ * El día y la franja que la persona ya dijo al aceptar la llamada (26/12: le agendaban otro y se lo volvían a preguntar).
+ * Mismas reglas que la respuesta al menú, sin el menú: un número suelto acá no es un día. Si duda, los dos en null.
+ */
+export function preferenciaAlAceptar(texto: string | null | undefined, now: Date): { dia: DiaHabil | null; franja: Franja | null } {
+  const nada = { dia: null, franja: null };
+  const t = normalizar(texto ?? "").replace(/[¡!¿?«»"()]/g, " ");
+  if (!t || t.length > 120) return nada;
+  const resto = t.replace(AL_ACEPTAR, " ").replace(/\s+/g, " ").replace(/^[\s,.;:]+|[\s,;:]+$/g, "");
+  if (esRespuestaAlMenu(resto)) return nada;
+  const p = interpretarPreferencia(resto, now);
+  if (p.pideCambio) return nada;
+  // «El jueves» dicho un jueves a la noche caería en una semana: lo confirma la persona.
+  if (p.dia && instanteLlamada(now, p.dia, p.franja).getTime() - now.getTime() > 6.5 * 24 * 3600 * 1000) return nada;
+  return { dia: p.dia, franja: p.franja };
+}
+
+/** «Jueves a las 17hs»: eligió día y hora. El sistema agenda por franja, así que lo coordina una persona. */
+export function nombraDiaYHora(texto: string): boolean {
+  const t = normalizar(texto);
+  return DIA_PALABRA.some(([re]) => re.test(t)) && /\b(?:a|para|tipo|desde|despues de|antes de) las? \d{1,2}\b|\b\d{1,2}(?:[:.]\d{2})? ?(?:hs?|horas?)\b/.test(t);
+}
+
 /** El día y la franja que elige una frase que no descarta nada. Los dos en null si dice algo más que eso. */
 function elegido(t: string, now: Date): { dia: DiaHabil | null; franja: Franja | null } {
   const nada = { dia: null, franja: null };
