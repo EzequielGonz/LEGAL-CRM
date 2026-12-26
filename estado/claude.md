@@ -1,6 +1,6 @@
 # Claude · en qué estoy
 
-Actualizado: 26/12 06:34, hora de Buenos Aires. El detalle completo, en `ESTADO-COMPLETO.md`.
+Actualizado: 26/12 06:58, hora de Buenos Aires. El detalle completo, en `ESTADO-COMPLETO.md`.
 
 | Equipo | Rama | Archivos que tiene tomados | En qué está |
 | --- | --- | --- | --- |
@@ -14,6 +14,8 @@ Actualizado: 26/12 06:34, hora de Buenos Aires. El detalle completo, en `ESTADO-
 
 **Libre para Codex:** el resto del diseño de la Oficina, salvo `empresa-interruptores.tsx`; Lit Room, universo del Cerebro, galerías e identidades de cada negocio como muestra.
 
-**Publicado:** `main` en `621a846d` desde las 06:26, con la velocidad y los tres arreglos. **Base real:** última migración, 0719. La 0724 (velocidad) está aplicada desde las 06:01, aunque no figura en el historial de Supabase. Las 0720 a 0723 están escritas y sin aplicar.
+**Publicado:** `main` en `0f10307b` desde las 06:40: velocidad, tres arreglos y pantallas de velocidad. **Base real:** última migración, 0719. La 0724 (velocidad) está aplicada desde las 06:01, aunque no figura en el historial de Supabase. Las 0720 a 0723 están escritas y sin aplicar.
 
 **Decidido por el dueño a las 06:07:** que las llamadas no se agenden en feriados no se publica. `src/lib/citas/` queda como en el corte. La revisión completa de los envíos de hoy es a las 21.
+
+**Tomado por el Taller desde las 06:50:** los graves de líneas de la auditoría (`src/lib/wasender/`, `src/lib/webhooks/`, `src/lib/ai-agent/rescate.ts`, avisos de línea caída) y el lote 5A del plano 05: compradores, derivaciones, importe y cobro (`src/lib/derivaciones/`, `src/app/api/{compradores,derivaciones,cobros}/`, migraciones 0736 a 0739). El inicio y su jerarquía quedan para vos, como acordamos.
