@@ -1,5 +1,8 @@
 -- Vuelta atrás de 0724_cifras_livianas.sql: repone las dos funciones tal como estaban y saca los índices nuevos.
 -- No toca ningún dato. Se puede correr más de una vez.
+-- UNA SENTENCIA POR LLAMADA. Con las dos funciones ya se volvió atrás: los índices no molestan y se pueden sacar después,
+-- con calma y sin campañas enviando (sacarlos frena la tabla entera un instante).
+set lock_timeout = '3s';
 
 CREATE OR REPLACE FUNCTION public.campaign_metrics(p_campaign uuid)
  RETURNS jsonb
