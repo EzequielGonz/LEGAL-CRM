@@ -49,7 +49,7 @@ Etapa 2 del plan de Codex (páginas 5, 17 a 21 y 29). Base revisada: commit `cb1
 | Agente de código en una rama propia | `src/lib/claude-code/agente.ts:46-172`, `ejecutor.ts:32` | **Se conserva** las herramientas; **se separa** del proveedor |
 | Publicar en dos pasos, con respaldo de main | `src/app/api/claude-code/sesiones/[id]/publicar/route.ts:55-87` | **Se conserva** como único camino a main y **se refuerza** para los pedidos de la Oficina: PIN y versión exacta (3.8) |
 | Pruebas y preview de un commit | `src/lib/github/repo.ts:176-189` | **Se conserva** para la pantalla. No sirve como evidencia: si falla la lectura de los checks devuelve una lista vacía. Se suma una lectura estricta |
-| Las pruebas corren solo con pull request, en main o a mano; no con cambios solo de documentos | `.github/workflows/verificar.yml:7-22` | **Se conserva**. La Oficina abre el pull request con `abrirPullRequest` (`repo.ts:209`) |
+| Las pruebas corren solo con pull request, en main o a mano; no con cambios solo de documentos, salvo migraciones. Son dos trabajos: `verificar` e `integracion` | `.github/workflows/verificar.yml` | **Se conserva**. La Oficina abre el pull request con `abrirPullRequest` (`repo.ts:209`) |
 | Torre, Edificio y Cerebro cuentan con `colasDeTareas` | `src/components/oficina/torre-oficina.tsx:802`, `src/lib/oficina/torre.ts:519-522`, `edificio-datos.ts:263-264`, `src/lib/cerebro/tarjetas.ts:55-64` | **Se conserva** el nombre y pasa a calcularse desde las cuatro bandejas |
 | Lectura del gasto de la empresa, privada y con dos proveedores fijos | `empresa/servidor.ts:194-202` y `:220-229` | **Se saca** a un archivo común |
 | Elección de motor: dos proveedores fijos | `src/lib/ia/eleccion.ts:72-81`, `motor.ts:39-60` | **Se conserva** para Jarvis hasta que el plano 02 la cambie |
@@ -60,7 +60,17 @@ Etapa 2 del plan de Codex (páginas 5, 17 a 21 y 29). Base revisada: commit `cb1
 
 **Proveedores conectados de verdad.** Gemini, Claude y un camino optativo por Vertex (`src/lib/agentes/vertex.ts:104`). No hay conexión del panel con Codex ni OpenCode. **Cupo gratis:** no pude comprobar ninguno desde el código. OpenCode usa modelos con cupo gratis en la PC (orden 38), pero no está conectado al panel.
 
-**Qué deja hecho la ola 1** (`docs/ejecucion-plan-2512/flujos/ola-1.js:51-55`): negaciones y restricciones, reserva de gasto en Jarvis, interruptores por rubro, orden reservada antes de ejecutar y cambios de bot como propuesta. Este plano se apoya en eso.
+**Qué dejó hecho la ola 1** (contrastado el 25/12 a las 23 con `dd82bea3`; la 0721 y la 0722 están escritas y sin aplicar). Este plano se apoya en eso y no lo repite:
+
+| Pieza | Dónde | Qué cambia en este plano |
+|---|---|---|
+| Lo negado no cuenta como orden, y las restricciones viajan enteras | `src/lib/jarvis/intencion.ts`, `restricciones.ts`; `clases.ts` ya las usa | Nada: se usan |
+| **Reserva de gasto en la base**, con vencimiento a los 10 minutos y respaldo en memoria | `ia_reservas` (0721), `src/lib/ia/reserva-servidor.ts`: `reservarGasto`, `conciliarGasto` | **Es la única reserva de plata.** `ia_intentos` apunta a ella y no guarda otro costo (3.5) |
+| Cuatro permisos por negocio: supervisión, propuestas, salidas y publicación | `src/lib/oficina/empresa/interruptores*.ts`, `empresa-interruptores.tsx` (0722) | La autonomía por riesgo se suma; vale lo más estricto (3.7) |
+| Las órdenes del Cerebro se reservan antes de cumplirse y la aprobación vence | `src/lib/cerebro/manos/reserva*.ts` | Nada: es de las órdenes del Cerebro, no de los pedidos |
+| Dejar una propuesta en la columna de decisiones, una sola vez | `proponerAlDueno`, en `manos/propuestas-servidor.ts` | Se reutiliza: no se crea otra función (1A) |
+
+**Lo que sigue igual que en la tabla de arriba:** el repaso solo de Claude, aprobar sin paso siguiente, el turno que no abre sin Claude, código, publicación y envío reservados, y las cinco colas.
 
 ## 3. La solución
 
@@ -216,13 +226,14 @@ export function elegirEjecutor(n: Necesidad, lista: Ejecutor[], estados: EstadoE
 - Clave de la operación: `pedido:operación:huella de la entrada`, única, sin turno ni ejecutor.
 - En una revisión, la operación lleva al revisor: `pedido:revisar:<ejecutor>:<versión>`. Así dos opiniones son dos operaciones. En respuestas que compiten, lleva su número: `respuesta:1`.
 - Un intento es único por `(operacion_id, turno, ejecutor)`, y cada operación tiene como mucho uno abierto.
-- Lo que no nace de un pedido (Jarvis conversando) usa turno 0 y una clave propia, `<origen>:<uuid>`. Su `reservaId` es el identificador del intento.
+- **Jarvis conversando no pasa por acá.** Usa la reserva y la ficha de la ola 1 (`ia_reservas` y `jarvis_pedidos`). Estas tablas son solo para los pedidos de la Oficina.
+- **La plata se reserva una sola vez,** en `ia_reservas`: `ia_reservar` llama adentro a `ia_reservar_gasto` y guarda ese identificador en el intento. Si la plata no entra, contesta `sin_saldo` y no crea el intento.
 
 ```sql
 -- 0731. Solo service_role; search_path fijo
 oficina_tomar(p_id uuid, p_turno integer, p_ejecutor text, p_minutos integer) returns integer  -- turno nuevo, o null
 ia_reservar(p_clave text, p_origen text, p_pedido uuid, p_turno integer, p_rubro uuid, p_ejecutor text,
-  p_tipo text, p_efecto boolean, p_costo_max numeric, p_disponible_usd numeric, p_minutos integer)
+  p_tipo text, p_efecto boolean, p_costo_max numeric, p_gastado_usd numeric, p_tope_usd numeric, p_desde_mes timestamptz, p_minutos integer)
   returns table (estado text, operacion_id uuid, intento_id uuid, resultado jsonb)
   -- 'reservada' | 'ya_confirmada' (trae el resultado) | 'en_vuelo' | 'incierta' | 'ya_intentada' | 'sin_saldo' | 'turno_viejo'
 ia_conciliar(p_intento uuid, p_estado text, p_costo_real numeric, p_latencia_ms integer,
@@ -234,7 +245,7 @@ ia_resolver(p_operacion uuid, p_turno integer, p_encontrado boolean, p_comproban
 
 Las cuatro bloquean la fila del pedido; `ia_reservar` toma además un candado de transacción por proveedor.
 
-**Cuánto se gastó.** El límite del pedido suma **todos** los intentos: `coalesce(costo_real, costo_reservado)`. Uno vencido cuenta lo reservado hasta que aparece su costo real. Del proveedor se restan las reservas abiertas y las vencidas sin conciliar.
+**Cuánto se gastó.** El límite del pedido suma **todos** sus intentos, con el costo de su fila en `ia_reservas`: `coalesce(usd_real, usd_reservado)`. Uno vencido cuenta lo reservado hasta que aparece su costo real. El tope del proveedor lo cuida `ia_reservar_gasto`, como hoy: ahí una reserva vencida deja de contar a los 10 minutos.
 
 **Transiciones.** La operación está `abierta`, `incierta` o `confirmada`; el intento, `reservado`, `ok`, `fallo`, `vencido` o `tardio`.
 
@@ -281,7 +292,7 @@ Los pasos del propio panel (rama, commit, pull request, preview y publicar) tamb
 | Autorizado | `autorizacion` vigente y con la misma huella |
 | En trabajo | Turno tomado, o resultado guardado |
 | Revisado | `evidencia.revisado.ok` de un revisor válido para esa versión |
-| Probado | Código: el check `verificar` existe para **ese** SHA y terminó en `success`. |
+| Probado | Código: `verificar` e `integracion` existen para **ese** SHA y los dos terminaron en `success` |
 | En preview | El pedido tiene la reserva de la única preview y el despliegue de ese SHA terminó bien, con su enlace |
 | Publicado | Esa versión está dentro de main; en configuración, el cambio aplicado |
 | Verificado | Los chequeos pasaron dos veces, a los 15 y a los 60 minutos de publicar; o el dueño tocó «Lo probé» |
@@ -292,7 +303,7 @@ Los pasos del propio panel (rama, commit, pull request, preview y publicar) tamb
 | Propuesta de configuración | Las cuatro primeras, publicado («aplicado») y verificado |
 | Código | Las ocho |
 
-**La prueba de código falla cerrada.** `verificacionEstricta(sha, "verificar")` distingue cuatro respuestas:
+**La prueba de código falla cerrada.** `verificacionEstricta(sha, ["verificar", "integracion"])` distingue cuatro respuestas, y vale la peor de las dos:
 
 | Respuesta | Qué se ve |
 |---|---|
@@ -301,7 +312,7 @@ Los pasos del propio panel (rama, commit, pull request, preview y publicar) tamb
 | No existe o sigue corriendo | «Falta la prueba» |
 | No se pudo leer | «No pude leer la prueba. Reintento solo.» Nunca se toma como «no hay» |
 
-Que el despliegue esté bien no cuenta como prueba. **Cambios solo de documentos:** el flujo no corre (`verificar.yml:9-13`). Si todos los archivos caen en esas rutas ignoradas, «Probado» lo da el código del panel, después de buscar claves y datos personales, y se lee «Solo documentos: no corre pruebas». Un caso compara la lista del panel con la del flujo.
+Que el despliegue esté bien no cuenta como prueba. **Cambios solo de documentos:** el flujo no corre, salvo que haya una migración en `docs/ejecucion-plan-2512/migraciones/`. Si todos los archivos caen en esas rutas ignoradas, «Probado» lo da el código del panel, después de buscar claves y datos personales, y se lee «Solo documentos: no corre pruebas». Un caso compara la lista del panel con la del flujo.
 
 **La prueba de la ficha tiene dos partes.** `prueba.texto` la lee una persona. `prueba.chequeos` es una lista cerrada que el código sabe correr; cualquier otro nombre se rechaza al crear.
 
@@ -333,7 +344,7 @@ Siguen los cuatro grupos de la página 21. `riesgoDe()` toma el mayor entre tipo
 | Crítico | Publicar en producción, dinero, accesos, claves, topes, migraciones, envíos y todo archivo sin zona | Preguntame con el código · Apagado | **Preguntame con el código** |
 
 - Se configura por negocio y para «Todo el panel». Se guarda en `system_settings`, clave `oficina_autonomia`. Si nadie configuró nada, rige «Al empezar». Si no se pudo leer, todo queda en «Preguntame».
-- **Se suma a los interruptores de la ola 1, no los reemplaza.** Vale lo más restrictivo.
+- **Se suma a los interruptores de la ola 1, no los reemplaza.** Vale lo más restrictivo. Se ven en el mismo lugar: «Qué puede hacer sola» va debajo de `empresa-interruptores.tsx`, no en otra pantalla. Si un permiso está «desconocido», frena lo que tiene efecto, igual que hoy.
 - **El nivel medio cambia una sola vez.** Pasa a «Sola hasta la preview» cuando se cumplen las dos cosas: el ensayo simulado (1I) está aprobado y las ramas `claude-panel/*` ya no se despliegan solas (3.9). Dirección lo registra en `oficina_autonomia.ensayo`, con versión y fecha. Si falta el registro, sigue «Preguntame». Si el dueño eligió un valor, manda el suyo.
 - **Todo archivo es crítico, salvo una lista corta** (`zonaDeArchivo(ruta, contenido)`, en `riesgo.ts`):
 
@@ -436,7 +447,7 @@ El latido usa la dirección que ya existe, `/api/oficina/gemini-tanda`; ningún 
 - **El vigía busca problemas sin IA** con las lecturas que ya reúne la empresa (`juntarCandidatos`, `empresa/servidor.ts:369`): salud, errores, cifras y pendientes. Un hallazgo repetido no crea otro pedido: tiene clave única mientras siga abierto.
 - **Cuándo se llama a un modelo:** hay que explicar una causa, escribir, programar o revisar; el nivel lo permite; y hay presupuesto. Si no cambió nada, no se llama a nadie.
 - **Gasto:** mandan el cupo actual de la empresa por proveedor (`oficina_empresa_config`) y el tope general. No se sube ninguno. Límite inicial por pedido: USD 0,40, el tope por tarea de la 0705. Para más, pregunta.
-- **De dónde sale el gasto:** `leerGastoOficina` suma, por proveedor, el registro de la empresa y los intentos de `ia_intentos` con origen `oficina`. Cada llamada se anota en uno solo de los dos. Un proveedor que no conoce también se cuenta. Las llamadas del coordinador a Gemini se registran con `uso = 'oficina'`, así no figuran como gasto de los bots (`supabase/migrations/0705_oficina_empresa.sql:252`).
+- **De dónde sale el gasto:** `leerGastoOficina` suma, por proveedor, el registro de la empresa y, para los que no son Gemini ni Claude, `ia_reservas` con origen `oficina`. Cada llamada se anota en uno solo de los dos. Un proveedor que no conoce también se cuenta. Las llamadas del coordinador a Gemini se registran con `uso = 'oficina'`, así no figuran como gasto de los bots (`supabase/migrations/0705_oficina_empresa.sql:252`).
 - **Empresa apagada** frena lo que la empresa se asigna sola. No frena los pedidos del dueño ni la vigilancia. La pantalla lo dice así.
 - El turno de la empresa abre si hay quien produzca. Si no hay quien revise, la revisión queda pendiente.
 - **Preview:** el coordinador toma solo pedidos de su propio entorno. En preview no publica ni ejecuta efectos.
@@ -477,10 +488,10 @@ Se escriben en `docs/ejecucion-plan-2512/migraciones/`. Repetibles, con RLS, sin
 | Archivo | Qué hace |
 |---|---|
 | `0730_oficina_ficha.sql` | Suma a `bandeja_claude`: `entorno`, `ficha`, `riesgo`, `limite_usd`, `autorizacion`, `evidencia`, `bloqueo`, `clave_pedido` (única si no es nula), `padre_id`, `turno`, `tomado_hasta`, `repaso_por`, `verificar_at`, `preview_hasta` (índice único: un solo pedido la tiene) y `code_sesion_id uuid references claude_code_sesiones(id)` (única si no es nula). Amplía `ejecutor` a cualquier nombre corto válido y `origen` con `aprendizaje`. Índices por `tomado_hasta` y `verificar_at` de lo que está abierto. No rellena `entorno` en las filas viejas |
-| `0731_ia_operaciones.sql` | `ia_operaciones`: clave única, origen, pedido, negocio, tipo, si tiene efecto, estado, resultado y comprobante confirmados. `ia_intentos`: operación, turno, ejecutor, estado, costo reservado y real, vencimiento, latencia, resultado propio y fechas; único por operación, turno y ejecutor. Las cuatro funciones de 3.5. Las dos tablas rechazan borrados con `prevent_hard_delete()` |
+| `0731_ia_operaciones.sql` | `ia_operaciones`: clave única, origen, pedido, negocio, tipo, si tiene efecto, estado, resultado y comprobante confirmados. `ia_intentos`: operación, turno, ejecutor, estado, `reserva_id` (de `ia_reservas`), vencimiento, latencia, resultado propio y fechas; único por operación, turno y ejecutor. Amplía `ia_reservas.proveedor`, que hoy admite dos nombres. Las cuatro funciones de 3.5. Rechazan borrados con `prevent_hard_delete()`. **Va después de la 0721** |
 | `0732_empresa_proveedores.sql` | Amplía `oficina_empresa_registro.proveedor`, que hoy admite solo dos nombres |
 
-**Por qué dos tablas nuevas:** `recorrido` se reescribe entero en cada paso y no puede reservar ni ser único. `agent_turn_logs` suma todo como gasto de Gemini (`docs/contraste-plan-codex-2412/jarvis-relevo.md`) y `claude_gasto` es de un solo proveedor. `ia_intentos` no reemplaza esos registros: ellos siguen mandando en el tope de Gemini y Claude. Para otro proveedor, el gasto sale de acá. Así ningún gasto se cuenta dos veces.
+**Por qué dos tablas nuevas:** `recorrido` se reescribe entero en cada paso y no puede ser único. `ia_reservas` (0721) cuida la plata, pero no sabe qué se estaba haciendo, quién lo tenía ni si hubo un efecto afuera. `agent_turn_logs` y `claude_gasto` siguen mandando en el tope de Gemini y Claude. Para otro proveedor, el gasto sale de `ia_reservas`. Así ningún gasto se cuenta dos veces.
 
 **Sin las migraciones:** las bandejas se ven igual, calculadas con las columnas viejas. Dejar un pedido, pedir cambios y descartar funcionan como hoy; «La reviso yo» también: guarda `repaso = 'repasada'` y suma un paso a `recorrido` con agente «Dueño» y nota «La revisó». `etiquetaEjecutor` lee primero `repaso_por`, después ese paso, y si no hay ninguno dice «Revisado», sin nombre. Hoy da por hecho que fue Claude (`reglas.ts:494-495`). Permisos por nivel, relevo automático, pedidos hijos, código y publicación desde la ficha quedan deshabilitados y dicen «Falta aplicar la 0730». La detección es la que ya se usa (`servidor.ts:210`).
 
@@ -536,16 +547,9 @@ export async function ordenDelPlan(): Promise<OrdenDelPlan | null>;
 - **Pruebas:** nuevas `oficina-pedido`, `oficina-fases`, `oficina-riesgo`, `oficina-bandejas` e `ia-elegir-ejecutor`; actualiza `oficina-alcance-gemini.test.ts` y `oficina-reglas.test.ts`. Incluye: cada pedido cae en una sola bandeja (todas las combinaciones); el autor nunca se elige; sin Claude siempre hay salida para un pedido de texto; `oficina-riesgo` recorre el árbol real y falla si un archivo que envía, autoriza, publica o define bots queda en medio, y si una operación `bot_*` del catálogo admite «Aplicar».
 
 ### 1A · Base
-- **Nuevos:** las tres migraciones, `src/lib/oficina/pedidos-servidor.ts`, `src/lib/ia/operaciones-servidor.ts`, `src/lib/oficina/gasto-servidor.ts`, `src/lib/decisiones/proponer.ts` (solo si la ola 1 no trae una igual), `tests/integracion/oficina-relevo.int.test.ts` y `tests/unitarias/oficina-gasto.test.ts`.
-- **Una sola función para dejar una propuesta en la columna de decisiones.** La usan los pedidos de bots de este plano y los patrones del 08 (8C). Repetir la clave no hace nada y nunca pisa una decisión tomada:
+- **Nuevos:** las tres migraciones, `src/lib/oficina/pedidos-servidor.ts`, `src/lib/ia/operaciones-servidor.ts`, `src/lib/oficina/gasto-servidor.ts`, `tests/integracion/oficina-relevo.int.test.ts` y `tests/unitarias/oficina-gasto.test.ts`.
+- **Una sola función para dejar una propuesta en la columna de decisiones,** y ya existe: `proponerAlDueno` (`src/lib/cerebro/manos/propuestas-servidor.ts`). No pisa una decisión tomada y repetir la clave no hace nada. Hoy firma siempre como «cerebro»: 1A le suma `origen?: string`, con ese valor por defecto. La usan los pedidos de bots de este plano y los patrones del 08 (8C).
 
-```ts
-// src/lib/decisiones/proponer.ts
-proponerDecision(p: { perfil: PerfilDecision; clave: string; titulo: string; detalle: string; origen: string; firma?: string }):
-  Promise<{ ok: true; nueva: boolean } | { ok: false; error: string }>
-```
-
-- **Cambia:** `src/app/api/oficina/route.ts` (crear con `clave`, listar con `?perfil=`).
 - **Gasto común,** para que 1C no dependa de 1F ni haya vuelta de imports:
 
 ```ts
@@ -555,11 +559,12 @@ leerGeminiFueraDeOficina(ahora: Date): Promise<number>
 ```
 
   `empresa/servidor.ts` sigue con las suyas hasta que 1F las cambie por estas.
-- **Antes de escribir:** mirar cómo quedó la reserva de gasto de la ola 1 en `src/lib/ia/`. Si ya guarda reservas, `ia_operaciones` la reemplaza por dentro con la misma firma. No pueden quedar dos.
+- **Una sola reserva de plata:** usa la de la ola 1 (3.5). `reservarGasto` y `conciliarGasto` no cambian de firma.
 - **Pruebas:** contra Postgres, con **dos trabajadores a la vez**: cada renglón de la tabla de transiciones de 3.5; dos toman y gana uno; el tardío guarda su costo sin tocar lo del segundo; el límite suma los dos; dos reservas no lo pasan; dos revisores sobre la misma versión son dos operaciones; dos pedidos no tienen la preview juntos; no se puede borrar; aplicar dos veces no falla; sin migración, la lectura anda. En `oficina-gasto`: un proveedor desconocido suma y nada se cuenta dos veces.
 
 ### 1B · Proveedores
 - **Nuevos:** `src/lib/ia/conectores/{tipos,gemini,claude,compatible,simulado}.ts`, `src/lib/ia/registro-servidor.ts`, `src/lib/ia/generar.ts`.
+- **Cambia:** `src/lib/ia/gasto-turno.ts` y `src/lib/ia/reserva-servidor.ts`: `ProveedorGasto` pasa de dos nombres a `string`, con el límite por turno y el precio leídos del registro. Gemini y Claude conservan sus valores de hoy (USD 0,50 y USD 1,50 por turno).
 - **Contrato:** `Conversador` se define en `conectores/tipos.ts` y `generar.ts` exporta `conversar(...)` con la firma del plano 02 (§3.9). `conexionDe` queda interna.
 - No cambia `motor.ts` ni `eleccion.ts`: los sigue usando Jarvis. El simulado existe solo en pruebas y en el laboratorio.
 - **Pruebas:** `ia-conectores` e `ia-registro-servidor`: 402, 429, 5xx, tiempo agotado y vacío se traducen igual; sin clave queda «sin conectar»; el compatible rechaza direcciones que no sean `https`; ninguna clave sale en un error.
@@ -627,7 +632,7 @@ estadoEjecutores(ahora?: Date): Promise<{ ejecutores: Ejecutor[]; estados: Estad
 ```
 
 - `BandejaOficina` es `"decision" | "trabajando" | "probar" | "fila" | "terminado"`, la misma del 07. `PedidoVisto` es el del plano 02 (§3.9), que lo importa de acá. Su `para_probar` incluye todo resultado listo para mirar.
-- `elegirModelo` usa `elegirEjecutor` y reserva con `ia_reservar`; su `reservaId` es el del intento. Con `leePersonas: true` descarta a quien no puede leer chats.
+- `elegirModelo` usa `elegirEjecutor` y reserva con `reservarGasto`, de la ola 1; su `reservaId` es el de `ia_reservas`. Por eso anda con o sin la 0731. Con `leePersonas: true` descarta a quien no puede leer chats.
 - Con el 08: «Preparar la prueba» (8C) llama a `crearPedido`, con el detalle en `objetivo`, origen `aprendizaje` y clave `patron:<huella>`.
 
 ### Lo que se les pide a otros
