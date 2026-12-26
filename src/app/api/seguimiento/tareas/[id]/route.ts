@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { FollowupError, reviewFollowupTask, type ReviewAction } from "@/lib/seguimiento/panel";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
-import { rechazoPorCosas } from "@/app/api/campaigns/control-de-perfil";
 
 export const dynamic = "force-dynamic";
 
@@ -24,8 +23,6 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
     const freno = respuestaDiferidoFrenado("reintentar el seguimiento");
     if (freno) return freno;
   }
-  const ajeno = await rechazoPorCosas(request, [["followup_tasks", params.id]], body);
-  if (ajeno) return ajeno;
   try {
     const task = await reviewFollowupTask(params.id, action, {
       confirmUncertain: body?.confirm_uncertain === true,

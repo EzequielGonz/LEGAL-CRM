@@ -1,7 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { CHARLAS_EN_LISTA, idsDePropuestas, refrescarPropuestas, sinPropuestas, tituloDeCharla, type AmbitoCharla, type MensajeGuardado } from "@/lib/asistente/charlas";
-import type { SlugPerfil } from "@/lib/marca";
-import { TEXTO_DE_OTRO_PERFIL, perfilDeRubroId } from "@/lib/separacion-perfiles";
+import { CHARLAS_EN_LISTA, idsDePropuestas, refrescarPropuestas, tituloDeCharla, type AmbitoCharla, type MensajeGuardado } from "@/lib/asistente/charlas";
 import { taparClaves } from "@/lib/seguridad/claves";
 
 /**
@@ -38,24 +36,6 @@ export async function crearCharla(a: AmbitoCharla, mensajes: MensajeGuardado[]):
   return data as unknown as string;
 }
 
-const esDeOtro = (rubroId: string | null, perfil: SlugPerfil) => (perfilDeRubroId(rubroId) ?? perfil) !== perfil;
-
-/**
- * Lo que se puede guardar en la lista de un perfil (cada rubro separado). Una propuesta de otro perfil pedida desde
- * la pantalla de un perfil se rechaza (403); desde el laboratorio general se guarda la charla sin ella. Lanza si no
- * se pudo leer de quién es cada propuesta.
- */
-export async function mensajesParaGuardar(mensajes: MensajeGuardado[], perfil: SlugPerfil | null, pantalla: SlugPerfil | null): Promise<MensajeGuardado[] | Response> {
-  const ids = idsDePropuestas(mensajes);
-  if (!perfil || !ids.length) return mensajes;
-  const { data, error } = await tabla("asistente_acciones").select("id, rubro_id").in("id", ids);
-  if (error) throw new Error(error.message);
-  const ajenas = new Set(((data ?? []) as any[]).filter((x) => esDeOtro(x.rubro_id, perfil)).map((x) => String(x.id)));
-  if (!ajenas.size) return mensajes;
-  if (pantalla) return Response.json({ error: TEXTO_DE_OTRO_PERFIL }, { status: 403 });
-  return sinPropuestas(mensajes, ajenas);
-}
-
 /** Agrega mensajes a una charla existente de la misma lista. false si no existe, está archivada o es de otra lista. */
 export async function agregarMensajes(id: string, a: AmbitoCharla, mensajes: MensajeGuardado[]): Promise<boolean> {
   const { data, error } = await createAdminClient().rpc("asistente_charla_agregar" as any, { p_charla: id, p_ambito: a.ambito, p_perfil: a.perfil, p_mensajes: sinClaves(mensajes) } as any);
@@ -66,7 +46,6 @@ export async function agregarMensajes(id: string, a: AmbitoCharla, mensajes: Men
 /**
  * Una charla con todos sus mensajes, en orden, y cada propuesta con su
  * estado actual. null si no existe, está archivada o es de otra lista.
- * En la lista de un perfil, las propuestas de otro no se muestran.
  */
 export async function leerCharla(id: string, a: AmbitoCharla): Promise<{ id: string; titulo: string; mensajes: MensajeGuardado[] } | null> {
   const { data: c, error } = await tabla("asistente_charlas").select("id, titulo, ambito, perfil, archivada_at").eq("id", id).maybeSingle();
@@ -78,19 +57,13 @@ export async function leerCharla(id: string, a: AmbitoCharla): Promise<{ id: str
   const ids = idsDePropuestas(mensajes);
   if (!ids.length) return { id: c.id, titulo: c.titulo, mensajes };
   const actuales = new Map<string, any>();
-  const ajenas = new Set<string>();
   for (let i = 0; i < ids.length; i += 100) {
-    const { data: acciones, error: e3 } = await tabla("asistente_acciones").select("id, tipo, titulo, resumen, estado, resultado, payload, rubro_id").in("id", ids.slice(i, i + 100));
-    // En la lista general, si falla, las propuestas se muestran como se guardaron (el servidor igual controla al
-    // confirmar). En la de un perfil hay que saber de quién es cada una antes de mostrarla.
-    if (e3 && a.perfil) throw new Error(e3.message);
+    const { data: acciones, error: e3 } = await tabla("asistente_acciones").select("id, tipo, titulo, resumen, estado, resultado, payload").in("id", ids.slice(i, i + 100));
+    // Si falla, las propuestas se muestran como se guardaron (el servidor igual controla al confirmar).
     if (e3) console.error("[asistente/charlas] propuestas", e3.message);
-    for (const x of (acciones ?? []) as any[]) {
-      if (a.perfil && esDeOtro(x.rubro_id, a.perfil)) ajenas.add(x.id);
-      else actuales.set(x.id, x);
-    }
+    for (const x of (acciones ?? []) as any[]) actuales.set(x.id, x);
   }
-  return { id: c.id, titulo: c.titulo, mensajes: sinPropuestas(mensajes, ajenas).map((m) => (m.propuestas.length ? { ...m, propuestas: refrescarPropuestas(m.propuestas, actuales) } : m)) };
+  return { id: c.id, titulo: c.titulo, mensajes: mensajes.map((m) => (m.propuestas.length ? { ...m, propuestas: refrescarPropuestas(m.propuestas, actuales) } : m)) };
 }
 
 /** Archiva la charla (deja de listarse; no se borra). false si no existe, ya estaba archivada o es de otra lista. */

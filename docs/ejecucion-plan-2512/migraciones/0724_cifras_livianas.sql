@@ -8,16 +8,22 @@
 -- `detained_contact_ids` no se toca: la usan los frenos de envío.
 --
 -- Repetible. No cambia ni borra datos. El panel anda igual sin aplicarla.
--- Crear los índices frena las escrituras de cada tabla un instante: aplicarla sin campañas enviando.
+-- Crear los índices frena las escrituras de cada tabla un instante. Aplicarla UNA SENTENCIA POR LLAMADA, sin campañas
+-- enviando ni bases cargándose. Antes, comparar md5(prosrc) de las dos funciones: campaign_metrics
+-- a260ea316db711c14c689e7de5e1ab02 y profile_metrics 2b52808bafc63a0cfca81435339e8e4a (si no coinciden, la vuelta atrás
+-- no repone lo que hay). Contar antes y después los contactos sin fila en opportunities: tiene que dar lo mismo. Al
+-- final, vacuum (analyze) de public.contacts y de public.opportunities, cada uno solo.
 -- Vuelta atrás: vuelta-atras/0724_cifras_livianas.sql
 
 set lock_timeout = '5s';
 
-create index if not exists opportunities_cifras_idx
-  on public.opportunities (rubro_id, contact_state, capture_state, followup_state, attention_state, derivation_state, review_required);
-
+-- Primero contacts y después opportunities: el mismo orden en que se da de alta a una persona. Al revés se cruzaban con
+-- una carga de base, y la persona podía quedar sin ficha.
 create index if not exists contacts_rubro_persona_idx
   on public.contacts (rubro_id, id);
+
+create index if not exists opportunities_cifras_idx
+  on public.opportunities (rubro_id, contact_state, capture_state, followup_state, attention_state, derivation_state, review_required);
 
 create or replace function public.profile_metrics(p_rubro uuid)
 returns jsonb
