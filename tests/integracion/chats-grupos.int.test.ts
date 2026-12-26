@@ -571,3 +571,20 @@ test("sin sesión 401; sin negocio o con un grupo que no existe, 400", async () 
   assert.equal((await grupos(new Request("http://local/api/chats/grupos?perfil=juridico&conteos=1"))).status, 401);
   for (const consulta of ["conteos=1", "perfil=otro&grupo=captados", "perfil=juridico&grupo=todas"]) assert.equal((await pedir(consulta)).status, 400, consulta);
 });
+
+test("26/12: quien deja en la web un teléfono incompleto figura en Seguimiento y en Prioritarios, con cómo llegar a su ficha", async () => {
+  const alta = await formulario(new Request("http://local/api/landing", { method: "POST", headers: { "x-forwarded-for": "10.9.0.77" }, body: JSON.stringify({ area: "civil", full_name: "Web Sin Telefono", phone: "4444-55", consulta: "Me despidieron" }) }));
+  assert.equal(alta.status, 200);
+  const id = sql("select id from public.contacts where full_name = 'Web Sin Telefono'");
+  assert.equal(sql(`select phone is null from public.contacts where id = '${id}'`), "t");
+  olvidarCifras();
+  const suyas = async (grupo: string) => (await todas("juridico", `grupo=${grupo}`)).filas.filter((f) => f.contactId === id);
+  const [seguimiento] = await suyas("seguimiento");
+  assert.match(seguimiento?.detalle ?? seguimiento?.motivo ?? "", /teléfono está incompleto/);
+  // Los diez minutos de gracia son del asistente; acá no contesta nadie, pero la regla de tiempo es la misma.
+  sql(`update public.messages set created_at = now() - interval '20 minutes' where conversation_id in (select id from public.conversations where contact_id = '${id}')`);
+  sql(`update public.opportunities set last_inbound_at = now() - interval '20 minutes' where contact_id = '${id}'`);
+  olvidarCifras();
+  assert.equal((await suyas("prioritarios")).length, 1);
+  for (const otro of ["marketing", "coberturas_medicas", "agencia_0km"] as const) assert.ok(!(await todas(otro, "grupo=seguimiento")).filas.some((f) => f.contactId === id));
+});
