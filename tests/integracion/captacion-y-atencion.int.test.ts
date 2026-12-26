@@ -172,7 +172,7 @@ test("C12: un captado que vuelve a escribir: el mensaje se guarda, sin respuesta
 
 test("un captado que pide que no le escriban queda de baja y no recibe más avisos de la llamada; si solo desiste, lo confirma una persona", async () => {
   await fijarPausa(SIN_PAUSA);
-  for (const [frase, bajas] of [["no me escriban más, gracias", "1"], ["No me interesa más, cancelen", "0"]] as const) {
+  for (const [frase, bajas] of [["no me escriban más, gracias", "1"], ["no me escriban más, cancelen", "1"], ["No me interesa más, cancelen", "0"]] as const) {
     const a = await chat();
     await registrarCaptacion({ opportunityId: a.opp, actor: "ia", aceptacion: true, evidencia: "Acepta el contacto del profesional" });
     const tareas = (estado: string) =>
@@ -186,7 +186,15 @@ test("un captado que pide que no le escriban queda de baja y no recibe más avis
     assert.equal(o.capture_state, "captado", "no se pierde el captado");
     assert.equal(o.attention_state, "requiere_humano");
     assert.equal(red.enviosA(a.phone).length, 0, "no le llega el menú de días");
+    assert.equal(sql(`select count(*) from public.opportunity_events where opportunity_id = '${a.opp}' and to_value = 'avisos_frenados'`), "1", "queda en la historia de la ficha");
   }
+  // Quien sí la quiere conserva sus avisos.
+  const b = await chat();
+  await registrarCaptacion({ opportunityId: b.opp, actor: "ia", aceptacion: true, evidencia: "Acepta el contacto del profesional" });
+  const avisos = () => sql(`select count(*) from public.cita_tareas t join public.appointments c on c.id = t.appointment_id where c.contact_id = '${b.contactId}' and t.status = 'programada'`);
+  const antes = avisos();
+  for (const frase of ["no, gracias", "todavía no me llamaron", "no cancelen, espero el llamado"]) await entrante(b.phone, frase);
+  assert.equal(avisos(), antes);
 });
 
 // 24/10 (cerebro/02-ordenes-vigentes.md): la detención frena lo que inicia la empresa y no apaga al agente en el
