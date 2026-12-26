@@ -159,7 +159,7 @@ const mensaje = (horas: number, cambios: Partial<MensajeDeChatTuyo> = {}): Mensa
 });
 const suyo = (horas: number) => mensaje(horas, { direction: "entrante", sender_type: "prospecto", origin: null, delivery_status: null, body: "¿Cuánto tarda?" });
 const documento = (horas: number, cambios: Partial<MensajeDeChatTuyo> = {}) => mensaje(horas, { al_escribir: "true", ...cambios });
-const SALIO = { motivo: "Te escribió y salió el presupuesto: contestale vos", desde: hace(5), texto: "¿Cuánto tarda?" };
+const SALIO = { motivo: "Contestale: solo salió el presupuesto", desde: hace(5), texto: "¿Cuánto tarda?" };
 
 test("te escribió y salió el presupuesto: espera hasta que le contestás", () => {
   assert.deepEqual(deudaEnTuChat([suyo(5), documento(4)]), SALIO);

@@ -17,7 +17,7 @@
 | Dos mensajes seguidos mientras salía el documento podían recibir dos respuestas | Contesta uno solo, que lee los dos |
 | Si el modelo fallaba después del documento, el rescate no veía la pregunta | La rescata, sin repetir el documento |
 | «Esperan respuesta», el formulario web y los retenidos tomaban ese documento por una respuesta del equipo | Solo cuenta lo que escribe el equipo |
-| Con las respuestas en pausa o fuera de horario salía el documento y la pregunta no figuraba en ninguna lista | A los 10 minutos queda en Prioritarios: «Nadie le contestó: solo salió el presupuesto» |
+| Con las respuestas en pausa o fuera de horario salía el documento y la pregunta no figuraba en ninguna lista | A los 10 minutos queda en Prioritarios: «Solo salió el presupuesto» |
 
 Pruebas: `tests/integracion/presupuesto-y-pregunta.int.test.ts` (20 casos). Integración 505 de 505, unitarias 5.271 bien y 0 mal. Meta y el modelo, simulados.
 

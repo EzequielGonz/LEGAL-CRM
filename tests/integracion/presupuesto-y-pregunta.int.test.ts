@@ -288,7 +288,7 @@ test("con las respuestas en pausa sale el documento y nadie contesta: queda en P
     olvidarCifras();
     return (await leerPrioritarios("marketing", ahora)).filas.filter((f) => f.contactId === contacto).map((f) => f.motivo);
   };
-  const MOTIVO = ["Nadie le contestó: solo salió el presupuesto"];
+  const MOTIVO = ["Solo salió el presupuesto"];
   await fijarPausa({ ...SIN_PAUSA, ai_replies_paused: true });
   const k = await conPresupuestoListo();
   await escribe(k.phone);
