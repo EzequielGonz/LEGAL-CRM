@@ -170,6 +170,25 @@ test("C12: un captado que vuelve a escribir: el mensaje se guarda, sin respuesta
   fijar24h(false);
 });
 
+test("un captado que pide que no le escriban queda de baja y no recibe más avisos de la llamada; si solo desiste, lo confirma una persona", async () => {
+  await fijarPausa(SIN_PAUSA);
+  for (const [frase, bajas] of [["no me escriban más, gracias", "1"], ["No me interesa más, cancelen", "0"]] as const) {
+    const a = await chat();
+    await registrarCaptacion({ opportunityId: a.opp, actor: "ia", aceptacion: true, evidencia: "Acepta el contacto del profesional" });
+    const tareas = (estado: string) =>
+      sql(`select count(*) from public.cita_tareas t join public.appointments c on c.id = t.appointment_id where c.contact_id = '${a.contactId}' and t.status = '${estado}'`);
+    assert.notEqual(tareas("programada"), "0", "control: había avisos por salir");
+    const r = await entrante(a.phone, frase);
+    assert.equal((r.respuesta as any).motivo, "captado_mensaje_posterior");
+    assert.equal(tareas("programada"), "0", frase);
+    assert.equal(sql(`select count(*) from public.contact_detentions where contact_id = '${a.contactId}' and status = 'vigente'`), bajas, frase);
+    const o = await oportunidad(a.opp);
+    assert.equal(o.capture_state, "captado", "no se pierde el captado");
+    assert.equal(o.attention_state, "requiere_humano");
+    assert.equal(red.enviosA(a.phone).length, 0, "no le llega el menú de días");
+  }
+});
+
 // 24/10 (cerebro/02-ordenes-vigentes.md): la detención frena lo que inicia la empresa y no apaga al agente en el
 // chat; si la persona vuelve a escribir, la atiende sin ofrecer ni insistir (salvo el número de una menor).
 // 20/10: además pasa a Perdido. Antes de eso el chat quedaba en pausa y no salía nada más.
