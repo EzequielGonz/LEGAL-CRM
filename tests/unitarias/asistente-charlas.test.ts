@@ -128,3 +128,8 @@ test("sanearAjustes: solo lo que vino y es válido, con los nombres de la base",
   assert.deepEqual(sanearAjustes({ esfuerzo: "altísimo", conexiones: "sí", otra: 1 }), {});
   assert.deepEqual(sanearAjustes({ modelo: "", esfuerzo: "max", busquedaWeb: true, conexiones: false, instrucciones: " corto " }), { modelo: null, esfuerzo: "max", busqueda_web: true, conexiones: false, instrucciones: "corto" });
 });
+
+test("tapar: los teléfonos se tapan y los importes quedan", () => {
+  assert.equal(taparTexto("monto 1.250.000 pesos y USD 15000000"), "monto 1.250.000 pesos y USD 15000000");
+  assert.doesNotMatch(taparTexto("llamar al 1155550000"), /1155550000/);
+});

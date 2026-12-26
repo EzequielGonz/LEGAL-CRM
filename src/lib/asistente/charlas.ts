@@ -44,11 +44,14 @@ export function ambitoDe(perfil: unknown): AmbitoCharla | { error: string } {
 
 const UUIDS = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/gi;
 
-/** Claves y datos de contacto fuera de lo que se guarda. Los identificadores quedan: tienen forma de número largo. */
+/** Un importe con su moneda al lado no es un teléfono. */
+const IMPORTES = /((?:\$|\busd|\bars|u\$s)\s?\d[\d.,]*|(?<!\d)\d[\d.,]*\s?(?:pesos|d[oó]lares|usd|ars)\b)/gi;
+
+/** Claves y datos de contacto fuera de lo que se guarda. Los identificadores y los importes quedan: tienen forma de número largo. */
 export function taparTexto(texto: string): string {
   return taparClaves(texto)
     .split(UUIDS)
-    .map((parte, i) => (i % 2 ? parte : taparDatosPersonales(parte)))
+    .map((parte, i) => (i % 2 ? parte : parte.split(IMPORTES).map((t, k) => (k % 2 ? t : taparDatosPersonales(t))).join("")))
     .join("");
 }
 

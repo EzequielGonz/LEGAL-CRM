@@ -273,7 +273,7 @@ async function valoresDelPerfil(c: Conversacion): Promise<SourceValues> {
 const ESPERA_PERSONA = ["requiere_humano", "humano_en_curso"];
 
 /** Reclamos y crisis: con una abierta, el asistente no sigue. */
-const INCIDENCIAS_QUE_FRENAN = ["amenaza_legal", "queja_cliente_captado", "crisis"];
+export const INCIDENCIAS_QUE_FRENAN = ["amenaza_legal", "queja_cliente_captado", "crisis"];
 const incidenciasQueFrenan = (contactId: string) =>
   (createAdminClient().from("incidences") as any).select("id").eq("contact_id", contactId).eq("status", "abierta").in("kind", INCIDENCIAS_QUE_FRENAN).limit(1);
 /** La oportunidad que mira la recepción (`ensureOpportunity`): la más nueva del contacto. */

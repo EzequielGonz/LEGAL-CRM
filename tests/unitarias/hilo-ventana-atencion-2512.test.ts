@@ -148,7 +148,7 @@ function simular(t: TestContext, caso: Caso) {
 
 test("el freno es de lo que manda una persona (a mano o confirmando a Jarvis): bots, campañas y avisos no pasan por acá", () => {
   const usos = execFileSync("grep", ["-rl", "revisarTextoLibre", "src"], { encoding: "utf8" }).trim().split("\n").sort();
-  assert.deepEqual(usos, ["src/app/api/conversations/[id]/messages/route.ts", "src/lib/asistente/chats.ts", "src/lib/chat/reapertura-servidor.ts"]);
+  assert.deepEqual(usos, ["src/app/api/conversations/[id]/messages/route.ts", "src/lib/asistente/chats.ts", "src/lib/chat/reapertura-servidor.ts", "src/lib/jarvis/lectura-chat-servidor.ts"]); // la última solo pregunta: no manda nada
 });
 
 test("Jarvis: con la ventana cerrada, confirmar una respuesta no la manda y dice por qué", async (t) => {

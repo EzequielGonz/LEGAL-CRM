@@ -87,6 +87,8 @@ const DEPS: DepsGenerar = {
   sinCredito: () => marcarSinCreditoIA({ status: 402 }),
 };
 
+/** Tokens de salida que se le suponen a una llamada cortada. */
+const SALIDA_DE_CORTADA = 1_000;
 const NIVELES: Record<PedidoElegir["dificultad"], Nivel[]> = { dato: [1], liviana: [1], dificil: [3, 2, 1] };
 /** Motivos que se arreglan cargando una clave o autorizando: si todos son así, no hay nada activado. */
 const SIN_ACTIVAR = new Set(["Falta cargar la clave", "Falta que lo autorices", "Está apagado"]);
@@ -117,7 +119,7 @@ function opcion(m: ModeloRegistrado, motivo: string | null): OpcionElegible {
 
 export function crearGenerador(deps: DepsGenerar = DEPS) {
   /** Reservas sin cerrar de este servidor: con esto se sabe dónde anotar, y una sola vez. */
-  const abiertas = new Map<string, { reserva: Reserva; m: ModeloRegistrado; origen: OrigenIA; rubroId: string | null; desde: number }>();
+  const abiertas = new Map<string, { reserva: Reserva; m: ModeloRegistrado; origen: OrigenIA; rubroId: string | null; caracteres: number; desde: number }>();
 
   async function opcionesDeModelo(_uso: "conversacion"): Promise<OpcionElegible[]> {
     const ahora = deps.ahora();
@@ -148,7 +150,7 @@ export function crearGenerador(deps: DepsGenerar = DEPS) {
       const limite = LIMITE_TURNO_USD[m.proveedorId];
       const reserva = await deps.reservar({ proveedor: m.proveedorId, origen: o.origen, rubroId: o.rubroId, usd: (p) => estimarTurnoUsd(o.caracteres, m.ejecutor.precio ?? p, limite) }, ahora);
       for (const [id, a] of abiertas) if (ahora.getTime() - a.desde > VENCE_RESERVA_MS) abiertas.delete(id);
-      abiertas.set(reserva.id, { reserva, m, origen: o.origen, rubroId: o.rubroId, desde: ahora.getTime() });
+      abiertas.set(reserva.id, { reserva, m, origen: o.origen, rubroId: o.rubroId, caracteres: o.caracteres, desde: ahora.getTime() });
       return { ok: true, opcion: opcion(m, null), reservaId: reserva.id };
     };
 
@@ -194,9 +196,10 @@ export function crearGenerador(deps: DepsGenerar = DEPS) {
     return fallo([...motivos.values()]);
   }
 
-  async function anotar(a: { m: ModeloRegistrado; origen: OrigenIA; rubroId: string | null }, r: CierreModelo): Promise<void> {
+  async function anotar(a: { m: ModeloRegistrado; origen: OrigenIA; rubroId: string | null; caracteres: number }, r: CierreModelo): Promise<void> {
     const { m } = a;
-    const uso = r.uso ?? { entrada: 0, salida: 0, busquedas: 0, costoUsd: null };
+    // Una llamada cortada no dice cuánto usó, pero pudo cobrarse: se estima. En cero, el tope dejaría de valer.
+    const uso = r.uso ?? { entrada: r.resultado === "cortado" ? Math.ceil(a.caracteres / 4) : 0, salida: r.resultado === "cortado" ? SALIDA_DE_CORTADA : 0, busquedas: 0, costoUsd: null };
     const herramientas = [a.origen, ...(r.etiqueta ? [r.etiqueta] : [])];
     if (m.proveedorId === "gemini") {
       await deps.anotarGemini({

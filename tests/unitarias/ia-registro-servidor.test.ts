@@ -140,5 +140,7 @@ test("cerrar dos veces anota una sola, en el registro de cada proveedor", async 
   assert.equal(anotados.length, 2);
   assert.equal(anotados[1].donde, "gemini");
   assert.equal(anotados[1].fila.resultado, "sin_texto");
+  // Cortada, el proveedor puede haberla cobrado: se anota estimada (1.000 caracteres son 250 tokens), nunca en cero.
+  assert.deepEqual(anotados[1].fila.tokens, { entrada: 250, salida: 1_000 });
   assert.deepEqual(conciliados, [0.016, null]);
 });

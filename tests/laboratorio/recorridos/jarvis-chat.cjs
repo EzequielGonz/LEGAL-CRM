@@ -83,7 +83,7 @@ const mensajesDe = (id) => sql(`select count(*) from messages where conversation
       await tarjeta.getByRole("button", { name: "Recordarme" }).click();
       ok(`${v}: el recordatorio viene escrito y no se guarda solo`, (await tarjeta.getByRole("textbox", { name: "Qué hay que hacer y cuándo" }).inputValue()) === "llamar mañana 16 h" && !pedidos.includes("/api/recordatorios"));
       await tarjeta.getByRole("button", { name: "Cerrar" }).press("Escape");
-      ok(`${v}: Escape cierra y el foco vuelve al botón`, (await tarjeta.count()) === 0 && (await boton.evaluate((e) => document.activeElement === e)));
+      ok(`${v}: Escape cierra y el foco vuelve al botón`, !(await tarjeta.isVisible()) && (await boton.evaluate((e) => document.activeElement === e)));
       ok(`${v}: no salió ningún mensaje`, mensajesDe(id) === antes && !pedidos.some((x) => /\/messages|\/plantilla/.test(x)), pedidos.join(" "));
 
       // 3. Ventana cerrada: el botón está y lleva al saludo, sin texto libre.

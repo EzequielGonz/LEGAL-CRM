@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { AyudaChat } from "@/components/inbox/ayuda-chat";
 import { TarjetaJarvis, type PropsTarjetaJarvis } from "@/components/inbox/tarjeta-jarvis";
 import { AVISO_SIN_LECTURA, leerChatConJarvis, type DepsLectura, type LecturaDeChat, type PedidoLectura } from "@/lib/jarvis/lectura-chat-servidor";
+import { ErrorConversar } from "@/lib/ia/conectores/tipos";
 import { pedidoParaPreguntar } from "@/lib/inbox/atencion";
 
 // Jarvis adentro del chat (plano 02, 3.7). Todo con dobles: ni base, ni red, ni modelo. Nombres y números inventados.
@@ -36,21 +37,24 @@ interface Opciones {
   modelo?: (string | Error)[];
   sinModelo?: boolean;
   ajeno?: boolean;
+  reclamo?: true | "falla";
+  perdido?: boolean;
 }
 
 function dobles(o: Opciones = {}) {
   const visto = { lecturas: 0, elecciones: [] as any[], pedidos: [] as any[], cierres: [] as any[] };
   const tablas: Record<string, unknown> = {
     conversations: { contact_id: CONTACTO },
-    opportunities: { id: OPP, capture_state: o.captado ? "captado" : "en_conversacion", derivation_state: o.derivado ? "derivado" : "no_derivado" },
+    opportunities: { id: OPP, capture_state: o.captado ? "captado" : o.perdido ? "perdido" : "en_conversacion", derivation_state: o.derivado ? "derivado" : "no_derivado" },
+    incidences: o.reclamo ? [{ id: "i1" }] : [],
     messages: o.filas ?? CHARLA,
   };
   const base = () =>
     ({
       from(tabla: string) {
         visto.lecturas++;
-        const q: any = { then: (ok: (r: unknown) => unknown) => Promise.resolve({ data: tablas[tabla], error: null }).then(ok) };
-        for (const m of ["select", "eq", "is", "order", "limit", "maybeSingle"]) q[m] = () => q;
+        const q: any = { then: (ok: (r: unknown) => unknown) => Promise.resolve(tabla === "incidences" && o.reclamo === "falla" ? { data: null, error: { message: "sin base" } } : { data: tablas[tabla], error: null }).then(ok) };
+        for (const m of ["select", "eq", "in", "is", "order", "limit", "maybeSingle"]) q[m] = () => q;
         return q;
       },
     }) as any;
@@ -221,7 +225,7 @@ const LECTURA: LecturaDeChat = {
 const tarjeta = (p: Partial<PropsTarjetaJarvis> = {}) =>
   renderToStaticMarkup(
     React.createElement(TarjetaJarvis, {
-      idTarjeta: "t", perfil: "juridico", conversationId: CHAT, lectura: LECTURA, novedad: false, cargando: null, error: null, nota: null,
+      idTarjeta: "t", oculta: false, perfil: "juridico", conversationId: CHAT, lectura: LECTURA, novedad: false, cargando: null, error: null, nota: null,
       enHilo: true, ventanaCerrada: false, alPedir: () => {}, alCerrar: () => {}, alUsarTexto: () => {}, ...p,
     }),
   );
@@ -256,4 +260,22 @@ test("el pedido al modelo lleva el negocio y las fechas, y no deja un aviso inte
   assert.match(s, /Negocio: \$\{marcaDe\(perfil\)\.nombre\}/);
   assert.match(s, /cuando: fechaCorta\(fechas\.get\(m\.id\)\)/);
   assert.match(s, /nunca escribas acá un aviso para quien atiende/);
+});
+
+test("un captado con un reclamo abierto no está detenido, pero tampoco se le propone escribir", async () => {
+  for (const reclamo of [true, "falla"] as const) {
+    const { l } = await leer({ captado: true, reclamo });
+    assert.equal(l.respuesta, null);
+    assert.ok(!l.pasos.includes("responder") && l.pasos.includes("pasar_a_persona") && l.pasos.includes("derivar"));
+  }
+});
+
+test("en una oportunidad perdida, una aceptación vieja no propone captarla", async () => {
+  assert.ok((await leer()).l.pasos.includes("marcar_captado"));
+  assert.ok(!(await leer({ perdido: true })).l.pasos.includes("marcar_captado"));
+});
+
+test("una llamada cortada se cierra como cortada, para que el gasto se anote estimado", async () => {
+  const { visto } = await leer({ modelo: [new ErrorConversar("tiempo", "tardó"), new ErrorConversar("sin_saldo", "sin saldo")] });
+  assert.deepEqual(visto.cierres.map((c) => c.resultado), ["cortado", "error"]);
 });

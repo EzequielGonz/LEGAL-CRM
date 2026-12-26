@@ -5,8 +5,9 @@ import { tieneAudioEnTexto } from "@/lib/audios/reglas";
 import { taparDatosPersonales } from "@/lib/bandeja-claude";
 import { exigir } from "@/lib/base/resultado";
 import { chatDelPerfil } from "@/lib/chat/chat-del-perfil";
-import { revisarTextoLibre } from "@/lib/chat/reapertura-servidor";
+import { INCIDENCIAS_QUE_FRENAN, revisarTextoLibre } from "@/lib/chat/reapertura-servidor";
 import { contactBlockReason } from "@/lib/detention";
+import { ErrorConversar } from "@/lib/ia/conectores/tipos";
 import { cerrarReserva, conversar, elegirModelo, type CierreModelo } from "@/lib/ia/generar";
 import { TAREAS_CHAT } from "@/lib/inbox/atencion";
 import { NOMBRE_PASO, aceptacionDeLaCharla, pasosPermitidos, queSePuedeEscribir, validarLectura, type EstadoDelChat, type LecturaChat, type MensajeLeible } from "@/lib/jarvis/lectura-chat";
@@ -99,10 +100,12 @@ async function leer(p: PedidoLectura, d: DepsLectura): Promise<ResultadoLectura>
   const chat = exigir(await s.from("conversations").select("id, contact_id").eq("id", p.conversationId).maybeSingle(), "jarvis chat: conversación") as { contact_id: string } | null;
   if (!chat) return { ok: false, status: 404, error: "Ese chat no existe en este negocio." };
 
-  const [block, revision, oportunidad, filas] = await Promise.all([
+  const [block, revision, reclamos, oportunidad, filas] = await Promise.all([
     // Ante la duda, detenido.
     d.contactBlockReason(chat.contact_id).catch(() => ({ label: "No se pudo verificar si el contacto está detenido" })),
     d.revisarTextoLibre(p.conversationId).catch(() => ({ bloqueo: null, aviso: "sin comprobar" })),
+    // Un captado que se queja no queda detenido: queda un reclamo abierto. A ese tampoco se le propone escribir.
+    s.from("incidences").select("id").eq("contact_id", chat.contact_id).eq("status", "abierta").in("kind", INCIDENCIAS_QUE_FRENAN).limit(1),
     // La misma que muestra la ficha: la más nueva del contacto.
     s.from("opportunities").select("id, capture_state, derivation_state").eq("contact_id", chat.contact_id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     // Más de 30, porque las fotos y los audios sin transcribir se saltean.
@@ -123,13 +126,13 @@ async function leer(p: PedidoLectura, d: DepsLectura): Promise<ResultadoLectura>
   const captado = opp?.capture_state === "captado";
   const derivado = opp?.derivation_state === "derivado";
   const estado: EstadoDelChat = {
-    detenido: block ? block.label : null,
+    detenido: block ? block.label : reclamos.error ? "No se pudo verificar si tiene un reclamo abierto" : reclamos.data?.length ? "Tiene un reclamo abierto" : null,
     ventana: revision.bloqueo ? "cerrada" : revision.aviso ? "sin_comprobar" : "abierta",
     captado,
     derivado,
     puedeDerivar: captado && !derivado,
     ultimoEs: ultimo?.direction === "entrante" ? "persona" : "nuestro",
-    acepto: aceptacionDeLaCharla(mensajes),
+    acepto: opp?.capture_state === "perdido" ? null : aceptacionDeLaCharla(mensajes),
   };
 
   const fechas = new Map(llegaron.map((m) => [m.id, m.created_at]));
@@ -226,6 +229,8 @@ async function preguntar(p: PedidoLectura, d: DepsLectura, mensajes: MensajeLeib
       cierre.resultado = "ok";
       return { crudo, usado: { id: opcion.id, nombre: opcion.nombre, proveedor: opcion.proveedor } };
     } catch (err) {
+      // Se cortó o vino vacío: el proveedor puede haberlo cobrado igual, y se anota estimado.
+      if (err instanceof ErrorConversar && ["tiempo", "vacio", "cortado"].includes(err.codigo)) cierre.resultado = "cortado";
       cierre.error = err instanceof Error ? err.message.slice(0, 200) : "error";
       excluidos.push(opcion.id);
     } finally {

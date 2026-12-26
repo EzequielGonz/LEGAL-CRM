@@ -71,6 +71,8 @@ const POR_QUE: Record<Paso, string> = {
   pasar_a_persona: "Conviene que lo siga una persona.",
 };
 
+const SIN_COMPROBAR = "No pude comprobar si pasaron 24 horas de su último mensaje: lo seguro es una plantilla.";
+
 /** ¿Qué se le puede escribir? Vale el primer renglón que se cumpla. */
 export function queSePuedeEscribir(e: EstadoDelChat): "nada" | "plantilla" | "texto" {
   if (e.detenido !== null) return "nada";
@@ -182,7 +184,7 @@ export function validarLectura(crudo: unknown, mensajes: readonly MensajeLeible[
     pasos,
     paso,
     // El motivo del modelo vale solo si eligió un paso permitido; si no, justificaría otro.
-    porQue: (elegido && texto(c.porQue, 200)) || POR_QUE[paso],
+    porQue: (elegido && texto(c.porQue, 200)) || (paso === "plantilla" && e.ventana === "sin_comprobar" ? SIN_COMPROBAR : POR_QUE[paso]),
     respuesta: sacada ? null : sugerida,
     notaParaDerivar: texto(c.notaParaDerivar, 900),
     fraseRecordatorio: texto(c.fraseRecordatorio, 160),

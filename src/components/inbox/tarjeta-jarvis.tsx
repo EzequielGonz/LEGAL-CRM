@@ -14,6 +14,7 @@ import { fichaDe } from "@/lib/navegacion";
 
 export interface PropsTarjetaJarvis {
   idTarjeta: string;
+  oculta: boolean;
   perfil: SlugPerfil;
   conversationId: string;
   lectura: LecturaDeChat | null;
@@ -37,13 +38,22 @@ const hora = (iso: string) => new Date(iso).toLocaleTimeString("es-AR", { timeZo
 
 /** Las partes van con `data-parte` para vestirlas sin tocar la lógica. */
 export function TarjetaJarvis(props: PropsTarjetaJarvis) {
-  const { lectura, cargando, error, novedad, alPedir } = props;
+  const { lectura, cargando, error, novedad, oculta } = props;
   const titulo = useRef<HTMLHeadingElement>(null);
   const idTitulo = useId();
-  useEffect(() => titulo.current?.focus({ preventScroll: true }), []);
+  const alTitulo = () => titulo.current?.focus({ preventScroll: true });
+  useEffect(() => {
+    if (!oculta) alTitulo();
+  }, [oculta]);
+  // El botón tocado se apaga mientras carga: sin esto el foco se perdía y Escape dejaba de cerrar.
+  const alPedir = (tarea: TareaLectura) => {
+    alTitulo();
+    props.alPedir(tarea);
+  };
   return (
     <section
       id={props.idTarjeta}
+      hidden={oculta}
       data-parte="tarjeta-jarvis"
       aria-labelledby={idTitulo}
       onKeyDown={(e) => {
@@ -80,7 +90,7 @@ export function TarjetaJarvis(props: PropsTarjetaJarvis) {
         </div>
       ) : null}
       {/* La `key` es la hora: al releer, el texto editado y el recordatorio abierto son los de la lectura nueva. */}
-      {lectura ? <Lectura key={lectura.leidoA} {...props} lectura={lectura} /> : null}
+      {lectura ? <Lectura key={lectura.leidoA} {...props} alPedir={alPedir} lectura={lectura} /> : null}
     </section>
   );
 }
@@ -144,7 +154,10 @@ function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enH
           </Link>
         );
       case "marcar_captado":
-        return (
+        // En la ficha ya se está donde se marca.
+        return !enHilo ? (
+          <span key={p}>Se marca acá mismo, en la ficha.</span>
+        ) : (
           <Link key={p} href={ficha} className={clasesBoton(variante(p))}>
             {NOMBRE_PASO.marcar_captado}
           </Link>
@@ -156,9 +169,8 @@ function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enH
               {NOMBRE_PASO.plantilla}
             </Boton>
           );
-        // El hilo ya tiene a mano su propia salida cuando la ventana está sin comprobar.
         return enHilo ? (
-          <span key={p}>Usá «Ventana sin comprobar», acá abajo.</span>
+          <span key={p}>Si abajo no aparece la plantilla, tocá «Releer» en un minuto.</span>
         ) : (
           <Link key={p} href={chat} className={clasesBoton(variante(p))}>
             {NOMBRE_PASO.plantilla}

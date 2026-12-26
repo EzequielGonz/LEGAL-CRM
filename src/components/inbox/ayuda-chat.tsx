@@ -103,8 +103,10 @@ function AyudaDeUnChat({ perfil, id, estado, alUsarTexto, alIrAlMensaje, alVerSa
           Jarvis
         </Boton>
       </span>
-      {abierta ? (
+      {/* Cerrada queda montada: lo que editaste sigue ahí al reabrir. */}
+      {abierta || leido ? (
         <TarjetaJarvis
+          oculta={!abierta}
           idTarjeta={idTarjeta}
           perfil={perfil}
           conversationId={id}
