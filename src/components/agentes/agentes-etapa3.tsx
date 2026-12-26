@@ -1,7 +1,8 @@
 "use client";
 
 import { clasesBoton } from "@/components/premium/boton";
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { useConfirmacion } from "@/components/ui/dialogo-confirmar";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 
 /**
  * Etapa 3 · «Agentes IA» unificado por perfil: qué responde hoy, qué
@@ -294,7 +295,7 @@ function Resultados({ derivados, alTerminar }: { derivados: Agente[]; alTerminar
   return (
     <div className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm">
       <p className="text-slate-700">
-        Corre los 16 casos de control con herramientas simuladas y resume por rol. Umbrales fijados antes de medir: comercial ≥ {umbrales?.comercialMinimo ?? 14}/16 en todos los roles, preferencia ≥ {umbrales?.preferenciaMinima ?? 60} % y cero fallos críticos. Un fallo crítico nunca se compensa con el promedio. Esta corrida es simulada: sirve para revisar el recorrido y no habilita publicar.
+        Corre los 16 casos de control con herramientas simuladas y resume por rol. Umbrales fijados antes de medir: comercial ≥ {umbrales?.comercialMinimo ?? 14}/16 en todos los roles, preferencia ≥ {umbrales?.preferenciaMinima ?? 60} % y cero fallos críticos. Un fallo crítico nunca se compensa con el promedio. «Correr evaluación» es simulada: sirve para revisar el recorrido y no habilita publicar. Para publicar, usá «Evaluar con el modelo real».
       </p>
       <SelectorAgente derivados={derivados} valor={clave} onChange={setClave} />
       <div className="flex flex-wrap items-center gap-3">
@@ -317,6 +318,15 @@ function Resultados({ derivados, alTerminar }: { derivados: Agente[]; alTerminar
         </button>
         <Estado msg={msg ?? (clave || lectura !== "lista" ? null : { ok: false, text: SIN_AGENTE })} />
       </div>
+      <EvaluarReal
+        agente={derivados.find((d) => d.clave === clave) ?? null}
+        ocupado={busy}
+        alCambiar={setBusy}
+        alTerminar={async (r) => {
+          setRes(r);
+          await alTerminar();
+        }}
+      />
       {res && (
         <table className="w-full text-left text-xs">
           <thead>
@@ -341,6 +351,75 @@ function Resultados({ derivados, alTerminar }: { derivados: Agente[]; alTerminar
           </tbody>
         </table>
       )}
+    </div>
+  );
+}
+
+/** 25/12: gasta IA: pide confirmación y va de a tandas; se puede cortar y volver a tocar para seguir. */
+function EvaluarReal({ agente, ocupado, alCambiar, alTerminar }: { agente: Pick<Agente, "clave" | "nombre" | "version"> | null; ocupado: boolean; alCambiar: (v: boolean) => void; alTerminar: (r: any) => Promise<void> }) {
+  const perfil = useContext(PerfilCtx);
+  const { pedir: confirmar, dialogo } = useConfirmacion();
+  const [corriendo, setCorriendo] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const cortar = useRef(false);
+  // Al salir de la pantalla no se piden más tandas. El `false` de entrada es por el doble montaje de desarrollo.
+  useEffect(() => {
+    cortar.current = false;
+    return () => {
+      cortar.current = true;
+    };
+  }, []);
+
+  async function evaluar() {
+    if (!agente) return;
+    const si = await confirmar({
+      titulo: `¿Evalúo «${agente.nombre}» (v${agente.version}) con el modelo real?`,
+      texto: "Gasta IA del tope del mes de Gemini. No le escribe a nadie.\n\nPodés cortar y volver a tocar el botón dentro de los 30 minutos para seguir donde quedó.",
+      confirmar: "Evaluar y gastar IA",
+    });
+    if (si === null) return;
+    cortar.current = false;
+    setCorriendo(true);
+    alCambiar(true);
+    setMsg({ ok: true, text: "Evaluando con el modelo real…" });
+    try {
+      let corrida: string | undefined;
+      let antes = -1;
+      for (;;) {
+        const r = await pedir("/api/agentes/evaluacion-real", "POST", { perfil, clave: agente.clave, version: agente.version, confirmado: true, corrida });
+        if (!r.ok) return setMsg({ ok: false, text: r.data?.error ?? `No se pudo evaluar (error ${r.status}). Volvé a tocar el botón para seguir.` });
+        const { hechos, total, terminada } = r.data;
+        if (terminada) {
+          setMsg({ ok: true, text: `Evaluación real guardada: ${r.data.fallosCriticos === 1 ? "1 fallo crítico" : `${r.data.fallosCriticos} fallos críticos`}, comercial mínimo ${Number(r.data.comercialMin).toLocaleString("es-AR")}/16.` });
+          return await alTerminar(r.data);
+        }
+        const avance = `${hechos} de ${total} casos`;
+        if (cortar.current) return setMsg({ ok: true, text: `Cortada en ${avance}. Volvé a tocar el botón para seguir.` });
+        if (!(hechos > antes)) return setMsg({ ok: false, text: `La evaluación no avanzó (${avance}). Probá más tarde.` });
+        antes = hechos;
+        corrida = r.data.corrida;
+        setMsg({ ok: true, text: `Evaluando con el modelo real: ${avance}…` });
+      }
+    } catch {
+      setMsg({ ok: false, text: "Se cortó la conexión. Volvé a tocar el botón para seguir." });
+    } finally {
+      setCorriendo(false);
+      alCambiar(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <button type="button" disabled={ocupado || !agente} aria-busy={corriendo} onClick={() => void evaluar()} className={clasesBoton("secundario")}>
+        {corriendo ? "Evaluando…" : "Evaluar con el modelo real"}
+      </button>
+      {corriendo && (
+        <button type="button" onClick={() => { cortar.current = true; setMsg({ ok: true, text: "Cortando al terminar la tanda…" }); }} className={clasesBoton("fantasma")}>
+          Cortar
+        </button>
+      )}
+      <Estado msg={msg} />
+      {dialogo}
     </div>
   );
 }
