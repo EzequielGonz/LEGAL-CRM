@@ -322,7 +322,7 @@ html[data-modo="claro"] .cz.czf {
   --bg: rgb(var(--d-fondo)); --bg2: rgb(var(--d-tarjeta-2)); --card: rgb(var(--d-tarjeta)); --card2: rgb(var(--d-tarjeta-2)); --line: var(--d-linea-fuerte);
   --fg: var(--d-texto); --muted: var(--d-texto-2); --dim: var(--d-texto-2); --oro-t: #714d0c; --box: #714d0c;
   --green: #17663f; --amber: #7a4a00; --red: #a3271f; --cyan: #0b5f69; --vita: #714d0c; --cob: #14624c; --auto: #1a5a99; --mkt: #a13c06;
-  --e-aro-fuerte: #805b15; --e-foco: #805b15; /* anillo de foco: 3:1 o más */
+  --e-foco: #805b15; /* solo el anillo de foco: 3:1 o más */
 }
 html[data-modo="claro"] .czf .cz-rfilter button[aria-pressed="true"] { color: var(--d-texto); }
 html[data-modo="claro"] .czf .cz-tag.urg { background: #fbe9e7; }
