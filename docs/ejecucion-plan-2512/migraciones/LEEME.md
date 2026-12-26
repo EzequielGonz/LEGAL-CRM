@@ -11,3 +11,5 @@ Acá van las migraciones nuevas (0720 en adelante) **hasta que el dueño dé el 
 | --- | --- |
 | 0720 a 0723 | Sin aplicar |
 | 0724 | **Aplicada el 26/12 06:01** (orden 50). El archivo se queda acá para no crear una base de prueba paga |
+
+La 0724 se aplicó a mano, así que **no figura en el historial de Supabase** (ahí la última es la 0719). No es un pendiente: se comprueba por los índices `contacts_rubro_persona_idx` y `opportunities_cifras_idx` y por las dos funciones.

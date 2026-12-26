@@ -3,6 +3,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import { FallaDeBase, esFallaDeBase } from "@/lib/base/resultado";
 import { turnoDeCifras } from "@/lib/cifras/turnos";
+import { crearEnCamino } from "@/lib/cifras/memoria";
+import { alDiaSiSePuede } from "@/lib/cifras/edad";
 
 /**
  * Cifras de una campaña (doc. 1, 3.3): un solo cálculo en la base
@@ -53,17 +55,31 @@ export const SEGUNDOS_CACHE_CAMPANA = 60;
 export function etiquetasCampana(campaignId: string): string[] {
   return ["campaign-metrics", `campaign-metrics:${campaignId}`];
 }
-const campanaEnMemoria = (campaignId: string) =>
-  unstable_cache(() => leerCampaignMetrics(campaignId), ["campaign-metrics-60", campaignId], { revalidate: SEGUNDOS_CACHE_CAMPANA, tags: etiquetasCampana(campaignId) })();
+/** 26/12: una campaña terminada o archivada ya no envía; solo se mueve si alguien contesta. Se guarda 5 minutos. */
+export const SEGUNDOS_CACHE_TERMINADA = 300;
+/** 26/12: si ya hay una lectura igual en camino (otra pantalla, otra persona, la renovación de la caché), se comparte. */
+const enCamino = crearEnCamino<CampaignMetrics | null>();
+const leerCompartida = (campaignId: string) => enCamino(campaignId, () => leerCampaignMetrics(campaignId));
 
-export async function getCampaignMetrics(campaignId: string): Promise<CampaignMetrics | null> {
+const campanaEnMemoria = (campaignId: string, terminada: boolean) =>
+  unstable_cache(() => leerCompartida(campaignId), [terminada ? "campaign-metrics-300" : "campaign-metrics-60", campaignId], {
+    revalidate: terminada ? SEGUNDOS_CACHE_TERMINADA : SEGUNDOS_CACHE_CAMPANA,
+    tags: etiquetasCampana(campaignId),
+  })();
+
+/** ¿La campaña ya no envía? Sirve para guardar sus cifras más tiempo. */
+export function campanaTerminada(c: { status?: string | null; archived_at?: string | null }): boolean {
+  return c.status === "finalizada" || !!c.archived_at;
+}
+
+export async function getCampaignMetrics(campaignId: string, { terminada = false }: { terminada?: boolean } = {}): Promise<CampaignMetrics | null> {
   try {
-    return await campanaEnMemoria(campaignId);
+    return await alDiaSiSePuede(await campanaEnMemoria(campaignId, terminada), () => leerCompartida(campaignId));
   } catch (primero: any) {
     try {
       // Si falló la base, no se repite. Fuera de una petición de Next (pruebas, tareas) no hay memoria: lectura directa.
       if (esFallaDeBase(primero)) throw primero;
-      return await leerCampaignMetrics(campaignId);
+      return await leerCompartida(campaignId);
     } catch (err: any) {
       console.error("[campaña] No se pudieron calcular las cifras:", err?.message ?? primero?.message ?? err);
       return null;

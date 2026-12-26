@@ -88,7 +88,8 @@ export interface DatosSalud {
   /** 4/12: perfiles sin ninguna línea activa (null = no se pudo leer). */
   perfilesSinLineaActiva?: string[] | null;
   secretoMeta: boolean;
-  ultimoEntrante: string | null;
+  /** null = nunca entró nada; sin definir = no se pudo leer (no se dice nada acá, sale en «sin leer»). */
+  ultimoEntrante: string | null | undefined;
   /** Por perfil: nombre visible, credenciales de WhatsApp y agente. */
   perfiles: { slug: string; nombre: string; whatsapp: boolean; agenteActivo: boolean; agenteListo: boolean; faltante: string[] }[];
   /** Turnos del agente con error en las últimas 24 h y total de turnos. */
@@ -272,7 +273,7 @@ export function evaluarSalud(d: DatosSalud): ItemSalud[] {
         ? { clave: "entrantes", estado: "amarillo", titulo: "No entran mensajes", detalle: `Último mensaje recibido ${haceTexto(ult, d.ahora)}.`, accion: "Revisar webhooks y líneas", href: "/inbox" }
         : { clave: "entrantes", estado: "verde", titulo: "Mensajes entrantes", detalle: `Último recibido ${haceTexto(ult, d.ahora)}.` }
     );
-  } else {
+  } else if (d.ultimoEntrante === null) {
     items.push({ clave: "entrantes", estado: "amarillo", titulo: "Todavía no entró ningún mensaje", detalle: "Sin mensajes entrantes registrados." });
   }
 

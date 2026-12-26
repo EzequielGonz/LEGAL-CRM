@@ -21,15 +21,18 @@ export interface EstadoAvisosLinea {
   revisionNumero?: string | null;
 }
 
-async function actividad(area: string, ahora: Date): Promise<ActividadLinea> {
+async function actividad(area: string, ahora: Date, { soloDecidir = false }: { soloDecidir?: boolean } = {}): Promise<ActividadLinea> {
   const s = createAdminClient();
   const desde = new Date(ahora.getTime() - 3 * 24 * 3_600_000).toISOString();
   const hace15 = new Date(ahora.getTime() - 15 * 60_000).toISOString();
   const base = () => s.from("messages").select("id, conversations!inner(area)", { count: "exact", head: true }).eq("conversations.area", area).gte("created_at", desde);
-  const [viejos, conEstado, entrantes] = await Promise.all([
+  // 26/12: si entró algo, la línea recibe avisos y los otros dos conteos no cambian la decisión (`lineaSinAvisos`). Eran
+  // las dos lecturas de mensajes más caras del panel, cada diez minutos y por línea.
+  const entrantes = await base().eq("direction", "entrante");
+  if (soloDecidir && !entrantes.error && (entrantes.count ?? 0) > 0) return { salientesViejos: 0, conEstado: 0, entrantes: entrantes.count! };
+  const [viejos, conEstado] = await Promise.all([
     base().eq("direction", "saliente").lte("created_at", hace15),
     base().eq("direction", "saliente").in("delivery_status", ["entregado", "leido", "fallido"]),
-    base().eq("direction", "entrante"),
   ]);
   if ([viejos, conEstado, entrantes].some((r) => r.error || r.count == null)) throw new Error("No se pudo comprobar la actividad de la línea.");
   return { salientesViejos: viejos.count ?? 0, conEstado: conEstado.count ?? 0, entrantes: entrantes.count ?? 0 };
@@ -55,7 +58,7 @@ export async function asegurarAvisosDeLineas(ahora = new Date()): Promise<Record
   const estado: Record<string, EstadoAvisosLinea> = {};
   for (const l of (lineas ?? []) as { area: string; credential_key: string }[]) {
     const clave = l.credential_key;
-    const a = await actividad(l.area, ahora).catch(() => null);
+    const a = await actividad(l.area, ahora, { soloDecidir: true }).catch(() => null);
     if (!a) {
       if (previo[clave]) estado[clave] = previo[clave];
       continue;
