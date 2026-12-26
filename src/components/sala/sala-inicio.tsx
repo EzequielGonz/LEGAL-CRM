@@ -66,6 +66,12 @@ const esPrimeraVez = () => {
 };
 const listaDe = (n: NegocioSala, que: "esperan" | "sin_derivar" | "escribieron") => (que === "escribieron" ? hrefDeCifra(n.slug, "escribieron") : hrefDeAviso(n.slug, que));
 
+/**
+ * Lo que un efecto cambia mientras la página se activa, React lo deja para «cuando no haya otra cosa»: la fecha y las
+ * preferencias llegaban hasta 10 s tarde. En su propio turno salen enseguida.
+ */
+const alTerminar = (f: () => void) => setTimeout(f, 0);
+
 const horaArgentina = (d: Date) => Number(new Intl.DateTimeFormat("es-AR", { hour: "2-digit", hourCycle: "h23", timeZone: "America/Argentina/Buenos_Aires" }).format(d));
 
 /**
@@ -115,11 +121,12 @@ export function SalaInicio({
   useEffect(() => {
     let sigue = true;
     lectura.then(
-      (d) => {
-        if (!sigue) return;
-        setPerfiles((antes) => (antes.length ? antes : d.perfiles));
-        setPrimeras(d.cifras);
-      },
+      (d) =>
+        alTerminar(() => {
+          if (!sigue) return;
+          setPerfiles((antes) => (antes.length ? antes : d.perfiles));
+          setPrimeras(d.cifras);
+        }),
       () => {} // la consulta periódica ya lo está pidiendo de nuevo
     );
     return () => {
@@ -128,7 +135,7 @@ export function SalaInicio({
   }, [lectura, setPerfiles]);
   useEffect(() => {
     let sigue = true;
-    urgenteAlAbrir.then((u) => sigue && setUrgente(u), () => {});
+    urgenteAlAbrir.then((u) => alTerminar(() => sigue && setUrgente(u)), () => {});
     return () => {
       sigue = false;
     };
@@ -143,7 +150,7 @@ export function SalaInicio({
     return negociosDeSala(perfiles, c, marcas);
   }, [perfiles, vivas, primeras, marcas]);
   const logos = useMemo(() => Object.fromEntries(Object.entries(marcas).map(([s, m]) => [s, m?.logo])), [marcas]);
-  const { estado, motor } = useMotor({ mundo, negocios, logos, quieto, tapada: lista });
+  const { estado, motor } = useMotor({ mundo, negocios, logos, quieto, tapada: lista, listo: !leyendo });
   const sala = motor?.sala ?? null;
 
   const elegido = abierto && "negocio" in abierto ? abierto.negocio : null;
@@ -155,18 +162,23 @@ export function SalaInicio({
   // Preferencias, reloj y direcciones viejas (/perfiles#central y #empresa viven ahora en el detalle).
   useEffect(() => {
     if (window.location.hash === "#central" || window.location.hash === "#empresa") return window.location.replace(`/perfiles/detalle${window.location.hash}`); // router.replace no llega a tiempo en la primera carga
-    setLista(leerPreferencia("sala-lista") === "1");
-    const guardada = leerPreferencia("sala-quieta");
-    setQuieto(guardada ? guardada === "1" : matchMedia("(prefers-reduced-motion: reduce)").matches);
     const marcar = () => {
       setHora(horaArgentina(new Date()));
       setReloj(new Date().toLocaleString("es-AR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hour12: false }));
     };
-    marcar();
+    const preferencias = alTerminar(() => {
+      setLista(leerPreferencia("sala-lista") === "1");
+      const guardada = leerPreferencia("sala-quieta");
+      setQuieto(guardada ? guardada === "1" : matchMedia("(prefers-reduced-motion: reduce)").matches);
+      marcar();
+      const guardado = (window.history.state as { sala?: Abierto } | null)?.sala;
+      if (guardado) setAbierto(guardado);
+    });
     const cada = setInterval(marcar, 10_000);
-    const guardado = (window.history.state as { sala?: Abierto } | null)?.sala;
-    if (guardado) setAbierto(guardado);
-    return () => clearInterval(cada);
+    return () => {
+      clearTimeout(preferencias);
+      clearInterval(cada);
+    };
   }, []);
 
   // «Atrás» cierra lo abierto en vez de salir de la página. Un doble clic en «Volver» retrocede una sola vez.

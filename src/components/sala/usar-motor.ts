@@ -38,7 +38,7 @@ const horaDe = (d: Date) => d.getHours() + d.getMinutes() / 60;
  * Carga la sala después de que la pantalla ya se puede usar y le pasa los datos cada vez que cambian. Si el equipo no
  * abre 3D, quedan las mismas pantallas dibujadas en 2D para la vista de lista.
  */
-export function useMotor({ mundo, negocios, logos, quieto, tapada }: { mundo: RefObject<HTMLElement | null>; negocios: NegocioSala[]; logos: Partial<Record<string, string | null>>; quieto: boolean; /** La vista de lista la cubre: no se dibuja. */ tapada: boolean }) {
+export function useMotor({ mundo, negocios, logos, quieto, tapada, listo }: { mundo: RefObject<HTMLElement | null>; negocios: NegocioSala[]; logos: Partial<Record<string, string | null>>; quieto: boolean; /** La vista de lista la cubre: no se dibuja. */ tapada: boolean; /** Ya hay cifras (o se sabe que no): recién ahí se arma, para no demorarlas. */ listo: boolean }) {
   const [estado, setEstado] = useState<EstadoMotor>("cargando");
   const [motor, setMotor] = useState<Motor | null>(null);
   /** El motor guarda este arreglo: se le cambian los valores, nunca el arreglo. */
@@ -48,7 +48,7 @@ export function useMotor({ mundo, negocios, logos, quieto, tapada }: { mundo: Re
 
   useEffect(() => {
     const nodo = mundo.current;
-    if (!nodo) return;
+    if (!nodo || !listo) return;
     const corte = new AbortController();
     const { signal } = corte;
     const corte3d = new AbortController();
@@ -99,7 +99,7 @@ export function useMotor({ mundo, negocios, logos, quieto, tapada }: { mundo: Re
       corte.abort();
       stage.remove();
     };
-  }, [mundo]);
+  }, [mundo, listo]);
 
   useEffect(() => {
     negocios.forEach((n, i) => Object.assign(datos.current[i], n));

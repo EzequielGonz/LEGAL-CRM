@@ -8,11 +8,12 @@
   --e-texto: #f6ead6; --e-texto-2: #e6d8c2; --e-texto-3: #d3c5b0; --e-superficie: #2a1d16; --e-superficie-2: #37271d; --e-superficie-3: #463224;
   --e-borde: #6b4e38; --e-control: #a1805f; --e-foco: #ffd59d; --e-error: #ffb4a3; --e-aviso: #ffd08a; --e-info: #b9d3f2; --e-ok: #9fe0bd;
   position: fixed; inset: 0; overflow: hidden; color-scheme: dark; color: var(--marfil); font-family: var(--font-sans), Arial, sans-serif; font-size: 16px; line-height: 24px;
-  background: #0d0c0c url(/sala/noche.webp) 50% 50% / cover;
+  background: #0d0c0c 50% 50% / cover; /* la foto va por data-foto: así se baja una sola */
 }
 body:has(> .sv), html:has(.sv) { background: #0d0c0c; }
 html:has(.sv) .ayuda-flotante { display: none; }
 .sv[data-foto="dia"] { background-image: url(/sala/dia.webp); }
+.sv[data-foto="noche"] { background-image: url(/sala/noche.webp); }
 .sv [hidden] { display: none !important; }
 .sv h1, .sv h2, .sv p, .sv ul { margin: 0; padding: 0; }
 .sv ul { list-style: none; }
@@ -166,7 +167,7 @@ html:has(.sv) .ayuda-flotante { display: none; }
 @media (max-height: 780px) and (min-width: 900px) { .sv-lista ul { grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; } .sv-lista h2 { width: 100%; } }
 
 @media (max-width: 760px), (max-aspect-ratio: 1/1) {
-  .sv { background-image: url(/sala/noche-alta.webp); }
+  .sv[data-foto="noche"] { background-image: url(/sala/noche-alta.webp); }
   .sv[data-foto="dia"] { background-image: url(/sala/dia-alta.webp); }
   .sv-largo { display: none; } .sv-corto { display: inline; } .sv-solo-cel { display: list-item; }
   .sv-cabeza { padding: 12px 16px; } .sv-cabeza .sv-boton { padding: 8px 12px; } .sv-reloj, .sv-buscar { display: none; } .sv .sv-marca { margin-right: auto; font-size: 16px; }

@@ -32,6 +32,25 @@ Marcó 1 grave y 10 medianos. Corregidos y repetidos con sus mismas pruebas: pé
 
 Queda para después: sin 3D la pared es una tele apagada; en una ventana de 320×256 los negocios tapan el saludo; sin placa igual se baja el motor para dibujar la lista.
 
+## Peso y tiempos (laboratorio, red y procesador simulados, sin 3D)
+
+| | Se ven los negocios | Con sus cifras | Baja |
+|---|---|---|---|
+| PC, primera vez | 0,7 s | 0,9 s | 915 KB |
+| PC, después | 0,3 s | 0,5 s | 32 KB |
+| Celular con datos, primera vez | 0,5 a 1,1 s | 1,3 a 1,4 s | 838 KB |
+| Celular con datos, después | 0,7 s | 0,9 s | 31 KB |
+
+Recién levantado el servidor, la primera carga tardó 2,1 s y las cifras 2,6 s. El 3D se arma después de las cifras. Fotos: una sola por visita, de 78 a 150 KB.
+
+## Sin 3D, sin movimiento y con teclado
+
+- Sin placa o con ahorro de datos: la foto de la sala con los mismos botones, fichas y respuestas. En «Más» se puede probar el 3D igual.
+- Con «reducir movimiento» del sistema o «Quitar movimiento»: la cámara salta sin recorrido y la escena no se redibuja en reposo.
+- Con teclado: VITA en 5 toques de Tab, foco visible, Escape y «atrás» cierran lo abierto.
+
+Capturas en `muestra-inicio/panel/` (datos inventados).
+
 ## Sin comprobar
 
 Fluidez en la PC y el teléfono del dueño, y lector de pantalla real.
