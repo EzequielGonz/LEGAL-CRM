@@ -20,7 +20,7 @@ export default function LandingPage() {
       const res = await fetch("/api/landing", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, area }),
+        body: JSON.stringify({ ...form, area, puede_corregir: true }),
       });
       if (!res.ok) {
         // Un dato para corregir (por ejemplo, el teléfono) se dice tal cual; lo demás, con el texto de siempre.

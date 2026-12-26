@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { createECDH, randomBytes, randomUUID } from "node:crypto";
 
 import { RedSimulada, SIN_PAUSA, crearContacto, crearConversacion, db, esperarApi, fijarPausa, prepararSesionDePrueba, sql } from "./soporte/entorno";
-import { TEXTO_RECORDATORIO_FORMULARIO } from "@/lib/landing-lead";
+import { TEXTO_RECORDATORIO_FORMULARIO, TEXTO_RECORDATORIO_TELEFONO } from "@/lib/landing-lead";
+import { formulariosSinMensaje } from "@/lib/landing-seguimiento";
 import { ensureOpportunity } from "@/lib/opportunities";
 import { recordatoriosDeHoyDelPerfil } from "@/lib/recordatorios/servidor";
 import { POST as formulario } from "@/app/api/landing/route";
@@ -137,4 +138,65 @@ test("plan B: si lo último lo escribió el bot y nadie del equipo contestó, qu
   const r = await sinRecordatorios(() => enviar(a.phone));
   assert.equal(r.status, 200);
   assert.equal(await atencion(a.opp), "requiere_humano");
+});
+
+test("un teléfono que no se entiende no pierde la consulta: queda sin teléfono, a la vista y sin primer mensaje automático", async () => {
+  const cifras = String(10_000_000 + Math.floor(Math.random() * 80_000_000));
+  const escrito = `${cifras.slice(0, 4)}-${cifras.slice(4)}`;
+  const dejar = (nombre: string, telefono = escrito) =>
+    formulario(
+      new Request("http://local/api/landing?perfil=juridico", {
+        method: "POST",
+        headers: { "x-forwarded-for": `10.8.${randomBytes(1)[0]}.${randomBytes(1)[0]}` },
+        body: JSON.stringify({ nombre, apellido: cifras, telefono, email: "persona@pruebas.invalid", tipo: "Despido", descripcion: "Me despidieron", origen: "/" }),
+      })
+    );
+  const fichas = async (nombre: string) => (await s().from("contacts").select("id, phone, email, notes, area").eq("full_name", `${nombre} ${cifras}`)).data as any[];
+  const pendientes = async (id: string) => (await s().from("recordatorios").select("texto, rubro_id").eq("contact_id", id).eq("estado", "pendiente")).data as any[];
+
+  assert.equal((await dejar("Ana")).status, 200);
+  const [ana, ...sobran] = await fichas("Ana");
+  assert.equal(sobran.length, 0);
+  assert.deepEqual([ana.phone, ana.email, ana.area], [null, "persona@pruebas.invalid", "civil"]);
+  assert.match(ana.notes, new RegExp(`Me despidieron\\nTeléfono que escribió .*: ${escrito}$`));
+  assert.deepEqual(await pendientes(ana.id), [{ texto: TEXTO_RECORDATORIO_TELEFONO, rubro_id: JURIDICO }]);
+  const hoy = await recordatoriosDeHoyDelPerfil(JURIDICO);
+  assert.ok(Array.isArray(hoy) && hoy.some((r) => r.contact_id === ana.id));
+  const chat = (await s().from("conversations").select("id, messages(body)").eq("contact_id", ana.id)).data as any[];
+  assert.equal(chat.length, 1);
+  assert.match(chat[0].messages[0].body, new RegExp(escrito));
+
+  // Aprieta «Enviar» otra vez: misma ficha, un solo pendiente y la segunda consulta en el historial.
+  assert.equal((await dejar("Ana")).status, 200);
+  assert.equal((await fichas("Ana")).length, 1);
+  assert.equal((await pendientes(ana.id)).length, 1);
+  // Otra persona con las mismas cifras no se mezcla.
+  assert.equal((await dejar("Beto")).status, 200);
+  assert.equal((await fichas("Beto")).length, 1);
+
+  // Ya pasaron los minutos de espera: sin teléfono no es candidata; cuando el equipo lo corrige, sí.
+  const enUnRato = new Date(Date.now() + 10 * 60_000);
+  const candidatos = async () => {
+    const ids: string[] = [];
+    for await (const { c } of formulariosSinMensaje(s(), enUnRato)) ids.push(c.id);
+    return ids;
+  };
+  assert.equal((await candidatos()).includes(ana.id), false);
+  sql(`update public.contacts set phone = '54911${cifras}' where id = '${ana.id}'`);
+  assert.equal((await candidatos()).includes(ana.id), true);
+  assert.equal(red.enviosA(`54911${cifras}`).length, 0, "nada salió por el solo hecho de dejar la consulta");
+});
+
+test("si no quedó nada a la vista, no se le dice que la consulta llegó", async () => {
+  const nombre = `Sin Aviso ${randomUUID()}`;
+  sql(`alter table public.opportunities add constraint prueba_falla check (attention_state <> 'requiere_humano') not valid`);
+  let r: Response;
+  try {
+    r = await sinRecordatorios(() =>
+      formulario(new Request("http://local/api/landing?perfil=juridico", { method: "POST", headers: { "x-forwarded-for": `10.7.${randomBytes(1)[0]}.${randomBytes(1)[0]}` }, body: JSON.stringify({ nombre, telefono: "4444-55", tipo: "Despido" }) }))
+    );
+  } finally {
+    sql(`alter table public.opportunities drop constraint prueba_falla`);
+  }
+  assert.equal(r.status, 503);
 });
