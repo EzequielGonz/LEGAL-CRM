@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { soloCodigo } from "./soporte/codigo";
 import {
   DECLARACIONES_GENERALES,
   aplicarAjustes,
@@ -33,6 +34,7 @@ import { DECLARACIONES } from "@/lib/asistente/herramientas";
 import { DECLARACIONES_DEL_GENERAL } from "@/lib/asistente/motor";
 import { nivelDeAccion, TIPOS_ACCION } from "@/lib/asistente/permisos";
 import { ENTRENAMIENTO } from "@/lib/campanas/entrenamiento";
+import { EVENTO_ASISTENTE } from "@/lib/asistente/eventos";
 import { VENCE_PASO_MS, leerArchivo, rutaArchivo } from "@/lib/asistente/general-servidor";
 
 // Datos ficticios: teléfonos de prueba y nombres inventados.
@@ -127,7 +129,9 @@ test("asistente general: una base existente se adopta solo si es de esta propues
   assert.deepEqual(puedeAdoptarBase({ ...propia, import_summary: { incompleta: true } }, propuesta, 100), { ok: false, motivo: "incompleta" });
   assert.deepEqual(puedeAdoptarBase({ ...propia, source_label: "Otra carga" }, propuesta, 100), { ok: false, motivo: "ajena" }, "de otra carga: no se adopta");
   assert.deepEqual(puedeAdoptarBase({ ...propia, created_at: "2026-11-15T11:00:00Z" }, propuesta, 100), { ok: false, motivo: "ajena" });
-  assert.ok(VENCE_PASO_MS > 60_000, "un paso tomado no vence antes de que termine la ruta (60 s)");
+  const ruta = readFileSync("src/app/api/asistente/acciones/[id]/route.ts", "utf8");
+  const segundos = Number(ruta.match(/maxDuration = (\d+)/)?.[1]);
+  assert.ok(segundos >= 60 && VENCE_PASO_MS > segundos * 1000, "un paso tomado no vence antes de que termine la ruta");
   // 06/12: lo nuevo dice Jarvis; una base cargada antes con el rótulo viejo se sigue adoptando.
   assert.match(fuenteDePropuesta(propuesta.id), /^Creada desde Jarvis \(los cuatro perfiles\)/);
   assert.deepEqual(puedeAdoptarBase({ ...propia, source_label: fuenteDePropuesta(propuesta.id, ROTULO_ORIGEN_ANTERIOR) }, propuesta, 100), { ok: true });
@@ -290,9 +294,18 @@ test("asistente general: las filas guardadas solo se leen por su identificador, 
 });
 
 test("asistente general: no escucha el evento del asistente de perfil ni lo monta (convive con el Laboratorio)", () => {
+  // Desde el 22/11 el evento se usa por su constante: buscar solo el texto «crm:asistente» no veía a quien lo escuchara.
+  const prohibido = /crm:asistente|EVENTO_ASISTENTE|abrirAsistente|<AsistentePanel\b/;
+  // Control: los nombres que se buscan son los que de verdad usa el asistente de perfil.
+  assert.equal(EVENTO_ASISTENTE, "crm:asistente");
+  const panel = readFileSync("src/components/asistente/asistente-panel.tsx", "utf8");
+  for (const nombre of [/\bEVENTO_ASISTENTE\b/, /\babrirAsistente\b/, /export function AsistentePanel\b/]) assert.match(panel, nombre);
+  // Con la línea del import alcanzaba: el panel además tiene que escuchar ese evento (abrirAsistente solo lo reexporta).
+  assert.match(soloCodigo(panel), /^const EVENTO = EVENTO_ASISTENTE;$/m);
+  assert.match(soloCodigo(panel), /addEventListener\(EVENTO, /);
   // 05/12: el acceso viejo se archivó en src/archivo/asistente-general/ (no se borra).
   for (const f of ["src/archivo/asistente-general/asistente-general.tsx", "src/components/asistente/chat-asistente-general.tsx", "src/components/asistente/boceto-campanas.tsx"]) {
     const codigo = readFileSync(f, "utf8");
-    assert.ok(!/crm:asistente|abrirAsistente|<AsistentePanel\b/.test(codigo), `${f} no debe abrir ni escuchar el asistente de perfil`);
+    assert.ok(!prohibido.test(codigo), `${f} no debe abrir ni escuchar el asistente de perfil`);
   }
 });

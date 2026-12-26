@@ -16,7 +16,7 @@ import { anotar, exigir, type ErrorBase } from "@/lib/base/resultado";
 import { probarBotReal } from "@/lib/ai-agent/probar-real";
 import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
 import { botsDeBase, cambiarInstrucciones } from "@/lib/laboratorio/bot-base";
-import { asignacionActiva } from "@/lib/agentes/servicio";
+import { asignacionActiva, contenidoAsignado } from "@/lib/agentes/servicio";
 import type { Area } from "@/lib/supabase/database.types";
 import type { RubroSlug } from "@/lib/rubros";
 import { NOMBRE_PERFIL, PERFILES_BOT, areaPrincipal, areasDelPerfil, puedeTocarAgente, rubroIdDe } from "./rubro";
@@ -356,6 +356,24 @@ async function corridaDelPerfil(perfil: RubroSlug, id: string) {
 }
 
 /**
+ * El contenido de la versión asignada cuando hay una más nueva. Antes de pisar la actual se asegura su foto: el
+ * borrador no se pierde. Sin la foto de la asignada no se arma nada.
+ */
+async function contenidoDeAsignada(actual: Record<string, any>, version: number): Promise<{ instrucciones: string; campos: Record<string, unknown> }> {
+  const s = createAdminClient();
+  const foto = async (v: number) => exigir(await s.from("agent_library_versions").select("snapshot").eq("clave", actual.clave).eq("version", v).maybeSingle(), "leer una versión del bot") as any;
+  const asignada = (await foto(version))?.snapshot;
+  if (!asignada) throw new EntrenamientoError(`La versión ${version} que está asignada no tiene foto guardada: no se puede armar la propuesta sobre ella.`, 409);
+  if (!(await foto(actual.version))) {
+    const { id: _id, ...snapshot } = actual;
+    exigir(await s.from("agent_library_versions").insert({ clave: actual.clave, version: actual.version, snapshot: snapshot as any, motivo: "Guardada antes de aprobar la revisión semanal", created_by: "operador" }), "guardar la versión actual del bot");
+  }
+  const campos: Record<string, unknown> = {};
+  for (const k of ["nombre", "objetivo", "modos", "limites", "conocimiento"]) if (asignada[k] !== undefined) campos[k] = asignada[k];
+  return { instrucciones: String(asignada.instrucciones ?? ""), campos };
+}
+
+/**
  * Aprobar la propuesta (con PIN, lo pide la ruta). Si el bot del perfil responde
  * con una versión de la biblioteca, se crea una versión nueva de ese bot; si no,
  * se cambian las instrucciones del bot de base, con historial y «volver atrás».
@@ -370,9 +388,11 @@ export async function aprobarPropuesta(perfil: RubroSlug, id: string, actor: str
     const { data: ag } = await s.from("agent_library").select("*").eq("clave", asig.agente_clave).maybeSingle();
     if (!ag || !puedeTocarAgente(ag as any, rubroIdDe(perfil))) throw new EntrenamientoError("El bot asignado no es de este perfil.", 409);
     const nueva = (ag as any).version + 1;
+    // 25/12: la propuesta se suma a la versión ASIGNADA (la que se probó), no a un borrador más nuevo.
+    const base = asig.version === (ag as any).version ? (ag as any) : await contenidoDeAsignada(ag as any, asig.version);
     const { data: guardado, error } = await s
       .from("agent_library")
-      .update({ instrucciones: instruccionesConPropuesta((ag as any).instrucciones ?? "", f.propuesta), version: nueva, updated_at: new Date().toISOString(), updated_by: actor })
+      .update({ ...base.campos, instrucciones: instruccionesConPropuesta(base.instrucciones ?? "", f.propuesta), version: nueva, updated_at: new Date().toISOString(), updated_by: actor })
       .eq("clave", (ag as any).clave)
       .eq("version", (ag as any).version)
       .select("*")
@@ -385,7 +405,8 @@ export async function aprobarPropuesta(perfil: RubroSlug, id: string, actor: str
       `guardar foto de la versión ${nueva}`,
       { clave: (ag as any).clave, version: nueva }
     );
-    exigir(await s.from("agent_assignments").update({ version: nueva, updated_at: new Date().toISOString() }).eq("rubro_id", rubroIdDe(perfil)).eq("area", areaPrincipal(perfil)), "activar versión aprobada");
+    // 25/12: en todas las áreas donde responde ese bot (en Jurídico, también Penal): cada una responde su versión asignada.
+    exigir(await s.from("agent_assignments").update({ version: nueva, updated_at: new Date().toISOString() }).eq("rubro_id", rubroIdDe(perfil)).eq("agente_clave", (ag as any).clave), "activar versión aprobada");
     donde = `versión ${nueva} de «${(ag as any).nombre}»`;
   } else {
     const bot = (await botsDeBase(perfil)).find((b) => b.area === areaPrincipal(perfil));
@@ -455,13 +476,15 @@ export async function bibliotecaEnVivo(perfil: RubroSlug): Promise<{ clave: stri
   if (!asig || asig.rubro_id !== rubroIdDe(perfil)) return null;
   const s = createAdminClient();
   // 19/12: una falla de la base no cae callada a la configuración de base ni a instrucciones vacías: lanza.
-  const ag = exigir(await s.from("agent_library").select("clave, rol, rubro_id, instrucciones, limites").eq("clave", asig.agente_clave).maybeSingle(), "leer agente activo");
+  const ag = exigir(await s.from("agent_library").select("clave, rol, rubro_id, version, instrucciones, limites").eq("clave", asig.agente_clave).maybeSingle(), "leer agente activo");
   if (!ag || !puedeTocarAgente(ag as any, rubroIdDe(perfil))) return null;
+  const asignado = await contenidoAsignado(asig, ag);
+  if (!asignado) return null;
   const principal = exigir(await s.from("agent_library").select("instrucciones").eq("clave", "principal").maybeSingle(), "leer instrucciones principales");
   return {
     clave: (ag as any).clave,
-    instrucciones: [String((principal as any)?.instrucciones ?? ""), String((ag as any).instrucciones ?? "")].filter(Boolean).join("\n\n"),
-    limites: ((ag as any).limites as string[]) ?? [],
+    instrucciones: [String((principal as any)?.instrucciones ?? ""), asignado.instrucciones].filter(Boolean).join("\n\n"),
+    limites: asignado.limites,
   };
 }
 

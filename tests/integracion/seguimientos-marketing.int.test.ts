@@ -268,6 +268,8 @@ test("2.3: responde al 2 y se interrumpe → contacto 3 con su plantilla; despu�
   const t3 = (await tareas(c.opp)).find((t) => t.step === 3);
   assert.ok(t3, "se programó el contacto 3");
   assert.equal(new Date(t3.scheduled_at).toISOString(), art("2026-10-24", 9, 5).toISOString(), "miércoles 21:05 + 60 h = sábado 9:05");
+  // La reserva del teléfono usa el reloj de la base: acá pasaron tres días.
+  sql("update envio_reservas set reservado_at = reservado_at - interval '3 days'");
   await runDueFollowups({ now: art("2026-10-24", 9, 10) });
   const envios = red.enviosA(c.phone);
   assert.equal(envios.length, 2);
@@ -429,7 +431,7 @@ test("2.3: activar o apagar el seguimiento pide el PIN; apagarlo cancela lo prog
 // Correcciones de la revisión del 13/10 sobre la entrega 1 (regresiones).
 // ---------------------------------------------------------------------------
 
-test("corrección 1: una conversación con la línea de otro perfil no envía, y una línea propia desactivada no se cambia por otra", async () => {
+test("corrección 1: una conversación con la línea de otro perfil no envía, y con la línea propia desactivada sale por la activa del mismo perfil", async () => {
   await seguimientoActivoDesde(ACTIVACION_NOVIEMBRE);
   // Línea de Autos 0 km con plantilla de seguimiento asignada: estaría lista para enviar, pero no es del perfil de la tarea.
   const lineaAutos: any = await ok(
@@ -472,10 +474,13 @@ test("corrección 1: una conversación con la línea de otro perfil no envía, y
   assert.equal(eventos.length, 1, "el motivo queda registrado una sola vez aunque se revise dos veces");
 
   const [p] = await tareas(propia.opp);
-  assert.equal(p.status, "pendiente");
-  assert.match(p.status_reason, /desactivada/);
-  assert.equal(red.enviosA(propia.phone).length, 0, "no sale por otra línea del perfil");
   assert.equal(tPropia.id, p.id);
+  // 25/12, orden del dueño: sale por la línea activa del mismo perfil y área, y el chat queda ahí.
+  assert.equal(p.status, "enviada", p.status_reason);
+  assert.equal(p.line_id, lineA);
+  assert.equal(red.enviosA(propia.phone).length, 1);
+  const chats = (await ok(db().from("conversations").select("line_id").eq("id", propia.conv), "chat")) as any[];
+  assert.deepEqual(chats.map((x) => x.line_id), [lineA]);
 
   // Defensa en la base: aunque la tarea tuviera registrada una línea ajena, la compuerta no deja enviar.
   const token = randomUUID();

@@ -14,6 +14,7 @@
 
 import { createHash, randomUUID } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { exigir } from "@/lib/base/resultado";
 import {
   MOTIVO_RETENCION_TEXTO,
   clasificarFalloPublicacion,
@@ -126,15 +127,18 @@ export async function publicarVencidas(opts: { publicador?: Publicador; now?: Da
   const publicador = opts.publicador ?? PUBLICADOR_NO_CONECTADO;
   const now = opts.now ?? new Date();
   const supabase = createAdminClient();
-  const { data: piezas } = await supabase
-    .from("content_pieces")
-    .select("*")
-    .eq("estado", "programada")
-    // Las que ya se programaron en Metricool las publica Metricool en su fecha.
-    .is("proveedor_id", null)
-    .lte("programada_para", now.toISOString())
-    .order("programada_para", { ascending: true })
-    .limit(opts.limit ?? 20);
+  const piezas = exigir(
+    await supabase
+      .from("content_pieces")
+      .select("*")
+      .eq("estado", "programada")
+      // Las que ya se programaron en Metricool las publica Metricool en su fecha.
+      .is("proveedor_id", null)
+      .lte("programada_para", now.toISOString())
+      .order("programada_para", { ascending: true })
+      .limit(opts.limit ?? 20),
+    "leer el contenido programado"
+  );
   const out: { id: string; resultado: string; detalle?: string }[] = [];
   for (const p of piezas ?? []) {
     const token = randomUUID();

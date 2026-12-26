@@ -11,8 +11,9 @@
  *    (en VITA, nunca promete resultados; en ningún rubro da precios);
  *  - es mejor que la activa: más casos bien o, a la par, más casos captados.
  *
- * Después de activarla, el Cerebro la mira unos días: compara los captados desde el cambio contra el mismo
- * tramo de antes (`aprendizaje` del arnés). Si empeoran, vuelve sola a la anterior.
+ * Con eso el Cerebro la PROPONE; no la activa (25/12, orden 32). Las que había activado antes las sigue mirando:
+ * compara los captados desde el cambio contra el mismo tramo de antes (`aprendizaje` del arnés). Si empeoran,
+ * propone volver a la anterior.
  */
 import type { Slug } from "@/lib/alcance";
 import { aprendizaje, type Grupo } from "@/lib/oficina/empresa/arnes";

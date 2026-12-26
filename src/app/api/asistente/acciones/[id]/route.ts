@@ -6,9 +6,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { faltaParaConfirmar, nivelDeAccion } from "@/lib/asistente/permisos";
 import { nivelDePropuestaPanel } from "@/lib/asistente/panel-operaciones";
 import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+// 26/12: un paso puede ser cargar una planilla entera (api/bases). Va con `VENCE_PASO_MS`.
+export const maxDuration = 300;
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -21,6 +23,8 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("confirmar la propuesta");
+  if (freno) return freno;
   if (!UUID.test(params.id)) return NextResponse.json({ error: "Propuesta no válida." }, { status: 400 });
   const body = await request.json().catch(() => ({}));
   const { data: guardada } = await createAdminClient().from("asistente_acciones" as any).select("tipo, payload, estado, rubro_id").eq("id", params.id).maybeSingle();

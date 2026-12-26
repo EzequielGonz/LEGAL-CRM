@@ -88,6 +88,8 @@ test("tarea de cita: si falla capture_state, queda «a revisar» y no sale ning�
     // La pausa general está levantada: la tarea llega hasta la lectura de capture_state.
     { tabla: "system_settings", filas: [{ value: { ai_replies_paused: false, outbound_automations_paused: false } }] },
     { tabla: "cita_tareas", metodo: "GET", filas: [tarea] },
+    // 25/12: primero se buscan envíos cortados; no hay ninguno.
+    { tabla: "cita_tareas", metodo: "PATCH", cuando: (p) => p.url.searchParams.get("status") === "eq.enviando", filas: [] },
     { tabla: "cita_tareas", metodo: "PATCH", filas: [{ id: "t-1" }] },
     { tabla: "appointments", metodo: "GET", filas: [{ id: "a-1", status: "confirmada", kind: "humana", start_sent_at: null, reschedule_of: null }] },
     { tabla: "conversations", metodo: "GET", filas: [{ id: "c-1", area: "civil", contact_id: "ct-1", ai_enabled: true }] },

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { buildShareText, type ShareField } from "@/lib/ficha";
 import { ReabrirConPlantilla } from "@/components/chat/reabrir-con-plantilla";
+import { resultadoDeDevolver } from "@/lib/atencion/devolver";
 
 const DETENTION_OPTIONS: Record<string, string> = {
   necesidad_resuelta: "Necesidad resuelta",
@@ -119,16 +120,9 @@ export function FichaActions({
       const data = await res.json().catch(() => ({}));
       if (!res.ok) setMsg({ ok: false, text: data.error ?? "No se pudo guardar. Probá de nuevo; si sigue, recargá la página." });
       else {
-        const texto =
-          accion === "atencion" && payload.estado === "ia"
-            ? data.respondio
-              ? "Listo: el bot volvió a atender y ya le contestó el mensaje que estaba esperando."
-              : "Listo: el bot volvió a atender este chat. Va a responder cuando la persona escriba."
-            : accion === "atencion"
-              ? "Listo: el chat es tuyo. El bot no va a responder hasta que se lo devuelvas."
-              : "Guardado.";
-        setMsg({ ok: true, text: texto });
-        if (accion === "atencion") setAtiendeBot(payload.estado === "ia");
+        const devuelto = accion === "atencion" && payload.estado === "ia" ? resultadoDeDevolver(data) : null;
+        setMsg(devuelto ? { ok: devuelto.ok, text: devuelto.texto } : { ok: true, text: accion === "atencion" ? "Listo: el chat es tuyo. El bot no va a responder hasta que se lo devuelvas." : "Guardado." });
+        if (accion === "atencion") setAtiendeBot(devuelto?.atiendeBot ?? false);
         setForm(null);
         setConfirmaDevolver(false);
         router.refresh();

@@ -2,7 +2,8 @@
  * Mano del Cerebro sobre las redes (12/12). Cumple una orden `publicar_en_redes`: programa en Metricool piezas
  * que ya están en la cola de Contenido de la marca, listas y sin programar.
  *
- *  1. Vuelve a leer el interruptor del rubro: si está apagado no hace nada y lo anota (nunca lo prende).
+ *  1. Vuelve a leer el permiso de «Publicación en redes»: apagado, vencido o ilegible, no hace nada y lo anota. Lo
+ *     repite, con la pausa general, antes de cada pieza.
  *  2. Lee las políticas de Instagram y Facebook de la marca: tienen que estar habilitadas, sin pausa, con
  *     Metricool y con una marca de Metricool que sea solo de este rubro.
  *  3. Por cada pieza «lista»: la parte pura (`./redes.ts`) y los controles de la cola (`evaluarPieza`), y el
@@ -16,11 +17,12 @@
  * botón de los perfiles: este archivo no importa ningún módulo de perfiles (lo controla una prueba).
  */
 import { createAdminClient } from "@/lib/supabase/admin";
-import { anotar as anotarEnBase, exigir } from "@/lib/base/resultado";
+import { anotar as anotarEnBase, contar, exigir } from "@/lib/base/resultado";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { evaluarPieza, MOTIVO_RETENCION_TEXTO, type Canal, type Formato } from "@/lib/contenido/politica";
 import { credencialesMetricool, MetricoolError, programarEnMetricool } from "@/lib/redes/metricool";
+import { FILTRO_NO_SACADAS } from "@/lib/redes/pausa";
 import { urlPublica } from "@/lib/redes/programar";
 import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
 import { ArnesError, exigirArnes } from "@/lib/oficina/empresa/salidas";
@@ -29,6 +31,9 @@ import { SLUGS_PERFIL, type SlugPerfil } from "@/lib/marca";
 import type { Slug } from "@/lib/alcance";
 import { diaArgentino, type Orden } from "@/lib/cerebro/orquestador";
 import { anotarAccion, autonomiaDelRubro, ROL_ORQUESTADOR, type ResultadoMano } from "./campanas-servidor";
+import { permisoPara } from "@/lib/oficina/empresa/interruptores";
+import { motivoDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { aprobacionVencida } from "./reserva";
 import { cupoDePublicacion, destinoExclusivo, horariosLibres, problemaDePieza, type PiezaCola } from "./redes";
 
 const db = () => createAdminClient() as any;
@@ -84,12 +89,14 @@ function canalesUsables(rubro: SlugPerfil, pols: PoliticaRed[]): Map<string, Pol
 
 /** Sentido para el orquestador: piezas listas sin programar y si la marca tiene por dónde publicar. */
 export async function leerRedesDelRubro(rubro: Slug): Promise<{ piezasListas: number; conectadas: boolean; redesConectadas: number }> {
-  const [{ count }, pols] = await Promise.all([
+  // 25/12: si no se puede leer la cola o las políticas, lanza: el latido lo anota como falla y no dice «no hay piezas».
+  const [cola, pols] = await Promise.all([
     db().from("content_pieces").select("id", { count: "exact", head: true }).eq("rubro_id", RUBRO_IDS[rubro]).eq("estado", "lista").is("proveedor_id", null).in("canal", CANALES as unknown as string[]).in("formato", FORMATOS as unknown as string[]),
-    politicasDeRedes().catch(() => [] as PoliticaRed[]),
+    politicasDeRedes(),
   ]);
+  const piezasListas = contar(cola, "contar las piezas listas de la marca");
   const usables = credencialesMetricool() ? canalesUsables(rubro, pols).size : 0;
-  return { piezasListas: count ?? 0, conectadas: usables > 0, redesConectadas: usables };
+  return { piezasListas, conectadas: usables > 0, redesConectadas: usables };
 }
 
 /**
@@ -150,13 +157,19 @@ export async function ejecutarPublicacionRedes(o: Orden, ahora: Date = new Date(
   if (o.tipo !== "publicar_en_redes" || !o.rubro) return { estado: "sin_efecto", texto: "La orden no es de publicar en redes." };
   const rubro = o.rubro;
   const accion = "publicar_en_redes" as const;
+  const arranque = Date.now();
   const rechazo = async (motivo: string, estado: ResultadoMano["estado"] = "rechazada"): Promise<ResultadoMano> => {
     await anotarAccion({ accion, rubro, linea: null, permitida: false, motivo, referencia: o.clave }, ahora);
     return { estado, texto: motivo };
   };
   try {
-    // 1. Interruptor del rubro, leído ahora.
-    if (!(await autonomiaDelRubro(rubro))) return rechazo("La autonomía de la empresa está apagada para este rubro.");
+    // 1. Entorno y permiso de «Publicación en redes» del rubro, leídos ahora.
+    const entorno = motivoDiferidoFrenado("programar publicaciones");
+    if (entorno) return { estado: "rechazada", texto: entorno };
+    const vencida = aprobacionVencida(o.aprobadaAt, ahora);
+    if (vencida) return rechazo(vencida);
+    const permiso = permisoPara(await autonomiaDelRubro(rubro), accion);
+    if (!permiso.ok) return rechazo(permiso.motivo);
     if (!credencialesMetricool()) return rechazo("Metricool no está conectado en el servidor: no se programa nada.", "sin_efecto");
 
     // 2. Canales usables de la marca.
@@ -164,7 +177,6 @@ export async function ejecutarPublicacionRedes(o: Orden, ahora: Date = new Date(
     if (!canales.size) return rechazo("Ningún canal de la marca está habilitado con Metricool y una marca propia (o la marca de Metricool la comparte otro rubro).", "sin_efecto");
 
     // 3. Cupo, horarios y piezas.
-    const pausa = await getAutomationPause();
     // 12/12: el cupo es por red y por marca (2 por día en cada red conectada).
     const hoy = await publicacionesDeHoy(rubro, ahora);
     const redes = [...canales.keys()];
@@ -181,6 +193,8 @@ export async function ejecutarPublicacionRedes(o: Orden, ahora: Date = new Date(
       .eq("rubro_id", RUBRO_IDS[rubro])
       .eq("estado", "lista")
       .is("proveedor_id", null)
+      // 25/12: las que una persona sacó de Metricool no vuelven a salir por su cuenta.
+      .or(FILTRO_NO_SACADAS)
       .in("canal", [...canales.keys()])
       .in("formato", FORMATOS as unknown as string[])
       .order("created_at", { ascending: true })
@@ -226,6 +240,12 @@ export async function ejecutarPublicacionRedes(o: Orden, ahora: Date = new Date(
         omitir(ev.motivos.map((m) => MOTIVO_RETENCION_TEXTO[m] ?? m).join("; "));
         continue;
       }
+      // 25/12: permiso, vencimiento, plazo de la aprobación y pausa general se vuelven a leer antes de cada pieza. Si
+      // el dueño lo apaga en el medio, las que faltan no salen.
+      const [permisoAhora, pausa] = await Promise.all([autonomiaDelRubro(rubro), getAutomationPause()]);
+      const sigue = permisoPara(permisoAhora, accion);
+      corte = sigue.ok ? aprobacionVencida(o.aprobadaAt, new Date(ahora.getTime() + (Date.now() - arranque))) : sigue.motivo;
+      if (corte) break;
       try {
         exigirArnes({
           accion,
@@ -310,7 +330,7 @@ export async function ejecutarPublicacionRedes(o: Orden, ahora: Date = new Date(
     if (!programadas.length) {
       return rechazo(`No se programó ninguna pieza. ${corte ?? ""} ${resumenOmitidas}`.trim().slice(0, 400), corte ? "rechazada" : "sin_efecto");
     }
-    const texto = `Programé ${programadas.length} ${programadas.length === 1 ? "publicación" : "publicaciones"} de la cola (${programadas.join(", ")}).${resumenOmitidas ? ` Quedaron sin programar: ${resumenOmitidas}.` : ""}`;
+    const texto = `Programé ${programadas.length} ${programadas.length === 1 ? "publicación" : "publicaciones"} de la cola (${programadas.join(", ")}).${resumenOmitidas ? ` Quedaron sin programar: ${resumenOmitidas}.` : ""}${corte ? ` Frené ahí: ${corte}` : ""}`;
     anotarAlTerminar({ pieza: "empresa", rol: ROL_ORQUESTADOR, rubro, queHizo: texto.slice(0, 600), pendiente: corte ? corte.slice(0, 400) : null, referencia: o.clave });
     return { estado: "ejecutada", texto, cantidad: programadas.length };
   } catch (e) {

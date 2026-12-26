@@ -98,7 +98,9 @@ test("horarios: 11 y 18 de Argentina, de lunes a sábado, con margen y sin pasar
 
 test("la mano de redes nunca toca la bio ni el botón, no genera nada y no borra", () => {
   const src = readFileSync("src/lib/cerebro/manos/redes-servidor.ts", "utf8");
-  const imports = src.split("\n").filter((l) => l.startsWith("import "));
+  // La sentencia entera: partido en varias líneas, el módulo queda lejos de la palabra `import`.
+  const imports = src.match(/^import\b[\s\S]*?;$/gm) ?? [];
+  assert.ok(imports.some((l) => l.includes("@/lib/redes/metricool")), "se están leyendo los import");
   for (const l of imports) {
     assert.doesNotMatch(l, /perfil-pagina|whatsapp-perfil|instagram-enlace|facebook-pagina|guardarConexion|bio|boton/i, `no importa módulos de perfiles: ${l}`);
     assert.doesNotMatch(l, /gemini|imagen|generar|video|kling|elevenlabs|openai/i, `no importa generadores: ${l}`);

@@ -2,7 +2,8 @@
  * Mano del Cerebro sobre el motor de campañas (12/12). Cumple una orden de recontacto o de campaña nueva
  * que el Cerebro (o el directorio) aprobó:
  *
- *  1. Vuelve a leer el interruptor del rubro: si está apagado no hace nada y lo anota (nunca lo prende).
+ *  1. Comprueba el entorno y vuelve a leer el permiso de «Salidas comerciales» del rubro: apagado, vencido o ilegible,
+ *     no hace nada y lo anota (nunca lo prende). Antes de crear la campaña lo mira otra vez (25/12).
  *  2. Lee la línea (conexión, calidad, pausa) y lo que usó hoy el perfil (19/12: 100 mensajes por perfil y por
  *     día, recontactos y campañas nuevas juntos), y elige la plantilla aprobada.
  *  3. Pasa por el arnés con `exigirArnes` (si dice que no, se anota el motivo y no sale nada).
@@ -14,6 +15,7 @@
  *
  * Nada de datos de personas en lo que anota: conteos, motivo, id de la línea y de la campaña.
  */
+import { areaCanalCampana, canalWhatsAppDeArea } from "@/lib/campanas/canal-whatsapp";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { getAutomationPause } from "@/lib/automation-pause";
@@ -29,6 +31,10 @@ import { nombreRubro } from "@/lib/oficina/empresa/director";
 import type { Slug } from "@/lib/alcance";
 import { diaArgentino, DIAS_FRIO, motivoSinLinea, type Orden } from "@/lib/cerebro/orquestador";
 import { areasDelRubro, consumoHoyDelPerfil, enviosDeLaEmpresa, estadoDeLinea, lineasDelRubro, PREFIJO_CAMPANA_CEREBRO, type FilaLinea } from "./linea-servidor";
+import { leerPermisosDelRubro } from "@/lib/oficina/empresa/interruptores-servidor";
+import { permisoPara, type PermisosRubro } from "@/lib/oficina/empresa/interruptores";
+import { motivoDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { problemaDeConfirmacion } from "./reserva";
 import { DETALLE_SIN_LEER } from "@/lib/base/resultado";
 
 const db = () => createAdminClient() as any;
@@ -50,11 +56,12 @@ export interface ResultadoMano {
   omitidos?: Partial<Record<MotivoPersona, number>>;
 }
 
-/** Interruptor del rubro, leído en el momento. Sin la tabla (0710): apagado. Nunca se escribe acá. */
-export async function autonomiaDelRubro(rubro: Slug): Promise<boolean> {
-  const { data, error } = await db().from("empresa_arnes_rubro").select("encendida").eq("rubro", rubro).maybeSingle();
-  if (error) return false;
-  return data?.encendida === true;
+/**
+ * Permisos del rubro, leídos en el momento (25/12: separados en supervisión, propuestas, salidas y publicación). Si no
+ * se pueden leer quedan «desconocido» y `permisoPara` frena la acción. Nunca se escriben acá.
+ */
+export async function autonomiaDelRubro(rubro: Slug): Promise<PermisosRubro> {
+  return leerPermisosDelRubro(rubro);
 }
 
 /** Por qué ninguna línea del rubro sirve ahora (19/12): lee las líneas y su estado, sin datos de personas. */
@@ -150,10 +157,15 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
   const rubro = o.rubro;
   const accion = o.tipo;
   const nombre = nombreRubro(rubro);
+  const arranque = Date.now();
   try {
-    // 1. Interruptor del rubro, leído ahora (lo prenden solo los dueños).
-    if (!(await autonomiaDelRubro(rubro))) {
-      const motivo = "La autonomía de la empresa está apagada para este rubro.";
+    // 0. Entorno (25/12): en la preview o el ensayo, con la base de producción, no se arma nada que después salga.
+    const entorno = motivoDiferidoFrenado("lanzar campañas");
+    if (entorno) return { estado: "rechazada", texto: entorno };
+    // 1. Permiso del rubro para salidas, leído ahora (lo dan solo los dueños).
+    const permiso = permisoPara(await autonomiaDelRubro(rubro), accion);
+    if (!permiso.ok) {
+      const motivo = permiso.motivo;
       await anotarAccion({ accion, rubro, linea: o.lineaId ?? null, permitida: false, motivo, referencia: o.clave }, ahora);
       return { estado: "rechazada", texto: motivo };
     }
@@ -165,7 +177,8 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
     }
 
     // 2. La línea, leída ahora, y que sea del rubro.
-    const { data: fila } = await db().from("profile_lines").select("id, label, area, credential_key, rubro_id, active, use_for_campaigns").eq("id", o.lineaId).maybeSingle();
+    const { data: fila, error: errLinea } = await db().from("profile_lines").select("id, label, area, credential_key, rubro_id, active, use_for_campaigns").eq("id", o.lineaId).maybeSingle();
+    if (errLinea) throw new Error("no se pudo leer la línea");
     if (!fila || fila.rubro_id !== RUBRO_IDS[rubro] || !fila.active || !fila.use_for_campaigns) {
       const motivo = "La línea no es de este rubro o no está habilitada para campañas.";
       await anotarAccion({ accion, rubro, linea: o.lineaId, permitida: false, motivo, referencia: o.clave }, ahora);
@@ -196,7 +209,7 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
       autonomiaEncendida: true,
       pausaGeneral: pausa.outboundPaused,
       ahora,
-      linea: { calidad: linea.calidad, conectada: linea.conectada, tierMeta: linea.tierMeta, enviadosHoyPerfil: linea.enviadosHoyPerfil, pausadaHasta: linea.pausadaHasta, recientes: linea.recientes },
+      linea: { calidad: linea.calidad, conectada: linea.conectada, tierMeta: linea.tierMeta, enviadosHoyPerfil: linea.enviadosHoyPerfil, pausadaHasta: linea.pausadaHasta, pausaDesconocida: linea.pausaDesconocida, recientes: linea.recientes },
       cantidad: o.cantidad,
       plantilla: { aprobada: !!plantilla, calidadBaja: false },
     };
@@ -239,15 +252,34 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
     }
 
     // 5. La campaña, con la misma función que usa Jarvis, y su lanzamiento.
-    const { data: canal } = await db().from("channels").select("id").eq("area", fila.area).order("created_at").limit(1).maybeSingle();
-    if (!canal?.id) {
-      const motivo = "El área de la línea no tiene un canal cargado.";
+    const canal = await canalWhatsAppDeArea(db(), areaCanalCampana(fila.area, fila.area, "meta"));
+    if (!canal.ok) {
+      const motivo = canal.motivo;
       await anotarAccion({ accion, rubro, linea: linea.lineaId, permitida: false, motivo, referencia: o.clave }, ahora);
       return { estado: "fallida", texto: motivo };
     }
     const etiqueta = accion === "recontactar" ? "Recontacto" : "Campaña nueva";
+    const nombreCampana = `${PREFIJO_CAMPANA_CEREBRO}${etiqueta} ${nombre} ${diaArgentino(ahora)}`;
+    // 25/12: última comprobación, con lo que vale en este momento. Leer a las personas puede tardar: si mientras tanto
+    // venció la aprobación, cambió la cantidad o se quitó el permiso, no se crea nada.
+    const frenar = async (motivo: string): Promise<ResultadoMano> => {
+      await anotarAccion({ accion, rubro, linea: linea.lineaId, permitida: false, motivo, referencia: o.clave }, ahora);
+      return { estado: "rechazada", texto: motivo };
+    };
+    const problema = problemaDeConfirmacion(o, { lineaId: linea.lineaId, destinatarios: plan.elegibles.length }, new Date(ahora.getTime() + (Date.now() - arranque)));
+    if (problema) return frenar(problema);
+    const [permisoAhora, pausaAhora, repetida] = await Promise.all([
+      autonomiaDelRubro(rubro),
+      getAutomationPause(),
+      db().from("campaigns").select("id").in("area", areasDelRubro(rubro)).eq("name", nombreCampana).limit(1),
+    ]);
+    const sigue = permisoPara(permisoAhora, accion);
+    if (!sigue.ok) return frenar(sigue.motivo);
+    if (pausaAhora.outboundPaused) return frenar("La pausa general está activa.");
+    if (repetida.error) return frenar("No se pudo comprobar si la campaña de hoy ya existe: por las dudas no sale.");
+    if ((repetida.data ?? []).length) return { estado: "sin_efecto", texto: "La campaña de hoy de este rubro ya existe: no se crea otra." };
     const campana = await insertarCampanaBorrador({
-      nombre: `${PREFIJO_CAMPANA_CEREBRO}${etiqueta} ${nombre} ${diaArgentino(ahora)}`,
+      nombre: nombreCampana,
       area: fila.area,
       channel_id: canal.id,
       line_id: linea.lineaId,

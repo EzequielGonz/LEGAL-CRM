@@ -28,6 +28,7 @@ import { marcaDe } from "@/lib/marca";
 import { geminiFrenadoPorCredito, marcarSinCreditoIA } from "@/lib/ia/credito-servidor";
 import { AVISO_GEMINI_SIN_CREDITO } from "@/lib/ia/credito";
 import { generarTextoClaude, type MotorClaude } from "@/lib/ia/motor";
+import { frenarSalida } from "@/lib/entorno/salidas";
 import { chequearTopeClaude, leerGastoClaude } from "@/lib/presupuesto/servidor";
 
 /**
@@ -325,6 +326,8 @@ export async function disparar(texto: string): Promise<{ estado: "disparado" | "
   const url = process.env.OFICINA_DISPARO_URL;
   const token = process.env.OFICINA_DISPARO_TOKEN;
   if (!disparoConectado()) return { estado: "sin_disparador", nota: TEXTO_SIN_CLAUDE };
+  const freno = frenarSalida("oficina", null);
+  if (freno) return { estado: "fallo", nota: freno.mensaje };
   let destino: URL;
   try {
     destino = new URL(url!);

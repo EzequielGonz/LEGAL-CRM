@@ -78,7 +78,7 @@ export default async function CerebroPage() {
   if (!sesion.ok) return sesion.fallback;
   const ahora = new Date();
   const tareasOficina = conTope(leerOficina().catch(() => null), TOPE_CEREBRO_MS, null);
-  const anotaciones = leerBitacora(10);
+  const anotaciones = leerBitacora(10, null, null, true);
   const [semana, contactos, salud, pedidos, rubros, oficina, aprendido, propuestas, grafo, pendientes, abiertas, seguimientos, presupuesto, informes, bitacora, universo] = await Promise.all([
     leerSemana(),
     contarContactos(),
@@ -87,7 +87,7 @@ export default async function CerebroPage() {
     leerPedidos(),
     leerRubrosActivos().catch(() => []),
     tareasOficina,
-    conTope(leerAprendido(200).catch(() => null), TOPE_CEREBRO_MS, null),
+    conTope(leerAprendido(200, { rubroId: null }).catch(() => null), TOPE_CEREBRO_MS, null),
     leerPropuestasJarvis(),
     leerGrafo(),
     leerPendientes().catch(() => ({ disponible: false, items: [] })),

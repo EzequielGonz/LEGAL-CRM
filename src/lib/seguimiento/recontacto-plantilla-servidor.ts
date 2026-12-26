@@ -168,7 +168,7 @@ export async function enviadosHoyPorLinea(lineId: string, ahora: Date, supabase:
   if (ids === null) return null;
   let total = 0;
   if (ids.length) {
-    const { count, error } = await supabase.from("campaign_contacts").select("id", { count: "exact", head: true }).in("campaign_id", ids).in("status", ENVIADOS).gte("sent_at", desde);
+    const { count, error } = await supabase.from("campaign_contacts").select("id", { count: "exact", head: true }).in("campaign_id", ids).in("status", [...ENVIADOS, "opt_out"]).gte("sent_at", desde);
     if (error) return null;
     total += count ?? 0;
   }

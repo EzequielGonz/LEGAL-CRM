@@ -62,7 +62,7 @@ npm audit --omit=dev
 ## Convenciones
 
 - Textos de la interfaz, comentarios y documentos en español rioplatense, con voseo.
-- Interfaz: seguir la guía única `cerebro/diseno-panel.md`; las pruebas `diseno-guardas` no pueden empeorar.
+- Interfaz: primero el nivel que busca el dueño, `cerebro/expectativa-diseno.md` (26/12, orden 55); después la guía única `cerebro/diseno-panel.md`; las pruebas `diseno-guardas` no pueden empeorar.
 - Reglas de negocio en funciones puras de `src/lib/` con pruebas unitarias; acceso a datos en el servidor con la clave de servicio; toda ruta privada llama a `requireSession` y comprueba las relaciones entre recursos.
 - Migraciones en `supabase/migrations/`, numeradas por etapa (`01xx`, `02xx`), repetibles sin error, con RLS, sin permisos para la clave pública y sin borrados.
 - Cada entrega documenta en `docs/etapaN/` qué incluye (`ENTREGA.md`), qué se probó y qué no (`INFORME.md`) y cómo aplicar o revertir la base (`MIGRACIONES.md`).

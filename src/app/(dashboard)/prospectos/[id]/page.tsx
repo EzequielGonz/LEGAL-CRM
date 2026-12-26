@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { AreaBadge, PenalBadge, SourceBadge, StatusBadge } from "@/components/ui/badge";
 import { datosLegibles, etiquetaPenal } from "@/lib/juridico/marca-penal-vista";
-import { estadoCitaLegible } from "@/lib/agenda-vista";
+import { accionesDeCita, estadoCitaLegible } from "@/lib/agenda-vista";
 import { ContactEditForm } from "@/components/prospectos/contact-edit-form";
 import { ScheduleAppointmentForm } from "@/components/prospectos/schedule-appointment-form";
 import { CancelAppointmentButton } from "@/components/prospectos/cancel-appointment-button";
@@ -139,7 +139,7 @@ export default async function ProspectoDetailPage(
                 <span>{fechaHoraAR(a.starts_at)}</span>
                 <div className="flex items-center gap-3">
                   <span className="text-slate-600">{estadoCitaLegible(a.status)}</span>
-                  {a.status !== "cancelada" && <CancelAppointmentButton appointmentId={a.id} />}
+                  {accionesDeCita(a).cancelar && <CancelAppointmentButton appointmentId={a.id} cuando={fechaHoraAR(a.starts_at)} />}
                 </div>
               </li>
             ))}

@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validarSeleccion } from "@/lib/campaign-recipients";
 import { RUBRO_IDS } from "@/lib/rubros";
+import { invalidateSessionVersionCache, SESSION_COOKIE, signSession } from "@/lib/acceso/session";
+import { baseMemoria } from "./soporte/base-memoria";
 
 test("01 rechaza el lote mixto o incompleto y admite repetidos del rubro", () => {
   const filas = [{ id: "a", rubro_id: RUBRO_IDS.juridico }, { id: "b", rubro_id: RUBRO_IDS.marketing }];
@@ -145,8 +147,28 @@ test("11 solo los perfiles definidos se pueden usar para buscar un rubro", () =>
   for (const perfil of Object.keys(RUBRO_IDS)) assert.ok(esSlugPerfil(perfil));
   for (const perfil of [null, {}, "fuera-del-catalogo", ""]) assert.equal(esSlugPerfil(perfil), false);
   for (const ruta of ["roles", "probar-real"]) {
-    assert.match(readFileSync("src/app/api/agentes/" + ruta + "/route.ts", "utf8"), /esSlugPerfil/);
+    assert.match(readFileSync("src/app/api/agentes/" + ruta + "/route.ts", "utf8"), /esSlugPerfil\(/);
   }
+});
+
+test("11 las rutas de roles y de probar el bot rechazan un perfil que no existe", async (t) => {
+  const base = baseMemoria(t, { tablas: { access_pin: [{ id: true, session_version: 1 }] }, entorno: { SESSION_SECRET: "solo-pruebas-de-hallazgos" } });
+  invalidateSessionVersionCache();
+  t.after(() => invalidateSessionVersionCache());
+  const cookie = `${SESSION_COOKIE}=${await signSession({ v: 1, iat: Math.floor(Date.now() / 1000), sid: "prueba-hallazgos" })}`;
+  const pedir = (ruta: string, cuerpo?: object) => new Request("https://panel.prueba.invalid/api/agentes/" + ruta, { method: cuerpo ? "POST" : "GET", headers: { cookie }, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
+  const roles = await import("@/app/api/agentes/roles/route");
+  const probar = await import("@/app/api/agentes/probar-real/route");
+  const respuestas = [
+    await roles.GET(pedir("roles?perfil=fuera-del-catalogo")),
+    await roles.POST(pedir("roles", { perfil: "fuera-del-catalogo", accion: "guardar" })),
+    await probar.POST(pedir("probar-real", { perfil: "fuera-del-catalogo", mensajes: ["hola"] })),
+  ];
+  for (const r of respuestas) {
+    assert.equal(r.status, 400);
+    assert.deepEqual(await r.json(), { error: "Perfil no válido" });
+  }
+  assert.deepEqual([...new Set(base.pedidos.map((p) => p.tabla))], ["access_pin"], "solo se comprueba la sesión");
 });
 
 import { mapConTope } from "@/lib/concurrencia";

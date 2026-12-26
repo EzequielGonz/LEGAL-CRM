@@ -9,12 +9,15 @@
 import { debeProbarClaude } from "@/lib/ai-agent/reintento";
 import { esFaltaDeCreditoGemini } from "@/lib/ia/credito";
 import type { OpcionModelo } from "@/lib/claude/modelos";
+import { leerIntencion } from "@/lib/jarvis/intencion";
 
-export type CausaRespaldo = "sin_credito" | "limite" | "caida" | "tiempo";
+/** «tope» y «sin_clave» se saben antes de llamar (25/12, plan página 19): también se prueba el otro proveedor. */
+export type CausaRespaldo = "sin_credito" | "limite" | "caida" | "tiempo" | "tope" | "sin_clave";
 
 /** Por qué falló Gemini, si vale la pena probar con Claude; null si no (un 400 común, por ejemplo). Pura. */
 export function causaDeRespaldo(err: unknown): CausaRespaldo | null {
   const e: any = err;
+  if (e?.name === "TopeDeGastoError") return "tope";
   const texto = `${e?.name ?? ""} ${e?.message ?? ""}`;
   const esTiempo = /JarvisSinTiempoError|TiempoAgotadoError|AbortError|tiempo agotado|timed? ?out|ETIMEDOUT|deadline|sin tiempo/i.test(texto);
   // El tiempo agotado de Jarvis («se quedó sin tiempo») no lo reconoce debeProbarClaude: se suma acá.
@@ -70,6 +73,8 @@ const TEXTO_CAUSA: Record<CausaRespaldo, string> = {
   limite: "Gemini estaba saturado",
   caida: "Gemini no respondió",
   tiempo: "Gemini tardó demasiado",
+  tope: "Gemini llegó a su tope de gasto",
+  sin_clave: "Falta la clave de Gemini",
 };
 
 /** Aviso corto para la respuesta. Pura. */
@@ -159,6 +164,9 @@ export function esTareaSencilla(texto: unknown, o: OpcionesSencilla = {}): boole
   if (/\n/.test(t)) return false;
   if ((o.adjuntos ?? 0) > 0) return false;
   if (!ES_PREGUNTA.test(t)) return false;
+  // 25/12 (JAR-5): «¿Podés reanudar los envíos?» pide un cambio aunque venga como pregunta.
+  const i = leerIntencion(t);
+  if (i.tipo !== "lectura" || i.prohibidas.length > 0) return false;
   if (PEDIDO_DE_ACCION.test(t) || PIDE_ANALISIS.test(t)) return false;
   return true;
 }

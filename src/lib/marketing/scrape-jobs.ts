@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { searchGooglePlaces } from "./google-places";
+import { BusquedaSinTerminar, searchGooglePlaces } from "./google-places";
 import { importScrapedPlaces } from "./import-scrape";
 import { anotar, contar, DETALLE_SIN_LEER, esFallaDeBase } from "@/lib/base/resultado";
 import { conReintento } from "./reintento";
@@ -104,6 +104,7 @@ export async function runNextScrapeJob(): Promise<string> {
     const places = await searchGooglePlaces({
       query: `${next.rubro} en ${next.zona}`,
       maxResults: next.cantidad,
+      siNoTermina: "error",
     });
     pagada = true;
 
@@ -138,7 +139,8 @@ export async function runNextScrapeJob(): Promise<string> {
   } catch (err: any) {
     const message = String(err?.message ?? err).slice(0, 500);
     // Con la búsqueda ya pagada (falló el alta de la base o de los contactos) no se reencola: error visible.
-    const finalFailure = pagada || next.attempts + 1 >= MAX_ATTEMPTS;
+    // 25/12: tampoco si Outscraper tomó el pedido y no lo entregó a tiempo: repetirlo puede cobrarse otra vez.
+    const finalFailure = pagada || err instanceof BusquedaSinTerminar || next.attempts + 1 >= MAX_ATTEMPTS;
     if (pagada) console.error(`[marketing] La búsqueda ${next.id} ya se pagó y falló al importar: queda en error, no se repite (${message})`);
     // 19/12: nunca lanza acá (saldría de runNextScrapeJob). Si sigue fallando, queda «ejecutando» con la marca
     // y el recuperador la cierra en error visible.

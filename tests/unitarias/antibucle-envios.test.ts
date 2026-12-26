@@ -1,6 +1,7 @@
 /**
  * Antibucle (16/12, prioridad 2 de la auditoría de Gemini):
- * a) solo la calidad roja confirmada por Meta pausa sola una campaña (también en el arnés del Cerebro);
+ * a) solo la calidad roja confirmada por Meta o su freno por spam (131048, 26/12) pausan solos una campaña (en el
+ *    arnés del Cerebro, solo la calidad roja);
  * b) una falla temporal tiene un solo reintento y los errores definitivos (plantilla rechazada, número
  *    inválido, ventana de 24 h cerrada, destinatario bloqueado) quedan en un estado final, fuera de la cola,
  *    hasta que una persona los vuelva a poner.
@@ -23,6 +24,7 @@ import { FOLLOWUP_TASK_STATUS_LABEL } from "@/lib/seguimiento/circuito";
 import { ESTADOS_QUE_CUENTAN } from "@/lib/seguimiento/recontacto-plantilla";
 import { WasenderError } from "@/lib/wasender/cliente";
 import { evaluarAccion, type EntradaArnes } from "@/lib/oficina/empresa/arnes";
+import { fetchFalso } from "./soporte/base-falsa";
 
 const leer = (ruta: string) => readFileSync(ruta, "utf8");
 const meta = (codigo: number, http = 400) => classifySendFailure(new WhatsAppSendError("prueba", http, codigo));
@@ -201,15 +203,20 @@ test("b) nada vuelve a la cola de una campaña sin una persona", () => {
   assert.ok(marca > 0);
   const tick = motor.slice(motor.indexOf("async function tickLocked"), motor.indexOf("export async function tickAllActiveCampaigns"));
   const despues = tick.slice(tick.indexOf('rpc("campaign_mark_sending"'));
-  assert.doesNotMatch(despues, /finishClaim\([^)]*"pendiente"/);
+  // Única excepción (26/12), freno por spam: Meta contestó con un error (no salió) y vuelve a la cola de una campaña
+  // que YA quedó en pausa, así que solo sale si la reanuda una persona. Si la pausa no se pudo guardar, no entra acá.
+  const porSpam = /if \(!wa && failure\.code === CODIGO_FRENO_SPAM && \(await frenarAlEnviar\(line!\.id, supabase\)\)\) \{\s*await finishClaim\(supabase, claim\.id, token, "pendiente"[^\n]*/;
+  assert.match(despues, porSpam);
+  assert.doesNotMatch(despues.replace(porSpam, ""), /finishClaim\([^)]*"pendiente"/);
   assert.match(despues, /resultadoFallaCampana\(failure, claim\.attempts, note\)/);
 
   // Agregar una base no pisa destinatarios que ya estaban (un fallido no vuelve a «pendiente»).
   assert.match(leer("src/lib/campaign-recipients.ts"), /onConflict: "campaign_id,contact_id", ignoreDuplicates: true/);
   // Volver a la cola a los limitados es una acción con sesión y bitácora.
   const limitados = leer("src/app/api/campaigns/[id]/reintentar-limitados/route.ts");
-  assert.match(limitados, /requireSession/);
-  assert.match(limitados, /ops_change_log/);
+  // La llamada y la escritura, no el nombre suelto: el import y el comentario de la ruta también lo nombran.
+  assert.match(limitados, /await requireSession\(/);
+  assert.match(limitados, /from\("ops_change_log" as any\) as any\)\.insert\(/);
 });
 
 /** Archivos .ts y .tsx de una carpeta, recursivo. */
@@ -221,22 +228,27 @@ function archivos(dir: string): string[] {
   });
 }
 
-test("a) solo la calidad roja de Meta pausa sola una campaña: las demás pausas son de una persona", () => {
+test("a) solo la calidad roja de Meta o su freno por spam pausan solos una campaña: las demás pausas son de una persona", () => {
   const escriben = archivos("src").filter((f) => /status\s*[:=]\s*["']pausada["']/.test(leer(f)));
   assert.deepEqual(escriben.sort(), [
     "src/app/api/marketing/auto-outreach/route.ts", // botón del equipo
     "src/lib/archive.ts", // archivar desde el panel
     "src/lib/campaigns.ts", // pauseCampaign: botón o propuesta aprobada del asistente
-    "src/lib/whatsapp/calidad-servidor.ts", // la única automática: calidad roja de Meta
+    "src/lib/whatsapp/calidad-servidor.ts", // automática: calidad roja de Meta
+    "src/lib/whatsapp/freno-spam-servidor.ts", // automática (26/12): Meta frenó la línea por spam
   ].map((f) => join(...f.split("/"))));
 
   // La automática solo escribe con «baja», que sale únicamente de RED en quality_rating.
   const calidad = leer("src/lib/whatsapp/calidad-servidor.ts");
   assert.match(calidad, /if \(calidad !== "baja"\) return \[\];/);
   assert.match(leer("src/lib/whatsapp/estado-linea.ts"), /RED: "baja"/);
+  // La del spam solo se dispara con el 131048: al enviar o por el aviso de estado.
+  assert.match(leer("src/lib/campaigns.ts"), /failure\.code === CODIGO_FRENO_SPAM && \(await frenarAlEnviar\(/);
+  assert.match(leer("src/lib/delivery-status.ts"), /traeFrenoSpam\(e\.errors\)\) await frenarPorAvisoDeSpam\(/);
+  assert.match(leer("src/lib/envios/freno-spam.ts"), /CODIGO_FRENO_SPAM = 131048;/);
   // Las rutas manuales piden sesión.
-  assert.match(leer("src/app/api/marketing/auto-outreach/route.ts"), /requireSession/);
-  assert.match(leer("src/app/api/campaigns/[id]/pause/route.ts"), /requireSession/);
+  assert.match(leer("src/app/api/marketing/auto-outreach/route.ts"), /await requireSession\(/);
+  assert.match(leer("src/app/api/campaigns/[id]/pause/route.ts"), /await requireSession\(/);
   // El motor de campañas solo pausa a través de la calidad de Meta.
   const motor = leer("src/lib/campaigns.ts");
   const tick = motor.slice(motor.indexOf("async function tickLocked"), motor.indexOf("export async function tickAllActiveCampaigns"));
@@ -244,6 +256,23 @@ test("a) solo la calidad roja de Meta pausa sola una campaña: las demás pausas
   assert.match(tick, /readiness\.calidadMeta === "baja"[\s\S]{0,80}pausarPorCalidadMeta/);
   // El latido no pausa nada por su cuenta.
   assert.doesNotMatch(leer("src/app/api/campaigns/tick/route.ts"), /pausada|pauseCampaign\(/);
+});
+
+test("a y b) pausar y volver a la cola sin sesión: 401 y la base ni se toca", async (t) => {
+  const { pedidos } = fetchFalso(t);
+  const id = "00000000-0000-4000-8000-0000000000a1";
+  const pedido = (ruta: string, cuerpo: object) => new Request(`https://panel.prueba.invalid${ruta}`, { method: "POST", body: JSON.stringify(cuerpo) });
+  const props = { params: Promise.resolve({ id }) };
+  const auto = await import("@/app/api/marketing/auto-outreach/route");
+  const pausa = await import("@/app/api/campaigns/[id]/pause/route");
+  const limitados = await import("@/app/api/campaigns/[id]/reintentar-limitados/route");
+  const respuestas = {
+    "prospección automática": await auto.POST(pedido("/api/marketing/auto-outreach", { action: "pausar" })),
+    "pausar campaña": await pausa.POST(pedido(`/api/campaigns/${id}/pause`, { perfil: "marketing" }), props),
+    "volver a la cola": await limitados.POST(pedido(`/api/campaigns/${id}/reintentar-limitados`, { perfil: "marketing" }), props),
+  };
+  for (const [nombre, r] of Object.entries(respuestas)) assert.equal(r.status, 401, nombre);
+  assert.deepEqual(pedidos.map((p) => `${p.metodo} ${p.tabla}`), [], "sin sesión no se lee ni se escribe nada");
 });
 
 test("a) arnés del Cerebro: la pausa de la línea solo se guarda con calidad roja de Meta", () => {

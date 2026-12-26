@@ -33,8 +33,8 @@
 
 .rp-dialogo {
   margin: auto;
-  width: 100%;
-  max-width: min(34rem, calc(100vw - 1.5rem));
+  /* El ancho y no solo el máximo: en la ficha está dentro de una fila `flex-wrap`, que le pisa el máximo con 100 %. */
+  width: min(34rem, calc(100vw - 1.5rem));
   max-height: calc(100dvh - 1.5rem);
   padding: 0;
   border: 1px solid var(--d-linea-fuerte);
@@ -103,6 +103,37 @@
 @media (max-width: 420px) {
   .rp-acciones > .rp-boton { flex: 1 1 100%; }
 }
+
+/* 25/12 · El saludo abierto en el chat (y adentro del diálogo de la ficha): una columna, vista previa y quién sigue. */
+.rp-saludo { display: grid; gap: 0.5rem; min-width: 0; }
+.rp-saludo .rp-hecho { margin-top: 0; font-weight: 500; color: var(--e-texto); }
+.rp-saludo [tabindex="-1"]:focus-visible { outline: 2px solid var(--e-foco); outline-offset: 2px; border-radius: var(--e-radio-control); }
+.rp-saludo:focus-visible { outline: 2px solid var(--e-foco); outline-offset: 2px; border-radius: var(--e-radio-control); }
+.rp-izquierda { justify-self: start; }
+.rp-duda { border: 1px solid var(--e-aviso); border-radius: var(--e-radio-control); padding: 0.5rem 0.75rem; font-size: 0.875rem; font-weight: 500; color: var(--e-texto); }
+.rp-burbuja__titulo { font-weight: 600; }
+.rp-burbuja__pie { margin-top: 0.25rem; font-size: 0.75rem; color: var(--e-texto-2); }
+.rp-renglon { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 0.75rem; }
+.rp-otras { display: grid; gap: 0.5rem; }
+.rp-otras[hidden] { display: none; }
+.rp-enlace { color: var(--e-oro-texto); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+.rp-enlace:focus-visible { outline: 2px solid var(--e-foco); outline-offset: 2px; }
+/* Los dos del mismo ancho y alto, uno al lado del otro; en el celular o si no entran, uno debajo del otro. */
+.rp-quien { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 0.5rem; }
+@media (max-width: 639px) { .rp-quien { grid-template-columns: minmax(0, 1fr); } }
+/* En el chat, si no entra todo (celular, otras plantillas abiertas, zoom), se desliza el pie entero, los botones quedan
+   siempre a la vista y arriba se siguen viendo mensajes. */
+.chat-compositor:has(.rp-saludo) { min-height: 0; max-height: 66%; overflow-y: auto; overscroll-behavior: contain; }
+.chat-compositor .rp-quien { position: sticky; bottom: -0.75rem; margin-bottom: -0.75rem; padding-block: 0.25rem 0.75rem; background: var(--e-superficie); }
+.chat-compositor .rp-previa { grid-template-columns: auto minmax(0, 1fr); align-items: first baseline; gap: 0.75rem; }
+@media (max-width: 639px) {
+  /* La vista previa es la confirmación: en el celular va primera, con lo que falte completar, para que no quede abajo de los botones. */
+  .chat-compositor .rp-saludo > :is(.rp-duda, .rp-previa, .rp-campo) { order: -1; }
+  /* El botón flotante de Jarvis sube arriba del pie: si no, tapa el de enviar. */
+  body:has(.chat-compositor .rp-quien) .jv-orbe2 { bottom: calc(66dvh - 3rem) !important; }
+}
+.rp-quien [aria-disabled="true"] { opacity: 0.6; }
+.rp-nota { grid-column: 1 / -1; }
 
 /* En el compositor del chat: el aviso y el botón en una franja corta. */
 .rp-franja {

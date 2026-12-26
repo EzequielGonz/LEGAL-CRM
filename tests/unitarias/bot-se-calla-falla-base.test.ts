@@ -18,6 +18,7 @@ import { ejecutarAccionChat } from "@/lib/asistente/chats";
 import { cambiarAtencionDelChat } from "@/lib/atencion/chat";
 import { reabrirAhoraNo } from "@/lib/agentes/reabrir-ahora-no";
 import { estadoAntesDeResponder } from "@/lib/ai-agent/agent";
+import { TEXTO_PEDIDO_TEXTO } from "@/lib/fuente";
 import { rescatarConversacion } from "@/lib/ai-agent/rescate";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { clienteFalso, falla, fetchFalso } from "./soporte/base-falsa";
@@ -149,8 +150,9 @@ test("webhook: un mensaje escrito desde el celular con falla al pasar el chat al
 test("webhook: modo prueba, si falla devolver el chat a la IA, da «error» y el mensaje no llega al bot", async (t) => {
   conClaveDeCifrado(t);
   silenciarRegistro(t);
-  fetchFalso(t, [
+  const { pedidos } = fetchFalso(t, [
     // findOrCreateContact y findOrCreateConversation usan su propio cliente: el chat existe y lo tomó el modo prueba.
+    { tabla: "channels", filas: { id: "canal-1" } },
     { tabla: "contact_identities", filas: { contact_id: "contacto-1" } },
     { tabla: "contacts", filas: { id: "contacto-1", area: "marketing", phone: TEL } },
     { tabla: "conversations", metodo: "GET", filas: { id: "conv-1", contact_id: "contacto-1", ai_enabled: false, human_takeover_at: null, wasender_toma_automatica_at: "2026-12-19T14:00:00Z" } },
@@ -173,6 +175,35 @@ test("webhook: modo prueba, si falla devolver el chat a la IA, da «error» y el
   assert.ok(error);
   assert.match(String(error.detalle), /devolver el chat a la IA/);
   assert.equal(escrituras(s, "messages").length, 0, "no se procesó el mensaje");
+  // Lo entrante lo guarda `handleInboundMessage` con su propio cliente: nunca pasa por `s`, se mira en los pedidos.
+  assert.equal(pedidos.filter((p) => p.tabla === "messages" && p.metodo !== "GET").length, 0, "el mensaje no se guardó");
+});
+
+test("control de la de arriba: con el mismo armado y sin la falla, el mensaje sí se guarda", async (t) => {
+  conClaveDeCifrado(t);
+  silenciarRegistro(t);
+  const { pedidos } = fetchFalso(t, [
+    // findOrCreateContact y findOrCreateConversation usan su propio cliente: el chat existe y lo tomó el modo prueba.
+    { tabla: "channels", filas: { id: "canal-1" } },
+    { tabla: "contact_identities", filas: { contact_id: "contacto-1" } },
+    { tabla: "contacts", filas: { id: "contacto-1", area: "marketing", phone: TEL } },
+    { tabla: "conversations", metodo: "GET", filas: { id: "conv-1", contact_id: "contacto-1", ai_enabled: false, human_takeover_at: null, wasender_toma_automatica_at: "2026-12-19T14:00:00Z" } },
+  ]);
+  const s = clienteFalso([
+    { tabla: "wasender_lineas", metodo: "select", responde: { data: lineaDePrueba({ modo_prueba: true }) } },
+    { tabla: "channels", responde: { data: { id: "canal-1" } } },
+      ]);
+  const r = await procesarWebhook(
+    {
+      lineaId: LINEA_ID,
+      firma: SECRETO,
+      payload: { event: "messages.received", data: { messages: [{ key: { id: "ABC2", remoteJid: `${TEL}@s.whatsapp.net`, fromMe: false }, message: { conversation: "Hola" } }] } },
+    },
+    { supabase: s, esperar: esperarYa }
+  );
+  // Sin esto, el «no se guardó» de arriba podría dar verde solo porque el armado nunca llega a guardar.
+  assert.ok(r, "el webhook contesta");
+  assert.ok(pedidos.some((p) => p.tabla === "messages" && p.metodo === "POST"), "con todo sano se guarda el mensaje");
 });
 
 test("webhook: si la línea no puede responder y falla apagar el bot del chat, da «error» (no sigue contestando)", async (t) => {
@@ -226,11 +257,18 @@ test("webhook: si falla guardar la bitácora del evento, el webhook igual respon
 
 test("solicitarAtencion: si falla el PATCH que pausa el chat, lanza (no se da la atención por tomada con la IA prendida)", async (t) => {
   silenciarRegistro(t);
-  const { pedidos } = fetchFalso(t, [{ tabla: "conversations", metodo: "PATCH", falla: { code: "XX000" } }]);
-  await assert.rejects(
-    solicitarAtencion({ conversationId: "conv-1", contactId: null, opportunityId: null, motivo: "pide_persona", actor: "sistema" }),
-    (e: unknown) => e instanceof FallaDeBase && /solicitarAtencion: pausar el chat/.test((e as Error).message)
-  );
+  const { pedidos } = fetchFalso(t, [
+    { tabla: "conversations", metodo: "PATCH", falla: { code: "XX000" } },
+    { tabla: "opportunities", metodo: "GET", filas: { id: "opp-1", conversation_id: "conv-1", contact_id: null, attention_state: "ia" } },
+  ]);
+  // Con y sin oportunidad: sin ella nunca se escribe en `opportunities`, y la comprobación de abajo no podía fallar.
+  for (const opportunityId of [null, "opp-1"]) {
+    await assert.rejects(
+      solicitarAtencion({ conversationId: "conv-1", contactId: null, opportunityId, motivo: "pide_persona", actor: "sistema" }),
+      (e: unknown) => e instanceof FallaDeBase && /solicitarAtencion: pausar el chat/.test((e as Error).message)
+    );
+  }
+  assert.ok(pedidos.some((p) => p.tabla === "opportunities" && p.metodo === "GET"), "leyó la oportunidad que tenía para marcar");
   assert.ok(pedidos.some((p) => p.tabla === "conversations" && p.metodo === "PATCH"), "intentó pausarlo");
   assert.equal(
     pedidos.some((p) => p.tabla === "opportunities" && p.metodo !== "GET"),
@@ -276,6 +314,16 @@ test("asistente: soltar_chat falla si la base no guarda el cambio (no se informa
   );
 });
 
+test("asistente: soltar_chat devuelve el chat del todo: vacía la hora de la toma (25/12)", async (t) => {
+  const { pedidos } = fetchFalso(t, [
+    { tabla: "conversations", metodo: "GET", filas: { id: "conv-1", area: "civil", ai_enabled: false } },
+    { tabla: "conversations", metodo: "PATCH", filas: [{ id: "conv-1" }] },
+  ]);
+  await ejecutarAccionChat({ tipo: "soltar_chat", rubro_id: RUBRO_IDS.juridico, payload: { conversation_id: "conv-1" } });
+  const cambio = pedidos.find((p) => p.metodo === "PATCH");
+  assert.deepEqual(cambio?.cuerpo, { ai_enabled: true, human_takeover_at: null, wasender_toma_automatica_at: null, status: "en_conversacion" });
+});
+
 test("asistente: si falla leer el chat, no se ejecuta nada (no se confunde con «el chat ya no existe»)", async (t) => {
   silenciarRegistro(t);
   const { pedidos } = fetchFalso(t, [{ tabla: "conversations", metodo: "GET", falla: { code: "XX000" } }]);
@@ -308,12 +356,21 @@ test("cambiarAtencionDelChat: con la base bien, tomar guarda una sola vez y no l
   assert.equal((u.args[0] as any).ai_enabled, false);
 });
 
+test("cambiarAtencionDelChat: devolver al bot vacía la hora de la toma en el mismo guardado que lo prende (25/12)", async () => {
+  const s = clienteFalso([{ tabla: "conversations", metodo: "update", responde: {} }]);
+  await cambiarAtencionDelChat(s, "conv-1", "ia", ahora);
+  const [u] = escrituras(s, "conversations");
+  assert.deepEqual(u.args[0], { ai_enabled: true, human_takeover_at: null, wasender_toma_automatica_at: null });
+});
+
 test("ruta de oportunidades: la atención del chat va por cambiarAtencionDelChat y un error interno responde 500", () => {
   const ruta = readFileSync("src/app/api/oportunidades/[id]/route.ts", "utf8");
   assert.match(ruta, /await cambiarAtencionDelChat\(supabase, opp\.conversation_id/);
   assert.match(ruta, /respuestaErrorInterno\(err, "oportunidades\/\[id\]", 500\)/);
   // La ruta ya no apaga ni prende la IA por su cuenta (sin mirar el error).
   assert.equal(/\.update\(\{ ai_enabled: (true|false)/.test(ruta), false);
+  // La forma vieja era `.update(cond ? { ai_enabled: true } : { ai_enabled: false, … })`, que la regla de arriba no ve.
+  assert.doesNotMatch(ruta, /\bai_enabled\b\s*[:=](?!=)/);
 });
 
 // ---------------------------------------------------------------- reabrir «ahora no»
@@ -353,13 +410,30 @@ test("estadoAntesDeResponder: si falla la lectura del chat da «sin_lectura» (y
   assert.equal(await estadoAntesDeResponder(conFalla, "conv-1", inicio, null), "sin_lectura");
 
   // Controles: la misma consulta con la base bien.
-  const ultimo = (fila: unknown) => clienteFalso([{ tabla: "messages", responde: { data: fila } }]);
+  const chat = (...delMasNuevo: unknown[]) => clienteFalso([{ tabla: "messages", responde: { data: delMasNuevo } }]);
+  const ultimo = (fila: unknown) => chat(...(fila ? [fila] : []));
   assert.equal(await estadoAntesDeResponder(ultimo(null), "conv-1", inicio, null), "sale");
   assert.equal(await estadoAntesDeResponder(ultimo({ direction: "saliente", sender_type: "agente_ia", created_at: "2026-12-19T14:59:30Z" }), "conv-1", inicio, null), "otra_respuesta");
   assert.equal(
     await estadoAntesDeResponder(ultimo({ direction: "entrante", sender_type: "contacto", created_at: "2026-12-19T14:59:40Z" }), "conv-1", inicio, "2026-12-19T14:58:00Z"),
     "otro_entrante"
   );
+
+  // 25/12: un sticker, una reacción, una foto o un audio sin texto no tienen turno propio: si se los espera, nadie contesta.
+  const consulta = { direction: "entrante", message_type: "text", body: "¿Me ayudan?", created_at: "2026-12-19T14:58:00Z" };
+  const despues = (message_type: string, extra = {}) => ({ direction: "entrante", message_type, body: `[${message_type}]`, created_at: "2026-12-19T14:59:40Z", ...extra });
+  const pedido = { direction: "saliente", sender_type: "agente_ia", body: TEXTO_PEDIDO_TEXTO, created_at: "2026-12-19T14:59:41Z" };
+  for (const filas of [[despues("sticker")], [despues("reaction"), despues("sticker")], [pedido, despues("image")], [despues("audio", { audio_texto_estado: "error" })]]) {
+    assert.equal(await estadoAntesDeResponder(chat(...filas, consulta), "conv-1", inicio, consulta.created_at), "sale", JSON.stringify(filas));
+  }
+  for (const [filas, estado] of [
+    [[despues("text")], "otro_entrante"],
+    [[despues("sticker"), despues("text")], "otro_entrante"],
+    [[despues("audio", { audio_texto_estado: "hecha" })], "otro_entrante"],
+    [[despues("sticker"), { ...pedido, body: "Sí, te ayudamos." }], "otra_respuesta"],
+  ] as const) {
+    assert.equal(await estadoAntesDeResponder(chat(...filas, consulta), "conv-1", inicio, consulta.created_at), estado, JSON.stringify(filas));
+  }
 });
 
 test("agente: la respuesta solo se envía si estadoAntesDeResponder dio «sale»; pausar el chat y cancelar la cita duplicada lanzan", () => {
@@ -399,7 +473,7 @@ test("rescatarConversacion: si falla el conteo de turnos (HEAD agent_turn_logs 5
   const { pedidos } = fetchFalso(
     t,
     [
-      { tabla: "messages", metodo: "GET", filas: mensajeEntranteReciente },
+      { tabla: "messages", metodo: "GET", filas: [mensajeEntranteReciente] },
       { tabla: "agent_turn_logs", metodo: "HEAD", falla: { code: "XX000" } },
     ],
     {
@@ -423,7 +497,7 @@ test("rescatarConversacion: si falla el conteo de turnos (HEAD agent_turn_logs 5
 test("rescatarConversacion: con el conteo bien (cero turnos) pasa el freno y sigue con el chat (control)", async (t) => {
   silenciarRegistro(t);
   const { pedidos } = fetchFalso(t, [
-    { tabla: "messages", metodo: "GET", filas: mensajeEntranteReciente },
+    { tabla: "messages", metodo: "GET", filas: [mensajeEntranteReciente] },
     { tabla: "agent_turn_logs", metodo: "HEAD", conteo: 0 },
   ]);
   const r = await rescatarConversacion("conv-1", ahora);

@@ -1,10 +1,15 @@
-import { PaginaCartera } from "@/components/cartera/vista-cartera";
+import { redirect } from "next/navigation";
+import { requirePageSession } from "@/lib/acceso/pagina";
+import { traducirDireccionVieja } from "@/lib/chats/direccion";
+import { perfilActivo } from "@/lib/perfil-activo";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Chats" };
 
-/** Conversaciones (reorganización 2, 18/10): grupos compactos con las fichas que valen la pena. */
-export default async function Pagina(props: { searchParams: Promise<{ perfil?: string; grupo?: string }> }) {
-  const searchParams = await props.searchParams;
-  return <PaginaCartera vista="conversaciones" searchParams={searchParams} />;
+/** «Activos» se repartió entre los grupos de Chats (25/12, plano 04 · 3.2). Los enlaces viejos siguen andando. */
+export default async function Pagina(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const params = await props.searchParams;
+  const sesion = await requirePageSession();
+  if (!sesion.ok) return sesion.fallback;
+  redirect(traducirDireccionVieja("/conversaciones", params, await perfilActivo(params.perfil)));
 }

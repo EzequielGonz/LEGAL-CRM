@@ -17,6 +17,9 @@ import {
   type SlugDecision,
   type TarjetaDecision,
 } from "./reglas";
+import { anotacionDeDecision, decisionesTomadas, type DecisionTomada, type FilaDecisionMemoria, type MemoriaDePedido } from "./memoria";
+import { conColumnas0723 } from "./memoria-servidor";
+import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
 
 /**
  * Decisiones del dueño (Ola 1, pista B): lecturas y escritura del lado del servidor, con la clave de servicio.
@@ -151,19 +154,16 @@ export async function leerDatosDecisiones(opciones: { codigoAnterior: boolean },
 }
 
 /** Filas guardadas de los perfiles pedidos. `disponible: false` si la tabla todavía no existe o no responde. */
-export async function leerFilasDecisiones(perfiles: PerfilDecision[]): Promise<{ disponible: boolean; filas: FilaDecision[] }> {
+export async function leerFilasDecisiones(perfiles: PerfilDecision[]): Promise<{ disponible: boolean; filas: FilaDecisionMemoria[] }> {
   try {
-    const { data, error } = await (createAdminClient() as any)
-      .from(TABLA)
-      .select("perfil, clave, tipo, titulo, detalle, estado, firma, origen, decidido_at")
-      .in("perfil", perfiles)
-      .order("creado_at", { ascending: false })
-      .limit(500);
+    const { data, error } = await conColumnas0723<FilaDecisionMemoria[] | null>((columnas) =>
+      (createAdminClient() as any).from(TABLA).select(columnas).in("perfil", perfiles).order("creado_at", { ascending: false }).limit(500),
+    );
     if (error) {
       if (!esTablaFaltante(error)) console.error("[decisiones] No se pudieron leer las decisiones:", error.message);
       return { disponible: false, filas: [] };
     }
-    return { disponible: true, filas: (data ?? []) as FilaDecision[] };
+    return { disponible: true, filas: data ?? [] };
   } catch (err) {
     console.error("[decisiones] No se pudieron leer las decisiones:", err instanceof Error ? err.message : err);
     return { disponible: false, filas: [] };
@@ -178,12 +178,12 @@ function perfilesVisibles(slug: SlugDecision | null): PerfilDecision[] {
  * Lo que muestra la columna en un perfil (o en Perfiles, sin perfil: todo, con el nombre de cada uno).
  * Nunca lanza. Si la tabla no está, `disponible: false` y la columna no se dibuja.
  */
-export async function columnaDecisiones(slug: SlugDecision | null, opciones: { codigoAnterior: boolean }, ahora: Date = new Date()): Promise<{ disponible: boolean; tarjetas: TarjetaDecision[] }> {
+export async function columnaDecisiones(slug: SlugDecision | null, opciones: { codigoAnterior: boolean }, ahora: Date = new Date()): Promise<{ disponible: boolean; tarjetas: TarjetaDecision[]; decididas: DecisionTomada[] }> {
   const perfiles = perfilesVisibles(slug);
   const [guardadas, datos] = await Promise.all([leerFilasDecisiones(perfiles), leerDatosDecisiones(opciones, ahora)]);
-  if (!guardadas.disponible) return { disponible: false, tarjetas: [] };
+  if (!guardadas.disponible) return { disponible: false, tarjetas: [], decididas: [] };
   const detectados = decisionesDelPerfil(detectarDecisiones(datos), slug);
-  return { disponible: true, tarjetas: armarColumna(detectados, guardadas.filas, ahora) };
+  return { disponible: true, tarjetas: armarColumna(detectados, guardadas.filas, ahora), decididas: decisionesTomadas(guardadas.filas, ahora) };
 }
 
 export type ResultadoDecision = { ok: true } | { ok: false; status: number; error: string };
@@ -191,38 +191,50 @@ export type ResultadoDecision = { ok: true } | { ok: false; status: number; erro
 /**
  * Guarda el tilde o la cruz. El título, el detalle y la firma los arma el servidor con lo que detecta ahora
  * (la pantalla solo manda perfil, clave y decisión). Una propuesta aprobada NO aplica nada (orden 32).
+ * Desde el 25/12 guarda también el motivo y hasta cuándo vale. Con `corrige` cambia una propuesta ya decidida: la
+ * decisión anterior queda en el historial de la base. Todo queda anotado en la bitácora del Cerebro.
  */
-export async function guardarDecision(pedido: PedidoDecision, opciones: { codigoAnterior: boolean }, ahora: Date = new Date()): Promise<ResultadoDecision> {
+export async function guardarDecision(pedido: PedidoDecision, opciones: { codigoAnterior: boolean }, ahora: Date = new Date(), memoria: MemoriaDePedido = { motivo: null, vigente_hasta: null, corrige: false }): Promise<ResultadoDecision> {
   const s = createAdminClient() as any;
-  const { data: previa, error: errPrevia } = await s
-    .from(TABLA)
-    .select("perfil, clave, tipo, titulo, detalle, estado, firma, origen, decidido_at")
-    .eq("perfil", pedido.perfil)
-    .eq("clave", pedido.clave)
-    .maybeSingle();
+  const { data: previa, error: errPrevia } = await conColumnas0723<FilaDecisionMemoria | null>((columnas) =>
+    s.from(TABLA).select(columnas).eq("perfil", pedido.perfil).eq("clave", pedido.clave).maybeSingle(),
+  );
   if (errPrevia) {
     return esTablaFaltante(errPrevia)
       ? { ok: false, status: 503, error: "Falta aplicar la migración 0718 de decisiones." }
       : { ok: false, status: 500, error: "No se pudo leer la decisión." };
   }
 
-  const datos = await leerDatosDecisiones(opciones, ahora);
-  const detectado = detectarDecisiones(datos).find((a) => a.perfil === pedido.perfil && a.clave === pedido.clave);
-  const fila = previa as FilaDecision | null;
+  const fila: FilaDecision | null = previa;
+  // Una corrección es de una propuesta guardada: no hace falta volver a mirar los avisos.
+  const detectado = memoria.corrige ? undefined : detectarDecisiones(await leerDatosDecisiones(opciones, ahora)).find((a) => a.perfil === pedido.perfil && a.clave === pedido.clave);
   let asunto: Parameters<typeof filaParaGuardar>[0] | null = null;
   if (detectado) {
     asunto = { perfil: detectado.perfil, clave: detectado.clave, tipo: "requiere_dueno", titulo: detectado.titulo, detalle: detectado.detalle, firma: detectado.firma, origen: "panel" };
-  } else if (fila && fila.tipo === "propuesta" && fila.estado === "pendiente") {
+  } else if (fila && fila.tipo === "propuesta" && (memoria.corrige ? fila.estado !== "pendiente" : fila.estado === "pendiente")) {
     asunto = { perfil: fila.perfil, clave: fila.clave, tipo: "propuesta", titulo: fila.titulo, detalle: fila.detalle, firma: fila.firma, origen: fila.origen };
   }
   if (!asunto) return { ok: false, status: 409, error: "Ese asunto ya no está pendiente. Recargá la pantalla." };
 
-  const { error } = await s.from(TABLA).upsert(filaParaGuardar(asunto, pedido.decision, ahora), { onConflict: "perfil,clave" });
+  const cambio = filaParaGuardar(asunto, pedido.decision, ahora);
+  const guardar = (f: Record<string, unknown>) => s.from(TABLA).upsert(f, { onConflict: "perfil,clave" });
+  // Van siempre, aunque estén vacíos: si no, quedaría pegado el motivo de la decisión anterior.
+  let { error } = await guardar({ ...cambio, motivo: memoria.motivo, vigente_hasta: memoria.vigente_hasta });
+  if (error && (error.code === "42703" || error.code === "PGRST204")) {
+    if (memoria.motivo || memoria.vigente_hasta || memoria.corrige) return { ok: false, status: 503, error: "Falta aplicar la migración 0723 para guardar el motivo o la fecha. No se guardó nada." };
+    ({ error } = await guardar(cambio));
+  }
   if (error) {
     console.error("[decisiones] No se pudo guardar la decisión:", error.message);
     return esTablaFaltante(error)
       ? { ok: false, status: 503, error: "Falta aplicar la migración 0718 de decisiones." }
       : { ok: false, status: 500, error: "No se pudo guardar la decisión." };
   }
+  anotarAlTerminar({
+    pieza: "panel",
+    rubro: pedido.perfil === "general" ? null : pedido.perfil,
+    queHizo: anotacionDeDecision(asunto, pedido, memoria, fila?.estado ?? null),
+    referencia: `decision:${pedido.perfil}/${pedido.clave}`,
+  });
   return { ok: true };
 }

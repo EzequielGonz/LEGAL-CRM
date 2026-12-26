@@ -3,7 +3,7 @@ import Link from "next/link";
 import clsx from "clsx";
 import { createClient } from "@/lib/supabase/server";
 import { INCIDENCE_LABEL, QUARANTINE_REASON_LABEL, summarizeQuarantine } from "@/lib/revision";
-import { filtroRetenidosDelPerfil, rotuloPerfilDeRetenido } from "@/lib/definiciones/retenidos";
+import { FILTRO_POSIBLE_CLIENTE, filtroRetenidosDelPerfil, rotuloPerfilDeRetenido } from "@/lib/definiciones/retenidos";
 import { DETENTION_LABEL, type DetentionMotive } from "@/lib/detention";
 import { chatGuardado, idDeEntrada, type EntradaGuardada } from "@/lib/webhooks/chats-retenidos";
 import { enlaceConversacion } from "@/lib/cartera";
@@ -84,9 +84,11 @@ export default async function RevisionPage(
           estado={(() => {
             // 13/11: las detenciones vigentes son un registro (gente a la que no se le escribe), no trabajo pendiente.
             const total = tabs.filter((t) => t.key !== "detenciones").reduce((a, t) => a + (t.count ?? 0), 0);
+            // 25/12: «no se pudo contar» no es «no hay nada».
+            if (tabs.some((t) => t.key !== "detenciones" && t.count === null)) return `${total ? `Hay ${cantidad(total, "cosa")} para decidir y algo` : "Hay algo"} que no se pudo contar: actualizá la página`;
             return total ? total === 1 ? "Una cosa espera una decisión" : `${cantidad(total, "cosa")} esperan una decisión` : "No hay nada esperando una decisión";
           })()}
-          tono={tabs.some((t) => t.key !== "detenciones" && t.count) ? "atencion" : "ok"}
+          tono={tabs.some((t) => t.key !== "detenciones" && (t.count || t.count === null)) ? "atencion" : "ok"}
           puntos={tabs.map((t) => ({
             texto: t.key === "detenciones" ? "Detenciones vigentes (registro, no es pendiente)" : t.label,
             cantidad: t.count,
@@ -209,7 +211,7 @@ async function Incidencias({
                 {g.conversationId ? (
                   <>
                     {" · "}
-                    <EnlaceDetalle href={`/conversacion/${g.conversationId}`} className="font-medium text-slate-900 underline underline-offset-2">
+                    <EnlaceDetalle href={`/conversacion/${g.conversationId}`} className="inline-flex min-h-11 items-center font-medium text-slate-900 underline underline-offset-2">
                       Ver conversación
                     </EnlaceDetalle>
                   </>
@@ -366,9 +368,10 @@ function filtrarRetenidos<T extends { eq: (c: string, v: string) => T; or: (f: s
 }
 
 async function conteoRetenidos(supabase: ReturnType<typeof createClient>, slug: SlugPerfil) {
-  const q: any = filtrarRetenidos((supabase.from("webhook_quarantine") as any).select("id", { count: "exact", head: true }).is("reviewed_at", null), slug);
-  const { count } = await q;
-  return { count: count ?? 0 };
+  // Solo lo que puede ser una persona: los avisos técnicos siguen en la lista, pero no suman.
+  const q: any = filtrarRetenidos((supabase.from("webhook_quarantine") as any).select("id", { count: "exact", head: true }).is("reviewed_at", null).or(FILTRO_POSIBLE_CLIENTE), slug);
+  const { count, error } = await q;
+  return { count: error ? null : (count ?? 0) };
 }
 
 async function Retenidos({ searchParams, page, slug }: { searchParams: { estado?: string }; page: number; slug: SlugPerfil }) {
@@ -393,7 +396,7 @@ async function Retenidos({ searchParams, page, slug }: { searchParams: { estado?
   let sinComprobar = false;
   if (ids.length) {
     const guardados = await supabase.from("messages")
-      .select("external_message_id, conversation_id, linea:metadata->>phone_number_id, conversations!inner(area)")
+      .select("external_message_id, conversation_id, linea:metadata->>phone_number_id, pagina:metadata->>page_id, conversations!inner(area)")
       .eq("direction", "entrante").is("duplicate_of", null).in("external_message_id", ids);
     sinComprobar = !!guardados.error;
     entradas = (guardados.data ?? []) as unknown as EntradaGuardada[];

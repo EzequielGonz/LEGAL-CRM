@@ -143,6 +143,8 @@
 .cz-btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: var(--e-sombra-alta, 0 8px 18px -8px rgb(0 0 0 / 0.7)); }
 .cz-btn:disabled { opacity: 0.6; cursor: default; }
 .cz-btn.sec { background: transparent; color: var(--fg); border: 1px solid var(--line); box-shadow: none; }
+/* 25/12: «.cz a» pisaba la letra oscura del botón dorado cuando es un enlace (1,99:1). */
+.cz a.cz-btn:not(.sec) { color: var(--tinta-oro); }
 .cz-ok { color: var(--green); font-size: 0.875rem; }
 .cz-err { color: var(--red); font-size: 0.875rem; }
 
@@ -421,7 +423,7 @@
 .cz-pastilla.sec { color: var(--fg); background: linear-gradient(180deg, #1d1d28, #14141c); border-color: var(--line); box-shadow: 0 1px 0 rgb(255 255 255 / 0.08) inset, 0 1px 2px rgb(0 0 0 / 0.5), 0 10px 18px -8px rgb(0 0 0 / 0.7); }
 .cz-pastilla:hover { transform: translateY(-1px); }
 .cz-pastilla.sec:hover { border-color: var(--linea-f); }
-.cz-pastilla:focus-visible, .cz-acceso:focus-visible, .cz-busca input:focus-visible { outline: 2px solid var(--box); outline-offset: 3px; }
+.cz-pastilla:focus-visible, .cz-acceso:focus-visible, .cz-busca input:focus-visible, .cz-busca select:focus-visible { outline: 2px solid var(--box); outline-offset: 3px; }
 .cz #herramientas { padding-block: 40px 8px; }
 .cz-ens-fila { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .cz-ens-acc { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
@@ -429,7 +431,7 @@
 .cz-ens-conf p { font-size: 0.875rem; }
 .cz-busca { display: grid; gap: 8px; margin-top: 10px; }
 .cz-busca label { font-size: 0.875rem; color: var(--muted); }
-.cz-busca input { font: inherit; color: var(--fg); background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-height: 44px; }
+.cz-busca input, .cz-busca select { font: inherit; color: var(--fg); background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-height: 44px; }
 .cz-busca-res ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
 .cz-busca-res a { display: grid; gap: 2px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); color: var(--fg); text-decoration: none; font-size: 0.875rem; line-height: 1.4; }
 .cz-busca-res a:hover { border-color: var(--linea-f); }

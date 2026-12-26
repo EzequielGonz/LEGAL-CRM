@@ -4,7 +4,8 @@
  * pasa en una frase y qué hacer, con un enlace para resolverlo.
  */
 
-import { rutaDePerfil } from "@/lib/perfil-ruta";
+import { cuandoFue } from "@/lib/envios/freno-spam";
+import { equivalenteEnPerfil, rutaDePerfil } from "@/lib/perfil-ruta";
 import type { SlugPerfil } from "@/lib/marca";
 import { itemAtrasoLatido, type HuecoRegistrado } from "./latido-atraso";
 import { itemEtapasLatido, type EtapaConError } from "./latido-etapas";
@@ -31,6 +32,20 @@ export interface ItemSalud {
   perfil?: string;
 }
 
+/**
+ * La dirección de un control, dentro del negocio desde el que se mira (25/12). «/inbox» o «/configuracion» son de
+ * Jurídico: desde Resumen o el Cerebro, que no dicen un perfil, abrían Jurídico para los cuatro. Una dirección que ya
+ * dice de quién es (o la de un chat por id) queda igual. Pura.
+ */
+export function hrefEnPerfil(href: string, slug: SlugPerfil): string {
+  const u = new URL(href, "http://x");
+  const suya = equivalenteEnPerfil(u.pathname, u.search, slug);
+  if (suya) return `${suya}${u.hash}`;
+  if (u.searchParams.has("perfil") || u.pathname.split("/").filter(Boolean).length !== 1) return href;
+  u.searchParams.set("perfil", slug);
+  return `${u.pathname}${u.search}${u.hash}`;
+}
+
 /** 25/12: control que sale cuando la propia Salud no pudo leer algo: sin él, la falla se leía como «todo bien». Pura. */
 export const CLAVE_SIN_LEER = "salud_sin_leer";
 export function itemSinLeer(que: readonly string[]): ItemSalud {
@@ -42,6 +57,13 @@ export function itemSinLeer(que: readonly string[]): ItemSalud {
     accion: "Recargá en un minuto. Si sigue igual, la base de datos está respondiendo mal.",
     href: "/salud",
   };
+}
+
+/** Turnos de la IA de las últimas 24 h: cuántos hubo, cuántos fallaron y el último que falló. */
+export interface TurnosIA {
+  errores: number;
+  total: number;
+  ultimo?: { conversacionId: string | null; contactoId?: string | null; perfil: string | null; perfilSlug?: string | null; error: string | null; at: string } | null;
 }
 
 export interface DatosSalud {
@@ -66,7 +88,8 @@ export interface DatosSalud {
   /** 4/12: perfiles sin ninguna línea activa (null = no se pudo leer). */
   perfilesSinLineaActiva?: string[] | null;
   secretoMeta: boolean;
-  ultimoEntrante: string | null;
+  /** null = nunca entró nada; sin definir = no se pudo leer (no se dice nada acá, sale en «sin leer»). */
+  ultimoEntrante: string | null | undefined;
   /** Por perfil: nombre visible, credenciales de WhatsApp y agente. */
   perfiles: { slug: string; nombre: string; whatsapp: boolean; agenteActivo: boolean; agenteListo: boolean; faltante: string[] }[];
   /** Turnos del agente con error en las últimas 24 h y total de turnos. */
@@ -76,10 +99,15 @@ export interface DatosSalud {
    */
   /** 11/12: Gemini sin crédito prepago (marca vigente de las últimas 24 h). */
   iaSinCredito?: boolean;
-  turnos24h: { errores: number; total: number; ultimo?: { conversacionId: string | null; contactoId: string | null; perfil: string | null; perfilSlug?: string | null; error: string | null; at: string } | null };
+  turnos24h?: TurnosIA;
+  /**
+   * 25/12: los mismos turnos, contados por negocio (slug null = llamadas internas, sin negocio). Si viene, reemplaza
+   * al total de arriba: el total de los cuatro se le cargaba entero al negocio del último error.
+   */
+  turnosPorPerfil?: (TurnosIA & { slug: string | null })[];
   presupuestosAtrasados: number;
   /** Líneas que mandan pero no reciben avisos de Meta (mensajes entrantes ni estados). */
-  avisosMeta?: { nombre: string; sinAvisos: boolean; resultado: string | null }[];
+  avisosMeta?: { slug?: string | null; nombre: string; sinAvisos: boolean; resultado: string | null }[];
   /** 22/11: último hueco largo entre dos latidos (se recuerda una hora). */
   latidoHueco?: HuecoRegistrado | null;
   /** 4/12: etapas del último latido que terminaron con error. */
@@ -88,6 +116,8 @@ export interface DatosSalud {
   presupuestoGemini?: ResumenParaSalud | null;
   /** 24/10: calidad de cada línea según Meta (la vigila el latido). */
   calidadLineas?: { slug: string; nombre: string; linea: string; calidad: string | null; pausadas: string[] }[];
+  /** 26/12: líneas que Meta limitó por spam (131048) en las últimas 24 h. */
+  frenoSpamLineas?: { slug: string; nombre: string; linea: string; at: string; pausadas: string[] }[];
 }
 
 const MIN = 60_000;
@@ -128,6 +158,42 @@ export function tiemposDelLatido(t: DatosSalud["latidoTiempos"]): string {
   const lenta = Object.entries(t.etapas ?? {}).filter(([, v]) => typeof v === "number").sort((a, b) => b[1] - a[1])[0];
   const cerca = t.ms > 50_000 ? " Está cerca del límite de 60 segundos." : "";
   return ` Tardó ${seg(t.ms)}${lenta && lenta[1] >= 500 ? `; lo más lento fue ${ETAPA_LATIDO[lenta[0]] ?? lenta[0]} (${seg(lenta[1])})` : ""}.${cerca}`;
+}
+
+/** Un control por negocio con sus errores de la IA. Sin crédito para a los cuatro: es un solo control, sin perfil. Pura. */
+function itemsErroresIA(d: DatosSalud): ItemSalud[] {
+  const total = d.turnos24h ?? { errores: 0, total: 0 };
+  const grupos = (d.turnosPorPerfil ?? [{ ...total, slug: total.ultimo?.perfilSlug ?? null }]).filter((g) => g.errores > 0);
+  const items: ItemSalud[] = [];
+  // 5/12: sin crédito no es un error suelto, es la IA parada hasta que se recargue. Manda el último error de todos.
+  const ultimo = grupos.map((g) => g.ultimo).filter((u) => !!u).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
+  const sinCredito = esFaltaDeCreditoIA(ultimo?.error);
+  if (sinCredito) {
+    // Afecta a todos los perfiles: va sin perfil y sin enlace a un chat (cada rubro separado).
+    // 11/12 (pedido del dueño): cada ítem dice lo que pasa hoy, sin mezclar. Sin crédito no se cuentan
+    // errores sueltos (antes salía «La IA tuvo 0 errores… se terminó el crédito»).
+    items.push({ clave: "errores_ia", estado: "rojo", titulo: TITULO_IA_SIN_CREDITO, detalle: `${AVISO_SIN_CREDITO_IA} Mientras tanto, contestá a mano a quien escriba.`, accion: "Contestar a mano desde Chats", href: "/inbox" });
+  }
+  for (const g of grupos) {
+    const u = g.ultimo ?? null;
+    if (sinCredito && esFaltaDeCreditoIA(u?.error)) continue;
+    if (d.turnosPorPerfil && !g.slug) {
+      items.push({ clave: "errores_ia_internos", estado: "amarillo", titulo: `${cantidad(g.errores, "llamada interna", "llamadas internas")} a la IA con error en 24 h`, detalle: `Fallaron ${g.errores} de ${g.total} en las últimas 24 h. No son respuestas de los bots a personas.` });
+      continue;
+    }
+    // 11/12: sin el nombre de la persona; el perfil y el enlace a la conversación alcanzan para resolverlo.
+    const quien = u ? `una conversación${u.perfil ? ` (${u.perfil})` : ""}` : null;
+    items.push({
+      clave: d.turnosPorPerfil ? `errores_ia_${g.slug}` : "errores_ia",
+      ...(g.slug ? { perfil: g.slug } : {}),
+      estado: g.total > 0 && g.errores / g.total > 0.1 ? "rojo" : "amarillo",
+      titulo: `${cantidad(g.errores, "respuesta de la IA", "respuestas de la IA")} con error en 24 h`,
+      detalle: `Fallaron ${g.errores} de ${g.total} respuestas en las últimas 24 h.${quien ? ` Último: ${quien}. ${explicarErrorIA(u!.error)}` : ""}`,
+      accion: u?.conversacionId ? "Abrir la conversación" : "Ver las conversaciones",
+      href: u?.conversacionId ? `/conversacion/${u.conversacionId}` : g.slug ? rutaDePerfil(g.slug as SlugPerfil, "chats") : "/inbox",
+    });
+  }
+  return items;
 }
 
 export function evaluarSalud(d: DatosSalud): ItemSalud[] {
@@ -207,7 +273,7 @@ export function evaluarSalud(d: DatosSalud): ItemSalud[] {
         ? { clave: "entrantes", estado: "amarillo", titulo: "No entran mensajes", detalle: `Último mensaje recibido ${haceTexto(ult, d.ahora)}.`, accion: "Revisar webhooks y líneas", href: "/inbox" }
         : { clave: "entrantes", estado: "verde", titulo: "Mensajes entrantes", detalle: `Último recibido ${haceTexto(ult, d.ahora)}.` }
     );
-  } else {
+  } else if (d.ultimoEntrante === null) {
     items.push({ clave: "entrantes", estado: "amarillo", titulo: "Todavía no entró ningún mensaje", detalle: "Sin mensajes entrantes registrados." });
   }
 
@@ -227,31 +293,7 @@ export function evaluarSalud(d: DatosSalud): ItemSalud[] {
   }
 
   // Calidad de las respuestas
-  if (d.turnos24h.errores > 0) {
-    const alto = d.turnos24h.total > 0 && d.turnos24h.errores / d.turnos24h.total > 0.1;
-    const u = d.turnos24h.ultimo ?? null;
-    // 11/12: sin el nombre de la persona; el perfil y el enlace a la conversación alcanzan para resolverlo.
-    const quien = u ? `una conversación${u.perfil ? ` (${u.perfil})` : ""}` : null;
-    // 5/12: sin crédito no es un error suelto, es la IA parada hasta que se recargue.
-    const sinCredito = esFaltaDeCreditoIA(u?.error);
-    items.push({
-      clave: "errores_ia",
-      // Sin crédito afecta a todos los perfiles: va sin perfil y sin enlace a un chat (cada rubro separado).
-      ...(u?.perfilSlug && !sinCredito ? { perfil: u.perfilSlug } : {}),
-      estado: alto || sinCredito ? "rojo" : "amarillo",
-      titulo: sinCredito
-        ? TITULO_IA_SIN_CREDITO
-        : `${cantidad(d.turnos24h.errores, "respuesta de la IA", "respuestas de la IA")} con error en 24 h`,
-      // 11/12 (pedido del dueño): cada ítem dice lo que pasa hoy, sin mezclar. Sin crédito no se cuentan
-      // errores sueltos (antes salía «La IA tuvo 0 errores… se terminó el crédito»).
-      detalle: sinCredito
-        ? `${AVISO_SIN_CREDITO_IA} Mientras tanto, contestá a mano a quien escriba.`
-        : `Fallaron ${d.turnos24h.errores} de ${d.turnos24h.total} respuestas en las últimas 24 h.${quien ? ` Último: ${quien}. ${explicarErrorIA(u!.error)}` : ""}`,
-      ...(sinCredito
-        ? { accion: "Contestar a mano desde Chats", href: "/inbox" }
-        : { accion: u?.conversacionId ? "Abrir la conversación" : "Ver las conversaciones", href: u?.conversacionId ? `/conversacion/${u.conversacionId}` : "/inbox" }),
-    });
-  }
+  items.push(...itemsErroresIA(d));
   // 11/12: si Gemini sigue sin crédito pero no hubo turnos con ese error (por ejemplo, nadie escribió todavía),
   // igual se avisa, una sola vez y con el mismo texto.
   if (d.iaSinCredito && !items.some((i) => i.titulo === TITULO_IA_SIN_CREDITO)) {
@@ -259,7 +301,7 @@ export function evaluarSalud(d: DatosSalud): ItemSalud[] {
   }
   for (const a of d.avisosMeta ?? []) {
     if (a.sinAvisos) {
-      items.push({ clave: `avisos_${a.nombre}`, estado: "rojo", titulo: `${a.nombre}: Meta no avisa los mensajes de esta línea`, detalle: `Envía, pero no llegan respuestas ni estados de entrega, así que el agente no puede responder.${a.resultado ? ` Último intento de conexión: ${a.resultado}` : ""}`, accion: "Ver las líneas", href: "/configuracion" });
+      items.push({ clave: `avisos_${a.nombre}`, ...(a.slug ? { perfil: a.slug } : {}), estado: "rojo", titulo: `${a.nombre}: Meta no avisa los mensajes de esta línea`, detalle: `Envía, pero no llegan respuestas ni estados de entrega, así que el agente no puede responder.${a.resultado ? ` Último intento de conexión: ${a.resultado}` : ""}`, accion: "Ver las líneas", href: a.slug ? rutaDePerfil(a.slug as SlugPerfil, "configuracion") : "/configuracion" });
     }
   }
   for (const c of d.calidadLineas ?? []) {
@@ -275,6 +317,17 @@ export function evaluarSalud(d: DatosSalud): ItemSalud[] {
     } else if (c.calidad === "media") {
       items.push({ clave: `calidad_${c.slug}`, estado: "amarillo", titulo: `${c.nombre}: la línea ${c.linea} tiene calidad media en Meta`, detalle: "Conviene bajar el ritmo de las campañas y revisar las plantillas con más bloqueos o rechazos.", href: rutaDePerfil(c.slug as SlugPerfil, "campanas") });
     }
+  }
+  for (const f of d.frenoSpamLineas ?? []) {
+    items.push({
+      clave: `spam_${f.slug}_${f.linea}`,
+      perfil: f.slug,
+      estado: "rojo",
+      titulo: `${f.nombre}: Meta limitó por spam la línea ${f.linea}`,
+      detalle: `Fue el ${cuandoFue(new Date(f.at))}.${f.pausadas.length ? ` Quedaron en pausa: ${f.pausadas.join(", ")}.` : ""} Las campañas las reanudás vos, mejor pasadas 24 horas. Las respuestas a quien escribe siguen funcionando.`,
+      accion: "Revisar la base, la plantilla y la calidad antes de reanudar",
+      href: rutaDePerfil(f.slug as SlugPerfil, "campanas"),
+    });
   }
   if (d.presupuestosAtrasados > 0) {
     items.push({ clave: "presupuestos", estado: "rojo", titulo: `${cantidad(d.presupuestosAtrasados, "presupuesto pedido", "presupuestos pedidos")} hace más de 20 h`, detalle: "Se prometió en menos de 24 h.", accion: "Cargar presupuesto", href: "/panel/marketing/presupuestos" });
@@ -337,9 +390,9 @@ export function lecturaSimple(i: ItemSalud): LecturaSimple {
   if (i.titulo === TITULO_IA_SIN_CREDITO) {
     return { que: AVISO_GEMINI_SIN_CREDITO, quien: "tecnico", accion: null, href: null };
   }
-  if (i.clave === "errores_ia") {
+  if (i.clave === "errores_ia" || (i.perfil && i.clave === `errores_ia_${i.perfil}`)) {
     const extra = i.detalle.replace(/^(De \d+ turnos|Fallaron \d+ de \d+ respuestas en las últimas 24 h)\.\s*/, "");
-    return { que: `La IA tuvo ${cantidad(cifraDelTitulo(i.titulo), "error", "errores")} al responder en las últimas 24 h.${extra ? ` ${extra}` : ""}`, quien: "panel", accion: i.href && i.href !== "/inbox" ? "Abrir la conversación" : "Ver qué pasó", href: i.href ?? null };
+    return { que: `La IA tuvo ${cantidad(cifraDelTitulo(i.titulo), "error", "errores")} al responder en las últimas 24 h.${extra ? ` ${extra}` : ""}`, quien: "panel", accion: i.href?.startsWith("/conversacion/") ? "Abrir la conversación" : "Ver qué pasó", href: i.href ?? null };
   }
   if (base === "avisos") {
     return { que: `${perfilDe(i.titulo)}: los mensajes que contestan por esta línea no llegan al panel, así que el agente no responde. El sistema intenta conectarla solo.`, quien: "tecnico", accion: null, href: null };

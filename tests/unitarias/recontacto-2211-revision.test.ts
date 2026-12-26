@@ -18,6 +18,8 @@ import {
   type DatosRecontacto,
 } from "@/lib/seguimiento/recontacto-plantilla";
 import { cambiosDePrioridad, nivelDeGravedad, PRIORIDAD_POR_NIVEL, prioridadMasGrave } from "@/lib/bases/gravedad";
+import { recontactosHoyDelRubro } from "@/lib/seguimiento/recontacto-plantilla-servidor";
+import { clienteFalso } from "./soporte/base-falsa";
 
 /**
  * Revisión independiente del 22/11 sobre la rama del recontacto: una prueba por arreglo.
@@ -112,7 +114,9 @@ test("revisión 2b y 2c: el reordenamiento aborta si falla una lectura y escribe
   // Cada lectura de contactos y de filas de base revisa el error y corta antes de escribir.
   assert.match(fn, /from\("contacts"\)\.select\("id, qualification_data"\)\.in\("id", part\);\s*\n\s*if \(error\) throw/);
   assert.match(fn, /from\("imported_base_rows"\)[\s\S]*?\.range\(from, from \+ PAGE - 1\);\s*\n\s*if \(error\) throw/);
-  assert.ok(fn.indexOf("if (error) throw new Error(`No se pudieron leer los contactos") < fn.indexOf(".update({ priority: prioridad })"));
+  const corta = fn.indexOf("if (error) throw new Error(`No se pudieron leer los contactos");
+  assert.ok(corta >= 0, "está el corte por falla de lectura (sin esto, un -1 quedaba «antes» de la escritura)");
+  assert.ok(corta < fn.indexOf(".update({ priority: prioridad })"));
   // Sin reenvío: pendiente en la lectura y en la escritura.
   assert.match(fn, /\.eq\("status", "pendiente"\)\s*\n\s*\.order\("id"\)/);
   assert.match(fn, /\.update\(\{ priority: prioridad \}\)\.in\("id", part\)\.eq\("status", "pendiente"\)/);
@@ -174,7 +178,7 @@ test("revisión 4: la reserva usa un candado por teléfono dentro de la base (RP
 // 5 · Tope diario por rubro
 // ---------------------------------------------------------------------------
 
-test("revisión 5: `max_dia` por perfil (40 por defecto) y rige aunque la línea no tenga límite diario", () => {
+test("revisión 5: `max_dia` por perfil (40 por defecto) y rige aunque la línea no tenga límite diario", async () => {
   assert.equal(MAX_DIA_POR_DEFECTO, 40);
   assert.equal(configDelRubro({ juridico: { activo: true, max_dia: 25 } }, "juridico").maxDia, 25);
   assert.equal(configDelRubro({ juridico: { activo: true } }, "juridico").maxDia, 40);
@@ -188,7 +192,16 @@ test("revisión 5: `max_dia` por perfil (40 por defecto) y rige aunque la línea
   assert.deepEqual(decidirRecontacto(base({ limiteDiario: null, enviadosHoy: null, maxDia: 40, recontactosHoyRubro: 39 })), { salir: true });
   const sinLeer = decidirRecontacto(base({ recontactosHoyRubro: null }));
   assert.equal(sinLeer.salir === false && sinLeer.destino, "pendiente");
-  // Cuenta en hora argentina y dentro del candado de la reserva.
+  // Cuenta en hora argentina: se mira lo que de verdad se le pide a la base. A las 2 UTC todavía es el día anterior
+  // en Argentina (el texto de más abajo lo cumplían también las otras dos funciones del archivo).
+  const db = clienteFalso([{ tabla: "followup_tasks", responde: { count: 7 } }]);
+  assert.equal(await recontactosHoyDelRubro("rubro-ficticio", new Date("2026-11-24T02:00:00Z"), db), 7);
+  assert.equal(db.llamadas.length, 1);
+  assert.ok(db.llamadas[0].cadena.some((c) => c.nombre === "eq" && c.args[0] === "rubro_id" && c.args[1] === "rubro-ficticio"), "cuenta solo los de ese perfil");
+  assert.deepEqual(db.llamadas[0].cadena.find((c) => c.nombre === "or")?.args, [
+    "sent_at.gte.2026-11-23T03:00:00.000Z,and(sent_at.is.null,claimed_at.gte.2026-11-23T03:00:00.000Z)",
+  ]);
+  // Dentro del candado de la reserva.
   const srv = leer("src/lib/seguimiento/recontacto-plantilla-servidor.ts");
   assert.match(srv, /recontactosHoyDelRubro[\s\S]*startOfArgentinaDay\(ahora\)/);
   const sql = sinComentarios(leer("supabase/migrations/0640_recontacto_plantilla_meta.sql"));
@@ -203,7 +216,9 @@ test("revisión 6: la 0640 va en una transacción y enciende SOLO Jurídico", ()
   const sql = sinComentarios(leer("supabase/migrations/0640_recontacto_plantilla_meta.sql"));
   assert.match(sql, /^\s*begin;/m);
   assert.match(sql, /^\s*commit;\s*$/m);
-  assert.ok(sql.indexOf("begin;") < sql.indexOf("create or replace function") && sql.lastIndexOf("commit;") > sql.indexOf("insert into public.system_settings"));
+  const alta = sql.indexOf("insert into public.system_settings");
+  assert.ok(alta >= 0, "la configuración inicial se carga en esta migración");
+  assert.ok(sql.indexOf("begin;") < sql.indexOf("create or replace function") && sql.lastIndexOf("commit;") > alta);
   assert.match(sql, /'juridico', jsonb_build_object\('activo', true,/);
   for (const p of ["coberturas_medicas", "agencia_0km", "marketing"]) {
     assert.match(sql, new RegExp(`'${p}', jsonb_build_object\\('activo', false,`), p);
@@ -237,6 +252,7 @@ test("revisión 7b: en el choque de la reserva la oportunidad queda consistente 
   const fn = motor.slice(motor.indexOf("async function cancelarRecontacto"), motor.indexOf("async function processTaskWasender"));
   assert.match(fn, /followup_next_at: null/);
   // Con `caer: false` no se toca el estado de seguimiento (no pasa a «caído»).
+  assert.ok(fn.indexOf("} else {") >= 0, "existe la rama de `caer: false` (si no, el recorte quedaba de una letra)");
   const sinCaer = fn.slice(fn.indexOf("} else {"));
   assert.doesNotMatch(sinCaer, /followup_state/);
 });
@@ -274,8 +290,12 @@ test("segunda revisión I-1: el tope de 3 automáticos se mira antes de reservar
   assert.match(fn, /await finish\(supabase, task\.id, token, "cancelada", reason\)/);
   assert.match(fn, /update\(\{ canal: null, telefono_clave: null \}\)/);
   // Entre la reserva y el envío ningún otro return deja la tarea 'enviando' con la marca: compuerta, hora y fallas cierran con token.
-  const tramo = meta.slice(meta.indexOf("await reservarRecontacto("), meta.indexOf("sendWhatsAppTemplate("));
+  const reserva = meta.indexOf("await reservarRecontacto(");
+  const envio = meta.indexOf("sendWhatsAppTemplate(");
+  assert.ok(reserva >= 0 && envio > reserva, "el envío está después de la reserva");
+  const tramo = meta.slice(reserva, envio);
   const returns = tramo.split("\n").filter((l) => /\breturn\b/.test(l) && !/^\s*(\/\/|\*)/.test(l));
+  assert.ok(returns.length >= 5, `entre la reserva y el envío hay salidas para revisar (${returns.length})`);
   for (const l of returns) assert.match(l, /ocupada|cancelarRecontacto|pendiente|frenada|noInsistir\(.*token\)|applyTiming\(supabase, task, third, token\)/, l);
 });
 

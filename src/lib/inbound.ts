@@ -1,17 +1,24 @@
+import { motivoSinTurno, primeraRespuestaACampana } from "@/lib/atencion/no-compatible";
+import { sumarMetadataMensaje } from "@/lib/mensajes-metadata";
 import { reclamoEnMensaje } from "@/lib/atencion/reclamos";
-import { atenderRespuestaLlamada } from "@/lib/citas/llamada";
+import { perfilDeArea } from "@/lib/navegacion";
+import { atenderRespuestaLlamada, frenarAvisosDeLlamada } from "@/lib/citas/llamada";
+import { desisteDeLaLlamada } from "@/lib/citas/captado-desiste";
 import { atenderCrisis } from "@/lib/atencion/crisis";
 import { esCrisis, esEnojoConNosotros, TEXTO_DISCULPA_AMENAZA, TEXTO_DISCULPA_ENOJO } from "@/lib/agentes/crisis-y-enojo";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { anotar, exigir } from "@/lib/base/resultado";
 import { findOrCreateContact, findOrCreateConversation } from "@/lib/contacts";
 import { runAgentTurn } from "@/lib/ai-agent/agent";
-import { leerAntesDeGuardar, turnoTrasGuardar } from "@/lib/webhooks/recepcion";
+import type { TurnoPendiente } from "@/lib/webhooks/lote-retenidos";
+import { errorDeBase, leerAntesDeGuardar, turnoTrasGuardar } from "@/lib/webhooks/recepcion";
 import { onMarketingInbound } from "@/lib/marketing/leads";
-import { entregarPresupuestoPendiente } from "@/lib/marketing/presupuestos";
+import { entregarPresupuestoPendiente, retenerPresupuestoPorRechazo } from "@/lib/marketing/presupuestos";
+import { puedePedirBaja } from "@/lib/hoy/baja";
+import { descarteDe, diceAhoraNo } from "@/lib/hoy/descartes";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { contactBlockReason } from "@/lib/detention";
-import { ensureOpportunity, setOpportunityState } from "@/lib/opportunities";
+import { ensureOpportunity, logOpportunityEvent, setOpportunityState } from "@/lib/opportunities";
 import { registerMessageAttachments, saveInboundAttachments } from "@/lib/adjuntos/guardar";
 import type { Area, ChannelType, SourceType } from "@/lib/supabase/database.types";
 import { decidirRespuestaEntrante, type DecisionEntrante } from "@/lib/contacto/origen";
@@ -20,6 +27,7 @@ import { registrarDetencion, rubroSlugDe, solicitarAtencion } from "@/lib/captac
 import { pideOrigenOBajaDeDatos, TEXTO_DISCULPA_DATOS } from "@/lib/agentes/automaticos";
 import { agentReadiness } from "@/lib/profiles";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
+import { fechaAR } from "@/lib/fecha-ar";
 import { decidirLineaArchivada } from "@/lib/juridico/linea-unica";
 import { TEXTO_PEDIDO_TEXTO, correspondePedidoTexto, detectarFuente, identificadoresValidos } from "@/lib/fuente";
 import { AutomaticSendBlockedError, sendOutboundMessage } from "@/lib/messaging";
@@ -58,6 +66,9 @@ export async function handleInboundMessage({
   lineId = null,
   now,
   audio,
+  alGuardar,
+  recibidoAt,
+  decidirDespues,
 }: {
   area: Area;
   channelType: ChannelType;
@@ -79,6 +90,12 @@ export async function handleInboundMessage({
   now?: Date;
   /** Cómo traer el audio cuando no viene de Meta (Wasender lo baja por su cuenta). */
   audio?: () => Promise<AudioCrudo | null>;
+  /** Se corre apenas se guarda el mensaje, antes del bot (Wasender guarda acá su archivo). Una falla no frena lo demás. */
+  alGuardar?: (ids: { messageId: string; conversationId: string; contactId: string }) => Promise<void>;
+  /** Cuándo llegó de verdad, si se guarda más tarde (un retenido): queda en su lugar en el chat y no como recién llegado. */
+  recibidoAt?: string;
+  /** Lotes de retenidos: guarda el mensaje y deja para después, una vez por persona, lo que se hace con él. */
+  decidirDespues?: (t: TurnoPendiente) => void;
 }): Promise<InboundResult> {
   const supabase = createAdminClient();
 
@@ -92,7 +109,8 @@ export async function handleInboundMessage({
       .is("duplicate_of", null)
       .limit(1)
       .maybeSingle(), channelType);
-    if (errorDuplicado && channelType === "whatsapp") throw new Error("No se pudo verificar si el mensaje ya estaba guardado");
+    // Sin esta respuesta no se sigue, en ningún canal: podría entrar dos veces.
+    if (errorDuplicado) throw errorDeBase("No se pudo verificar si el mensaje ya estaba guardado", errorDuplicado);
     if (existing) {
       return { status: "duplicado", messageId: existing.id, conversationId: existing.conversation_id };
     }
@@ -105,7 +123,8 @@ export async function handleInboundMessage({
     .eq("type", channelType)
     .single(), channelType);
 
-  if (errorCanal && channelType === "whatsapp") throw new Error("No se pudo consultar el canal de WhatsApp");
+  // PGRST116 = la consulta anduvo y no hay ninguna fila: ese canal no existe.
+  if (errorCanal && errorCanal.code !== "PGRST116") throw errorDeBase(`No se pudo consultar el canal ${channelType}`, errorCanal);
   if (!channel) throw new Error(`No existe el canal ${channelType} para el área ${area}`);
 
   const source: SourceType =
@@ -143,6 +162,7 @@ export async function handleInboundMessage({
       external_message_id: externalMessageId ?? null,
       message_type: messageType,
       metadata,
+      ...(recibidoAt ? { created_at: recibidoAt } : {}),
     })
     .select("id")
     .single();
@@ -151,7 +171,7 @@ export async function handleInboundMessage({
     if ((insertError as any).code === "23505") {
       return { status: "duplicado", conversationId: conversation.id, contactId: contact.id };
     }
-    throw new Error(`No se pudo guardar el mensaje entrante: ${insertError.message}`);
+    throw errorDeBase("No se pudo guardar el mensaje entrante", insertError);
   }
 
   // Originales de audios, fotos, videos y documentos: se registran ahora y
@@ -177,12 +197,18 @@ export async function handleInboundMessage({
     }
   }
 
+  if (inserted?.id && alGuardar) {
+    await alGuardar({ messageId: inserted.id, conversationId: conversation.id, contactId: contact.id }).catch((err) => console.error("[adjuntos] No se pudo guardar el archivo al recibirlo:", (err as Error)?.message ?? err));
+  }
+
   // 13/11 · Audios: si el perfil lo tiene encendido, el audio se pasa a texto
   // antes de decidir nada. Con el texto, el mensaje vale como uno escrito para
   // todo lo que sigue (no contacto, baja, reclamo, respuesta del agente). Si
   // no se pudo (apagado, largo, no se entiende, error), sigue como siempre.
-  let legible = aiReadable;
-  let dicho = body;
+  // 25/12: con el texto que acompaña a una foto, un video o un documento pasa lo mismo: es lo que escribió la persona.
+  const epigrafe = typeof metadata.epigrafe === "string" ? metadata.epigrafe.trim() : "";
+  let legible = aiReadable || !!epigrafe;
+  let dicho = epigrafe || body;
   if (inserted?.id && messageType === "audio") {
     const traer = audio ?? (attachmentIds[0] ? () => audioDeAdjunto(supabase, attachmentIds[0]) : null);
     if (traer) {
@@ -200,8 +226,8 @@ export async function handleInboundMessage({
     }
   }
 
-  try {
-    return await afterInboundSaved({
+  const seguir = () =>
+    afterInboundSaved({
       supabase,
       area,
       contact,
@@ -213,9 +239,123 @@ export async function handleInboundMessage({
       channelType,
       metadata,
       body: dicho,
+      recibidoAt,
     });
+  try {
+    if (!decidirDespues) return await seguir();
+    decidirDespues({
+      area,
+      contactId: contact.id,
+      conversationId: conversation.id,
+      texto: dicho,
+      legible,
+      recibidoAt: recibidoAt ?? new Date().toISOString(),
+      anotar: () => anotarEntrante({ supabase, area, contact, conversation, insertedId: inserted?.id, lineId, metadata }),
+      decidir: seguir,
+    });
+    return { status: "guardado", messageId: inserted?.id, conversationId: conversation.id, contactId: contact.id };
   } finally {
     if (attachmentIds.length) await saveInboundAttachments(attachmentIds);
+  }
+}
+
+/** Cuándo lo mandó la persona, según el proveedor (segundos). null si no lo dice. */
+function horaDelProveedor(metadata: unknown): number | null {
+  const s = Number((metadata as { provider_timestamp?: unknown } | null | undefined)?.provider_timestamp);
+  return Number.isFinite(s) && s > 0 ? s * 1000 : null;
+}
+
+/**
+ * ¿Este entrante es posterior a los ya guardados en el chat? Se compara la hora del proveedor y, si falta, la de
+ * guardado. Si no se puede leer, responde que no: el chat se queda en la línea que tenía.
+ */
+async function esElEntranteMasNuevo(supabase: ReturnType<typeof createAdminClient>, conversationId: string, insertedId: string | undefined, metadata: unknown): Promise<boolean> {
+  const este = horaDelProveedor(metadata);
+  if (este === null) return true; // sin hora del proveedor no hay con qué decir que es viejo
+  const { data, error } = await supabase
+    .from("messages")
+    .select("id, created_at, metadata")
+    .eq("conversation_id", conversationId)
+    .eq("direction", "entrante")
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (error) {
+    console.error(`[inbound] no se pudo comparar la hora de los entrantes del chat ${conversationId}:`, error.message);
+    return false;
+  }
+  return !(data ?? []).some((m: any) => m.id !== insertedId && (horaDelProveedor(m.metadata) ?? Date.parse(m.created_at)) >= este);
+}
+
+type Entrante = {
+  supabase: ReturnType<typeof createAdminClient>;
+  area: Area;
+  contact: any;
+  conversation: any;
+  insertedId: string | undefined;
+  lineId: string | null;
+  metadata?: Record<string, unknown>;
+};
+
+/** Las marcas de «escribió», conteste o no el bot: chat, campaña y, en Marketing, el recorrido de venta. */
+async function anotarEntrante({ supabase, area, contact, conversation, insertedId, lineId, metadata }: Entrante): Promise<void> {
+  // Sale de "nuevo" y también de "esperando_respuesta_prospecto" (estado en el
+  // que queda una conversación recién iniciada por una campaña).
+  // 19/12 (tanda T3): estas dos marcas no deciden si el bot contesta; si fallan quedan en el registro del
+  // servidor y se sigue (lanzar acá dejaría a la persona sin respuesta: el reintento ya da «duplicado»).
+  // 25/12: se responde por la línea por la que la persona escribió por última vez (antes quedaba la primera y la
+  // respuesta a una campaña mandada por otra línea salía por la vieja). El cambio queda anotado. Un mensaje viejo que
+  // se reprocesa desde retenidos no devuelve el chat a una línea anterior.
+  const cambiaDeLinea =
+    !!lineId && lineId !== conversation.line_id && (!conversation.line_id || (await esElEntranteMasNuevo(supabase, conversation.id, insertedId, metadata)));
+  const cambio = await anotar(
+    supabase
+      .from("conversations")
+      .update({
+        last_message_at: new Date().toISOString(),
+        status: ["nuevo", "esperando_respuesta_prospecto"].includes(conversation.status)
+          ? "en_conversacion"
+          : conversation.status,
+        ...(cambiaDeLinea ? { line_id: lineId } : {}),
+      })
+      .eq("id", conversation.id),
+    "entrante: actualizar la conversación"
+  );
+  if (cambio && cambiaDeLinea && conversation.line_id) {
+    await anotar(
+      (supabase.from("ops_change_log" as any) as any).insert({
+        actor: "sistema",
+        action: "cambio_de_linea",
+        target: `conversations:${conversation.id}`,
+        before: { linea: conversation.line_id },
+        after: { linea: lineId },
+      }),
+      `entrante: anotar el cambio de línea del chat ${conversation.id}`
+    );
+  }
+
+  // Si este contacto venía de una campaña y todavía no había respondido, lo
+  // marcamos (se busca por contact_id: un contacto llegado vía Bases puede
+  // tener una fila en campaign_contacts sin campaign_id en el contacto).
+  // También los que estaban "a revisar" (no se sabía si Meta había aceptado
+  // el envío): que la persona responda confirma que el mensaje llegó.
+  await anotar(
+    supabase
+      .from("campaign_contacts")
+      .update({ status: "respondio", responded_at: new Date().toISOString() })
+      .eq("contact_id", contact.id)
+      // «A revisar» solo cuenta si se llegó a llamar al proveedor: quien quedó en conflicto o sin verificar nunca recibió esa campaña.
+      .or("status.in.(enviado,entregado,leido),and(status.eq.revisar,send_started_at.not.is.null)"),
+    "entrante: marcar la respuesta a la campaña"
+  );
+
+  // Marketing: registra la respuesta en el pipeline de prospección. Nunca
+  // debe frenar el guardado del mensaje.
+  if (area === "marketing") {
+    try {
+      await onMarketingInbound({ id: contact.id, source: contact.source });
+    } catch (err) {
+      console.error("[marketing] No se pudo registrar el mensaje entrante en el pipeline:", err);
+    }
   }
 }
 
@@ -232,8 +372,10 @@ async function afterInboundSaved({
   channelType,
   metadata,
   body,
+  recibidoAt,
 }: {
   now?: Date;
+  recibidoAt?: string;
   channelType?: ChannelType;
   metadata?: Record<string, unknown>;
   body?: string;
@@ -245,47 +387,11 @@ async function afterInboundSaved({
   lineId: string | null;
   aiReadable: boolean;
 }): Promise<InboundResult> {
-  // Sale de "nuevo" y también de "esperando_respuesta_prospecto" (estado en el
-  // que queda una conversación recién iniciada por una campaña).
-  // 19/12 (tanda T3): estas dos marcas no deciden si el bot contesta; si fallan quedan en el registro del
-  // servidor y se sigue (lanzar acá dejaría a la persona sin respuesta: el reintento ya da «duplicado»).
-  await anotar(
-    supabase
-      .from("conversations")
-      .update({
-        last_message_at: new Date().toISOString(),
-        status: ["nuevo", "esperando_respuesta_prospecto"].includes(conversation.status)
-          ? "en_conversacion"
-          : conversation.status,
-        ...(lineId && !conversation.line_id ? { line_id: lineId } : {}),
-      })
-      .eq("id", conversation.id),
-    "entrante: actualizar la conversación"
-  );
+  await anotarEntrante({ supabase, area, contact, conversation, insertedId, lineId, metadata });
 
-  // Si este contacto venía de una campaña y todavía no había respondido, lo
-  // marcamos (se busca por contact_id: un contacto llegado vía Bases puede
-  // tener una fila en campaign_contacts sin campaign_id en el contacto).
-  // También los que estaban "a revisar" (no se sabía si Meta había aceptado
-  // el envío): que la persona responda confirma que el mensaje llegó.
-  await anotar(
-    supabase
-      .from("campaign_contacts")
-      .update({ status: "respondio", responded_at: new Date().toISOString() })
-      .eq("contact_id", contact.id)
-      .in("status", ["enviado", "entregado", "leido", "revisar"]),
-    "entrante: marcar la respuesta a la campaña"
-  );
-
-  // Marketing: registra la respuesta en el pipeline de prospección. Nunca
-  // debe frenar el guardado del mensaje.
-  if (area === "marketing") {
-    try {
-      await onMarketingInbound({ id: contact.id, source: contact.source });
-    } catch (err) {
-      console.error("[marketing] No se pudo registrar el mensaje entrante en el pipeline:", err);
-    }
-  }
+  // 26/12: lo que no abre turno del bot (reacción, sticker, no compatible) deja anotado por qué.
+  const sinTurno = aiReadable ? null : motivoSinTurno(body);
+  if (sinTurno && insertedId) await sumarMetadataMensaje(supabase, insertedId, { sin_turno: sinTurno });
 
   const result: InboundResult = {
     status: "guardado",
@@ -395,11 +501,12 @@ async function afterInboundSaved({
   // agente es asesor y no tiene ese dato; lo atiende el equipo de
   // marketing), y se detiene el contacto. No pasa a atención humana.
   // Si ya estaba detenido, la disculpa no se repite: responde el agente con la nota de contacto detenido.
+  const juridico = perfilDeArea(area) === "juridico";
   const pedidoDatos = aiReadable && !block ? pideOrigenOBajaDeDatos(body) : null;
   if (pedidoDatos) {
     await atenderPedidoDeDatos({ contact, conversation, pedido: pedidoDatos });
     // Revisión 15/11: si además amenaza o denuncia («borren mis datos o los denuncio»), se avisa igual.
-    const amenaza = reclamoEnMensaje(body, { captado });
+    const amenaza = reclamoEnMensaje(body, { captado, juridico });
     if (amenaza?.tipo === "amenaza_legal") {
       try {
         await solicitarAtencion({ opportunityId, contactId: contact.id, conversationId: conversation.id, motivo: "amenaza_legal", actor: "sistema", nota: amenaza.senal.que, chatYaPausado: true });
@@ -411,26 +518,17 @@ async function afterInboundSaved({
     return result;
   }
 
-  // Marketing (16/10): «Pide presupuesto» capta, pero la venta sigue con la IA
-  // hasta el cierre. Si hay un presupuesto listo esperando (avisado con la
-  // plantilla o programado para más tarde), se envía ahora que la ventana
-  // está abierta y la IA retoma la venta en esta misma respuesta (21/10).
-  if (area === "marketing") {
-    try {
-      if (await entregarPresupuestoPendiente(conversation.id)) (conversation as any).ai_enabled = true;
-    } catch (err) {
-      console.error("[presupuesto] No se pudo enviar el presupuesto pendiente:", err);
-    }
-    if (captado) {
-      const { data: ml } = await supabase.from("marketing_leads").select("sale_stage").eq("contact_id", contact.id).maybeSingle();
-      if (["presupuesto_pedido", "presupuesto_enviado"].includes((ml as any)?.sale_stage)) captado = false;
-    }
+  // Marketing (16/10): «Pide presupuesto» capta, pero la venta sigue con la IA hasta el cierre.
+  const pidioLlamada = captado;
+  if (area === "marketing" && captado) {
+    const { data: ml } = await supabase.from("marketing_leads").select("sale_stage").eq("contact_id", contact.id).maybeSingle();
+    if (["presupuesto_pedido", "presupuesto_enviado"].includes((ml as any)?.sale_stage)) captado = false;
   }
 
   // 2 bis) Reclamo serio (13/11): una amenaza legal o denuncia contra nosotros, o
   //    la queja de un cliente captado, abre una incidencia del perfil, pasa a una
   //    persona y el bot no contesta. El enojo y el «no me escriban» no entran acá.
-  const reclamo = reclamoEnMensaje(body, { captado });
+  const reclamo = reclamoEnMensaje(body, { captado, juridico });
   // Revisión 15/11: sin oportunidad igual se atiende (solicitarAtencion la busca o la crea por el contacto).
   if (reclamo) {
     // 15/11 (decisión de la responsable): ante una amenaza o denuncia, disculpa
@@ -446,12 +544,33 @@ async function afterInboundSaved({
     return result;
   }
 
+  // Marketing: si hay un presupuesto listo esperando (avisado con la plantilla o programado para más tarde), se envía
+  // ahora que la ventana está abierta y la IA retoma la venta en esta misma respuesta (21/10). 25/12: va después del
+  // pedido de datos y del reclamo, y no sale si está detenida, si escribió enojada o si contestó que no.
+  if (area === "marketing" && !block) {
+    try {
+      const rechazo = descarteDe(body)?.etiqueta ?? (esEnojoConNosotros(body) ? "Está enojada con el contacto" : puedePedirBaja(body) ? "Puede haber pedido que no le escriban" : diceAhoraNo(body) ? "Dijo que por ahora no" : null);
+      if (rechazo) await retenerPresupuestoPorRechazo(contact.id, rechazo);
+      else if (await entregarPresupuestoPendiente(conversation.id)) (conversation as any).ai_enabled = true;
+    } catch (err) {
+      console.error("[presupuesto] No se pudo resolver el presupuesto pendiente:", err);
+    }
+  }
+
+  // 26/12: si un captado pide que no le escriban o que no lo llamen, se frenan los avisos de la llamada. Va antes de leer el
+  // día: a un «no me interesa más» le llegaba el menú «¿qué día te queda mejor?». En Marketing con presupuesto la charla y la
+  // baja las sigue el bot.
+  const desiste = pidioLlamada && aiReadable && typeof body === "string" ? desisteDeLaLlamada(body) : null;
+  const notaDesiste = desiste && opportunityId ? await frenarLlamadaDeCaptado({ contactId: contact.id, opportunityId, baja: desiste === "baja" && captado, now: nowParam ?? new Date() }) : undefined;
+
   // 3) Un captado que vuelve a escribir: su mensaje queda guardado y pasa a
   //    atención humana prioritaria, sin respuesta comercial automática (C12).
   if (captado && opportunityId) {
     // 05/12: si contesta el día del llamado («el martes a la tarde», «3», «no puedo»),
     // se corre la cita y se le confirma; no hace falta una persona para eso.
-    if (aiReadable && typeof body === "string" && body.trim()) {
+    // 25/12: «mañana» de un mensaje que llegó otro día no es mañana: lo coordina una persona.
+    const otroDia = !!recibidoAt && fechaAR(recibidoAt) !== fechaAR(nowParam ?? new Date()) && /\b(hoy|ma[nñ]ana)\b/i.test(body ?? "");
+    if (!desiste && aiReadable && !otroDia && typeof body === "string" && body.trim()) {
       try {
         if (await atenderRespuestaLlamada({ conversationId: conversation.id, body, now: nowParam ?? new Date() })) {
           result.respuesta = { responder: false, motivo: "captado_mensaje_posterior" };
@@ -467,6 +586,7 @@ async function afterInboundSaved({
         conversationId: conversation.id,
         motivo: "mensaje_posterior_captado",
         actor: "sistema",
+        nota: notaDesiste,
       });
     } catch (err) {
       console.error("[oportunidad] No se pudo pedir atención humana para el captado:", err);
@@ -481,6 +601,20 @@ async function afterInboundSaved({
     if (!block) await disculpaYCorte({ contact, conversation, texto: TEXTO_DISCULPA_ENOJO, nota: "Enojo con el contacto: disculpa breve y corte (regla 15/11)." });
     result.respuesta = { responder: false, motivo: "detenido" };
     return result;
+  }
+
+  // 3 ter) 26/12: un «no compatible» que es lo primero que llega después de una campaña queda para una persona.
+  if (sinTurno === "no_compatible" && !block && conversation.ai_enabled && insertedId) {
+    try {
+      const llegoAt = horaDelProveedor(metadata) ?? Date.parse(recibidoAt ?? new Date().toISOString());
+      if (await primeraRespuestaACampana(supabase, { contactId: contact.id, conversationId: conversation.id, messageId: insertedId, llegoAt })) {
+        await solicitarAtencion({ opportunityId, contactId: contact.id, conversationId: conversation.id, motivo: "mensaje_no_compatible", actor: "sistema", nota: "Fue su primera respuesta a la campaña." });
+        result.respuesta = { responder: false, motivo: "no_legible" };
+        return result;
+      }
+    } catch (err) {
+      console.error("[no compatible] No se pudo pasar a atención humana:", err);
+    }
   }
 
   // 4) Respuesta automática según el origen «respuesta a un entrante»: 24 h
@@ -604,6 +738,37 @@ async function disculpaYCorte({ contact, conversation, texto, nota }: { contact:
   } catch (err) {
     console.error("[enojo] No se pudo registrar la detención:", err);
   }
+}
+
+/**
+ * Un captado que ya no quiere la llamada (26/12): registra la baja si la pidió, frena los avisos y devuelve la nota para
+ * quien lo atiende. Nunca lanza: lo que no se pudo hacer queda dicho en la nota, y la nota también en la historia de la
+ * ficha, porque si ya esperaba a una persona el pedido de atención no se vuelve a anotar.
+ */
+async function frenarLlamadaDeCaptado({ contactId, opportunityId, baja, now }: { contactId: string; opportunityId: string; baja: boolean; now: Date }): Promise<string> {
+  const falta: string[] = [];
+  if (baja) {
+    try {
+      await registrarDetencion({ contactId, motivo: "no_contacto", actor: "ia", nota: "Ya captado, pidió que no le escriban más.", motivoAtencion: "no_quiere_mensajes" });
+    } catch (err) {
+      console.error("[llamada] No se pudo registrar la baja del captado:", err);
+      falta.push("registrar la baja");
+    }
+  }
+  try {
+    await frenarAvisosDeLlamada(contactId, baja ? "Pidió que no le escriban más" : "Dijo que no quiere la llamada: lo confirma una persona", now);
+  } catch (err) {
+    console.error("[llamada] No se pudieron frenar los avisos:", err);
+    falta.push("frenar los avisos de la llamada");
+  }
+  const dijo = baja ? "Pidió que no le escriban más" : "Dijo que no quiere la llamada";
+  const nota = falta.length
+    ? `${dijo}. NO se pudo ${falta.join(" ni ")}: hacelo a mano.`
+    : baja
+      ? `${dijo}: quedó dado de baja y se frenaron los avisos de la llamada.`
+      : `${dijo}: se frenaron los avisos. Confirmá si se cancela.`;
+  await logOpportunityEvent({ opportunityId, actor: "sistema", dimension: "cita", to: "avisos_frenados", reason: nota }).catch((err) => console.error("[llamada] No se pudo anotar en la ficha:", err));
+  return nota;
 }
 
 /**

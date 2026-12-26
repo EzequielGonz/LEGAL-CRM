@@ -34,7 +34,7 @@ test("formularios: es la misma regla que usan las campañas (no una copia)", () 
 test("formularios: sin calendario no sale nada y el tope por persona va antes de reservar el envío", () => {
   const codigo = readFileSync(join(process.cwd(), "src/lib/landing-seguimiento.ts"), "utf8");
   assert.match(codigo, /if \(calendario\.error\) return \{ enviados: 0/);
-  const tope = codigo.indexOf("await frenaPorTope(c.id, s)");
+  const tope = codigo.indexOf("await automaticosSinRespuesta(c.id, s)");
   const reserva = codigo.indexOf("insertMessageRow(");
   const envio = codigo.indexOf("await sendWhatsAppTemplate(");
   assert.ok(tope > 0 && tope < reserva && reserva < envio, "el tope se mira antes de anotar y de llamar a Meta");

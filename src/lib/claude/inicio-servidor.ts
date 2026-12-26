@@ -28,7 +28,7 @@ export interface InicioClaude {
 
 export async function leerInicioClaude(): Promise<InicioClaude> {
   const [bitacora, claude, gemini, oficina] = await Promise.all([
-    conTope(leerBitacora(40), { disponible: false, entradas: [], aviso: "La bitácora tardó demasiado en responder." }),
+    conTope(leerBitacora(40, null, null, true), { disponible: false, entradas: [], aviso: "La bitácora tardó demasiado en responder." }),
     conTope(resumenPresupuestoClaude(), null),
     conTope(resumenPresupuesto(), null),
     conTope(leerUsoOficina(), null),

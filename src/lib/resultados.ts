@@ -132,6 +132,11 @@ function filasRpc<T>({ data, error }: { data: unknown; error: unknown }): T[] {
   return data as T[];
 }
 
+/** ¿Los orígenes salieron de una parte de las personas? Se compara con el total: la base corta antes que el tope pedido (25/12). Pura. */
+export function sonParciales(total: number | null | undefined, leidos: number, tope: number): boolean {
+  return typeof total === "number" ? total > leidos : leidos >= Math.min(tope, 1000);
+}
+
 type PersonaContactada = { contact_id: string; campana: string; estado: string; sent_at: string | null; nombre: string | null; telefono: string | null };
 type UltimaRespuesta = { conversation_id: string; created_at: string; body: string | null };
 
@@ -142,6 +147,12 @@ async function nombresDe(s: Db, tabla: "campaigns" | "imported_bases", ids: stri
   if (!unicos.length) return new Map();
   const data = filasDeResultados(await s.from(tabla).select("id, name").in("id", unicos));
   return new Map(((data ?? []) as any[]).map((x) => [x.id as string, x.name as string]));
+}
+
+/** 26/12: si la lista no se pudo leer se lanza (la pantalla lo dice); antes salía «0 personas». Pasarse de página no es una falla. */
+function sinFalla<R extends { error?: { code?: string } | null }>(r: R): R {
+  if (r.error && r.error.code !== "PGRST103") throw r.error;
+  return r;
 }
 
 export async function leerResultados(d: { rubroId: string; areas: string[]; ver: ClaveResultado; periodo: ClavePeriodoResultado; pagina: number; q?: string }): Promise<Resultados> {
@@ -159,10 +170,11 @@ export async function leerResultados(d: { rubroId: string; areas: string[]; ver:
       if (hasta) x = x.lt(columna, hasta.toISOString());
       return x;
     };
-    const [{ data: opps, count }, { data: paraOrigen }] = await Promise.all([
+    const [principal, { data: paraOrigen }] = await Promise.all([
       filtro((s.from("opportunities") as any).select(COLUMNAS_OPP, { count: "exact" })).order(columna, { ascending: false, nullsFirst: false }).range(de, a),
       filtro((s.from("opportunities") as any).select("campaign_id, imported_base_id, origin_source, first_source, first_source_detail")).limit(TOPE_ORIGENES),
     ]);
+    const { data: opps, count } = sinFalla(principal);
     const lista = (opps ?? []) as any[];
     const todos = (paraOrigen ?? []) as any[];
     const [campanas, bases, { data: contactos }, { data: eventos }] = await Promise.all([
@@ -208,17 +220,18 @@ export async function leerResultados(d: { rubroId: string; areas: string[]; ver:
         detalle,
       };
     });
-    return { filas, total: count ?? filas.length, origenes: agruparOrigenes(todos.map(origenDe)), origenesParciales: todos.length >= TOPE_ORIGENES };
+    return { filas, total: count ?? filas.length, origenes: agruparOrigenes(todos.map(origenDe)), origenesParciales: sonParciales(count, todos.length, TOPE_ORIGENES) };
   }
 
   if (d.ver === "conversaron" || d.ver === "oportunidades" || d.ver === "ventas") {
     // Las tres etapas nuevas salen de la misma función de la base que da la cifra del embudo.
     const etapa: EtapaEmbudo = d.ver === "oportunidades" ? "oportunidad" : d.ver;
     const args = argumentosDeEtapa(etapa, d.rubroId, d.areas, desde, hasta);
-    const [{ data: pag, count }, { data: paraOrigen }] = await Promise.all([
+    const [principal, { data: paraOrigen }] = await Promise.all([
       (s as any).rpc("embudo_etapa", args, { count: "exact" }).order("at", { ascending: false }).range(de, a),
       (s as any).rpc("embudo_etapa", args).order("at", { ascending: false }).limit(600),
     ]);
+    const { data: pag, count } = sinFalla(principal);
     const lista = (pag ?? []) as { conversation_id: string | null; opportunity_id: string | null; at: string | null }[];
     const todos = (paraOrigen ?? []) as typeof lista;
     const idsConv = Array.from(new Set(todos.map((x) => x.conversation_id).filter(Boolean))) as string[];
@@ -258,7 +271,7 @@ export async function leerResultados(d: { rubroId: string; areas: string[]; ver:
         detalle,
       };
     });
-    return { filas, total: count ?? filas.length, origenes: agruparOrigenes(todos.map((x) => origenDe(oppDe(x)))), origenesParciales: todos.length >= 600 };
+    return { filas, total: count ?? filas.length, origenes: agruparOrigenes(todos.map((x) => origenDe(oppDe(x)))), origenesParciales: sonParciales(count, todos.length, 600) };
   }
 
   if (d.ver === "contactados") {
@@ -267,7 +280,7 @@ export async function leerResultados(d: { rubroId: string; areas: string[]; ver:
       s.rpc("resultados_contactados", args, { count: "exact" })
         .order("sent_at", { ascending: false, nullsFirst: false }).order("contact_id").range(de, a),
       // 24/12: se piden también las columnas del orden; sin ellas PostgREST 13 rechaza la consulta (42703).
-      s.rpc("resultados_envios", args).select("campana, sent_at, id")
+      s.rpc("resultados_envios", args, { count: "exact" }).select("campana, sent_at, id")
         .order("sent_at", { ascending: false, nullsFirst: false }).order("id").limit(TOPE_CONTACTADOS),
     ]);
     const ESTADO: Record<string, string> = { enviado: "Enviado", entregado: "Entregado", leido: "Leído", respondio: "Respondió" };
@@ -287,7 +300,7 @@ export async function leerResultados(d: { rubroId: string; areas: string[]; ver:
       estado: ESTADO[x.estado] ?? x.estado,
       detalle: null,
     }));
-    return { filas, total: envios.count ?? filas.length, origenes: agruparOrigenes(todos.map((x) => origenEnPalabras({ campana: x.campana }))), origenesParciales: todos.length >= TOPE_CONTACTADOS };
+    return { filas, total: envios.count ?? filas.length, origenes: agruparOrigenes(todos.map((x) => origenEnPalabras({ campana: x.campana }))), origenesParciales: sonParciales(origen.count, todos.length, TOPE_CONTACTADOS) };
   }
 
   // Respondieron: una fila por persona (conversación), con su último mensaje del período.
@@ -331,7 +344,7 @@ export async function leerResultados(d: { rubroId: string; areas: string[]; ver:
     filas,
     total: detalle.count ?? muestra.count ?? mensajes.length,
     origenes: agruparOrigenes(idsOrigen.map((id) => origenDe(oppDe.get(id)))),
-    origenesParciales: (muestra.count ?? idsOrigen.length) > idsOrigen.length,
+    origenesParciales: sonParciales(muestra.count, idsOrigen.length, 600),
   };
 }
 

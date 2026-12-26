@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { basesUtilizables, COLUMNAS_PARA_CAMPANA } from "@/lib/bases/utilizable";
 import { NewCampaignForm } from "@/components/campanas/new-campaign-form";
 import { DeleteCampaignButton } from "@/components/campanas/delete-campaign-button";
 import { ArchivedToggle } from "@/components/ui/archived-toggle";
@@ -8,7 +9,11 @@ import { ResumenSeccion } from "@/components/nivel/resumen-seccion";
 import { unstable_cache } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCampaignFunnelCounts } from "@/lib/campaigns";
-import { getCampaignMetrics } from "@/lib/campaign-metrics";
+import { campanaTerminada, getCampaignMetrics } from "@/lib/campaign-metrics";
+import { conTope } from "@/lib/cifras/memoria";
+import { textoDeAntes } from "@/lib/cifras/edad";
+import { agendadosPorCampana } from "@/lib/campanas/agendados";
+import { turnoDeCifras } from "@/lib/cifras/turnos";
 import { CAMPAIGN_STATUS_LABEL } from "@/lib/campaign-status";
 import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { opcionesWasender } from "@/lib/wasender/campanas";
@@ -58,6 +63,10 @@ const QUE_HACE: Record<string, string> = {
 const embudoEnMemoria = unstable_cache((campaignId: string) => getCampaignFunnelCounts(createAdminClient(), campaignId), ["campaign-funnel"], { revalidate: 20 });
 
 
+/** 26/12: lo que esperan las cifras de la lista, y el respaldo de la campaña cuyo cálculo no llegó. */
+const TOPE_CIFRAS_MS = 4_000;
+const TOPE_RESPALDO_MS = 1_500;
+
 const ESTADO_PASTILLA: Record<string, EstadoPastilla> = { en_curso: "ok", pausada: "atencion", borrador: "info", finalizada: "neutro" };
 
 /** Un porcentaje entero (0 a 100) de n sobre d; sin base, 0. */
@@ -77,6 +86,7 @@ export function TarjetaCampana({ c, f, m, basePath, rubro, texto, volver }: { c:
   const responden = m?.personas_responden ?? f?.respondieron ?? 0;
   // 25/12: si fallaron las dos lecturas, se dice. «0 de 0» parecía una campaña que no mandó nada.
   const sinLeer = !m && !f;
+  const deAntes = textoDeAntes(m);
   const preparando = c.status === "borrador";
   return (
     <Tarjeta como="li">
@@ -126,6 +136,7 @@ export function TarjetaCampana({ c, f, m, basePath, rubro, texto, volver }: { c:
         </dl>
       </div>
       )}
+      {deAntes ? <p className="cc-camp__linea">{deAntes}: la base está tardando en dar las de ahora.</p> : null}
       <p className={`cc-camp__linea${c.status === "pausada" && c.pause_reason ? " cc-camp__linea--aviso" : ""}`}>
         {texto}
         {m?.fallidos ? (
@@ -198,26 +209,33 @@ export async function CampanasListView({
       .eq("use_for_campaigns", true)
       .order("created_at"),
     // 24/10: al preparar la campaña se elige una base ya cargada y el rol del bot.
-    supabase.from("imported_bases").select("id, name, file_name, total_rows, created_rows, created_at").in("area", areas).is("archived_at", null).order("created_at", { ascending: false }).limit(60),
+    // 25/12 (B1): una base a medias o que se está importando no se ofrece.
+    supabase.from("imported_bases").select(COLUMNAS_PARA_CAMPANA).in("area", areas).is("archived_at", null).order("created_at", { ascending: false }).limit(60)
+      .then(async (r) => ({ data: await basesUtilizables(supabase, (r.data ?? []) as any[]) })),
     supabase.from("agent_roles" as any).select("id, nombre").eq("rubro_id", rubroId).is("archived_at", null).order("updated_at", { ascending: false }),
   ]);
   // 10/11: líneas y plantillas de Wasender (tablas sin permisos públicos: se leen en el servidor).
-  // 18/11 (velocidad): Wasender, embudo y cifras se piden a la vez, y el embudo se guarda 20 s por campaña
-  // (antes eran unas 7 consultas por campaña en cada carga, una tanda después de la otra).
   // 24/10: las cifras de envío salen del mismo cálculo que el detalle y el Inicio.
-  const [wasender, listaEmbudos, listaMetricas] = await Promise.all([
+  // 26/12 (velocidad): de cada campaña se pide ese cálculo y, para toda la lista, una sola consulta de agendados. Los
+  // nueve conteos del embudo quedan solo para la campaña cuyo cálculo falló.
+  // Con la base ocupada la pantalla no la espera: cada cifra que no llega a tiempo sale «sin dato».
+  const ids = (campaigns ?? []).map((c: any) => c.id as string);
+  const [wasender, agendados, listaMetricas] = await Promise.all([
     opcionesWasender(rubroId).catch(() => null),
-    Promise.all((campaigns ?? []).map(async (c: any) => [c.id, await embudoEnMemoria(c.id).catch(() => null)] as const)),
-    Promise.all((campaigns ?? []).map(async (c: any) => [c.id, await getCampaignMetrics(c.id).catch(() => null)] as const)),
+    conTope(agendadosPorCampana(createAdminClient(), ids), TOPE_CIFRAS_MS, null),
+    Promise.all((campaigns ?? []).map(async (c: any) => [c.id as string, await conTope(getCampaignMetrics(c.id, { terminada: campanaTerminada(c) }), TOPE_CIFRAS_MS, null)] as const)),
   ]);
-  const funnels = new Map(listaEmbudos);
   const metricas = new Map(listaMetricas);
+  const funnels = new Map(
+    await Promise.all(ids.map(async (id) => [id, metricas.get(id) ? (agendados ? { agendados: agendados.get(id) ?? 0 } : null) : await conTope(turnoDeCifras(() => embudoEnMemoria(id)), TOPE_RESPALDO_MS, null)] as const))
+  );
   const cuenta = (estado: string) => (campaigns ?? []).filter((c: any) => c.status === estado).length;
   const enCurso = cuenta("en_curso");
   const rubroPerfil = perfilDe(basePath);
   if (!rubroPerfil) notFound();
   // La campaña que se muestra en el anillo grande: la que está enviando; si no, la última con envíos.
   const principal: any = (campaigns ?? []).find((c: any) => c.status === "en_curso") ?? (campaigns ?? []).find((c: any) => (metricas.get(c.id)?.enviados ?? 0) > 0) ?? null;
+  const sinCifras = ids.some((id) => !metricas.get(id));
   const mp = principal ? metricas.get(principal.id) : null;
   const tasaPrincipal = mp ? porcentajeEntero(mp.personas_responden, mp.enviados) : 0;
 
@@ -247,7 +265,7 @@ export async function CampanasListView({
           <BentoCelda columnas={12} columnasMedio={6}>
             <Tarjeta relieve rubro={rubroPerfil} aparecer={0}>
               <div className="cc-ring">
-                {principal && !mp ? null : (
+                {(principal && !mp) || (!principal && sinCifras) ? null : (
                   <Anillo animar={false} valor={tasaPrincipal} rubro={rubroPerfil} tamano="grande" sufijo="%" nombre="Respuesta de la campaña" unidad="de las personas con envío respondieron" />
                 )}
                 <div className="cc-ring__texto">
@@ -265,7 +283,9 @@ export async function CampanasListView({
                       ? "No se pudieron leer sus cifras. Recargá en un momento."
                       : mp
                         ? `${mp.personas_responden.toLocaleString("es-AR")} de ${mp.enviados.toLocaleString("es-AR")} personas con envío respondieron.`
-                        : "Todavía no hay envíos para medir."}
+                        : sinCifras
+                          ? "No se pudieron leer todas las cifras. Recargá en un momento."
+                          : "Todavía no hay envíos para medir."}
                   </p>
                   {/* 12/12 (orden 16): cada pastilla lleva a su campaña (si es una) o a la lista de abajo. */}
                   <span style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
@@ -294,7 +314,7 @@ export async function CampanasListView({
       ) : null}
 
       {/* 12/12: con campañas, este resumen repetía lo de la tarjeta de arriba («1 enviando ahora», preparadas, pausadas). Queda solo sin campañas. */}
-      {!verArchivadas && (campaigns ?? []).length === 0 ? (
+      {!verArchivadas && !error && (campaigns ?? []).length === 0 ? (
         <ResumenSeccion
           id="camp"
           estado={

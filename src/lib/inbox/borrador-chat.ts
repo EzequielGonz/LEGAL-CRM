@@ -1,11 +1,22 @@
+import type { Intento } from "@/lib/chat/envio-unico";
+
 /**
  * Borrador del chat (24/12, NAV-8): lo escrito sin enviar se guarda en esta pestaña del navegador, por conversación,
- * para que siga ahí al salir y volver o al recargar. No participa del envío. Si el navegador no deja guardar, no pasa nada.
+ * para que siga ahí al salir y volver o al recargar. Lleva la clave del
+ * último intento de envío (25/12): al recargar, reintentar lo mismo no lo manda dos veces. Si el navegador no deja guardar, no pasa nada.
  */
 export interface BorradorChat {
   texto: string;
   /** Texto que se mandó sin saber si salió, mientras lo escrito siga siendo ese: hay que avisar para no mandarlo dos veces. */
   dudoso: string | null;
+  /** El último intento que no terminó bien, para repetirlo con la misma clave. */
+  intento?: Intento;
+}
+
+function leerIntento(v: unknown): { intento?: Intento } {
+  const { clave, firma, enDuda, despuesDe } = (v ?? {}) as Partial<Intento>;
+  if (typeof clave !== "string" || typeof firma !== "string") return {};
+  return { intento: { clave, firma, ...(enDuda === true ? { enDuda } : {}), ...(typeof despuesDe === "string" ? { despuesDe } : {}) } };
 }
 
 /** ¿Lo escrito sigue siendo el texto mandado (o un retoque)? Sí, si conserva más de la mitad entre el comienzo y el final. */
@@ -27,7 +38,9 @@ const clave = (conversacionId: string) => `crm:chat:borrador:${conversacionId}`;
 export function leerBorrador(conversacionId: string): BorradorChat | null {
   try {
     const b = JSON.parse(sessionStorage.getItem(clave(conversacionId)) ?? "null");
-    return typeof b?.texto === "string" && b.texto.trim() ? { texto: b.texto, dudoso: typeof b.dudoso === "string" ? b.dudoso : null } : null;
+    if (typeof b?.texto !== "string") return null;
+    const conIntento = leerIntento(b.intento);
+    return b.texto.trim() || conIntento.intento ? { texto: b.texto, dudoso: typeof b.dudoso === "string" ? b.dudoso : null, ...conIntento } : null;
   } catch {
     return null;
   }
@@ -41,11 +54,14 @@ export function borrarBorrador(conversacionId: string): void {
   }
 }
 
-/** Guarda lo escrito, con la duda solo si sigue siendo el texto mandado; con el cuadro vacío, borra. */
-export function guardarBorrador(conversacionId: string, texto: string, mandado: string | null): void {
-  if (!texto.trim()) return borrarBorrador(conversacionId);
+/**
+ * Guarda lo escrito, con la duda solo si sigue siendo el texto mandado; con el cuadro vacío, borra. Un intento sin
+ * confirmar se conserva igual: pudo ser solo un adjunto, o se puede volver a escribir lo mismo.
+ */
+export function guardarBorrador(conversacionId: string, texto: string, mandado: string | null, intento: Intento | null = null): void {
+  if (!texto.trim() && !intento) return borrarBorrador(conversacionId);
   try {
-    sessionStorage.setItem(clave(conversacionId), JSON.stringify({ texto, dudoso: sigueEnDuda(mandado, texto) ? mandado : null } satisfies BorradorChat));
+    sessionStorage.setItem(clave(conversacionId), JSON.stringify({ texto, dudoso: sigueEnDuda(mandado, texto) ? mandado : null, ...(intento ? { intento } : {}) } satisfies BorradorChat));
   } catch {
     /* sin almacenamiento */
   }

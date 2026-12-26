@@ -3,6 +3,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { AUTO_CAMPAIGN_NAME } from "@/lib/marketing/outreach";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 /**
  * Prende / apaga la prospección automática de Marketing: una campaña
@@ -14,6 +16,8 @@ import { respuestaErrorInterno } from "@/lib/error-publico";
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const rechazo = rechazoDeOtroPerfil(request, { perfil: "marketing" });
+  if (rechazo) return rechazo;
   const body = await request.json().catch(() => null);
   if (!body) return NextResponse.json({ error: "Body inválido" }, { status: 400 });
 
@@ -46,6 +50,9 @@ export async function POST(request: Request) {
   if (action !== "activar") {
     return NextResponse.json({ error: "Acción inválida" }, { status: 400 });
   }
+
+  const freno = respuestaDiferidoFrenado("activar la prospección automática");
+  if (freno) return freno;
 
   const template = (message_template_name ?? existing?.message_template_name ?? "").trim();
   if (!template) {

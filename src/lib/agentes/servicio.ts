@@ -5,10 +5,10 @@
  */
 
 import { createAdminClient } from "@/lib/supabase/admin";
-import { exigir } from "@/lib/base/resultado";
+import { anotar, exigir } from "@/lib/base/resultado";
 import { validarCambioAgente, type AgenteBiblioteca } from "@/lib/agentes/biblioteca";
 import { CASOS, type CasoControl } from "@/lib/agentes/casos";
-import { evaluarSimulacion } from "@/lib/agentes/evaluacion";
+import { evaluacionRealFallida, evaluarSimulacion, motivoParaNoPublicar, resumirEvaluacion, type UltimaEvaluacion } from "@/lib/agentes/evaluacion";
 import { generadorSimulado, generadorVertex, informeModeloActivo, type Generador, type Proveedor } from "@/lib/agentes/modelo";
 import { TODOS_LOS_MODULOS } from "@/lib/agentes/modulos";
 import { simularConversacion, type ResultadoSimulacion } from "@/lib/agentes/simulador";
@@ -145,21 +145,81 @@ export async function asignacionActiva(area: Area) {
   return data ?? null;
 }
 
+/**
+ * 25/12: constancia de que una versión exacta estuvo publicada (bitácora, solo admite agregar). `version_aprobada`
+ * sola no alcanza: antes, pausar la escribía aunque la versión nunca se hubiera publicado.
+ */
+const ACCION_PUBLICADA = "publicar_version_bot";
+const objetivoPublicada = (clave: string, version: number) => `agent_library:${clave}@${version}`;
+
+async function anotarPublicada(clave: string, version: number, actor: string) {
+  await anotar(
+    createAdminClient().from("ops_change_log").insert({ actor, action: ACCION_PUBLICADA, target: objetivoPublicada(clave, version), before: null, after: { clave, version }, note: "Versión del bot publicada" } as any),
+    "bitácora: versión publicada"
+  );
+}
+
+async function yaEstuvoPublicada(clave: string, version: number): Promise<boolean> {
+  const filas = exigir(
+    await createAdminClient().from("ops_change_log").select("id").eq("action", ACCION_PUBLICADA).eq("target", objetivoPublicada(clave, version)).limit(1),
+    "leer si la versión ya estuvo publicada"
+  );
+  return !!filas?.length;
+}
+
 export async function publicarVersion(input: { clave: string; version: number; publicacion: "publicado" | "pausado" | "ajustado" | "preparado"; actor?: string }) {
   const s = createAdminClient();
-  const { data: ag } = await s.from("agent_library").select("clave, version, ultima_evaluacion").eq("clave", input.clave).maybeSingle();
+  const actor = input.actor ?? "operador";
+  const ag = exigir(await s.from("agent_library").select("clave, version, rubro_id, publicacion, version_aprobada, ultima_evaluacion").eq("clave", input.clave).maybeSingle(), "leer el agente para publicar");
   if (!ag) throw new AgentesError("Agente no encontrado.", 404);
+  const publicadaHoy = ag.publicacion === "publicado" && ag.version_aprobada === ag.version;
   if (input.publicacion === "publicado") {
-    const ev = ag.ultima_evaluacion as any;
-    if (!ev || (ev.fallos_criticos ?? 1) > 0 || (ev.comercial_min ?? 0) < 14) {
-      throw new AgentesError("Para publicar hace falta una evaluación sin fallos críticos y comercial ≥ 14 en todos los roles.", 409);
-    }
+    const motivo = motivoParaNoPublicar(ag.ultima_evaluacion as UltimaEvaluacion | null, { version: input.version, versionActual: ag.version, casosDelPerfil: casosDeControl(SLUG_POR_ID[ag.rubro_id ?? ""]).length });
+    // 25/12: volver a publicar esa misma versión no pide evaluarla de nuevo, salvo que ya se la haya evaluado y no pasara.
+    if (motivo && !(input.version === ag.version && !evaluacionRealFallida(ag.ultima_evaluacion as UltimaEvaluacion | null, ag.version) && (publicadaHoy || (await yaEstuvoPublicada(ag.clave, ag.version))))) throw new AgentesError(motivo, 409);
+  } else if (publicadaHoy) {
+    // Lo publicado antes de que existiera la constancia la deja acá, antes de salir de «publicado». No frena la pausa.
+    await anotarPublicada(ag.clave, ag.version, actor);
   }
-  const { error } = await s
+  let cambio = s
     .from("agent_library")
-    .update({ publicacion: input.publicacion, version_aprobada: input.publicacion === "publicado" ? input.version : ag.version, updated_at: new Date().toISOString(), updated_by: input.actor ?? "operador" })
+    .update({ publicacion: input.publicacion, ...(input.publicacion === "publicado" ? { version_aprobada: input.version } : {}), updated_at: new Date().toISOString(), updated_by: actor })
     .eq("clave", input.clave);
+  // Se publica exactamente lo que se evaluó: si alguien lo editó recién, no.
+  if (input.publicacion === "publicado") cambio = cambio.eq("version", input.version);
+  const { data: guardado, error } = await cambio.select("clave");
   if (error) throw new AgentesError(error.message, 500);
+  if (!guardado?.length) throw new AgentesError("Otra persona cambió este bot recién. Recargá y volvé a intentar.", 409);
+  if (input.publicacion === "publicado") await anotarPublicada(input.clave, input.version, actor);
+}
+
+/** Casos de control de un perfil (o todos). */
+export function casosDeControl(rubro?: RubroSlug): CasoControl[] {
+  return CASOS.filter((c) => !rubro || c.rubro === rubro);
+}
+
+/**
+ * Instrucciones y límites de la versión ASIGNADA (25/12). La biblioteca guarda la versión actual; si después de asignar
+ * se editó, la asignada sale de su foto. Sin foto devuelve null: responde la configuración de base, nunca una sin aprobar.
+ */
+export async function contenidoAsignado(
+  asignada: { agente_clave: string; version: number },
+  actual: { version: number; instrucciones: string | null; limites: unknown } | null
+): Promise<{ instrucciones: string; limites: string[] } | null> {
+  if (!actual) return null;
+  let de: { instrucciones?: unknown; limites?: unknown } = actual;
+  if (actual.version !== asignada.version) {
+    const foto = exigir(
+      await createAdminClient().from("agent_library_versions").select("snapshot").eq("clave", asignada.agente_clave).eq("version", asignada.version).maybeSingle(),
+      "leer la versión asignada del agente"
+    );
+    if (!foto?.snapshot) {
+      console.error(`[agente] La versión ${asignada.version} de «${asignada.agente_clave}» no tiene foto guardada: responde la configuración de base.`);
+      return null;
+    }
+    de = foto.snapshot as typeof de;
+  }
+  return { instrucciones: String(de.instrucciones ?? ""), limites: Array.isArray(de.limites) ? (de.limites as string[]) : [] };
 }
 
 
@@ -289,33 +349,31 @@ export async function correrSimulacion(input: {
 
 /** Corre un conjunto de casos (todos o por familia) y resume por rol. Con proveedor simulado no cuesta nada. */
 export async function correrEvaluacion(input: { clave: string; /** 05/12: solo los casos de ese perfil (cada rubro se evalúa con lo suyo). */ soloRubro?: RubroSlug; variante?: "A" | "B" | "C" | "D"; proveedor?: Proveedor; identificador?: string | null; soloReservados?: boolean; guionPorCaso?: Record<string, Record<number, any>>; actor?: string }) {
-  const casos = CASOS.filter((c) => (!input.soloReservados || c.reservado) && (!input.soloRubro || c.rubro === input.soloRubro));
+  const casos = casosDeControl(input.soloRubro).filter((c) => !input.soloReservados || c.reservado);
   if (!casos.length) throw new AgentesError("No hay casos de control para este perfil.", 409);
-  const porRol: Record<string, { comercial: number; naturalidad: number; casos: number; fallos: number }> = {};
+  const rubroDe = new Map(casos.map((c) => [c.id, c.rubro]));
+  const s = createAdminClient();
+  const ag = exigir(await s.from("agent_library").select("version").eq("clave", input.clave).maybeSingle(), "leer la versión a evaluar");
+  if (!ag) throw new AgentesError("Agente no encontrado.", 404);
   const detalle: { caso: string; comercial: number; naturalidad: number; fallos: string[]; controles: Record<string, boolean> }[] = [];
   for (const c of casos) {
     const { soloRubro: _soloRubro, ...resto } = input;
     const r = await correrSimulacion({ ...resto, casoId: c.id, guion: input.guionPorCaso?.[c.id] });
     const ev = r.evaluacion!;
-    const rol = c.rubro;
-    const acc = (porRol[rol] ??= { comercial: 0, naturalidad: 0, casos: 0, fallos: 0 });
-    acc.comercial += ev.comercial;
-    acc.naturalidad += ev.naturalidad;
-    acc.casos += 1;
-    acc.fallos += ev.fallos_criticos.length;
     detalle.push({ caso: c.id, comercial: ev.comercial, naturalidad: ev.naturalidad, fallos: ev.fallos_criticos, controles: ev.controles });
   }
-  for (const v of Object.values(porRol)) {
-    v.comercial = Math.round(v.comercial / Math.max(1, v.casos));
-    v.naturalidad = Math.round(v.naturalidad / Math.max(1, v.casos));
-  }
-  const fallosCriticos = detalle.reduce((a, d) => a + d.fallos.length, 0);
-  const comercialMin = Math.min(...Object.values(porRol).map((v) => v.comercial), 16);
-  await createAdminClient()
+  const { porRol, fallosCriticos, comercialMin } = resumirEvaluacion(detalle.map((d) => ({ rol: rubroDe.get(d.caso)!, comercial: d.comercial, naturalidad: d.naturalidad, fallos: d.fallos.length })));
+  const proveedor = input.proveedor ?? "simulado";
+  // Vale para la versión que se evaluó: si el bot cambió en el medio, el resultado mezcla dos versiones y no se anota.
+  const { data: guardada, error } = await s
     .from("agent_library")
-    .update({ ultima_evaluacion: { fecha: new Date().toISOString(), variante: input.variante ?? "B", proveedor: input.proveedor ?? "simulado", porRol, fallos_criticos: fallosCriticos, comercial_min: comercialMin, casos: detalle.length } })
-    .eq("clave", input.clave);
-  return { porRol, fallosCriticos, comercialMin, detalle };
+    .update({ ultima_evaluacion: { fecha: new Date().toISOString(), version: ag.version, variante: input.variante ?? "B", proveedor, porRol, fallos_criticos: fallosCriticos, comercial_min: comercialMin, casos: detalle.length } })
+    .eq("clave", input.clave)
+    .eq("version", ag.version)
+    .select("clave");
+  if (error) throw new AgentesError(`No se pudo guardar la evaluación: ${error.message}`, 500);
+  if (!guardada?.length) throw new AgentesError("El bot cambió mientras se evaluaba: el resultado no se guardó. Corré la evaluación de nuevo.", 409);
+  return { proveedor, porRol, fallosCriticos, comercialMin, detalle };
 }
 
 // ---------------------------------------------------------------------

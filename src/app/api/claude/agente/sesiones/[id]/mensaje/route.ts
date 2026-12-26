@@ -3,6 +3,7 @@ import { actualizarSesionAgente, leerSesionAgente } from "@/lib/claude/agente/se
 import { enviarMensaje } from "@/lib/claude/agente/sesion";
 import { preferenciaValida, validarMensaje } from "@/lib/claude/agente/reglas";
 import { json, respuestaDeError, UUID } from "@/lib/claude/agente/respuestas";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +11,8 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("usar el agente");
+  if (freno) return freno;
   const { id } = await props.params;
   if (!UUID.test(id)) return json({ error: "Sesión no válida." }, 400);
   const body = await request.json().catch(() => ({}));

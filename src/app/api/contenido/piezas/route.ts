@@ -3,19 +3,22 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { rubroIdDe } from "@/lib/indicadores";
 import { generarPieza, planCalendario, type BriefMarca } from "@/lib/contenido/brief";
 import { CANALES, type Canal } from "@/lib/contenido/politica";
-import { crearPieza, politica } from "@/lib/contenido/cola";
+import { politica } from "@/lib/contenido/cola";
+import { programarPieza } from "@/lib/redes/programar";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const SLUG = Object.fromEntries(Object.entries(RUBRO_IDS).map(([k, v]) => [v, k])) as Record<string, RubroSlug>;
 
 /**
  * Generación de piezas desde el brief. POST { perfil, canales?, semanas?, porSemana?, soloVista? }.
  * Con soloVista devuelve las piezas (texto + SVG) sin guardar. Sin soloVista
- * las encola: cada una queda «lista», «programada» o «retenida» según la
- * política del canal (apagada → retenida). Nunca publica desde acá.
+ * las guarda y, si la política del canal lo permite, las programa en Metricool
+ * para su fecha; si no, cada una queda «lista» o «retenida» con su motivo.
  * GET ?perfil= → piezas de la cola con estado y motivo.
  */
 export async function GET(request: Request) {
@@ -35,6 +38,8 @@ export async function POST(request: Request) {
   if (!rubroId) return NextResponse.json({ error: "Perfil no válido." }, { status: 400 });
   const canales = (Array.isArray(body?.canales) ? body.canales : ["instagram", "facebook"]).filter((c: unknown): c is Canal => CANALES.includes(c as Canal) && c !== "landing");
   if (!canales.length) return NextResponse.json({ error: "Elegí al menos un canal (instagram o facebook)." }, { status: 400 });
+  const freno = body?.soloVista !== true ? respuestaDiferidoFrenado("programar publicaciones") : null;
+  if (freno) return freno;
   const semanas = Math.min(4, Math.max(1, Number(body?.semanas) || 1));
   const porSemana = Math.min(3, Math.max(1, Number(body?.porSemana) || 2));
   const { data: b } = await createAdminClient().from("brand_briefs").select("*").eq("rubro_id", rubroId).maybeSingle();
@@ -56,7 +61,14 @@ export async function POST(request: Request) {
   desde.setUTCDate(desde.getUTCDate() + 1);
   const plan = planCalendario({ desde, semanas, canales, porSemana });
   const piezas = [];
+  const inicio = Date.now();
+  let faltan = 0;
   for (const slot of plan) {
+    // Cada una espera a Metricool. Lo que no entra en esta vuelta se pide de nuevo: lo ya guardado no se repite.
+    if (body?.soloVista !== true && Date.now() - inicio > 40_000) {
+      faltan++;
+      continue;
+    }
     const pol = await politica(rubroId, slot.canal);
     const cta = pol.ctas[0] ?? null;
     const p = generarPieza({ brief, canal: slot.canal, indicePilar: slot.indicePilar, cta, fecha: slot.fecha });
@@ -74,11 +86,11 @@ export async function POST(request: Request) {
       continue;
     }
     try {
-      const r = await crearPieza({ ...p, rubroId, programadaPara: slot.fecha, createdBy: "generador" });
-      piezas.push({ id: (r as any)?.id ?? null, estado: (r as any)?.estado ?? null, motivo: (r as any)?.motivo ?? null, canal: p.canal, titulo: p.titulo, fecha: slot.fecha });
+      const r = await programarPieza(rubroId, { canal: slot.canal as "instagram" | "facebook", formato: p.formato, titulo: p.titulo, texto: p.texto, cta_url: p.cta_url, afirmaciones: p.afirmaciones, fecha: slot.fecha }, "generador");
+      piezas.push({ id: r.id, estado: r.estado, motivo: r.motivo, metricool: r.metricool, duplicada: !!r.duplicada, canal: p.canal, titulo: p.titulo, fecha: slot.fecha });
     } catch (err: any) {
       piezas.push({ id: null, estado: "error", motivo: String(err?.message ?? err), canal: p.canal, titulo: p.titulo, fecha: slot.fecha });
     }
   }
-  return NextResponse.json({ ok: true, piezas });
+  return NextResponse.json({ ok: true, piezas, faltan });
 }

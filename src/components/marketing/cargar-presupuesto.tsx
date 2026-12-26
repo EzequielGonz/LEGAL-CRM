@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { cantidad } from "@/lib/textos/pantalla";
+import { montoEscrito } from "@/lib/marketing/monto";
 import { MAX_ARCHIVO_PRESUPUESTO_MB, TEXTO_ARCHIVO_GRANDE, TEXTO_FALLO_ENVIO, TEXTO_FALLO_SUBIDA, adjuntoPasado, avisoSobrantes, limitarSeleccion, textoAdjuntoPasado } from "@/lib/marketing/adjuntos-presupuesto";
 
 /**
@@ -12,19 +13,30 @@ import { MAX_ARCHIVO_PRESUPUESTO_MB, TEXTO_ARCHIVO_GRANDE, TEXTO_FALLO_ENVIO, TE
  * aviso y el archivo se manda apenas la persona responda.
  * Desde el 21/10 se puede programar día y hora (Buenos Aires) para que salga solo.
  */
-export function CargarPresupuesto({ budgetId, minimo, sugerido }: { budgetId: string; minimo: string; sugerido: string }) {
+export function CargarPresupuesto({
+  budgetId,
+  minimo,
+  sugerido,
+  inicial,
+}: {
+  budgetId: string;
+  minimo: string;
+  sugerido: string;
+  /** Lo ya cargado, cuando se corrige uno que está listo. Con `cuando`, sigue programado para esa hora salvo que se elija otra cosa. */
+  inicial?: { monto?: number | string | null; moneda?: string | null; alcance?: string | null; plazo?: string | null; notas?: string | null; cuando?: string | null };
+}) {
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
   const [extras, setExtras] = useState<File[]>([]);
   const [avisoExtras, setAvisoExtras] = useState("");
-  const [monto, setMonto] = useState("");
-  const [moneda, setMoneda] = useState("ARS");
-  const [alcance, setAlcance] = useState("");
-  const [plazo, setPlazo] = useState("");
-  const [notas, setNotas] = useState("");
+  const [monto, setMonto] = useState(inicial?.monto != null ? String(Number(inicial.monto)).replace(".", ",") : "");
+  const [moneda, setMoneda] = useState(inicial?.moneda === "USD" ? "USD" : "ARS");
+  const [alcance, setAlcance] = useState(inicial?.alcance ?? "");
+  const [plazo, setPlazo] = useState(inicial?.plazo ?? "");
+  const [notas, setNotas] = useState(inicial?.notas ?? "");
   const [pin, setPin] = useState("");
-  const [modo, setModo] = useState<"ahora" | "programar">("ahora");
-  const [cuando, setCuando] = useState(sugerido);
+  const [modo, setModo] = useState<"ahora" | "programar">(inicial?.cuando ? "programar" : "ahora");
+  const [cuando, setCuando] = useState(inicial?.cuando ?? sugerido);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -34,6 +46,11 @@ export function CargarPresupuesto({ budgetId, minimo, sugerido }: { budgetId: st
       onSubmit={async (e) => {
         e.preventDefault();
         if (!file) return;
+        const total = montoEscrito(monto, moneda);
+        if ("error" in total) {
+          setMsg({ ok: false, text: total.error });
+          return;
+        }
         if (file.size > MAX_ARCHIVO_PRESUPUESTO_MB * 1024 * 1024) {
           setMsg({ ok: false, text: TEXTO_ARCHIVO_GRANDE });
           return;
@@ -79,7 +96,7 @@ export function CargarPresupuesto({ budgetId, minimo, sugerido }: { budgetId: st
               path: d1.path,
               nombre: file.name,
               mime: file.type,
-              monto: monto ? Number(monto.replace(/\./g, "").replace(",", ".")) : undefined,
+              monto: total.monto,
               moneda,
               alcance,
               plazo,
@@ -107,7 +124,7 @@ export function CargarPresupuesto({ budgetId, minimo, sugerido }: { budgetId: st
       </label>
       <label className="block">
         <span className="mb-1 block text-xs font-medium text-slate-700">Fotos o videos que acompañan (opcional, hasta 10)</span>
-        <input type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/3gpp,video/quicktime" onChange={(e) => {
+        <input type="file" multiple accept="image/jpeg,image/png,video/mp4,video/3gpp" onChange={(e) => {
           const { elegidos, sobran } = limitarSeleccion(Array.from(e.target.files ?? []));
           setExtras(elegidos);
           setAvisoExtras(sobran > 0 ? avisoSobrantes(elegidos.length + sobran) : "");
@@ -156,7 +173,7 @@ export function CargarPresupuesto({ budgetId, minimo, sugerido }: { budgetId: st
           <label className="mt-2 block">
             <span className="mb-1 block text-xs text-slate-700">Día y hora (hora de Buenos Aires)</span>
             <input type="datetime-local" required value={cuando} min={minimo} onChange={(e) => setCuando(e.target.value)} className="tactil rounded-lg border border-slate-300 px-2" />
-            <span className="mt-0.5 block text-xs text-slate-500">Se admite de lunes a sábado de 8 a 21. Si el cliente escribe antes, sale en ese momento y la IA retoma la venta. Si a la hora elegida la ventana de 24 h está cerrada, sale la plantilla de aviso.</span>
+            <span className="mt-0.5 block text-xs text-slate-500">Se admite de lunes a sábado de 8 a 21. Si el cliente escribe antes, sale en ese momento. Después sigue el asistente, salvo que hayas tomado el chat. Si a la hora elegida la ventana de 24 h está cerrada, sale la plantilla de aviso.</span>
           </label>
         )}
       </fieldset>

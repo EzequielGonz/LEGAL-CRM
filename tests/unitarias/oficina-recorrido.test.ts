@@ -135,6 +135,7 @@ test("el canal del equipo usa los pasos reales y, si no hay, el estado de ahora"
   assert.match(conPasos[0].texto, /Reels/);
   assert.ok(conPasos.some((m) => /al Cerebro/.test(m.texto)), "el mensajero avisa que lleva la carpeta");
   const sinNada = mensajesDelEquipo([], { ...salas, analisis: { puestos: [{ nombre: "Analista", estado: "libre" as const, tarea: null }], mensajeros: [] } });
+  assert.ok(sinNada.length > 0, "sin pasos igual hay mensajes: el estado de ahora");
   assert.ok(sinNada.every((m) => /café/.test(m.texto)));
 });
 

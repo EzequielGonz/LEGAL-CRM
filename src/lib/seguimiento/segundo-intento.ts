@@ -17,7 +17,9 @@
  * línea los aplica quien envía: esto solo dice si corresponde y desde cuándo.
  */
 
+import { PREFIJO_DIFERIDO } from "@/lib/campanas/reserva-telefono";
 import type { SendFailure } from "@/lib/envios/errores";
+import { leerSinVerificar } from "@/lib/envios/sin-verificar";
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 
@@ -68,7 +70,12 @@ export const MOTIVO_PAUSA_SIN_ENVIO = "Pausa general activa: no se envió.";
 
 /** ¿El registro previo quedó «pendiente» porque ya falló un envío real? Entonces este es su único reintento. */
 export function esReintentoDeEnvio(previo: { status: string; error: string | null } | undefined): boolean {
-  return previo?.status === "pendiente" && previo.error !== MOTIVO_PAUSA_SIN_ENVIO;
+  if (previo?.status !== "pendiente") return false;
+  // 25/12: «sin verificar» tampoco llamó a Wasender; vale lo que decía la nota de antes.
+  const { veces, antes } = leerSinVerificar(previo.error);
+  // 25/12: diferido por la reserva del teléfono o el tope tampoco.
+  if (veces > 0 && antes === null) return false;
+  return antes !== MOTIVO_PAUSA_SIN_ENVIO && !antes?.startsWith(PREFIJO_DIFERIDO);
 }
 
 /**

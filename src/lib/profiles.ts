@@ -3,7 +3,8 @@ import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import type { Area } from "@/lib/supabase/database.types";
 import { consultarEstadoLinea } from "@/lib/whatsapp/estado-linea";
 import { campaignTemplateCheck, type ResolvedCampaignTemplate } from "@/lib/plantillas";
-import { DETALLE_SIN_LEER } from "@/lib/base/resultado";
+import { DETALLE_SIN_LEER, FallaDeBase } from "@/lib/base/resultado";
+import { errorDeBase } from "@/lib/webhooks/recepcion";
 
 /**
  * Perfiles y líneas (bloque 1.4). Los nombres (perfil o marca, nombre de
@@ -73,13 +74,15 @@ export function lineCredentials(key: string): { phoneNumberId: string; accessTok
   return phoneNumberId && accessToken ? { phoneNumberId, accessToken } : null;
 }
 
-export async function getProfile(rubroId: string): Promise<ProfileRow | null> {
+/** `estricto`: si la base falla, lanza; si no, se lee como «sin perfil». */
+export async function getProfile(rubroId: string, estricto = false): Promise<ProfileRow | null> {
   const supabase = createAdminClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("rubros")
     .select("id, slug, name, emoji, description, brand_name, agent_presentation_name, whatsapp_phone")
     .eq("id", rubroId)
     .maybeSingle();
+  if (error && estricto) throw new FallaDeBase("leer el perfil", error);
   return (data as ProfileRow) ?? null;
 }
 
@@ -101,7 +104,9 @@ export async function getLine(lineId: string): Promise<ProfileLine | null> {
 export async function findLineByPhoneNumberId(phoneNumberId: string): Promise<ProfileLine | null> {
   if (!phoneNumberId) return null;
   const supabase = createAdminClient();
-  const { data } = await supabase.from("profile_lines").select("*").eq("active", true);
+  // Si no se pudo leer, no se adivina la línea. Con `FallaDeBase` el webhook contesta 503 y el mensaje vuelve a entrar.
+  const { data, error } = await supabase.from("profile_lines").select("*").eq("active", true);
+  if (error) throw errorDeBase("leer las líneas de los perfiles", error);
   for (const line of (data ?? []) as ProfileLine[]) {
     if (process.env[`${line.credential_key}_PHONE_NUMBER_ID`]?.trim() === phoneNumberId) return line;
   }
@@ -117,9 +122,9 @@ export interface Readiness {
  * Qué falta para que el agente del perfil pueda presentarse y responder.
  * (Faltar esto nunca impide guardar mensajes ni registrar una captación.)
  */
-export async function agentReadiness(area: Area): Promise<Readiness> {
+export async function agentReadiness(area: Area, estricto = false): Promise<Readiness> {
   const rubroId = profileIdForArea(area);
-  const profile = rubroId ? await getProfile(rubroId) : null;
+  const profile = rubroId ? await getProfile(rubroId, estricto) : null;
   const missing: string[] = [];
   if (!profile) missing.push("Perfil del área");
   else {

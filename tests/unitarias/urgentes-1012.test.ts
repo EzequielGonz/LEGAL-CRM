@@ -15,6 +15,9 @@ import { esFallaTransitoria } from "@/lib/ai-agent/reintento";
 import * as freno131049 from "@/lib/envios/freno-131049";
 import { errorAlReintentar131049, es131049, esReintentable131049, puedeReintentarLimitados } from "@/lib/envios/freno-131049";
 import { filaATareaOficina, mezclarDetalle, necesitaDetalle } from "@/lib/oficina/reglas";
+import { invalidateSessionVersionCache, SESSION_COOKIE, signSession } from "@/lib/acceso/session";
+import { rescatarTurnosPerdidos } from "@/lib/ai-agent/rescate";
+import { baseMemoria } from "./soporte/base-memoria";
 
 const ERROR_402 =
   '{"error":{"code":402,"message":"Your prepayment credits are depleted. Please go to AI Studio to manage your project and billing.","status":"RESOURCE_EXHAUSTED"}}';
@@ -63,15 +66,28 @@ test("gemini: el aviso dice lo que pidió el dueño y se ve en Hoy y en Salud", 
   // 11/12: ya no es una franja suelta en Hoy y en Salud: es un ítem rojo de Salud (y por lo tanto del aviso único
   // de arriba de todas las pantallas, Hoy incluida), con el mismo texto en la lectura simple.
   assert.doesNotMatch(leer("src/app/hoy/page.tsx"), /<AvisoCreditoIA \/>/);
-  assert.match(leer("src/lib/salud/index.ts"), /avisoCreditoVigente/);
+  // Con paréntesis: el nombre solo también está en el import, así que no probaba que se llamara.
+  assert.match(leer("src/lib/salud/index.ts"), /avisoCreditoVigente\(/);
   assert.match(leer("src/lib/salud/reglas.ts"), /que: AVISO_GEMINI_SIN_CREDITO/);
 });
 
 test("gemini: lo automático no llama a Gemini mientras dura el freno", () => {
-  assert.match(leer("src/app/api/oficina/gemini-tanda/route.ts"), /geminiFrenadoPorCredito/);
-  assert.match(leer("src/lib/ai-agent/rescate.ts"), /geminiFrenadoPorCredito/);
-  assert.match(leer("src/app/api/jarvis/mensaje/route.ts"), /geminiFrenadoPorCredito/);
-  assert.match(leer("src/lib/ai-agent/agent.ts"), /marcarSinCreditoIA/);
+  assert.match(leer("src/app/api/oficina/gemini-tanda/route.ts"), /await geminiFrenadoPorCredito\(/);
+  assert.match(leer("src/lib/ai-agent/rescate.ts"), /await geminiFrenadoPorCredito\(/);
+  assert.match(leer("src/app/api/jarvis/mensaje/route.ts"), /await geminiFrenadoPorCredito\(/);
+  assert.match(leer("src/lib/ai-agent/agent.ts"), /marcarSinCreditoIA\(/);
+});
+
+test("gemini: con el 402 guardado, la tanda de la Oficina y el rescate no leen tareas ni mensajes", async (t) => {
+  const base = baseMemoria(t, {
+    tablas: { system_settings: [{ key: "ia_sin_credito", value: { sin_credito_at: new Date().toISOString(), ok_at: null } }] },
+    entorno: { CRON_SECRET: "secreto-de-prueba" },
+  });
+  const tanda = await import("@/app/api/oficina/gemini-tanda/route");
+  const r = await tanda.POST(new Request("https://panel.prueba.invalid/api/oficina/gemini-tanda", { method: "POST", headers: { authorization: "Bearer secreto-de-prueba" } }));
+  assert.deepEqual(await r.json(), { ok: true, nada: true, motivo: "gemini_sin_credito" });
+  assert.deepEqual(await rescatarTurnosPerdidos(), { revisadas: 0, rescatadas: 0, frenado: "gemini_sin_credito" });
+  assert.deepEqual([...new Set(base.pedidos.map((p) => p.tabla))], ["system_settings"]);
 });
 
 // ── 3) Freno por Meta 131049 ─────────────────────────────────────────────────────────────────────────────
@@ -117,10 +133,54 @@ test("131049: el latido no pausa por el límite individual y la ruta para volver
   const camp = leer("src/lib/campaigns.ts");
   assert.doesNotMatch(camp, /evaluarFreno131049|frenoPor131049|frenoDeLinea/);
   const ruta = leer("src/app/api/campaigns/[id]/reintentar-limitados/route.ts");
-  assert.match(ruta, /requireSession/);
-  assert.match(ruta, /puedeReintentarLimitados/);
-  assert.match(ruta, /ops_change_log/);
+  assert.match(ruta, /await requireSession\(/);
+  assert.match(ruta, /puedeReintentarLimitados\(/);
+  assert.match(ruta, /from\("ops_change_log" as any\) as any\)\.insert\(/);
   assert.doesNotMatch(ruta, /\.delete\(/);
+});
+
+test("131049: la ruta solo vuelve a la cola con la campaña quieta, conserva el error y lo anota", async (t) => {
+  const CAMPANA = "00000000-0000-4000-8000-0000000000c1";
+  const base = baseMemoria(t, {
+    tablas: {
+      access_pin: [{ id: true, session_version: 1 }],
+      campaigns: [{ id: CAMPANA, status: "en_curso", archived_at: null, area: "marketing" }],
+      campaign_contacts: [
+        { id: "limitado", campaign_id: CAMPANA, status: "fallo", error: ERROR_131049 },
+        { id: "otro", campaign_id: CAMPANA, status: "fallo", error: JSON.stringify({ code: 131026 }) },
+        { id: "de-otra-campana", campaign_id: "00000000-0000-4000-8000-0000000000c2", status: "fallo", error: ERROR_131049 },
+      ],
+    },
+    entorno: { SESSION_SECRET: "solo-pruebas-de-urgentes" },
+  });
+  invalidateSessionVersionCache();
+  t.after(() => invalidateSessionVersionCache());
+  const { POST } = await import("@/app/api/campaigns/[id]/reintentar-limitados/route");
+  const token = await signSession({ v: 1, iat: Math.floor(Date.now() / 1000), sid: "prueba-urgentes" });
+  const pedir = (perfil = "marketing") =>
+    POST(
+      new Request(`https://panel.prueba.invalid/api/campaigns/${CAMPANA}/reintentar-limitados`, {
+        method: "POST",
+        headers: { cookie: `${SESSION_COOKIE}=${token}` },
+        body: JSON.stringify({ perfil }),
+      }),
+      { params: Promise.resolve({ id: CAMPANA }) }
+    );
+  const estados = () => base.filas("campaign_contacts").map((f) => f.status);
+
+  assert.equal((await pedir()).status, 409, "en curso no se toca");
+  assert.deepEqual(estados(), ["fallo", "fallo", "fallo"]);
+  assert.equal(base.filas("ops_change_log").length, 0);
+
+  base.filas("campaigns")[0].status = "pausada";
+  assert.equal((await pedir("juridico")).status, 403, "desde otro perfil no se toca");
+  assert.deepEqual(estados(), ["fallo", "fallo", "fallo"]);
+  const r = await pedir();
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).vueltos, 1);
+  assert.deepEqual(estados(), ["pendiente", "fallo", "fallo"], "solo el limitado por 131049 de esta campaña");
+  assert.ok(base.filas("campaign_contacts")[0].error.includes(ERROR_131049), "el error anterior queda escrito");
+  assert.deepEqual(base.filas("ops_change_log").map((f) => [f.action, f.target]), [["campana_reintentar_131049", CAMPANA]]);
 });
 
 // ── 1) Oficina liviana ───────────────────────────────────────────────────────────────────────────────────
@@ -131,14 +191,26 @@ test("oficina: la lista no trae la arena ni el resultado completo de Gemini", ()
   assert.doesNotMatch(m![1], /\barena\b(?!_candidatos)/);
   assert.doesNotMatch(m![1], /resultado_gemini/);
   assert.match(m![1], /arena_candidatos/);
-  assert.match(leer("src/lib/cerebro/vivo-servidor.ts"), /COLUMNAS_LISTA_OFICINA/);
+  // Todas las lecturas de la Oficina del Cerebro, una por una (el nombre solo ya estaba en el import).
+  const lecturas = [...leer("src/lib/cerebro/vivo-servidor.ts").matchAll(/from\("bandeja_claude" as any\)\s*\.select\(([^)]*)\)/g)].map((x) => x[1]);
+  assert.ok(lecturas.length >= 2, "el tablero y las tareas por id");
+  assert.deepEqual(lecturas.filter((c) => c !== "COLUMNAS_LISTA_OFICINA"), []);
 });
 
 test("oficina: el detalle se pide al abrir la tarea, con sesión", () => {
   const ruta = leer("src/app/api/oficina/[id]/route.ts");
   assert.match(ruta, /export async function GET/);
-  assert.match(ruta, /requireSession/);
+  assert.match(ruta, /await requireSession\(/);
   assert.match(leer("src/components/oficina/tarea-oficina.tsx"), /\/api\/oficina\/\$\{/);
+});
+
+test("oficina: sin sesión el detalle no se entrega ni se lee la base", async (t) => {
+  const base = baseMemoria(t);
+  const { GET } = await import("@/app/api/oficina/[id]/route");
+  const id = "00000000-0000-4000-8000-0000000000f1";
+  const r = await GET(new Request(`https://panel.prueba.invalid/api/oficina/${id}`), { params: Promise.resolve({ id }) });
+  assert.equal(r.status, 401);
+  assert.equal(base.pedidos.length, 0);
 });
 
 test("oficina: consulta cada 20-30 s y no con la pestaña oculta", () => {
@@ -171,8 +243,9 @@ test("cifras: profile_metrics se lee con caché de 60 s (compartida y en memoria
   assert.match(src, /unstable_cache\(/);
   assert.match(src, /SEGUNDOS_MEMORIA_METRICAS = 60\b/);
   assert.match(src, /revalidate: SEGUNDOS_MEMORIA_METRICAS/);
-  assert.match(src, /crearMemoriaCorta/);
-  assert.match(leer("src/lib/perfiles-stats.ts"), /getProfileMetrics/);
+  assert.match(src, /crearMemoriaCorta<ProfileMetrics>\(/);
+  assert.match(src, /memoriaMetricas\.leer\(/);
+  assert.match(leer("src/lib/perfiles-stats.ts"), /getProfileMetrics\(/);
 });
 
 test("cifras: la migración 0699 es repetible y no borra nada", () => {

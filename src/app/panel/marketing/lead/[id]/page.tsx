@@ -49,7 +49,7 @@ export default async function LeadPage(props: { params: Promise<{ id: string }> 
 
   const { data: conversation } = await supabase
     .from("conversations")
-    .select("id, ai_enabled")
+    .select("id, ai_enabled, channels(type)")
     .eq("contact_id", contact.id)
     .order("last_message_at", { ascending: false, nullsFirst: false })
     .limit(1)
@@ -171,6 +171,7 @@ export default async function LeadPage(props: { params: Promise<{ id: string }> 
                   conversationId={conversation.id}
                   aiEnabled={conversation.ai_enabled}
                   entroPor={via}
+                  canal={(conversation.channels as { type?: string } | null)?.type ?? null}
                   contact={{
                     id: contact.id,
                     full_name: contact.full_name,

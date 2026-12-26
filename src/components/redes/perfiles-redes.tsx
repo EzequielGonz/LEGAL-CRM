@@ -31,6 +31,8 @@ function SinVincular({ red, variables }: { red: string; variables: string[] }) {
 
 function FormFacebook({ perfil, inicial }: { perfil: string; inicial: PaginaFacebook }) {
   const [d, setD] = useState(inicial);
+  // 25/12: el texto tal como se escribe; los mails se separan recién al guardar (si no, la coma se borra sola).
+  const [mails, setMails] = useState(inicial.emails.join(", "));
   const [foto, setFoto] = useState<File | null>(null);
   const [vista, setVista] = useState<string | null>(inicial.foto);
   const [guardando, setGuardando] = useState(false);
@@ -42,7 +44,7 @@ function FormFacebook({ perfil, inicial }: { perfil: string; inicial: PaginaFace
     setAviso(null);
     const form = new FormData();
     form.set("perfil", perfil);
-    form.set("datos", JSON.stringify({ about: d.about, description: d.description, phone: d.phone, website: d.website, emails: d.emails }));
+    form.set("datos", JSON.stringify({ about: d.about, description: d.description, phone: d.phone, website: d.website, emails: mails.split(",").map((x) => x.trim()).filter(Boolean) }));
     if (foto) form.set("foto", foto);
     try {
       const res = await fetch("/api/redes/facebook", { method: "POST", body: form });
@@ -50,6 +52,7 @@ function FormFacebook({ perfil, inicial }: { perfil: string; inicial: PaginaFace
       if (!res.ok) throw new Error(j?.error ?? "No se pudo guardar.");
       if (j.datos) {
         setD(j.datos);
+        setMails((j.datos.emails ?? []).join(", "));
         setVista(j.datos.foto ?? vista);
       }
       setFoto(null);
@@ -113,7 +116,7 @@ function FormFacebook({ perfil, inicial }: { perfil: string; inicial: PaginaFace
         </label>
         <label className="block text-sm sm:col-span-2">
           <span className="font-medium text-slate-800">Mails (separados por coma)</span>
-          <input value={d.emails.join(", ")} onChange={(e) => set("emails", e.target.value.split(",").map((x) => x.trim()).filter(Boolean))} className={campo} />
+          <input value={mails} onChange={(e) => setMails(e.target.value)} className={campo} />
         </label>
       </div>
       <div className="mt-5 flex flex-wrap items-center gap-3">

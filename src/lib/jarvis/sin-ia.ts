@@ -48,6 +48,14 @@ export function plazoParaLlamada(inicioMs: number, ahoraMs: number, plazos: { po
   return Math.min(plazos.porLlamadaMs, queda);
 }
 
+/** Desde que entra el pedido hasta que suelta el último modelo. Lo que falta hasta los 60 s es para cerrar y contestar por reglas. */
+export const PLAZO_RUTA_MS = 50_000;
+
+/** Cuánto tiene este intento: los 40 s de siempre o, si es menos, lo que queda de la ruta. Vale para cualquier modelo. Pura. */
+export function plazoDeIntento(venceEn: number | undefined, ahoraMs: number): number {
+  return venceEn === undefined ? PLAZOS_JARVIS.totalMs : Math.min(PLAZOS_JARVIS.totalMs, Math.max(0, venceEn - ahoraMs));
+}
+
 /** Corre una promesa con tiempo máximo; si se pasa o falla, devuelve `porDefecto` (nunca lanza). */
 export async function conLimite<T>(p: PromiseLike<T>, ms: number, porDefecto: T): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -72,7 +80,8 @@ export interface MensajeCorto {
 
 /**
  * Historial liviano para el modelo: los últimos 10 mensajes; el último pedido entero (hasta 4000 caracteres) y
- * los anteriores recortados a 1200. Antes iban 16 de 4000.
+ * los anteriores recortados a 1200. Antes iban 16 de 4000. 25/12: del recorte queda el principio y también el final,
+ * que es donde suele ir la condición («No publicar»).
  */
 export function historialLiviano<T extends MensajeCorto>(mensajes: readonly T[], opts: { cuantos?: number; anteriores?: number; ultimo?: number } = {}): T[] {
   const cuantos = opts.cuantos ?? 10;
@@ -81,7 +90,9 @@ export function historialLiviano<T extends MensajeCorto>(mensajes: readonly T[],
   const tramo = mensajes.slice(-cuantos);
   return tramo.map((m, i) => {
     const max = i === tramo.length - 1 ? ultimo : anteriores;
-    return m.texto.length > max ? { ...m, texto: `${m.texto.slice(0, max)}…` } : m;
+    if (m.texto.length <= max) return m;
+    const final = Math.floor(max / 4);
+    return { ...m, texto: `${m.texto.slice(0, max - final)}…${m.texto.slice(-final)}` };
   });
 }
 
@@ -169,6 +180,8 @@ export type MotivoSinIA = "sin_clave" | "tope" | "sin_credito" | "tiempo" | "cai
 
 /** Por qué no contestó Gemini, a partir del error: 402 = sin crédito; plazo vencido o corte = tiempo; resto = caída. */
 export function motivoDeFalla(err: unknown): MotivoSinIA {
+  if ((err as { name?: unknown } | null)?.name === "TopeDeGastoError") return "tope";
+  if ((err as { name?: unknown } | null)?.name === "SinClaveError") return "sin_clave";
   if (esFaltaDeCreditoGemini(err)) return "sin_credito";
   const e: any = err;
   const nombre = String(e?.name ?? "");
@@ -213,13 +226,23 @@ export interface PanelSinIA {
   captadosHoy: number | null;
   captadosSinDerivar: number | null;
   campanasPausadas: CampanaPausada[] | null;
+  /** 25/12: cuándo se leyó (ms). */
+  leidoAt?: number;
+  /** 25/12: la última lectura buena de lo que ahora falló, con su hora. */
+  anteriores?: Partial<Record<"esperan" | "captadosHoy" | "captadosSinDerivar", { valor: number; at: number }>>;
 }
+
+const horaAr = (ms: number) => new Date(ms - 3 * 3_600_000).toISOString().slice(11, 16);
+/** « El último dato es 4, de las 10:32.» Vacío si no hay. */
+const datoAnterior = (a: { valor: number; at: number } | undefined) => (a ? ` El último dato es ${a.valor}, de las ${horaAr(a.at)}.` : "");
 
 /** El motivo de pausa en palabras simples (sin códigos de Meta ni nombres internos). */
 export function motivoDePausaLegible(motivo: string | null | undefined): string {
   const t = String(motivo ?? "").replace(/\s+/g, " ").trim();
   if (!t) return "sin motivo anotado";
   const n = t.toLowerCase();
+  // 26/12: el freno por spam, antes que nada (el nombre de la línea puede traer cualquier palabra).
+  if (/131048/.test(n)) return "Meta limitó la línea por spam: la reanudás vos";
   if (/l[ií]mite diario/.test(n)) return "llegó al límite diario";
   // 19/12: el 131049 ya no pausa nada; solo quedan pausas viejas con ese motivo, que se pueden reanudar.
   if (/131049/.test(n)) return "un freno viejo por límites de Meta que ya no se usa: se puede reanudar";
@@ -236,13 +259,14 @@ const plural = (n: number, uno: string, varios: string) => (n === 1 ? uno : vari
 /** Las frases con las cifras de un perfil (sin la línea de estado de la IA). */
 export function frasesDelPanel(p: PanelSinIA): string[] {
   const frases: string[] = [];
-  if (p.esperan === null) frases.push("No pude leer quiénes esperan respuesta: miralo en Hoy.");
+  if (p.esperan === null) frases.push(`No pude leer quiénes esperan respuesta: miralo en Hoy.${datoAnterior(p.anteriores?.esperan)}`);
   else if (p.esperan === 0) frases.push("Nadie espera respuesta.");
   else frases.push(`${textoResponder(p.esperan)} (las mismas de Hoy).`);
 
-  if (p.captadosHoy === null) frases.push("No pude leer los captados de hoy.");
+  if (p.captadosHoy === null) frases.push(`No pude leer los captados de hoy.${datoAnterior(p.anteriores?.captadosHoy)}`);
   else frases.push(p.captadosHoy === 0 ? "Hoy todavía no hay captados." : `Hoy ${plural(p.captadosHoy, "se captó", "se captaron")} ${p.captadosHoy} ${plural(p.captadosHoy, "persona", "personas")}.`);
-  if (p.captadosSinDerivar !== null && p.captadosSinDerivar > 0) frases.push(`Hay ${p.captadosSinDerivar} ${plural(p.captadosSinDerivar, "captado", "captados")} sin derivar.`);
+  if (p.captadosSinDerivar === null) frases.push(`No pude leer los captados sin derivar.${datoAnterior(p.anteriores?.captadosSinDerivar)}`);
+  else if (p.captadosSinDerivar > 0) frases.push(`Hay ${p.captadosSinDerivar} ${plural(p.captadosSinDerivar, "captado", "captados")} sin derivar.`);
 
   if (p.campanasPausadas === null) frases.push("No pude leer las campañas.");
   else if (p.campanasPausadas.length === 0) frases.push("No hay campañas pausadas.");
@@ -274,7 +298,7 @@ export function respuestaPorReglas(paneles: readonly PanelSinIA[], motivo: Motiv
       { etiqueta: "Captados hoy", valor: p.captadosHoy === null ? "—" : String(p.captadosHoy), ok: true },
       { etiqueta: "Campañas pausadas", valor: p.campanasPausadas === null ? "—" : String(p.campanasPausadas.length), ok: p.campanasPausadas !== null && p.campanasPausadas.length === 0 },
     ],
-    nota: "Cifras de la base, sin IA.",
+    nota: p.leidoAt ? `Cifras de la base, sin IA. Leído a las ${horaAr(p.leidoAt)}.` : "Cifras de la base, sin IA.",
   }));
   return { texto, tarjetas };
 }

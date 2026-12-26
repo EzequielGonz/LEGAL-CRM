@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { cambiarAsignacion, editarItem, listarItems, resumenConocimiento, RUBROS_CONOCIMIENTO } from "@/lib/conocimiento/panel";
 import type { RubroConocimiento } from "@/lib/conocimiento/seleccion";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { perfilQuePide, rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
@@ -30,10 +33,20 @@ export async function GET(request: Request) {
     }
     const dias = Number(url.searchParams.get("dias") ?? 14) || 14;
     const r: any = await resumenConocimiento(dias);
-    // 05/12: con ?perfil= llegan solo las cifras de ese rubro (la pestaña de Bot IA de cada perfil).
-    const solo = url.searchParams.get("perfil") ? perfilDe(url.searchParams.get("perfil")) : null;
-    if (url.searchParams.get("perfil") && !solo) return NextResponse.json({ error: "Perfil no válido" }, { status: 400 });
-    return NextResponse.json(solo && Array.isArray(r?.perfiles) ? { ...r, perfiles: r.perfiles.filter((x: any) => x.rubro === solo) } : r);
+    if (url.searchParams.get("perfil") && !perfilDe(url.searchParams.get("perfil"))) return NextResponse.json({ error: "Perfil no válido" }, { status: 400 });
+    // 05/12 y 25/12: con un perfil (?perfil= o el de la página) llegan solo sus cifras y sus versiones.
+    const solo = perfilQuePide(request);
+    if (!solo) return NextResponse.json(r);
+    const { data: delLab, error } = await createAdminClient().from("bot_lab_versiones" as any).select("version, rubros");
+    // Si no se puede saber de quién es cada versión, con un perfil van solo las dos comunes a todos.
+    if (error) console.error("[conocimiento] no se pudo leer de qué perfil es cada versión:", error.message);
+    const ajenas = new Set(((delLab as any[]) ?? []).filter((v) => Array.isArray(v.rubros) && !v.rubros.includes(solo)).map((v) => Number(v.version)));
+    const visible = (version: number) => (error ? version === 1 || version === 2 : !ajenas.has(version));
+    return NextResponse.json({
+      ...r,
+      versiones: (r.versiones as any[]).filter((v) => visible(Number(v.version))),
+      perfiles: (r.perfiles as any[]).filter((x) => x.rubro === solo),
+    });
   } catch (err) {
     console.error("[conocimiento]", err);
     return NextResponse.json({ error: "No se pudo leer el conocimiento del bot." }, { status: 500 });
@@ -43,6 +56,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("cambiar el conocimiento del bot");
+  if (freno) return freno;
   const body = await request.json().catch(() => null);
   try {
     if (body?.accion === "asignar") {
@@ -58,6 +73,14 @@ export async function POST(request: Request) {
     if (body?.accion === "editar") {
       if (typeof body?.clave !== "string") return NextResponse.json({ error: "Falta el ítem." }, { status: 400 });
       const version = Number(body?.version) === 1 ? 1 : 2;
+      // 25/12: cada rubro separado. La ficha de un rubro no se cambia desde otro; las comunes, como siempre.
+      const { data: item, error } = await createAdminClient().from("bot_knowledge_items" as any).select("rubro").eq("version", version).eq("clave", body.clave).maybeSingle();
+      if (error) {
+        console.error("[conocimiento] no se pudo leer de qué rubro es el ítem:", error.message);
+        return NextResponse.json({ error: "No se pudo comprobar de qué perfil es la ficha. Probá de nuevo." }, { status: 500 });
+      }
+      const ajeno = rechazoDeOtroPerfil(request, { perfil: (item as any)?.rubro }, body);
+      if (ajeno) return ajeno;
       return NextResponse.json(await editarItem(version, body.clave, { contenido: body?.contenido, activo: body?.activo, titulo: body?.titulo, disparadores: body?.disparadores }, "panel"));
     }
     return NextResponse.json({ error: "Acción no válida." }, { status: 400 });

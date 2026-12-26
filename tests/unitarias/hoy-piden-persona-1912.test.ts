@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { cifrasDeEspera, personasQueEsperan, soloPidieronPersona, type EntradaEspera } from "../../src/lib/cifras";
 import { ATENCION_PIDEN_PERSONA, avisoPidenPersona, enlaceChatsPidenPersona } from "../../src/lib/hoy/piden-persona";
 import { VISTAS_DE_LA_LISTA_UNICA, esVistaDeLaListaUnica } from "../../src/lib/inbox/vista-inicial";
+import { leerDireccion } from "../../src/lib/chats/direccion";
+import { pedidoDe } from "../../src/components/chats/estado";
 import { seccionCss } from "./apoyo-hoja-panel";
 
 // 19/12 · prioridad 5 de la auditoría del 16/12: en Hoy, un aviso destacado con cuántas personas pidieron hablar
@@ -60,9 +62,10 @@ test("piden persona: Chats arma esa vista con la lista única, no con la etiquet
   // La lectura es la del rubro del perfil activo (rubros separados).
   assert.match(api, /leerQuienesEsperan\(rubroId, areasPerfil\)/);
 
-  const listaChats = readFileSync("src/components/inbox/conversation-list.tsx", "utf8");
-  assert.match(listaChats, /v: "piden_persona"/);
-  assert.match(listaChats, /value="piden_persona"/);
+  // 25/12: en pantalla son una parte de Prioritarios. El enlace de Hoy pide solo a esas personas, en su negocio.
+  const direccion = leerDireccion(new URLSearchParams(enlaceChatsPidenPersona("coberturas_medicas").split("?")[1]));
+  assert.equal(direccion.grupo, "prioritarios");
+  assert.equal(pedidoDe("coberturas_medicas", direccion).url, "/api/chats/grupos?perfil=coberturas_medicas&grupo=prioritarios&motivo=piden_persona");
 });
 
 test("piden persona: Hoy muestra el aviso con la cifra de la lectura que ya hace (sin consultas nuevas)", () => {

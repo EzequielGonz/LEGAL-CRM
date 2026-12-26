@@ -6,6 +6,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * los descarga con un enlace firmado temporal.
  */
 export const BUCKET_SALIENTES = "chat-salientes";
+/** Los presupuestos que carga el equipo. */
+export const BUCKET_PRESUPUESTOS = "presupuestos";
 /** Límites de WhatsApp: imágenes 5 MB, videos 16 MB. */
 export const MAX_IMAGEN = 5 * 1024 * 1024;
 export const MAX_VIDEO = 16 * 1024 * 1024;
@@ -25,6 +27,13 @@ export function tipoAdjunto(nombre: string): "image" | "video" | "document" | nu
   const ext = (nombre.split(".").pop() ?? "").toLowerCase();
   if (ext === "pdf") return "document";
   return EXT[ext] ?? null;
+}
+
+export const TEXTO_FORMATO_META = "WhatsApp oficial no acepta fotos WEBP ni videos MOV. Guardala como JPG o PNG, o el video como MP4, y volvé a adjuntar. No se envió nada.";
+
+/** La línea oficial (Meta) rechaza WEBP y MOV después de aceptar el pedido: se avisa antes de subir (25/12). Pura. */
+export function admitidoPorMeta(nombre: string): boolean {
+  return !/\.(webp|mov)$/i.test(nombre.trim());
 }
 
 export async function urlSubidaSaliente(prefijo: string, nombre: string, bucket = BUCKET_SALIENTES) {

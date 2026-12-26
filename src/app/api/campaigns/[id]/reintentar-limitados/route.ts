@@ -5,6 +5,7 @@ import { respuestaErrorInterno } from "@/lib/error-publico";
 import { esUuid } from "@/lib/rutas/comprobar";
 import { controlPerfilCampana, perfilDelPedido } from "@/lib/campanas/perfil-campana";
 import { errorAlReintentar131049, esReintentable131049, puedeReintentarLimitados } from "@/lib/envios/freno-131049";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,8 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const { id } = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("reintentar envíos");
+  if (freno) return freno;
   if (!esUuid(id)) return NextResponse.json({ error: "Campaña inválida" }, { status: 400 });
   // 11/12 (Dirección): solo una campaña del perfil desde el que se pide.
   const cuerpo = await request.json().catch(() => ({}));

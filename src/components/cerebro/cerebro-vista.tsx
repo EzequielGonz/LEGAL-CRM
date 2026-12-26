@@ -415,7 +415,7 @@ export function CerebroVista({
   const secciones: SeccionCerebroVista[] = PANTALLAS.map((p) => ({ id: p.id, titulo: p.titulo, resumen: resumenDe[p.id], contenido: conAyuda[p.id] }));
   const hora = horaAr(momento);
   return (
-    <div className={`cz cz--v6 czf ${fuentes.clase}`} style={fuentes.estilo}>
+    <main id="contenido" tabIndex={-1} className={`cz cz--v6 czf ${fuentes.clase}`} style={fuentes.estilo}>
       <Clasico>
         <div className="czf-ancho">
           <nav className="czf-nav" aria-label="Volver y accesos">
@@ -502,7 +502,7 @@ export function CerebroVista({
           </footer>
         </div>
       </Clasico>
-    </div>
+    </main>
   );
 }
 

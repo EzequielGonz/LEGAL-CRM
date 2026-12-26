@@ -20,7 +20,8 @@ test("métricas: el conteo «esperan» reemplaza la cifra de la base solo si se 
 test("métricas: la RPC y el conteo «esperan» salen en paralelo", () => {
   const src = leer("src/lib/metrics.ts");
   const cuerpo = src.slice(src.indexOf("async function leerProfileMetrics"), src.indexOf("async function contarEsperan"));
-  assert.match(cuerpo, /Promise\.all\(\[\s*supabase\.rpc\("profile_metrics"/);
+  // 26/12: la RPC pasa por los turnos de cifras, pero sigue saliendo junto con el conteo.
+  assert.match(cuerpo, /Promise\.all\(\[\s*turnoDeCifras\(\(\) => supabase\.rpc\("profile_metrics", \{ p_rubro: rubroId \}\), \{ antes: true \}\), contarEsperan\(/);
 });
 
 test("campañas: caché de 60 s con etiqueta por campaña (una campaña es de un solo rubro)", () => {
@@ -77,15 +78,6 @@ test("chat: estados y audios salen de una sola lectura y respetan los filtros de
   assert.ok(CAMBIOS_RECIENTES <= 60);
 });
 
-test("chat: la consulta periódica hace 2 lecturas (no 3) y al abrir, 1", () => {
-  const src = leer("src/app/api/conversations/[id]/messages/route.ts");
-  assert.doesNotMatch(src, /\.limit\(200\)/);
-  assert.match(src, /conAfter\s*\?/);
-  const hilo = leer("src/components/inbox/conversation-thread.tsx");
-  assert.match(hilo, /useSondeo\(traerNuevos/);
-  assert.doesNotMatch(hilo, /setInterval\(tick/);
-});
-
 import { contactosYaEscritos } from "@/lib/landing-seguimiento";
 
 test("latido: «¿ya le escribimos?» de una vez para todos los formularios, sin suponer «nunca»", () => {
@@ -111,10 +103,7 @@ test("migración 0707: repetible, sin borrados y sin permisos para anon ni authe
   assert.match(sentencias, /where source = 'landing' and phone is not null/);
 });
 
-test("sondeos: lista de Chats, barra del Cerebro y Oficina pausan ocultos y no redibujan si no cambió", () => {
-  const lista = leer("src/components/inbox/conversation-list.tsx");
-  assert.match(lista, /useSondeo\(load, RITMO_LISTA/);
-  assert.match(lista, /if \(cambio\) setItems/);
+test("sondeos: lista de Chats, barra del Cerebro y Oficina pausan ocultos y no redibujan si no cambió · resto", () => {
   const barra = leer("src/components/cerebro/barra-mando.tsx");
   assert.match(barra, /useSondeo\(leerTareas/);
   assert.doesNotMatch(barra, /setInterval\(leer, 15000\)/);

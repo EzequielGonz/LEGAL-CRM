@@ -1,3 +1,4 @@
+import { reintentarAdjuntos } from "@/lib/adjuntos/reintentos";
 import { NextResponse, after } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { tickAllActiveCampaigns } from "@/lib/campaigns";
@@ -28,6 +29,7 @@ import { avisarAtrasoDeLatido, avisarFallasDelSistema, avisarLatidoFallido } fro
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { dispararEntrenamiento } from "@/lib/agentes/entrenamiento-latido";
 import { tocaCorrer } from "@/lib/agentes/entrenamiento-semanal";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 // El análisis de negocios (descargar la web + IA) necesita más de los 10s por defecto.
 export const maxDuration = 120;
@@ -57,6 +59,9 @@ export async function POST(request: Request) {
   if (!isAuthorized(request)) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
+
+  const freno = respuestaDiferidoFrenado("correr las tareas programadas");
+  if (freno) return freno;
 
   const inicio = Date.now();
   // 12/12 (dueño: «que trabajen 24/7»): en punto y a la media, el latido despierta a la empresa de agentes.
@@ -358,13 +363,24 @@ export async function POST(request: Request) {
       marca("entrenamiento");
     }
 
+    // 10 quater) Archivos recibidos sin guardar (25/12): hasta dos por latido, primero los que vencen antes. No envía nada.
+    let adjuntos: unknown = null;
+    if (Date.now() - inicio < 45_000) {
+      try {
+        adjuntos = await reintentarAdjuntos();
+      } catch (err: any) {
+        adjuntos = { error: String(err?.message ?? err) };
+      }
+      marca("adjuntos");
+    }
+
     // Tablero de salud: deja la hora del último latido y cuánto tardó cada etapa.
     // 4/12 · auditoría: las etapas que fallaron quedan anotadas con el latido y se ven en Salud.
-    const fallasDeEtapas = etapasConError({ plantillas, seguimiento, recontacto, segundoIntento, descartes, rescate, calidad, reintento131049, marketing, servidor, extraccion, avisos, formularios, presupuestos, catalogo, fallas, presupuestoIa, entrenamiento });
+    const fallasDeEtapas = etapasConError({ plantillas, seguimiento, recontacto, segundoIntento, descartes, caidos, rescate, calidad, reintento131049, marketing, servidor, extraccion, avisos, formularios, presupuestos, catalogo, fallas, presupuestoIa, entrenamiento, adjuntos });
     for (const f of fallasDeEtapas) console.error(`[latido] La etapa «${f.etapa}» falló: ${f.error}`);
     await registrarLatido(true, { ms: Date.now() - inicio, etapas, hueco, etapasConError: fallasDeEtapas });
     if (huecoParaAvisar(Number.isFinite(huecoMs as number) ? huecoMs : null)) await avisarAtrasoDeLatido(huecoMs as number, new Date());
-    return NextResponse.json({ ok: true, results, plantillas, seguimiento, recontacto, segundoIntento, descartes, rescate, calidad, reintento131049, marketing, servidor, extraccion, avisos, formularios, presupuestos, catalogo, fallas, presupuestoIa, entrenamiento });
+    return NextResponse.json({ ok: true, results, plantillas, seguimiento, recontacto, segundoIntento, descartes, caidos, rescate, calidad, reintento131049, marketing, servidor, extraccion, avisos, formularios, presupuestos, catalogo, fallas, presupuestoIa, entrenamiento, adjuntos });
   } catch (err: any) {
     await registrarLatido(false, { error: String(err?.message ?? err).slice(0, 200), ms: Date.now() - inicio, etapas, hueco });
     await avisarLatidoFallido();
