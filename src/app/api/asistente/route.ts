@@ -6,6 +6,7 @@ import { esSlugPerfil } from "@/lib/marca";
 import { conversarConAsistente, validarImagenes, validarTextos, type MensajeAsistente } from "@/lib/asistente/motor";
 import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
 import { RUBRO_IDS } from "@/lib/rubros";
+import { rechazoDesdeLaPantalla } from "@/lib/asistente/separacion";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -21,6 +22,9 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => ({}));
   if (!esSlugPerfil(body?.perfil)) return NextResponse.json({ error: "Perfil no válido." }, { status: 400 });
+  // Cada rubro separado: la pantalla de un perfil no le pide datos de otro.
+  const ajeno = rechazoDesdeLaPantalla(request, { perfil: body.perfil });
+  if (ajeno) return ajeno;
   // 25/12: un pedido nuevo que no entra se rechaza entero, igual que en Jarvis (cortarlo perdía la restricción del final).
   const largo = avisoTextoLargo(String((Array.isArray(body?.mensajes) ? body.mensajes.at(-1)?.texto : null) ?? ""), MAX_MENSAJE_JARVIS);
   if (largo) return NextResponse.json({ error: largo }, { status: 400 });

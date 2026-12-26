@@ -11,7 +11,7 @@ import { textoResultado, type Propuesta } from "@/lib/asistente/eventos";
  * lo ve). Usa las mismas rutas de confirmación que el asistente de siempre,
  * que vuelven a validar todo en el servidor.
  */
-export function JvConfirmar({ p, alCambiar }: { p: Propuesta; alCambiar: (p: Propuesta) => void }) {
+export function JvConfirmar({ p, alCambiar, alcance }: { p: Propuesta; alCambiar: (p: Propuesta) => void; alcance?: "perfil" | "todos" }) {
   const decision = decisionConfirmar({ tipo: p.tipo, detalle: p.detalle });
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +36,7 @@ export function JvConfirmar({ p, alCambiar }: { p: Propuesta; alCambiar: (p: Pro
         const res = await fetch(`/api/asistente/acciones/${p.id}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ desde: "jarvis", confirmar_envio: decision.extra === "reforzada" ? entendido : undefined, pin: decision.extra === "codigo" ? codigo : undefined }),
+          body: JSON.stringify({ desde: "jarvis", alcance, confirmar_envio: decision.extra === "reforzada" ? entendido : undefined, pin: decision.extra === "codigo" ? codigo : undefined }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data?.error ?? "No se pudo hacer.");
@@ -53,7 +53,7 @@ export function JvConfirmar({ p, alCambiar }: { p: Propuesta; alCambiar: (p: Pro
   }
   async function no() {
     setOcupado(true);
-    const res = await fetch(`/api/asistente/acciones/${p.id}`, { method: "DELETE" }).catch(() => null);
+    const res = await fetch(`/api/asistente/acciones/${p.id}${alcance === "todos" ? "?alcance=todos" : ""}`, { method: "DELETE" }).catch(() => null);
     setOcupado(false);
     if (res?.ok) alCambiar({ ...p, estado: "descartada" });
   }
