@@ -1,6 +1,7 @@
 import { reclamoEnMensaje } from "@/lib/atencion/reclamos";
 import { perfilDeArea } from "@/lib/navegacion";
-import { atenderRespuestaLlamada } from "@/lib/citas/llamada";
+import { atenderRespuestaLlamada, frenarAvisosDeLlamada } from "@/lib/citas/llamada";
+import { desisteDeLaLlamada } from "@/lib/citas/captado-desiste";
 import { atenderCrisis } from "@/lib/atencion/crisis";
 import { esCrisis, esEnojoConNosotros, TEXTO_DISCULPA_AMENAZA, TEXTO_DISCULPA_ENOJO } from "@/lib/agentes/crisis-y-enojo";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -556,7 +557,23 @@ async function afterInboundSaved({
     // se corre la cita y se le confirma; no hace falta una persona para eso.
     // 25/12: «mañana» de un mensaje que llegó otro día no es mañana: lo coordina una persona.
     const otroDia = !!recibidoAt && fechaAR(recibidoAt) !== fechaAR(nowParam ?? new Date()) && /\b(hoy|ma[nñ]ana)\b/i.test(body ?? "");
-    if (aiReadable && !otroDia && typeof body === "string" && body.trim()) {
+    // 26/12: si pide que no le escriban o que no lo llamen, se frenan los avisos de la llamada y lo ve una persona.
+    // Va antes de leer el día: a un «no me interesa más» le llegaba el menú «¿qué día te queda mejor?».
+    const desiste = aiReadable && typeof body === "string" ? desisteDeLaLlamada(body, nowParam ?? new Date()) : null;
+    if (desiste) {
+      if (desiste === "baja" && !block) {
+        try {
+          await registrarDetencion({ contactId: contact.id, motivo: "no_contacto", actor: "ia", nota: "Ya captado, pidió que no le escriban más.", motivoAtencion: "no_quiere_mensajes" });
+        } catch (err) {
+          console.error("[llamada] No se pudo registrar la baja del captado:", err);
+        }
+      }
+      try {
+        await frenarAvisosDeLlamada(contact.id, desiste === "baja" ? "Pidió que no le escriban más" : "Dijo que no quiere la llamada: lo confirma una persona", nowParam ?? new Date());
+      } catch (err) {
+        console.error("[llamada] No se pudieron frenar los avisos:", err);
+      }
+    } else if (aiReadable && !otroDia && typeof body === "string" && body.trim()) {
       try {
         if (await atenderRespuestaLlamada({ conversationId: conversation.id, body, now: nowParam ?? new Date() })) {
           result.respuesta = { responder: false, motivo: "captado_mensaje_posterior" };
@@ -572,6 +589,7 @@ async function afterInboundSaved({
         conversationId: conversation.id,
         motivo: "mensaje_posterior_captado",
         actor: "sistema",
+        nota: desiste === "baja" ? "Pidió que no le escriban más: quedó dado de baja y se frenaron los avisos de la llamada." : desiste ? "Dijo que no quiere la llamada: se frenaron los avisos. Confirmá si se cancela." : undefined,
       });
     } catch (err) {
       console.error("[oportunidad] No se pudo pedir atención humana para el captado:", err);

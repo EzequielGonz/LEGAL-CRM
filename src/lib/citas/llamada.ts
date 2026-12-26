@@ -301,6 +301,28 @@ export async function atenderRespuestaLlamada(input: { conversationId: string; b
   return false;
 }
 
+/**
+ * Frena la pregunta del día y los recordatorios de las llamadas abiertas de una persona (26/12: a un captado que pedía que
+ * no le escribieran más le seguían saliendo). La llamada queda abierta: la confirma o la cancela alguien del equipo.
+ * Busca por la persona: la llamada puede estar en el chat de la web y la respuesta llegar por WhatsApp.
+ */
+export async function frenarAvisosDeLlamada(contactId: string, motivo: string, now = new Date()): Promise<void> {
+  const s = createAdminClient();
+  const citas = exigir(
+    await (s.from("appointments") as any).select("id").eq("contact_id", contactId).eq("kind", "llamada").in("status", ABIERTAS),
+    "leer las llamadas abiertas"
+  ) as { id: string }[] | null;
+  if (!citas?.length) return;
+  exigir(
+    await (s.from("cita_tareas") as any)
+      .update({ status: "cancelada", status_reason: motivo, updated_at: now.toISOString() })
+      .in("appointment_id", citas.map((c) => c.id))
+      .in("kind", ["llamada_pregunta", "recordatorio_dia_antes", "recordatorio_1h"])
+      .eq("status", "programada"),
+    "frenar los avisos de la llamada"
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Cola: ejecución de una tarea de llamada (la llama `ejecutarCitaTareasVencidas`)
 // ---------------------------------------------------------------------------
