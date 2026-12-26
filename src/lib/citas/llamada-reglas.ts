@@ -226,6 +226,102 @@ export function interpretarPreferencia(texto: string, now: Date): Preferencia {
   return { ...p, pideCambio };
 }
 
+/**
+ * Lo que rodea al día cuando alguien acepta: «sí, que me llame el abogado el miércoles a la tarde» (26/12). «Estudio»,
+ * «equipo» y «persona» solo con artículo: «el lunes estudio» cuenta otra cosa.
+ */
+const AL_ACEPTAR =
+  /\b(?:(?:con )?(?:el|la|los|las|un|una|algun|alguna) )?(?:abogad[oa]s?|asesor(?:a|es|as)?|profesional(?:es)?|especialistas?|vendedor(?:a|es)?)\b|\b(?:con )?(?:el estudio|el equipo|una persona|alguien)\b|\bque (?:me|nos) (?:llame|contacten?)\b|\bque se (?:comuniquen?|contacten?)(?: conmigo)?\b|\b(?:acepto|claro|obvio|de acuerdo|esta bien|por whatsapp|por telefono)\b/g;
+
+const UN_DIA_MS = 24 * 3600 * 1000;
+
+/**
+ * El día y la franja que la persona ya dijo al aceptar la llamada (26/12: le agendaban otro y se lo volvían a preguntar).
+ * Mismas reglas que la respuesta al menú, sin el menú: un número suelto acá no es un día. Si duda, los dos en null.
+ * `dicho`: cuándo lo escribió («mañana» es desde ese momento).
+ */
+export function preferenciaAlAceptar(texto: string | null | undefined, now: Date, dicho: Date = now): { dia: DiaHabil | null; franja: Franja | null } {
+  const nada = { dia: null, franja: null };
+  // «El lunes llamé»: cuenta algo que ya pasó. Se mira antes de sacar los acentos.
+  if (!texto || /\bllamé\b/i.test(texto.normalize("NFC")) || now.getTime() - dicho.getTime() > UN_DIA_MS) return nada;
+  const t = normalizar(texto).replace(/[¡!¿?«»"()]/g, " ");
+  if (t.length > 120) return nada;
+  const resto = t.replace(AL_ACEPTAR, " ").replace(/\s+/g, " ").replace(/^[\s,.;:]+|[\s,.;:]+$/g, "");
+  if (!resto || esRespuestaAlMenu(resto)) return nada;
+  const p = interpretarPreferencia(resto, dicho);
+  if (p.pideCambio && !p.dia) return nada;
+  // «El jueves 4»: vale solo si es la fecha de ese día. Acá no hay menú: puede ser de otro mes.
+  const numeros = resto.match(/\d+/g) ?? [];
+  if (numeros.length && (!p.dia || numeros.some((n) => Number(n) !== Number(partesAR(instanteLlamada(now, p.dia, p.franja)).fecha.slice(8))))) return nada;
+  // «El jueves» dicho un jueves a la noche caería en una semana: lo confirma la persona.
+  if (p.dia && instanteLlamada(now, p.dia, p.franja).getTime() - now.getTime() > 6.5 * UN_DIA_MS) return nada;
+  return { dia: p.dia, franja: p.franja };
+}
+
+/** El bot le preguntó, y solo eso, cuándo le queda bien que lo llamen (no cuándo fue el accidente ni qué día puede ir). */
+function preguntaCuandoLlamar(t: string): boolean {
+  return (
+    /\b(?:llam|contact|comuni)\w*/.test(t) &&
+    /\b(?:te|les?) (?:queda|quedaria|viene|vendria|conviene|resulta|sirve|gustaria)\b|\bdisponib|\bque dia (?:prefer|podes|podrias|puede)|\b(?:manana|tarde) o (?:a|por) la (?:manana|tarde)\b/.test(t) &&
+    (t.match(/\b(?:que dias?|cuando)\b/g) ?? []).length <= 1 &&
+    !/\b(?:fue|paso|ocurrio|sucedio)\b/.test(t)
+  );
+}
+
+/** «Ok», «gracias», «👍»: acusa recibo y no cambia nada. Cualquier otra cosa puede ser un cambio. */
+const SOLO_ACUSE = /^(?:(?:ok|oka|okey|okay|dale|si|bueno|listo|perfecto|genial|barbaro|joya|buenisimo|gracias|muchas|mil)(?![a-z0-9])[\s,.!]*|[\u{1F44D}\u{1F64F}\u{1F44C}\u{1F91D}\u{1F3FB}-\u{1F3FF}\u2705\s]+)+$/u;
+export function soloAcusaRecibo(texto: string | null | undefined): boolean {
+  return SOLO_ACUSE.test(normalizar(texto ?? ""));
+}
+
+export interface MensajeDeLaCharla {
+  id: string;
+  direction: string;
+  body: string | null;
+  created_at: string;
+}
+
+/**
+ * El día que quedó acordado en la charla, desde el mensaje en que aceptó (26/12). Se mira ese mensaje entero, no la frase
+ * citada. Después, el día queda solo si lo que escribe es un acuse («ok», «gracias»): «mejor dejalo», «justo trabajo» o un
+ * audio lo anulan, y se le pregunta. Un día dicho después vale solo si contesta cuándo le queda bien que lo llamen.
+ * `mensajes`, del más viejo al más nuevo.
+ */
+export function diaAcordado(mensajes: MensajeDeLaCharla[], aceptoId: string | null | undefined, now: Date): { dia: DiaHabil | null; franja: Franja | null } {
+  const nada = { dia: null, franja: null };
+  const desde = aceptoId ? mensajes.findIndex((m) => m.id === aceptoId) : -1;
+  if (desde < 0 || mensajes[desde].direction !== "entrante") return nada;
+  let acordado = preferenciaAlAceptar(mensajes[desde].body, now, new Date(mensajes[desde].created_at));
+  let pregunta = "";
+  for (const m of mensajes.slice(desde + 1)) {
+    if (m.direction !== "entrante") pregunta = normalizar(m.body ?? "");
+    else if (!soloAcusaRecibo(m.body)) acordado = preguntaCuandoLlamar(pregunta) ? preferenciaAlAceptar(m.body, now, new Date(m.created_at)) : nada;
+  }
+  return acordado;
+}
+
+const CON_HORA = /\b(?:(?:a|para|tipo|desde|despues de|antes de|como a) )?las? \d{1,2}(?:[:.]\d{2})?(?: ?(?:hs?|horas?))?\b|\b\d{1,2}[:.]\d{2}(?: ?(?:hs?|horas?))?\b|\b\d{1,2} ?(?:hs?|horas?)\b/g;
+
+/**
+ * «Jueves a las 17hs»: eligió día y hora. El sistema agenda por franja, así que lo coordina una persona. «El lunes entro a
+ * las 9» cuenta otra cosa: solo vale si no dice nada más.
+ */
+export function nombraDiaYHora(texto: string): boolean {
+  const t = normalizar(texto);
+  const sinHora = t.replace(CON_HORA, " ");
+  if (sinHora === t || !/\b(?:manana|lunes|martes|miercoles|jueves|viernes)\b/.test(sinHora) || DESCARTA.test(t)) return false;
+  return (sinHora.match(/[a-z0-9ñ]+/g) ?? []).every((p) => ACOMPANAN.has(p));
+}
+
+/** «Ok, el lunes a las 10» cuando la llamada es el lunes a las 10: la está confirmando, no la cambia. */
+export function repiteLaLlamada(texto: string, inicio: Date): boolean {
+  const t = normalizar(texto);
+  const dia = DIA_PALABRA.find(([re]) => re.test(t))?.[1];
+  const hora = Number((t.match(CON_HORA)?.[0].match(/\d{1,2}/) ?? [])[0]);
+  const ar = new Date(inicio.getTime() - 3 * 3600 * 1000).getUTCHours();
+  return dia === diaDe(inicio) && !/\d[:.](?!00)\d{2}/.test(t) && (hora === ar || hora + 12 === ar);
+}
+
 /** El día y la franja que elige una frase que no descarta nada. Los dos en null si dice algo más que eso. */
 function elegido(t: string, now: Date): { dia: DiaHabil | null; franja: Franja | null } {
   const nada = { dia: null, franja: null };

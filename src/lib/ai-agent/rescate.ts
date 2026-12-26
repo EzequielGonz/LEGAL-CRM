@@ -111,6 +111,8 @@ export async function rescatarConversacion(conversationId: string, ahora: Date, 
   // 3) Una sola vez por mensaje: se reserva con comparación (dos latidos juntos no lo rescatan dos veces).
   const previo: string | null = c.turn_rescue_at ?? null;
   if (previo && Date.parse(previo) >= Date.parse(u.created_at)) return null;
+  // 26/12: con las respuestas en pausa no se gasta el único rescate del mensaje. Al reanudar, el próximo latido lo toma.
+  if ((await getAutomationPause()).aiRepliesPaused) return null;
   let q: any = (s.from("conversations") as any).update({ turn_rescue_at: ahora.toISOString() }).eq("id", conversationId);
   q = previo ? q.eq("turn_rescue_at", previo) : q.is("turn_rescue_at", null);
   const { data: reservada } = await q.select("id").maybeSingle();

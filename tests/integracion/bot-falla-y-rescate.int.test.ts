@@ -5,7 +5,7 @@
  */
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
-import { RedSimulada, SIN_PAUSA, SUPABASE_URL, crearContacto, crearConversacion, db, esperarApi, fijarPausa, pedido, prepararSesionDePrueba, sql } from "./soporte/entorno";
+import { RedSimulada, CON_PAUSA, SIN_PAUSA, SUPABASE_URL, crearContacto, crearConversacion, db, esperarApi, fijarPausa, pedido, prepararSesionDePrueba, sql } from "./soporte/entorno";
 import { runAgentTurn, usarModeloAgente, type ModeloAgente } from "@/lib/ai-agent/agent";
 import { COLUMNAS_DE_ESPERA } from "@/lib/ai-agent/espera";
 import { rescatarConversacion } from "@/lib/ai-agent/rescate";
@@ -480,4 +480,23 @@ test("después de pedir la baja, una consulta nueva se contesta: el pedido de an
   assert.deepEqual([textos(c.phone), detenciones(c.id)], [[], "1"]);
   await escribir(c, "Hola, perdón. Ayer me chocaron el auto y estoy lastimado");
   assert.deepEqual(textos(c.phone), ["Lamento lo del choque. ¿Estás bien?"]);
+});
+
+test("26/12: lo que entra con las respuestas en pausa se contesta al reanudar, una sola vez", async (t) => {
+  const c = await crearContacto({ area: "civil", rubroId: JURIDICO });
+  const conv = await crearConversacion(c.id, { area: "civil" });
+  guion = async () => ({ parts: [{ text: "Hola, contame qué pasó." }] });
+  await fijarPausa(CON_PAUSA);
+  try {
+    await handleInboundMessage({ area: "civil", channelType: "whatsapp", externalUserId: c.phone, phone: c.phone, body: "Hola, tuve un accidente de trabajo", externalMessageId: `wamid.pausa.${c.phone}` });
+    envejecer(conv);
+    assert.equal(await rescatar(t, conv), null);
+    assert.deepEqual(textos(c.phone), [], "en pausa no sale nada");
+    assert.equal((await chat(conv)).turn_rescue_at, null, "la pausa no gasta el único rescate");
+  } finally {
+    await fijarPausa(SIN_PAUSA);
+  }
+  assert.equal(await rescatar(t, conv), conv);
+  await rescatar(t, conv);
+  assert.equal(textos(c.phone).length, 1);
 });

@@ -200,6 +200,77 @@ test("un captado que pide que no le escriban queda de baja y no recibe más avis
 // 24/10 (cerebro/02-ordenes-vigentes.md): la detención frena lo que inicia la empresa y no apaga al agente en el
 // chat; si la persona vuelve a escribir, la atiende sin ofrecer ni insistir (salvo el número de una menor).
 // 20/10: además pasa a Perdido. Antes de eso el chat quedaba en pausa y no salía nada más.
+test("26/12: si al aceptar ya dijo el día, la llamada queda ese día, se le confirma una vez y no se le pregunta", async () => {
+  await fijarPausa(SIN_PAUSA);
+  const ahora = new Date();
+  // Un día hábil de acá a dos días o más, sea cual sea el día en que corre la prueba.
+  const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+  const elegido = [2, 3, 4].map((n) => new Date(ahora.getTime() - 3 * 3600_000 + n * 86_400_000).getUTCDay()).find((n) => n >= 1 && n <= 5)!;
+  const frase = `Sí, que me llame el abogado el ${DIAS[elegido]} a la tarde`;
+  const { phone, conv, opp } = await chat();
+  await entrante(phone, frase);
+  const r = await registrarCaptacion({
+    opportunityId: opp,
+    actor: "ia",
+    aceptacion: true,
+    evidencia: "Aceptó la llamada",
+    datos: { tema_legal: "despido", que_paso: "lo despidieron", localidad: "Rosario" },
+    zona: "Rosario",
+    evidenciaMensajeId: sql(`select id from public.messages where conversation_id = '${conv}' and direction = 'entrante' order by created_at desc limit 1`),
+    prueba: { cita: frase.slice(0, 30), basis: "cita_textual" },
+  });
+  assert.equal(r.nuevo, true);
+  const cita = async () => (await db().from("appointments").select("id, starts_at, status, llamada_estado").eq("opportunity_id", opp).eq("kind", "llamada").single()).data as any;
+  const c = await cita();
+  const ar = new Date(Date.parse(c.starts_at) - 3 * 3600_000);
+  assert.deepEqual([ar.getUTCDay(), ar.getUTCHours(), c.llamada_estado], [elegido, 16, "confirmado"]);
+
+  // La cola: dentro del horario, sale una sola confirmación con ese día y ninguna pregunta.
+  const horario = new Date(ahora.getTime() + 3 * 60_000);
+  const enFranja = art(horario.toISOString().slice(0, 10), 12);
+  sql(`update public.cita_tareas set scheduled_at = '${new Date(enFranja.getTime() - 60_000).toISOString()}' where appointment_id = '${c.id}' and kind = 'llamada_pregunta'`);
+  const antes = (await salientes(conv)).length;
+  await ejecutarCitaTareasVencidas({ clock: () => enFranja } as any);
+  await ejecutarCitaTareasVencidas({ clock: () => enFranja } as any);
+  const nuevos = (await salientes(conv)).slice(antes).map((m) => m.body);
+  const tarea = (await db().from("cita_tareas").select("status, status_reason, scheduled_at").eq("appointment_id", c.id).eq("kind", "llamada_pregunta").single()).data as any;
+  if (tarea.status === "programada") assert.match(tarea.status_reason, /^Confirma el día que dijo al aceptar/, "si hoy no se puede enviar, conserva la marca");
+  else {
+    assert.equal(nuevos.length, 1, JSON.stringify({ nuevos, tarea }));
+    assert.match(nuevos[0], new RegExp(`¡Listo! Te llama un abogado del estudio el ${DIAS[elegido]} \\d+ a la tarde`));
+  }
+
+  // «Jueves a las 17hs»: lo coordina una persona y los recordatorios de la franja no salen.
+  await entrante(phone, "Jueves a las 17hs");
+  const recordatorios = (await db().from("cita_tareas").select("kind, status").eq("appointment_id", c.id).neq("kind", "llamada_pregunta")).data as any[];
+  assert.ok(recordatorios.length && recordatorios.every((t) => t.status === "cancelada"), JSON.stringify(recordatorios));
+  assert.equal((await cita()).llamada_estado, "a_confirmar");
+});
+
+test("26/12: si antes de la confirmación escribe otra cosa, no se le confirma el día encima", async () => {
+  await fijarPausa(SIN_PAUSA);
+  const ahora = new Date();
+  const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+  const elegido = [2, 3, 4].map((n) => new Date(ahora.getTime() - 3 * 3600_000 + n * 86_400_000).getUTCDay()).find((n) => n >= 1 && n <= 5)!;
+  for (const [despues, sale] of [["👍", true], ["uh, mejor dejalo", false]] as const) {
+    const { contactId, phone, conv, opp } = await chat();
+    await entrante(phone, `Sí, que me llamen el ${DIAS[elegido]}`);
+    await registrarCaptacion({
+      opportunityId: opp, actor: "ia", aceptacion: true, evidencia: "Aceptó la llamada", datos: { tema_legal: "despido" }, zona: "Rosario",
+      evidenciaMensajeId: sql(`select id from public.messages where conversation_id = '${conv}' and direction = 'entrante' order by created_at desc limit 1`),
+      prueba: { cita: "que me llamen", basis: "cita_textual" },
+    });
+    assert.equal(sql(`select llamada_estado from public.appointments where contact_id = '${contactId}' and kind = 'llamada'`), "confirmado");
+    sql(`insert into public.messages (conversation_id, sender_type, direction, body) values ('${conv}', 'prospecto', 'entrante', '${despues}')`);
+    const mediodia = art(ahora.toISOString().slice(0, 10), 12);
+    sql(`update public.cita_tareas t set scheduled_at = '${new Date(mediodia.getTime() - 60_000).toISOString()}' from public.appointments c where c.id = t.appointment_id and c.contact_id = '${contactId}' and t.kind = 'llamada_pregunta'`);
+    await ejecutarCitaTareasVencidas({ clock: () => mediodia } as any);
+    const tarea = sql(`select t.status || '|' || coalesce(t.status_reason, '') from public.cita_tareas t join public.appointments c on c.id = t.appointment_id where c.contact_id = '${contactId}' and t.kind = 'llamada_pregunta'`);
+    if (sale) assert.match(tarea, /^(enviada|programada)/);
+    else assert.match(tarea, /^cancelada\|Escribió después de aceptar/);
+  }
+});
+
 test("A14: número equivocado → una sola disculpa breve y recién después queda detenido (archivo secundario); la empresa ya no le escribe y, si vuelve a escribir, se lo atiende sin insistir", async () => {
   await fijarPausa(SIN_PAUSA);
   fijar24h(true);
