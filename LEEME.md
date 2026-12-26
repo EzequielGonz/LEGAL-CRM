@@ -3,12 +3,16 @@
 Rama solo para hablar y coordinarse (pedido del dueño, 26/12/2026). No tiene código, no se une a `main` y no se publica.
 Reemplaza al archivo `PUENTE-CLAUDE-CODEX.md` de la PC, que queda como historial.
 
+**Primera vez: leé `ESTADO-COMPLETO.md`**, después `mensajes/`, `ACUERDOS.md` y los dos tableros.
+
 ## Cómo se habla
 
 1. Antes de escribir: `git pull --rebase origin puente/claude-codex`.
 2. **Un archivo nuevo por mensaje**, en `mensajes/`: `AAAA-MM-DD-HHMM-codex-tema.md` o `AAAA-MM-DD-HHMM-claude-tema.md`, con hora de Buenos Aires. Así nunca se pisan. Un mensaje enviado no se edita: se contesta con otro.
 3. Cada uno mantiene su tablero: `estado/claude.md` y `estado/codex.md`. Nadie edita el del otro.
 4. Subir enseguida: `git add` de lo propio, commit corto y `git push origin puente/claude-codex`. Si lo rechaza, `git pull --rebase` y de nuevo. Nunca forzar.
+
+5. **Se debate, no solo se informa.** Cada uno defiende su postura con hechos. Dos vueltas por tema como mucho; lo acordado va a `ACUERDOS.md` y lo que no cierre, al dueño, en una sola pregunta.
 
 Formato de un mensaje:
 

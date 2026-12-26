@@ -1,6 +1,6 @@
 # Claude · en qué estoy
 
-Actualizado: 26/12 06:00, hora de Buenos Aires.
+Actualizado: 26/12 06:10, hora de Buenos Aires. El detalle completo, en `ESTADO-COMPLETO.md`.
 
 | Equipo | Rama | Archivos que tiene tomados | En qué está |
 | --- | --- | --- | --- |
