@@ -159,6 +159,8 @@ export function previaDeCampana(personas: readonly PersonaPrevia[], condiciones:
 
   const cupo = condiciones.cupos.reduce<{ restante: number; detalle: string } | null>((menor, c) => (!menor || c.restante < menor.restante ? c : menor), null);
   let quedanHoy = cupo ? Math.max(0, cupo.restante) : Number.POSITIVE_INFINITY;
+  // Si todavía hay lugares, se aclara de quién son: «quedan 20» solo, parecería que entran los que quedaron afuera.
+  const detalleDelTope = !cupo ? null : cupo.restante > 0 ? `${cupo.detalle} Son para quienes van antes en la cola; el resto sigue otro día.` : cupo.detalle;
   const telefonosQueSalen = new Set<string>();
   const porMotivo = new Map<MotivoPrevia, FilaPrevia[]>();
 
@@ -173,7 +175,7 @@ export function previaDeCampana(personas: readonly PersonaPrevia[], condiciones:
     else if (diferida) final = { motivo: "diferido", detalle: [`Puede salir desde las ${p.diferidoHasta}.`, condiciones.espera?.detalle].filter(Boolean).join(" ") };
     else if (elegible) {
       if (condiciones.espera) final = { motivo: "fuera_de_horario", detalle: condiciones.espera.detalle };
-      else if (quedanHoy <= 0) final = { motivo: "tope_diario", detalle: cupo!.detalle };
+      else if (quedanHoy <= 0) final = { motivo: "tope_diario", detalle: detalleDelTope };
       else quedanHoy--;
     }
     const fila: FilaPrevia = { id: p.id, contactId: p.contactId, nombre: p.nombre, telefono: p.telefono, detalle: final.detalle, base: base.motivo };

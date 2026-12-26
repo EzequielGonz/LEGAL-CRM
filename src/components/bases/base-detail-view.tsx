@@ -13,7 +13,7 @@ import { ImportSummaryCard } from "@/components/bases/import-flow";
 import { Pager, pageFromParam } from "@/components/ui/pager";
 import { getBaseQuality } from "@/lib/bases/quality";
 import { repescaIncompleta, textoRepescaIncompleta } from "@/lib/seguimiento/repesca-base";
-import { motivoDeLaBase } from "@/lib/bases/utilizable";
+import { MOTIVO_BASE, motivoBaseNoUsable, motivoDeLaBase } from "@/lib/bases/utilizable";
 import { MATCH_KIND_LABEL, type MatchKind } from "@/lib/bases/import";
 import { DETENTION_LABEL, type DetentionMotive } from "@/lib/detention";
 import { AREA_TO_RUBRO_ID, slugDeRubro } from "@/lib/rubros";
@@ -189,7 +189,10 @@ export async function BaseDetailView({
   }
 
   const rawSummary = base.import_summary as any;
-  const incompleta = rawSummary?.incompleta === true || (!rawSummary && (savedRows ?? 0) < base.total_rows);
+  // El mismo criterio que decide si la base sirve: si todavía se está importando no está cortada.
+  const motivoImportacion = motivoBaseNoUsable({ ...base, archived_at: null }, savedRows);
+  const importando = !base.archived_at && motivoImportacion === MOTIVO_BASE.importando;
+  const incompleta = !!motivoImportacion && !importando;
   const summary = rawSummary && !rawSummary.incompleta ? rawSummary : null;
   const detailPath = `${basesPath}/${baseId}`;
   // 25/12 (B1): la misma regla que aplica el servidor; si no se puede usar, la ficha no ofrece preparar campaña.
@@ -220,6 +223,13 @@ export async function BaseDetailView({
           <DeleteBaseButton baseId={base.id} baseName={base.name} redirectTo={basesPath} archived={!!base.archived_at} />
         </div>
       </div>
+
+      {importando && (
+        <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          Todavía se está importando: van {savedRows ?? 0} de {base.total_rows} filas. No vuelvas a cargar el archivo: esperá
+          unos minutos y recargá la página. Si sigue igual, archivala y volvé a cargarla.
+        </p>
+      )}
 
       {incompleta && (
         <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">

@@ -97,7 +97,9 @@ test("tope diario: manda el cupo más chico, pasan los primeros de la cola y los
   const p = previaDeCampana(personas, { ...LIBRE, cupos: [{ restante: 9, detalle: "línea" }, { restante: 2, detalle: "campaña" }] });
   cierra(p, 4);
   assert.deepEqual(personas.map((x) => motivoDe(p, x.id)[0]), ["detenido", "sale", "sale", "tope_diario"]);
-  assert.equal(p.grupos[1].motivos.find((m) => m.clave === "tope_diario")!.filas[0].detalle, "campaña");
+  assert.equal(p.grupos[1].motivos.find((m) => m.clave === "tope_diario")!.filas[0].detalle, "campaña Son para quienes van antes en la cola; el resto sigue otro día.");
+  const lleno = previaDeCampana([persona()], { ...LIBRE, cupos: [{ restante: 0, detalle: "Hoy quedan 0." }] });
+  assert.equal(lleno.grupos[1].motivos[0].filas[0].detalle, "Hoy quedan 0.", "sin lugares no hay nada que aclarar");
   assert.equal(cupoRestante(null, 5, "x"), null);
   assert.equal(cupoRestante(0, 5, "x"), null);
   assert.deepEqual(cupoRestante(10, 9, "Tope"), { restante: 1, detalle: "Tope: 10 por día. Hoy queda 1." });

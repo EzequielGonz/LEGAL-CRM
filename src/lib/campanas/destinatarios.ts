@@ -68,8 +68,17 @@ export interface LecturaDestinatario {
   falla: boolean;
 }
 
+/** Así guarda la base lo que alguien devolvió a la cola a mano (0116). */
+const DEVUELTO = "Vuelto a la cola por una persona";
+const COMO_ESTA: Record<string, string> = { pausada: "pausada", finalizada: "finalizada", borrador: "en borrador" };
+
+export interface EstadoDeCampana {
+  status?: string | null;
+  archived_at?: string | null;
+}
+
 /** Estado y motivo de una fila, en palabras. */
-export function leerDestinatario(f: FilaDestinatario): LecturaDestinatario {
+export function leerDestinatario(f: FilaDestinatario, campana: EstadoDeCampana = {}): LecturaDestinatario {
   const { status, error } = f;
   const base = { rotulo: ROTULO[status] ?? status, titulo: null, detalle: null, falla: false };
   if (status === "opt_out") return { ...base, ...leerDetencion(error) };
@@ -86,6 +95,14 @@ export function leerDestinatario(f: FilaDestinatario): LecturaDestinatario {
     // 25/12: el teléfono lo tomó otro envío: sigue en la cola.
     if (error.startsWith(PREFIJO_DIFERIDO)) return { ...base, rotulo: "Diferido", detalle: error.slice(0, 300) };
     if (error.startsWith(PREFIJO_SIN_VERIFICAR)) return { ...base, detalle: error.slice(0, 300) };
+    if (error.startsWith(DEVUELTO)) {
+      const frenada = campana.archived_at ? "archivada" : COMO_ESTA[campana.status ?? ""];
+      return {
+        ...base,
+        titulo: errorConNumeroDeMeta(error) ? `${lineaError(error)}.` : null,
+        detalle: `Una persona lo volvió a la cola. ${frenada ? `No sale mientras la campaña siga ${frenada}.` : "Sale con los demás pendientes."}`,
+      };
+    }
     return errorConNumeroDeMeta(error)
       ? { ...base, titulo: `${lineaError(error)}.`, detalle: explicarError(error).queHacer }
       : { ...base, detalle: "No se pudo enviar todavía y queda en la cola para reintentar solo. Si sigue pendiente, revisá la línea y la plantilla de la campaña." };
