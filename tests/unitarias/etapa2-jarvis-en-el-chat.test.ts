@@ -340,7 +340,7 @@ test("paso, motivo y botón son la misma acción, y hay una sola principal, en c
       const html = tarjeta({ lectura: l, enHilo, ventanaCerrada: e.ventana !== "abierta", alVerSaludo: enHilo ? () => {} : undefined });
       const principales = [...html.matchAll(/<(?:button|a)[^>]*pm-boton--primario[^>]*>(?:<span[^>]*><\/span>)?([^<]*)/g)].map((m) => m[1]);
       assert.deepEqual(principales, [boton], `${enHilo ? "chat" : "ficha"} · ${boton}`);
-      if (boton !== "Pasar al mensaje") assert.match(html, new RegExp(`class="ja-paso">${boton}<`));
+      if (boton !== "Pasar al mensaje") assert.match(html, new RegExp(`class="ja-paso"[^>]*>${boton}<`));
     }
   }
 });

@@ -112,6 +112,16 @@ export function TarjetaJarvis(props: PropsTarjetaJarvis) {
         </div>
       ) : null}
       {/* La `key` es la hora: al releer, el texto editado y el recordatorio abierto son los de la lectura nueva. */}
+      {!lectura && cargando ? (
+        <div aria-hidden="true" className="ja-espera">
+          {["Qué pasó", "Próximo paso", "Respuesta lista para editar"].map((t, i) => (
+            <section key={t}>
+              <h4>{t}</h4>
+              {i === 2 ? <i className="ja-papel" /> : <><i /><i /></>}
+            </section>
+          ))}
+        </div>
+      ) : null}
       {lectura ? <Lectura key={lectura.leidoA} {...props} alPedir={alPedir} lectura={lectura} /> : null}
       </div>
     </section>
@@ -238,7 +248,7 @@ function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enH
   return (
     <>
       <section data-parte="lectura">
-        {lectura.detenido ? <p className="ja-frena">No escribirle: {lectura.detenido}.</p> : null}
+        {lectura.detenido && lectura.paso !== "no_escribir" ? <p className="ja-frena">No escribirle: {lectura.detenido}.</p> : null}
         <h4>Qué pasó</h4>
         {lectura.aviso ? <p className="font-medium text-[var(--e-aviso)]">{lectura.aviso}</p> : null}
         {lectura.resumen ? <p>{lectura.resumen}</p> : null}
@@ -267,8 +277,8 @@ function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enH
 
       <section data-parte="proximo-paso">
         <h4>Próximo paso</h4>
-        <p className="ja-paso">{NOMBRE_PASO[lectura.paso]}</p>
-        <p className="ja-motivo">{lectura.porQue}</p>
+        <p className="ja-paso" data-paso={lectura.paso}>{NOMBRE_PASO[lectura.paso]}</p>
+        <p className="ja-motivo">{lectura.paso === "no_escribir" && lectura.detenido ? `${lectura.detenido}.` : lectura.porQue}</p>
         {principal ? (
           <div data-parte="acciones" className="ja-principal">
             {principal}

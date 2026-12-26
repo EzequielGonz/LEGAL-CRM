@@ -74,9 +74,17 @@ html[data-modo] .jv-aparato .pm-boton--primario {
 .ja-cuerpo > section:last-of-type { border: 0; box-shadow: none; }
 .ja-cuerpo :is(h4, .ja-rotulo):not(#papel) { display: block; margin: 0 0 4px; font-size: 0.875rem; font-weight: 600; color: var(--e-oro-texto); }
 .ja-paso { margin: 0; font-size: 1.125rem; font-weight: 600; line-height: 1.3; color: var(--e-ok); }
+.ja-paso[data-paso="no_escribir"] { color: var(--e-aviso); }
 .ja-motivo { margin: 2px 0 0; color: var(--e-texto-2); }
 .ja-frena { margin: 0 0 8px; padding: 8px 12px; border-radius: 8px; background: #2a1d12; box-shadow: inset 3px 0 0 var(--e-aviso); font-weight: 600; }
 .ja-teclas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 8px; }
+/* Mientras lee: el lugar de cada cosa, para que nada salte al llegar. */
+.ja-espera section { padding: 12px 0; border-bottom: 1px solid rgb(0 0 0 / 0.6); }
+.ja-espera i { display: block; height: 14px; margin-top: 8px; border-radius: 4px; background: rgb(255 244 225 / 0.1); }
+.ja-espera i + i { width: 62%; }
+.ja-espera i.ja-papel { height: 112px; opacity: 0.35; }
+@media (prefers-reduced-motion: no-preference) { .ja-espera i { animation: ja-late 1.2s ease-in-out infinite alternate; } }
+@keyframes ja-late { to { opacity: 0.45; } }
 .ja-ancho, .ja-principal > * { width: 100%; }
 .ja-principal { margin-top: 10px; }
 .ja-otras { display: flex; flex-wrap: wrap; gap: 0 4px; margin-left: -10px; }
@@ -92,6 +100,7 @@ body:has([data-parte="tarjeta-jarvis"]:not([hidden])) .jv-orbe2 { display: none;
 /* En la ficha va en su lugar. En el chat tiene pantalla propia; en PC ocupa la columna de la ficha, al lado de la charla. */
 .ja-tarjeta[data-lugar="ficha"] { width: 100%; margin-top: 12px; }
 .ja-tarjeta[data-lugar="ficha"][aria-modal] { position: fixed; inset: 0; z-index: calc(var(--z-hoja, 60) + 1); margin: 0; border-radius: 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+body:has([data-entorno]) .ja-tarjeta[data-lugar="ficha"][aria-modal] { top: 24px; }
 /* El botón que la abre es del mismo material: un solo dorado, el bronce. */
 html[data-modo] .marco-panel .pm-boton.ja-boton.ja-boton.ja-boton {
   --fondo: linear-gradient(#3a332d, #211d1a); --sobre: linear-gradient(#463e37, #2a2521); --tinta: #f6ead6; --borde: #c99360; --borde-sobre: #f0c794;
