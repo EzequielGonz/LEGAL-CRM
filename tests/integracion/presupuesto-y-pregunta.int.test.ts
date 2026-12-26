@@ -11,6 +11,7 @@ import { olvidarCifras } from "@/lib/cifras/memoria";
 import { leerQuienesEsperan } from "@/lib/cifras/servidor";
 import { dejarFormularioALaVista } from "@/lib/landing-existente";
 import { ensureOpportunity } from "@/lib/opportunities";
+import { leerPrioritarios } from "@/lib/chats/prioritarios";
 import { decidirPorPersona, type TurnoPendiente } from "@/lib/webhooks/lote-retenidos";
 import { RUBRO_IDS } from "@/lib/rubros";
 
@@ -279,4 +280,32 @@ test("un mensaje retenido con un presupuesto que salió después: se contesta; s
     assert.deepEqual({ decididas: r.decididas, soloGuardadas: r.soloGuardadas }, esperado);
     assert.deepEqual(salio(k.phone), equipo ? [] : ["text"]);
   }
+});
+
+test("con las respuestas en pausa sale el documento y nadie contesta: queda en Prioritarios hasta que alguien le conteste", async () => {
+  const EN_UN_RATO = () => new Date(Date.now() + 15 * 60_000);
+  const enPrioritarios = async (contacto: string, ahora = EN_UN_RATO()) => {
+    olvidarCifras();
+    return (await leerPrioritarios("marketing", ahora)).filas.filter((f) => f.contactId === contacto).map((f) => f.motivo);
+  };
+  const MOTIVO = ["Nadie le contestó: solo salió el presupuesto"];
+  await fijarPausa({ ...SIN_PAUSA, ai_replies_paused: true });
+  const k = await conPresupuestoListo();
+  await escribe(k.phone);
+  assert.deepEqual(salio(k.phone), ["document"]);
+  assert.deepEqual(await enPrioritarios(k.id, new Date()), [], "recién escribió: se le da el tiempo de siempre");
+  assert.deepEqual(await enPrioritarios(k.id), MOTIVO);
+  await contestaElEquipo(k.conv);
+  assert.deepEqual(await enPrioritarios(k.id), []);
+  // Si contesta el asistente, tampoco está; y si vio el mensaje y calló a propósito, no es urgente.
+  await fijarPausa(SIN_PAUSA);
+  const j = await conPresupuestoListo();
+  await escribe(j.phone);
+  assert.deepEqual(salio(j.phone), ["document", "text"]);
+  assert.deepEqual(await enPrioritarios(j.id), []);
+  await fijarPausa({ ...SIN_PAUSA, ai_replies_paused: true });
+  const c = await conPresupuestoListo();
+  await escribe(c.phone);
+  assert.equal((await (db().from("agent_turn_logs" as any) as any).insert({ conversation_id: c.conv, rubro_id: MARKETING, proveedor: "gemini_api", modelo_pedido: "prueba", resultado: "sin_texto" })).error, null);
+  assert.deepEqual(await enPrioritarios(c.id), []);
 });
