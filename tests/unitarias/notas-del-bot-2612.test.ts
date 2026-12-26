@@ -17,3 +17,8 @@ test("notas: sin notas previas queda la evaluación; vacía no toca nada", () =>
   assert.equal(conEvaluacion("algo", "  "), null);
   assert.equal(conEvaluacion("algo", undefined), null);
 });
+
+test("notas: al evaluar de nuevo no se borra lo que está en el renglón de abajo", () => {
+  const con = "Consulta web\n\n[Evaluación] Cumple\n[Penal] consulta penal\nLlamar a la tarde (equipo)";
+  assert.equal(conEvaluacion(con, "No cumple"), "Consulta web\n\n[Penal] consulta penal\nLlamar a la tarde (equipo)\n\n[Evaluación] No cumple");
+});

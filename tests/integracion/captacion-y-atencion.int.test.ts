@@ -216,7 +216,8 @@ test("26/12: si al aceptar ya dijo el día, la llamada queda ese día, se le con
     evidencia: "Aceptó la llamada",
     datos: { tema_legal: "despido", que_paso: "lo despidieron", localidad: "Rosario" },
     zona: "Rosario",
-    prueba: { cita: frase, basis: "acepto_llamada" } as any,
+    evidenciaMensajeId: sql(`select id from public.messages where conversation_id = '${conv}' and direction = 'entrante' order by created_at desc limit 1`),
+    prueba: { cita: frase.slice(0, 30), basis: "cita_textual" },
   });
   assert.equal(r.nuevo, true);
   const cita = async () => (await db().from("appointments").select("id, starts_at, status, llamada_estado").eq("opportunity_id", opp).eq("kind", "llamada").single()).data as any;

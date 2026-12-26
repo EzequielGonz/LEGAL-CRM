@@ -36,8 +36,8 @@ import {
   instanteUnaHora,
   esRespuestaAlMenu,
   interpretarPreferencia,
+  diaAcordado,
   nombraDiaYHora,
-  preferenciaAlAceptar,
   quienLlama,
   textoConfirmacion,
   textoPedirDia,
@@ -46,6 +46,7 @@ import {
   textoRecordatorioUnaHora,
   type DiaHabil,
   type Franja,
+  type MensajeDeLaCharla,
   type KindLlamada,
 } from "@/lib/citas/llamada-reglas";
 import { sinVerificar } from "@/lib/citas/reglas";
@@ -69,12 +70,26 @@ async function citaAbiertaDeOportunidad(s: Admin, opportunityId: string) {
   return data as { id: string; starts_at: string; area: Area; conversation_id: string | null; opportunity_id: string; llamada_estado: string | null } | null;
 }
 
+/** El día acordado en la charla. Si no se pudo leer, ninguno: se le pregunta, como siempre. */
+async function diaQueDijo(s: Admin, conversationId: string, aceptoEn: string | null | undefined, now: Date) {
+  if (!aceptoEn) return { dia: null, franja: null };
+  const { data, error } = await s
+    .from("messages")
+    .select("id, direction, body, created_at")
+    .eq("conversation_id", conversationId)
+    .order("created_at", { ascending: false })
+    .limit(30);
+  if (error) console.error("[llamada] No se pudo leer qué día dijo; se le pregunta:", error.message);
+  return diaAcordado([...((data ?? []) as MensajeDeLaCharla[])].reverse(), aceptoEn, now);
+}
+
 /**
  * Crea la llamada de un captado y programa sus tareas. Repetir no duplica.
  * Nunca frena la captación: los errores se informan y se devuelven en null.
- * `dicho`: lo que escribió al aceptar. Si ya dijo el día, queda ese y se le confirma, sin volver a preguntar (26/12).
+ * `aceptoEn`: el mensaje con el que aceptó. Si ahí o después dijo el día, queda ese y se le confirma, sin volver a
+ * preguntar (26/12).
  */
-export async function crearLlamadaDeCaptado(input: { opportunityId: string; dicho?: string | null; now?: Date }): Promise<{ id: string; starts_at: string } | null> {
+export async function crearLlamadaDeCaptado(input: { opportunityId: string; aceptoEn?: string | null; now?: Date }): Promise<{ id: string; starts_at: string } | null> {
   const s = createAdminClient();
   const now = input.now ?? new Date();
   const { data: opp } = await s
@@ -89,7 +104,7 @@ export async function crearLlamadaDeCaptado(input: { opportunityId: string; dich
     await programarTareasLlamada(ya.id, { now, pregunta: ya.llamada_estado !== "confirmado" });
     return ya;
   }
-  const { dia, franja } = preferenciaAlAceptar(input.dicho, now);
+  const { dia, franja } = await diaQueDijo(s, (opp as any).conversation_id, input.aceptoEn, now);
   const inicio = instanteLlamada(now, dia, franja);
   const { data: cita, error } = await (s.from("appointments") as any)
     .insert({

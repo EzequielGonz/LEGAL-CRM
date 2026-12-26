@@ -226,31 +226,81 @@ export function interpretarPreferencia(texto: string, now: Date): Preferencia {
   return { ...p, pideCambio };
 }
 
-/** Lo que rodea al día cuando alguien acepta: «sí, que me llame el abogado el miércoles a la tarde» (26/12). */
+/**
+ * Lo que rodea al día cuando alguien acepta: «sí, que me llame el abogado el miércoles a la tarde» (26/12). «Estudio»,
+ * «equipo» y «persona» solo con artículo: «el lunes estudio» cuenta otra cosa.
+ */
 const AL_ACEPTAR =
-  /\b(?:(?:el|la|los|un|una|con el|con la|con un|con una) )?(?:abogad[oa]s?|asesor(?:a|es|as)?|profesional(?:es)?|especialistas?|vendedor(?:a|es)?|estudio|equipo|persona|alguien)\b|\b(?:llame|contacten?|comuniquen?|acepto|claro|obvio|espero|de acuerdo|esta bien|por whatsapp|por telefono)\b/g;
+  /\b(?:(?:con )?(?:el|la|los|las|un|una|algun|alguna) )?(?:abogad[oa]s?|asesor(?:a|es|as)?|profesional(?:es)?|especialistas?|vendedor(?:a|es)?)\b|\b(?:con )?(?:el estudio|el equipo|una persona|alguien)\b|\bque (?:me|nos) (?:llame|contacten?)\b|\bque se (?:comuniquen?|contacten?)(?: conmigo)?\b|\b(?:acepto|claro|obvio|de acuerdo|esta bien|por whatsapp|por telefono)\b/g;
+
+const UN_DIA_MS = 24 * 3600 * 1000;
 
 /**
  * El día y la franja que la persona ya dijo al aceptar la llamada (26/12: le agendaban otro y se lo volvían a preguntar).
  * Mismas reglas que la respuesta al menú, sin el menú: un número suelto acá no es un día. Si duda, los dos en null.
+ * `dicho`: cuándo lo escribió («mañana» es desde ese momento).
  */
-export function preferenciaAlAceptar(texto: string | null | undefined, now: Date): { dia: DiaHabil | null; franja: Franja | null } {
+export function preferenciaAlAceptar(texto: string | null | undefined, now: Date, dicho: Date = now): { dia: DiaHabil | null; franja: Franja | null } {
   const nada = { dia: null, franja: null };
-  const t = normalizar(texto ?? "").replace(/[¡!¿?«»"()]/g, " ");
-  if (!t || t.length > 120) return nada;
-  const resto = t.replace(AL_ACEPTAR, " ").replace(/\s+/g, " ").replace(/^[\s,.;:]+|[\s,;:]+$/g, "");
-  if (esRespuestaAlMenu(resto)) return nada;
-  const p = interpretarPreferencia(resto, now);
-  if (p.pideCambio) return nada;
+  // «El lunes llamé»: cuenta algo que ya pasó. Se mira antes de sacar los acentos.
+  if (!texto || /\bllamé\b/i.test(texto.normalize("NFC")) || now.getTime() - dicho.getTime() > UN_DIA_MS) return nada;
+  const t = normalizar(texto).replace(/[¡!¿?«»"()]/g, " ");
+  if (t.length > 120) return nada;
+  const resto = t.replace(AL_ACEPTAR, " ").replace(/\s+/g, " ").replace(/^[\s,.;:]+|[\s,.;:]+$/g, "");
+  if (!resto || esRespuestaAlMenu(resto)) return nada;
+  const p = interpretarPreferencia(resto, dicho);
+  if (p.pideCambio && !p.dia) return nada;
   // «El jueves» dicho un jueves a la noche caería en una semana: lo confirma la persona.
-  if (p.dia && instanteLlamada(now, p.dia, p.franja).getTime() - now.getTime() > 6.5 * 24 * 3600 * 1000) return nada;
+  if (p.dia && instanteLlamada(now, p.dia, p.franja).getTime() - now.getTime() > 6.5 * UN_DIA_MS) return nada;
   return { dia: p.dia, franja: p.franja };
 }
 
-/** «Jueves a las 17hs»: eligió día y hora. El sistema agenda por franja, así que lo coordina una persona. */
+/** El bot le preguntó cuándo le queda bien el llamado (y no, por ejemplo, cuándo fue el accidente). */
+const PREGUNTA_CUANDO_LLAMAR =
+  /\b(?:te|les?|se te) (?:queda|quedaria|viene|vendria|conviene|resulta|sirve|gustaria)\b|\bdisponib|\bque dia (?:prefer|podes|podrias|puede)|\b(?:manana|tarde) o (?:a|por) la (?:manana|tarde)\b|\ben que (?:horario|momento) (?:te|le|podes|podemos|prefer)|\bcuando (?:te|le) (?:podemos|pueden) llamar/;
+
+export interface MensajeDeLaCharla {
+  id: string;
+  direction: string;
+  body: string | null;
+  created_at: string;
+}
+
+/**
+ * El día que quedó acordado en la charla, desde el mensaje en que aceptó (26/12). Se mira ese mensaje entero, no la frase
+ * citada, y todo lo que escribió después: «que me llamen el lunes» y enseguida «ah no, ese día trabajo» no deja ningún
+ * día. Un día dicho después solo vale si contesta cuándo le queda bien. `mensajes`, del más viejo al más nuevo.
+ */
+export function diaAcordado(mensajes: MensajeDeLaCharla[], aceptoId: string | null | undefined, now: Date): { dia: DiaHabil | null; franja: Franja | null } {
+  const nada = { dia: null, franja: null };
+  const desde = aceptoId ? mensajes.findIndex((m) => m.id === aceptoId) : -1;
+  if (desde < 0 || mensajes[desde].direction !== "entrante") return nada;
+  let acordado = preferenciaAlAceptar(mensajes[desde].body, now, new Date(mensajes[desde].created_at));
+  let pregunta = "";
+  for (const m of mensajes.slice(desde + 1)) {
+    const t = normalizar(m.body ?? "");
+    if (m.direction !== "entrante") {
+      pregunta = t;
+      continue;
+    }
+    const tocaElDia = new RegExp(`\\b${DIA_O_FRANJA}\\b|\\b(?:dia|horario|hora)s?\\b|\\blas? \\d`).test(t) || DESCARTA.test(t) || PIDE_CAMBIO.test(t);
+    if (!tocaElDia) continue;
+    acordado = PREGUNTA_CUANDO_LLAMAR.test(pregunta) ? preferenciaAlAceptar(m.body, now, new Date(m.created_at)) : nada;
+  }
+  return acordado;
+}
+
+const CON_HORA = /\b(?:(?:a|para|tipo|desde|despues de|antes de|como a) )?las? \d{1,2}(?:[:.]\d{2})?(?: ?(?:hs?|horas?))?\b|\b\d{1,2}[:.]\d{2}(?: ?(?:hs?|horas?))?\b|\b\d{1,2} ?(?:hs?|horas?)\b/g;
+
+/**
+ * «Jueves a las 17hs»: eligió día y hora. El sistema agenda por franja, así que lo coordina una persona. «El lunes entro a
+ * las 9» cuenta otra cosa: solo vale si no dice nada más.
+ */
 export function nombraDiaYHora(texto: string): boolean {
   const t = normalizar(texto);
-  return DIA_PALABRA.some(([re]) => re.test(t)) && /\b(?:a|para|tipo|desde|despues de|antes de) las? \d{1,2}\b|\b\d{1,2}(?:[:.]\d{2})? ?(?:hs?|horas?)\b/.test(t);
+  const sinHora = t.replace(CON_HORA, " ");
+  if (sinHora === t || !new RegExp(`\\b${DIA_O_FRANJA}\\b`).test(sinHora) || DESCARTA.test(t)) return false;
+  return (sinHora.match(/[a-z0-9ñ]+/g) ?? []).every((p) => ACOMPANAN.has(p));
 }
 
 /** El día y la franja que elige una frase que no descarta nada. Los dos en null si dice algo más que eso. */
