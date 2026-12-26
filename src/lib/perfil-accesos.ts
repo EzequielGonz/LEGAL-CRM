@@ -7,6 +7,9 @@
 import type { SlugPerfil } from "@/lib/marca";
 import { enlaceDePerfil } from "@/lib/perfil-ruta";
 import { enlaceEsperan } from "@/lib/cifras";
+import { armarDireccion } from "@/lib/chats/direccion";
+import { listaDeChats } from "@/lib/hoy/piden-persona";
+import { conVolver } from "@/lib/navegacion";
 
 export type ClaveCifraSemana = "escribieron" | "captados" | "citas" | "derivados";
 export type ClaveAvisoTarjeta = "sin_derivar" | "esperan";
@@ -36,7 +39,8 @@ export function listaCaptados(slug: SlugPerfil): string {
 export function hrefDeAviso(slug: SlugPerfil, clave: ClaveAvisoTarjeta): string {
   // El grupo «piden» solo incluye a quienes pidieron una persona.
   if (clave === "esperan") return enlaceEsperan(slug, "/perfiles");
-  return `/conversaciones?perfil=${slug}&grupo=captados`;
+  // 26/12: abre justo los que cuenta, no todos los captados.
+  return conVolver(armarDireccion({ grupo: "captados", tramo: "por-derivar" }, listaDeChats(slug)), "/perfiles");
 }
 
 /** Nombre accesible de un acceso repetido en cada tarjeta: el texto visible va primero, después el perfil. */

@@ -208,6 +208,16 @@ const consulta = () => new URL(p.url()).searchParams;
 const pastilla = () => p.locator(".cc-cabecera-chat .pm-pastilla").innerText();
 const boton = (nombre) => p.getByRole("button", { name: nombre, exact: true });
 
+/** Le pide al panel desde la página: compilado, la sesión solo viaja por el navegador. */
+const alPanel = (ruta, cuerpo) =>
+  p.evaluate(
+    async ([u, c]) => {
+      const x = await fetch(u, c ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(c) } : undefined);
+      return { ok: x.ok, estado: x.status, json: await x.json().catch(() => ({})) };
+    },
+    [ruta, cuerpo ?? null]
+  );
+
 /** Contesta en lugar del servidor y anota cada pedido. */
 async function interceptar(patron, metodo, responder) {
   const pedidos = [];
@@ -335,7 +345,7 @@ const CASOS = [
         return { cifra: (await leerGrupos())[1].cifra, filas: filas.length, esta: filaDe(filas, slug, "prog") };
       };
       /** El servidor guarda la lista 20 s: se espera a que la suelte. */
-      const hasta = (n) => espera(async () => (await (await ctx.request.get(`${BASE}/api/chats/grupos?perfil=${slug}&conteos=1`)).json()).conteos.prioritarios === n, 30_000);
+      const hasta = (n) => espera(async () => (await alPanel(`/api/chats/grupos?perfil=${slug}&conteos=1`)).json.conteos.prioritarios === n, 30_000);
       const vistas = ["pc", "cel"].filter((v) => SOLO.includes(v));
       if (!vistas.length) return;
       contestar(antesDeTodo);
@@ -535,9 +545,11 @@ const CASOS = [
         await tocar(p.getByRole("button", { name: /Otras plantillas/ }));
         ok(`${slug}: «Otras plantillas» las despliega ahí mismo`, (await p.locator(".rp-otras select option").count()) === 3 && (await p.locator(".rp-otras select").isVisible()));
         // Aunque el pedido venga armado a mano, el servidor no lo deja pasar.
-        const r = await ctx.request.post(`${BASE}/api/conversations/${chatDe(slug, "rvenc")}/messages`, { data: { body: "Texto libre", perfil: slug, clave: `recorrido-${Date.now()}-${slug}` } });
-        const cuerpo = await r.json().catch(() => ({}));
-        ok(`${slug}: el servidor rechaza el texto libre`, !r.ok() && cuerpo.code === "ventana_cerrada", { estado: r.status(), cuerpo });
+        provocando = true;
+        const r = await alPanel(`/api/conversations/${chatDe(slug, "rvenc")}/messages`, { body: "Texto libre", perfil: slug, clave: `recorrido-${Date.now()}-${slug}` });
+        ok(`${slug}: el servidor rechaza el texto libre`, !r.ok && r.json.code === "ventana_cerrada", r);
+        await pausa(50);
+        provocando = false;
         await p.unrouteAll({ behavior: "ignoreErrors" });
       }
       noSePuede(`${SIN_CUENTA} Que sean solo las de esa línea y ese negocio lo decide el servidor.`);
@@ -655,7 +667,7 @@ const CASOS = [
           await contraste("main", "Presupuestos");
           await foto("en-duda");
           // El servidor guarda la lista 20 s.
-          await espera(async () => (await (await ctx.request.get(`${BASE}/api/chats/grupos?perfil=marketing&grupo=prioritarios`)).json()).filas.some((f) => f.motivo === MOTIVO), 30_000);
+          await espera(async () => (await alPanel("/api/chats/grupos?perfil=marketing&grupo=prioritarios")).json.filas.some((f) => f.motivo === MOTIVO), 30_000);
           await irLista("marketing", "?grupo=prioritarios");
           const suya = (await leerFilas()).find((f) => f.motivo === MOTIVO);
           ok("en duda: está en Prioritarios y lleva a Presupuestos", !!suya?.texto.includes(nombre) && suya.enlaces.some((e) => e.startsWith("Ver en Presupuestos")), suya ?? "no está");
