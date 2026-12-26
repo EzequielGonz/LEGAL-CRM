@@ -13,7 +13,7 @@ import { errorDeBase, leerAntesDeGuardar, turnoTrasGuardar } from "@/lib/webhook
 import { onMarketingInbound } from "@/lib/marketing/leads";
 import { entregarPresupuestoPendiente, retenerPresupuestoPorRechazo } from "@/lib/marketing/presupuestos";
 import { puedePedirBaja } from "@/lib/hoy/baja";
-import { descarteDe } from "@/lib/hoy/descartes";
+import { descarteDe, diceAhoraNo } from "@/lib/hoy/descartes";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { contactBlockReason } from "@/lib/detention";
 import { ensureOpportunity, logOpportunityEvent, setOpportunityState } from "@/lib/opportunities";
@@ -543,7 +543,7 @@ async function afterInboundSaved({
   // pedido de datos y del reclamo, y no sale si está detenida, si escribió enojada o si contestó que no.
   if (area === "marketing" && !block) {
     try {
-      const rechazo = descarteDe(body)?.etiqueta ?? (esEnojoConNosotros(body) ? "Está enojada con el contacto" : puedePedirBaja(body) ? "Puede haber pedido que no le escriban" : null);
+      const rechazo = descarteDe(body)?.etiqueta ?? (esEnojoConNosotros(body) ? "Está enojada con el contacto" : puedePedirBaja(body) ? "Puede haber pedido que no le escriban" : diceAhoraNo(body) ? "Dijo que por ahora no" : null);
       if (rechazo) await retenerPresupuestoPorRechazo(contact.id, rechazo);
       else if (await entregarPresupuestoPendiente(conversation.id)) (conversation as any).ai_enabled = true;
     } catch (err) {

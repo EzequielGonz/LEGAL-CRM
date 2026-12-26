@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { leerDestinatario } from "@/lib/campanas/destinatarios";
+import { textoMismaPlantilla } from "@/lib/campanas/misma-plantilla";
 import { seguirPrevia, type ResumenPrevia } from "@/lib/campanas/previa-respuesta";
 
 const DEVUELTO = "Vuelto a la cola por una persona. Antes: No se sabe si el mensaje salió.";
@@ -41,4 +42,12 @@ test("la semilla del laboratorio guarda las plantillas con la forma que usa el p
   const semilla = readFileSync("tests/laboratorio/sembrar.sql", "utf8");
   assert.match(semilla, /body_text, variables, campaign_compatible/);
   assert.match(semilla, /'bodyVariables', '\[\]'::jsonb/);
+});
+
+test("26/12: a quien ya le llegó por otra campaña se lo muestra como «ya lo recibió», no como falla", () => {
+  for (const campana of ["VITA 1", null]) {
+    const r = leerDestinatario({ status: "fallo", error: textoMismaPlantilla(campana, "2026-12-25T15:00:00Z") } as Parameters<typeof leerDestinatario>[0]);
+    assert.deepEqual([r.rotulo, r.falla], ["Ya lo recibió", false], String(campana));
+  }
+  assert.equal(leerDestinatario({ status: "fallo", error: "No se envió: falta el nombre para {{1}}" } as Parameters<typeof leerDestinatario>[0]).falla, true);
 });

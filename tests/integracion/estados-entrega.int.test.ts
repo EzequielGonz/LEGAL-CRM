@@ -83,7 +83,7 @@ test("26/12: lo que la persona escribe mientras sale nuestro mensaje queda despu
   const conv = await crearConversacion(c.id, { area: "civil" });
   red.alRecibirEnvio = async () => {
     await new Promise((r) => setTimeout(r, 60));
-    const { error } = await db().from("messages").insert({ conversation_id: conv, sender_type: "contact", direction: "entrante", body: "Otra cosa que me olvidé" });
+    const { error } = await db().from("messages").insert({ conversation_id: conv, sender_type: "prospecto", direction: "entrante", body: "Otra cosa que me olvidé" });
     assert.equal(error, null);
   };
   try {

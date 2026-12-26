@@ -3,6 +3,7 @@
  * rechazó Meta como lo que frenó el propio panel (tope por persona, falta de datos), y con «opt_out» cualquier
  * detención, no solo las bajas. Acá se separan para mostrarlos, a partir del texto guardado. Pura: solo rótulos.
  */
+import { esMismaPlantilla } from "@/lib/campanas/misma-plantilla";
 import { PREFIJO_DIFERIDO } from "@/lib/campanas/reserva-telefono";
 import { explicarError, leerErrorGuardado, lineaError } from "@/lib/envios/explicacion";
 import { PREFIJO_SIN_VERIFICAR } from "@/lib/envios/sin-verificar";
@@ -83,6 +84,7 @@ export function leerDestinatario(f: FilaDestinatario, campana: EstadoDeCampana =
   const base = { rotulo: ROTULO[status] ?? status, titulo: null, detalle: null, falla: false };
   if (status === "opt_out") return { ...base, ...leerDetencion(error) };
   if (!error) return base;
+  if (esMismaPlantilla(error)) return { ...base, rotulo: "Ya lo recibió", detalle: error };
   if (esTope(f)) return { ...base, rotulo: "Frenado por tope", detalle: error.replace(/^[^:]*:\s*/, "") };
   if (status === "fallo") {
     // Sin número ni JSON de Meta, el texto guardado ya dice qué pasó.

@@ -16,7 +16,7 @@ function persona(x: Partial<PersonaPrevia> = {}): PersonaPrevia {
   const telefono = x.telefono === undefined ? `54911${String(serie).padStart(8, "0")}` : x.telefono;
   return {
     id, contactId: `c-${id}`, nombre: "Persona", telefono, telefonoClave: telefono, estado: "pendiente", incierto: false, nota: null, detencion: null,
-    automaticos: 0, fallidos: 0, conflicto: null, diferidoHasta: null, faltaDato: null, tambienEn: { campana: null, recontacto: false, seguimiento: false }, ...x,
+    automaticos: 0, fallidos: 0, conflicto: null, yaRecibio: null, diferidoHasta: null, faltaDato: null, tambienEn: { campana: null, recontacto: false, seguimiento: false }, ...x,
   };
 }
 const motivoDe = (p: PreviaDeCampana, id: string) => p.grupos.flatMap((g) => g.motivos).filter((m) => m.filas.some((f) => f.id === id)).map((m) => m.clave);
@@ -42,6 +42,7 @@ test("CAMP-2: cada caso cae en su motivo y los grupos suman el total", () => {
     [{ conflicto: { texto: "Diferido: otra", incierto: true }, diferidoHasta: "12:10" }, "reserva_incierta"],
     [{ diferidoHasta: "12:10" }, "diferido"],
     [{ faltaDato: "Nombre para {{1}}" }, "falta_dato"],
+    [{ yaRecibio: "No se envió: el 25/12/2026 ya recibió este mismo mensaje por la campaña «Otra».", tambienEn: { campana: "«Otra»", recontacto: false, seguimiento: false } }, "ya_recibio"],
     [{ tambienEn: { campana: "«Otra»", recontacto: true, seguimiento: true } }, "tambien_campana"],
     [{ tambienEn: { campana: null, recontacto: true, seguimiento: true } }, "tambien_recontacto"],
     [{ tambienEn: { campana: null, recontacto: false, seguimiento: true } }, "tambien_seguimiento"],
@@ -53,7 +54,7 @@ test("CAMP-2: cada caso cae en su motivo y los grupos suman el total", () => {
   const p = previaDeCampana(personas, LIBRE);
   casos.forEach(([, motivo], i) => assert.deepEqual(motivoDe(p, personas[i].id), [motivo]));
   cierra(p, casos.length);
-  assert.deepEqual([p.elegibles, p.excluidos, p.dudosos], [5, 9, 3]);
+  assert.deepEqual([p.elegibles, p.excluidos, p.dudosos], [5, 10, 3]);
 });
 
 test("una fila repetida en la lectura se cuenta una vez, y sin nadie no inventa nada", () => {

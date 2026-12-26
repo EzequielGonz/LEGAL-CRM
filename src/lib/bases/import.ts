@@ -20,8 +20,8 @@ const ID_CHUNK = 150;
 
 /** Lo que puede trabajar una carga antes de cortarse sola. Las rutas tienen 5 minutos: queda margen para dejarla marcada. */
 const PLAZO_CARGA_MS = 240_000;
-/** Pasado esto, una carga sin terminar ya no corre en ningún lado: el servidor la cortó sin que llegara a avisar. */
-const CARGA_PERDIDA_MS = 6 * 60_000;
+/** Pasado esto, una carga sin terminar ya no corre en ningún lado: el servidor la cortó sin que llegara a avisar. Igual que `VENCE_PASO_MS`. */
+const CARGA_PERDIDA_MS = 330_000;
 
 /**
  * Muchas planillas de bases vienen con el nombre en MAYÚSCULA SOSTENIDA
