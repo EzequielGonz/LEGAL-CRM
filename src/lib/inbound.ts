@@ -7,6 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { anotar, exigir } from "@/lib/base/resultado";
 import { findOrCreateContact, findOrCreateConversation } from "@/lib/contacts";
 import { runAgentTurn } from "@/lib/ai-agent/agent";
+import type { TurnoPendiente } from "@/lib/webhooks/lote-retenidos";
 import { errorDeBase, leerAntesDeGuardar, turnoTrasGuardar } from "@/lib/webhooks/recepcion";
 import { onMarketingInbound } from "@/lib/marketing/leads";
 import { entregarPresupuestoPendiente, retenerPresupuestoPorRechazo } from "@/lib/marketing/presupuestos";
@@ -23,6 +24,7 @@ import { registrarDetencion, rubroSlugDe, solicitarAtencion } from "@/lib/captac
 import { pideOrigenOBajaDeDatos, TEXTO_DISCULPA_DATOS } from "@/lib/agentes/automaticos";
 import { agentReadiness } from "@/lib/profiles";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
+import { fechaAR } from "@/lib/fecha-ar";
 import { decidirLineaArchivada } from "@/lib/juridico/linea-unica";
 import { TEXTO_PEDIDO_TEXTO, correspondePedidoTexto, detectarFuente, identificadoresValidos } from "@/lib/fuente";
 import { AutomaticSendBlockedError, sendOutboundMessage } from "@/lib/messaging";
@@ -62,6 +64,8 @@ export async function handleInboundMessage({
   now,
   audio,
   alGuardar,
+  recibidoAt,
+  decidirDespues,
 }: {
   area: Area;
   channelType: ChannelType;
@@ -85,6 +89,10 @@ export async function handleInboundMessage({
   audio?: () => Promise<AudioCrudo | null>;
   /** Se corre apenas se guarda el mensaje, antes del bot (Wasender guarda acá su archivo). Una falla no frena lo demás. */
   alGuardar?: (ids: { messageId: string; conversationId: string; contactId: string }) => Promise<void>;
+  /** Cuándo llegó de verdad, si se guarda más tarde (un retenido): queda en su lugar en el chat y no como recién llegado. */
+  recibidoAt?: string;
+  /** Lotes de retenidos: guarda el mensaje y deja para después, una vez por persona, lo que se hace con él. */
+  decidirDespues?: (t: TurnoPendiente) => void;
 }): Promise<InboundResult> {
   const supabase = createAdminClient();
 
@@ -151,6 +159,7 @@ export async function handleInboundMessage({
       external_message_id: externalMessageId ?? null,
       message_type: messageType,
       metadata,
+      ...(recibidoAt ? { created_at: recibidoAt } : {}),
     })
     .select("id")
     .single();
@@ -214,8 +223,8 @@ export async function handleInboundMessage({
     }
   }
 
-  try {
-    return await afterInboundSaved({
+  const seguir = () =>
+    afterInboundSaved({
       supabase,
       area,
       contact,
@@ -227,7 +236,21 @@ export async function handleInboundMessage({
       channelType,
       metadata,
       body: dicho,
+      recibidoAt,
     });
+  try {
+    if (!decidirDespues) return await seguir();
+    decidirDespues({
+      area,
+      contactId: contact.id,
+      conversationId: conversation.id,
+      texto: dicho,
+      legible,
+      recibidoAt: recibidoAt ?? new Date().toISOString(),
+      anotar: () => anotarEntrante({ supabase, area, contact, conversation, insertedId: inserted?.id, lineId, metadata }),
+      decidir: seguir,
+    });
+    return { status: "guardado", messageId: inserted?.id, conversationId: conversation.id, contactId: contact.id };
   } finally {
     if (attachmentIds.length) await saveInboundAttachments(attachmentIds);
   }
@@ -260,32 +283,18 @@ async function esElEntranteMasNuevo(supabase: ReturnType<typeof createAdminClien
   return !(data ?? []).some((m: any) => m.id !== insertedId && (horaDelProveedor(m.metadata) ?? Date.parse(m.created_at)) >= este);
 }
 
-/** Lo que sigue a guardar un mensaje entrante: estados, oportunidad y, si corresponde, la IA. */
-async function afterInboundSaved({
-  supabase,
-  area,
-  contact,
-  conversation,
-  insertedId,
-  lineId,
-  aiReadable,
-  now: nowParam,
-  channelType,
-  metadata,
-  body,
-}: {
-  now?: Date;
-  channelType?: ChannelType;
-  metadata?: Record<string, unknown>;
-  body?: string;
+type Entrante = {
   supabase: ReturnType<typeof createAdminClient>;
   area: Area;
   contact: any;
   conversation: any;
   insertedId: string | undefined;
   lineId: string | null;
-  aiReadable: boolean;
-}): Promise<InboundResult> {
+  metadata?: Record<string, unknown>;
+};
+
+/** Las marcas de «escribió», conteste o no el bot: chat, campaña y, en Marketing, el recorrido de venta. */
+async function anotarEntrante({ supabase, area, contact, conversation, insertedId, lineId, metadata }: Entrante): Promise<void> {
   // Sale de "nuevo" y también de "esperando_respuesta_prospecto" (estado en el
   // que queda una conversación recién iniciada por una campaña).
   // 19/12 (tanda T3): estas dos marcas no deciden si el bot contesta; si fallan quedan en el registro del
@@ -345,6 +354,37 @@ async function afterInboundSaved({
       console.error("[marketing] No se pudo registrar el mensaje entrante en el pipeline:", err);
     }
   }
+}
+
+/** Lo que sigue a guardar un mensaje entrante: estados, oportunidad y, si corresponde, la IA. */
+async function afterInboundSaved({
+  supabase,
+  area,
+  contact,
+  conversation,
+  insertedId,
+  lineId,
+  aiReadable,
+  now: nowParam,
+  channelType,
+  metadata,
+  body,
+  recibidoAt,
+}: {
+  now?: Date;
+  recibidoAt?: string;
+  channelType?: ChannelType;
+  metadata?: Record<string, unknown>;
+  body?: string;
+  supabase: ReturnType<typeof createAdminClient>;
+  area: Area;
+  contact: any;
+  conversation: any;
+  insertedId: string | undefined;
+  lineId: string | null;
+  aiReadable: boolean;
+}): Promise<InboundResult> {
+  await anotarEntrante({ supabase, area, contact, conversation, insertedId, lineId, metadata });
 
   const result: InboundResult = {
     status: "guardado",
@@ -514,7 +554,9 @@ async function afterInboundSaved({
   if (captado && opportunityId) {
     // 05/12: si contesta el día del llamado («el martes a la tarde», «3», «no puedo»),
     // se corre la cita y se le confirma; no hace falta una persona para eso.
-    if (aiReadable && typeof body === "string" && body.trim()) {
+    // 25/12: «mañana» de un mensaje que llegó otro día no es mañana: lo coordina una persona.
+    const otroDia = !!recibidoAt && fechaAR(recibidoAt) !== fechaAR(nowParam ?? new Date()) && /\b(hoy|ma[nñ]ana)\b/i.test(body ?? "");
+    if (aiReadable && !otroDia && typeof body === "string" && body.trim()) {
       try {
         if (await atenderRespuestaLlamada({ conversationId: conversation.id, body, now: nowParam ?? new Date() })) {
           result.respuesta = { responder: false, motivo: "captado_mensaje_posterior" };

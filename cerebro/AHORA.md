@@ -1,31 +1,46 @@
 ---
 description: Una línea por frente con el estado verificado y qué sigue. Se carga entera al abrir cada sesión. Se actualiza al cerrar cada tarea y en cada lectura del negocio (más de 24 h).
-actualizado: 2026-12-25
+actualizado: 2026-12-26
 ---
 
 # Ahora: cada frente
 
-**25/12 12:40 AR — siete equipos a la vez (orden 43). Del panel no se publicó nada.** Hubo un corte de cupo de 09:18 a 12:20; el próximo posible llega hasta las 17:20.
+**25/12 23:00 AR — los equipos ya están unidos en una sola versión (`claude/epic-mendel-0i3lia`, PR 119). Del panel no se publicó nada.** Cortes de cupo: 09:18 a 12:20 y 18:50 a 22:20; el próximo, cerca de las 03:20 (retoma programada 03:25).
+
+**Corte antes de las 8 del 26/12.** El dueño pidió en el taller una prueba real de punta a punta desde las 8:00, con campañas y contactos reales (orden 45): la lanza el taller. **El dueño dio el OK en Dirección a las 23:02 («dale») para publicar esta noche lo unido si todo da bien** (orden 46): con respaldo, sin tocar la base y con la orden 44 adentro. Publica Dirección; el taller no toca main.
+
+| Paso del corte | Estado |
+| --- | --- |
+| Errores tanda 3 (10 puntos) y formulario web que no pierde consultas | Unido (`bd638c35`): 310 de integración y 4.810 unitarias sin fallas |
+| Línea apagada: sale por la línea nueva activa del mismo rubro (orden 44) | En el taller, con revisor. Sin esto no se publica |
+| Campañas de Jurídico guardadas en el hilo de Instagram desde el 22/12, y lo que Codex dejó resuelto en la PC | En el taller |
+| Base real contra la copia de pruebas | Idénticas: 134 tablas y las funciones de envío (solo lectura, 25/12 22:55). `PRUEBAS_SIN_PENDIENTES=1` arma una base igual |
+| Qué pasa en el panel real al publicar (primer latido, gente, gasto, vuelta atrás, accesos) | En revisión |
+| Integración completa sobre una base igual a la real | 310 pruebas: solo fallan las 55 que exigen las tablas nuevas, revisadas una por una. Ninguna rotura |
+| Carga de bases: el 25/12 a las 10:00 una de 1.502 filas de Jurídico se cortó dos veces por tiempo | Arreglado: guarda en tandas que se achican solas. Quedaron dos bases a medias (`89b28041` y `efeab4d7`); sus personas ya están en campañas. Archivarlas espera el OK del dueño |
+| Tres mejoras del motor (solo actúan con la 0720) | En curso, no frenan |
+| Bandeja nueva | Fuera de este corte |
 
 | Equipo (sesión) | Rama | En qué está |
 | --- | --- | --- |
-| **Dirección** (`session_01FuLgniAdapnW5nx2Rao9k5`) | `claude/epic-mendel-0i3lia`, PR 119 | Integra, prueba y manda a revisar cada entrega |
-| **Taller**, 9 equipos (`session_01FuLgnkFV6CJSicrYwarvGz`) | la misma | Entregó laboratorio. En corrección: recepción, entorno, memoria del Cerebro, Oficina, Jarvis. En revisión: motor de campañas, ingreso. Construyendo: qué saldría antes de lanzar |
-| **Errores confirmados** (`session_01FuLgnmtAW5cx3m5cVR85cs`) | `claude/errores-confirmados-2512` | Tandas 1 y 2 integradas. En la 3: 24 puntos de las revisiones y 43 posibles sin confirmar |
-| **Bandeja nueva**, plano 04 (`session_01FuLgnjU2cgYcgpxQZDqf75`) | `claude/bandeja-nueva-2512` | Lotes 4-0, 5-0, 4A y 4B. Dueña de `conversation-list.tsx` |
-| **Velocidad, recorridos y accesibilidad** (`session_01FuLgnhRodE9JFNJbcABNwN`) | `claude/velocidad-recorridos-2512` | En marcha |
-| **Pruebas y controles** (`session_01FuLgnkrqMB38gTCK3a7Hzp`) | `claude/pruebas-controles-2512` | En marcha; no toca `src/` |
-| **Planos de Oficina, Jarvis y aprendizaje** (`session_01FuLgnhnCTZMQUwGG3PVdQf`) | `claude/planos-oficina-jarvis-2512` | Planos 01, 02 y 08, cotejando los borradores de Codex |
-| **Diseño** (`session_01FuLgnhpGy8NoxKk3GYuDut`) | `claude/planos-bandeja-derivacion-inicio` | Plano 07. Los 03 a 06 están integrados; el 06 (identidades) espera el cruce con los demás |
-| **Codex** | PC del dueño, PUENTE | Volvió 12:30: orquesta y controla. No escribe en la rama ni en main, y avisa antes de publicar. No se lo lanza con créditos |
+| **Dirección** (`session_01FuLgniAdapnW5nx2Rao9k5`) | `claude/epic-mendel-0i3lia` | Une, prueba y manda a revisar. El dueño habla ahí |
+| **Taller** (`session_01FuLgnkFV6CJSicrYwarvGz`) | la misma | Orden 44, canal equivocado de Jurídico, líneas y mensajes de Codex, auditoría extrema y la prueba real de las 8. Le quedan 7 fallas de pantalla y 6 gastos que no se cuentan |
+| **Errores confirmados** (`session_01FuLgnmtAW5cx3m5cVR85cs`) | `claude/errores-confirmados-2512` | Tandas 1 a 4 unidas, con los 10 puntos de la 3 cerrados. Libre |
+| **Bandeja nueva**, plano 04 (`session_01FuLgnjU2cgYcgpxQZDqf75`) | `claude/bandeja-nueva-2512` | Lotes 4A a 4F escritos y corregidos, **sin unir**. Dueña de `conversation-list.tsx` y del hilo del chat |
+| **Pruebas y controles** (`session_01FuLgnkrqMB38gTCK3a7Hzp`) | `claude/pruebas-controles-2512` | Separación de rubros unida en casi todas las rutas. Faltan campañas, seguimiento y asistente |
+| **Velocidad y accesibilidad** (`session_01FuLgnhRodE9JFNJbcABNwN`) | `claude/velocidad-recorridos-2512` | Perfiles y siete recorridos unidos. Aplica 15 arreglos de lectura y foco |
+| **Planos de Oficina, Jarvis y aprendizaje** (`session_01FuLgnhnCTZMQUwGG3PVdQf`) | `claude/planos-oficina-jarvis-2512` | Unidos y contrastados. Qué falta, por valor: `docs/ejecucion-plan-2512/planos/PENDIENTE.md` |
+| **Diseño** (`session_01FuLgnhpGy8NoxKk3GYuDut`) | `claude/planos-bandeja-derivacion-inicio` | Muestra de las cuatro identidades lista: espera el «este sí» del dueño. Es maqueta |
+| **Codex** | PC del dueño, PUENTE | Sin mensajes desde las 12:45. Cupo semanal hasta el 26/12 23:38: no se lo lanza con créditos |
 
-- **Integrado y probado en la rama, sin publicar:** 2.803 unitarias, 109 de integración, tipos, estilo y compilación en verde; 36 vistas del laboratorio sin errores ni salidas a internet.
-  - Seguimiento: la base para campaña manual ya no puede dejar a nadie en dos bases ni escondido si el pedido se corta. En la base real nunca se armó ninguna, así que no afectó a nadie.
-  - Freno de la línea de Penal cuando falla la consulta por QR.
-  - Errores, tandas 1 y 2: la consulta web de alguien que ya estaba queda en «Hoy»; a un perdido se lo puede volver a captar; perder a alguien cancela su llamada; teléfono, citas, estudio y configuración del bot dicen lo que pasó de verdad.
-- **Todavía mal, en arreglo:** «el martes a las 2» se toma como martes a la mañana y «mañana o tarde» como el día siguiente; un derivado que se pierde y se vuelve a captar no aparece en «sin derivar»; en Marketing, aprobar un presupuesto a mano puede aprobar otro de la misma persona.
-- **Para poder publicar falta:** recepción, motor y tanda 3 de errores; repetir todos los controles sobre el conjunto; y el OK directo del dueño en Dirección. Las migraciones 0720 en adelante esperan en `docs/ejecucion-plan-2512/migraciones/` y se aplican con su OK.
-- **Después:** plano 05 (compradores, derivación y cobro) desde 5A, cuando estén Jarvis y la tanda 3. Migraciones 0736 a 0739 reservadas.
+- **Bajas, enojo y amenazas (cambio de criterio):** una regla fija no entiende el contexto y cortaba a gente que consultaba. Ahora corta sola únicamente si el mensaje entero es ese pedido; lo demás lo lee el bot, y si el bot falla, una persona sin mandarle nada. Banco fijo de 790 frases inventadas: `tests/unitarias/soporte/frases-bajas.ts`. No aflojar esas reglas sin correrlo.
+- **Cuando el bot falla:** la persona recibe un solo aviso (antes nunca salía) y el chat queda a cargo de alguien. En la base real, en 60 días: 110 fallas en 61 chats. Esperan de verdad 2 personas: VITA (10/12) y Coberturas (11/12).
+- **Lo que lee el bot no cambió** respecto de lo publicado (orden 32). Propuesta para el dueño: decirle al de Marketing que un presupuesto rechazado ya no está vigente.
+- **Consulta web con el teléfono incompleto (26/12):** las cuatro páginas solo muestran «intentá nuevamente», así que rechazarla la perdía. Se guarda sin teléfono, con recordatorio en «Hoy» y aviso; al corregirlo sale el primer mensaje de siempre.
+- **Publicar en redes desde el panel:** apagado o en pausa en los cuatro negocios y sin piezas en cola (comprobado 25/12). Con esta versión, si se habilita, «Programar» publica de verdad.
+- **Para poder publicar falta:** unir Bandeja, cerrar taller y errores, repetir todos los controles y el ensayo de vuelta atrás, y el OK directo del dueño en Dirección. Las migraciones 0720 a 0723 esperan en `docs/ejecucion-plan-2512/migraciones/`: el panel anda sin ellas; con la 0720 dos campañas no le escriben a la vez al mismo teléfono.
+- **Antes de publicar, mirar:** que ninguna línea ni webhook apunte a una preview; y el tope diario de búsquedas de negocios, que ahora también cuenta el barrido.
+- **Después:** plano 05 (compradores, derivación y cobro). Migraciones 0736 a 0739 reservadas.
 - **Regla del plano 05, contada al dueño (25/12):** al derivar a un comprador, si el día de la llamada estaba confirmado, la llamada sigue y se le pasa; si no, se cancela.
 
 **Decisiones de hoy que siguen**

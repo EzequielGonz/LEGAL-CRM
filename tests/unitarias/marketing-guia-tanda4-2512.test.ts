@@ -33,19 +33,21 @@ test("segundo presupuesto pedido o listo: está en preparación, no recibido", (
   }
 });
 
-test("rechazado, anulado o sin respuesta: no se ofrece ese monto y se pregunta si quiere uno nuevo", () => {
+test("rechazado, anulado o sin respuesta: ya no se le dice que hay uno para cerrar, y no recibe ninguna indicación nueva", () => {
+  const deSiempre = guia("propuesta", null).split("\n").slice(1);
   for (const etapa of ["presupuesto_enviado", "presupuesto_pedido"] as const)
     for (const estado of ["rechazado", "anulado", "sin_respuesta"]) {
       const g = guia(etapa, estado);
       assert.doesNotMatch(g, CERRAR, `${etapa}/${estado}`);
       assert.doesNotMatch(g, PREPARANDO, `${etapa}/${estado}`);
       assert.doesNotMatch(g, /350\.000|presupuesto_aprobado/, `${etapa}/${estado}`);
-      assert.match(g, /preguntale si quiere que le preparemos uno nuevo/, `${etapa}/${estado}`);
+      // Orden 32: los textos del bot no se tocan. Solo quedan las tres indicaciones de siempre.
+      assert.deepEqual(g.split("\n"), deSiempre, `${etapa}/${estado}`);
     }
 });
 
 test("sin presupuesto cargado se mantiene lo de antes", () => {
   assert.match(guia("presupuesto_pedido", null), PREPARANDO);
   assert.doesNotMatch(guia("presupuesto_enviado", null), CERRAR);
-  assert.doesNotMatch(guia("propuesta", "anulado"), /uno nuevo/);
+  assert.doesNotMatch(guia("propuesta", "anulado"), CERRAR);
 });

@@ -160,6 +160,7 @@
 .uv-orden__cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .uv-orden__cuando { font-size: 0.75rem; color: var(--uv-t2); font-variant-numeric: tabular-nums; }
 .uv-orden__tit { font-size: 0.875rem; color: var(--uv-t); line-height: 1.4; }
+.uv-orden__tit > a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
 .uv-orden__meta { font-size: 0.75rem; color: var(--uv-t2); line-height: 1.4; }
 .uv-orden__mas { font-size: 0.75rem; color: var(--uv-t2); }
 .uv-orden__mas summary { cursor: pointer; color: var(--uv-oro); min-height: 44px; display: inline-flex; align-items: center; border-radius: 4px; }

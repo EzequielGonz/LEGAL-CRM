@@ -4,6 +4,7 @@
 //   2.5 dos campañas contra el mismo tope                 3.1 línea apagada con reemplazo sin comprobar
 //   3.2 retomar el chat mientras llega un acuse
 // Datos inventados y proveedores simulados: ninguna llamada sale a internet.
+import { DETALLE_SIN_LEER } from "@/lib/base/resultado";
 import test, { after, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -488,10 +489,22 @@ test("3.1 recontacto: con la línea del chat apagada y el reemplazo sin poder co
   const linea = await otraLinea({ active: false, credential_key: envPrefixForArea("agencia_0km") });
   const x = await paraRecontacto(t, linea);
   interceptar = (u) => (u.pathname === "/rest/v1/wasender_lineas" && u.searchParams.has("reemplaza_linea_meta_id") ? respuesta(500, { message: "Falla simulada", code: "PRUEBA" }) : x.gemini(u));
-  await x.correr();
+  const r = await x.correr();
   const m = await x.marca();
-  assert.deepEqual([x.llamadas.modelo, m.recontacto_estado ?? null, m.recontacto_intentos ?? 0, red.enviosA(x.phone).length], [1, null, 0, 0], JSON.stringify(m));
-  assert.match(m.recontacto_motivo, /No se pudo comprobar .*la línea del chat/);
+  assert.deepEqual([x.llamadas.modelo, m.recontacto_estado ?? null, m.recontacto_intentos ?? 0, red.enviosA(x.phone).length], [0, null, 0, 0], JSON.stringify(m));
+  assert.equal(r.detalle.find((d) => d.conversacion === x.conv)?.motivo, DETALLE_SIN_LEER);
+});
+
+test("3.1 recontacto: con la línea del chat apagada y sin reemplazo no se pasa a otro número; si se vuelve a prender, sale por esa", async (t) => {
+  const linea = await otraLinea({ active: false });
+  const x = await paraRecontacto(t, linea);
+  interceptar = x.gemini;
+  const r = await x.correr();
+  assert.match(r.detalle.find((d) => d.conversacion === x.conv)?.motivo ?? "", /está apagada: no se cambia de número/);
+  assert.deepEqual([x.llamadas.modelo, (await x.marca()).recontacto_estado ?? null, red.enviosA(x.phone).length], [0, null, 0]);
+  await ok(s().from("profile_lines").update({ active: true }).eq("id", linea));
+  await x.correr();
+  assert.deepEqual([x.llamadas.modelo, (await x.marca()).recontacto_estado, red.enviosA(x.phone).length], [1, "hecho", 1]);
 });
 
 test("3.2: retomar el chat mientras llega el acuse de entrega: quedan los dos cambios (diez veces)", async () => {

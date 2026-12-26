@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { findOrCreateContact, findOrCreateConversation } from "@/lib/contacts";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -28,8 +29,15 @@ export async function OPTIONS(request: Request) {
   return new NextResponse(null, { status: 204, headers: corsHeaders(request) });
 }
 
+/** Identidad de quien dejó un teléfono que no se entiende: si vuelve a apretar «Enviar», cae en la misma ficha, y dos personas distintas no se mezclan. */
+function identidadSinTelefono(escrito: string, nombre: string): string {
+  const cifras = escrito.replace(/\D/g, "") || escrito.toLowerCase();
+  return `sin-telefono:${createHash("sha256").update(`${cifras}|${nombre.trim().toLowerCase()}`).digest("hex").slice(0, 32)}`;
+}
+
 /** Formulario público: como máximo 5 envíos por origen por hora. */
 const MAX_PER_HOUR = 5;
+const NO_SE_PUDO = "No pudimos recibir tu consulta. Probá de nuevo en unos minutos.";
 
 export async function POST(request: Request) {
   const cors = corsHeaders(request);
@@ -43,10 +51,13 @@ export async function POST(request: Request) {
   const { area, nombre: full_name, email, pagina } = lead;
   // 21/10: el teléfono queda en el formato de WhatsApp (549…), así la respuesta
   // por WhatsApp cae en la misma ficha y el primer mensaje a los 5 min sale bien.
-  // 25/12: si no se entiende, se pide de nuevo ahora: con un número inventado la consulta queda sin respuesta.
+  // 26/12: si no se entiende, la consulta se guarda igual, sin teléfono (nada sale solo a un número inventado) y con lo
+  // que escribió a la vista del equipo. Las páginas de las marcas no muestran por qué se rechazó: la persona leía
+  // «intentá nuevamente» y se perdía. Solo se pide de nuevo si la página avisa que sabe mostrar el motivo.
   const telefono = telefonoDeFormulario(lead.telefono);
-  if ("error" in telefono) return json({ error: telefono.error }, 400);
-  const phone = telefono.phone;
+  if ("error" in telefono && body?.puede_corregir === true) return json({ error: telefono.error }, 400);
+  const phone = "phone" in telefono ? telefono.phone : null;
+  const telefonoDudoso = phone ? null : lead.telefono;
 
   const supabase = createAdminClient();
 
@@ -72,7 +83,7 @@ export async function POST(request: Request) {
   const { contact, created } = await findOrCreateContact({
     area,
     channelType: "landing",
-    externalUserId: phone, // dedup por teléfono como identidad de landing
+    externalUserId: phone ?? identidadSinTelefono(lead.telefono, full_name), // dedup por teléfono como identidad de landing
     phone,
     email,
     fullName: full_name,
@@ -83,21 +94,23 @@ export async function POST(request: Request) {
   // 11/12 (auditoría B, C3): el teléfono no se verifica. Si la persona ya existía, el formulario no
   // escribe en sus notas ni le mete un mensaje en el chat: deja un evento aparte en su oportunidad.
   // 25/12: además queda un recordatorio en «Hoy» y un aviso al equipo. Si no quedó nada a la vista, no se dice que salió bien.
-  const plan = planFormulario({ contactoNuevo: created, consulta: lead.consulta, pagina, llegada: lead.llegada });
+  const plan = planFormulario({ contactoNuevo: created, consulta: lead.consulta, pagina, llegada: lead.llegada, telefonoDudoso });
 
   if (plan.evento) {
     try {
       const opp = await ensureOpportunity({ contactId: contact.id, actor: "sistema" });
       const guardada = await logOpportunityEvent({ opportunityId: opp.id, actor: "sistema", dimension: "contacto", reason: plan.evento.reason, detail: plan.evento.detail });
-      if (guardada && (await dejarFormularioALaVista({ contactId: contact.id, oportunidad: opp.row, area }))) return json({ ok: true });
+      if (guardada && (await dejarFormularioALaVista({ contactId: contact.id, oportunidad: opp.row, area, telefonoDudoso: !!telefonoDudoso }))) return json({ ok: true });
     } catch (err) {
       console.error("[landing] No se pudo registrar el formulario de un contacto existente:", (err as Error)?.message ?? err);
     }
-    return json({ error: "No pudimos recibir tu consulta. Probá de nuevo en unos minutos." }, 503);
+    return json({ error: NO_SE_PUDO }, 503);
   }
 
   if (plan.notas) {
-    await supabase.from("contacts").update({ notes: plan.notas }).eq("id", contact.id);
+    const { error } = await supabase.from("contacts").update({ notes: plan.notas }).eq("id", contact.id);
+    // Lo que escribió como teléfono queda en las notas: si no se guardaron, que pueda reintentar (ahí va al historial).
+    if (error && telefonoDudoso) return json({ error: NO_SE_PUDO }, 503);
   }
 
   if (channel && plan.mensaje) {
@@ -132,6 +145,17 @@ export async function POST(request: Request) {
       } catch (err) {
         console.error("[landing] No se pudo registrar la fuente:", err);
       }
+    }
+  }
+
+  // Sin un teléfono que sirva no hay primer mensaje automático: tiene que verlo una persona.
+  if (telefonoDudoso) {
+    try {
+      const opp = await ensureOpportunity({ contactId: contact.id, actor: "sistema" });
+      if (!(await dejarFormularioALaVista({ contactId: contact.id, oportunidad: opp.row, area, telefonoDudoso: true }))) return json({ error: NO_SE_PUDO }, 503);
+    } catch (err) {
+      console.error("[landing] No se pudo dejar a la vista una consulta con el teléfono incompleto:", (err as Error)?.message ?? err);
+      return json({ error: NO_SE_PUDO }, 503);
     }
   }
 

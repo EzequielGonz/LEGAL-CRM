@@ -3,11 +3,12 @@
  * está verificado, así que no se escribe en su chat ni en sus notas. La consulta queda en el historial de la ficha
  * y acá se deja el trabajo a la vista: un recordatorio en «Hoy» del perfil y un aviso al equipo, los dos sin datos
  * personales ni el texto de la consulta.
+ * 26/12: lo mismo para quien dejó un teléfono que no se entiende, sea nuevo o no.
  */
 import { after } from "next/server";
 import { siguenEsperando, type RespuestaHumana } from "@/lib/cifras/esperan";
 import { ultimosMensajesDe } from "@/lib/hoy/colas";
-import { MOTIVO_FORMULARIO_EXISTENTE, TEXTO_RECORDATORIO_FORMULARIO, avisoFormularioExistente } from "@/lib/landing-lead";
+import { MOTIVO_FORMULARIO_EXISTENTE, TEXTO_RECORDATORIO_FORMULARIO, TEXTO_RECORDATORIO_TELEFONO, avisoFormularioExistente } from "@/lib/landing-lead";
 import { esperaAUnaPersona } from "@/lib/definiciones/cifras";
 import { inicioDePerfil, perfilDeArea } from "@/lib/navegacion";
 import { setOpportunityState } from "@/lib/opportunities";
@@ -47,15 +48,16 @@ async function yaLeContestoElEquipo(o: OportunidadLeida, ahora: Date): Promise<b
 }
 
 /** Devuelve si quedó trabajo a la vista del equipo. El aviso al teléfono es un extra: sale después y no cambia el resultado. */
-export async function dejarFormularioALaVista(e: { contactId: string; oportunidad: OportunidadLeida; area: Area; ahora?: Date }): Promise<boolean> {
+export async function dejarFormularioALaVista(e: { contactId: string; oportunidad: OportunidadLeida; area: Area; telefonoDudoso?: boolean; ahora?: Date }): Promise<boolean> {
   const ahora = e.ahora ?? new Date();
+  const texto = e.telefonoDudoso ? TEXTO_RECORDATORIO_TELEFONO : TEXTO_RECORDATORIO_FORMULARIO;
   const perfil = perfilDeArea(e.area);
   try {
     // Si ya hay uno a la vista en «Hoy», alcanza con ese: la consulta nueva se lee en la misma ficha. Uno pospuesto no cuenta.
     const finDeHoy = finDelDiaAR(ahora).getTime();
     const pendientes = await recordatoriosDelContacto(perfil, e.contactId);
-    if (!pendientes.some((r) => r.texto === TEXTO_RECORDATORIO_FORMULARIO && Date.parse(r.vence_at) < finDeHoy)) {
-      await crearRecordatorio({ perfil, contactId: e.contactId, texto: TEXTO_RECORDATORIO_FORMULARIO, vence: ahora, origen: "ficha" });
+    if (!pendientes.some((r) => r.texto === texto && Date.parse(r.vence_at) < finDeHoy)) {
+      await crearRecordatorio({ perfil, contactId: e.contactId, texto, vence: ahora, origen: "ficha" });
     }
   } catch (err) {
     console.error("[landing] No se pudo dejar el recordatorio; se marca que espera a una persona:", (err as Error)?.message ?? err);
@@ -65,7 +67,7 @@ export async function dejarFormularioALaVista(e: { contactId: string; oportunida
       // a quien el equipo le escribió último tampoco se lo ve: ahí no alcanza.
       if (e.oportunidad.attention_state === "humano_en_curso" || !esperaAUnaPersona({ ...e.oportunidad, attention_state: "requiere_humano" })) return false;
       if (await yaLeContestoElEquipo(e.oportunidad, ahora)) return false;
-      await setOpportunityState({ opportunityId: e.oportunidad.id, dimension: "atencion", field: "attention_state", value: "requiere_humano", actor: "sistema", reason: "Volvió a consultar por la web", detail: { motivo: MOTIVO_FORMULARIO_EXISTENTE } });
+      await setOpportunityState({ opportunityId: e.oportunidad.id, dimension: "atencion", field: "attention_state", value: "requiere_humano", actor: "sistema", reason: e.telefonoDudoso ? "Consultó por la web con un teléfono que no se entiende" : "Volvió a consultar por la web", detail: { motivo: MOTIVO_FORMULARIO_EXISTENTE } });
       return true;
     } catch (err2) {
       console.error("[landing] Tampoco se pudo marcar la atención:", (err2 as Error)?.message ?? err2);
@@ -74,7 +76,7 @@ export async function dejarFormularioALaVista(e: { contactId: string; oportunida
   }
   despuesDeResponder(async () => {
     try {
-      await sendToDevices({ ...avisoFormularioExistente(e.contactId, ahora), url: inicioDePerfil(perfil), tag: "formulario-web", kind: "aviso", rubroId: RUBRO_IDS[perfil] });
+      await sendToDevices({ ...avisoFormularioExistente(e.contactId, ahora, e.telefonoDudoso), url: inicioDePerfil(perfil), tag: "formulario-web", kind: "aviso", rubroId: RUBRO_IDS[perfil] });
     } catch (err) {
       console.error("[landing] No se pudo avisar a los dispositivos:", (err as Error)?.message ?? err);
     }

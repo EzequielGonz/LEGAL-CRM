@@ -143,6 +143,8 @@
 .cz-btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: var(--e-sombra-alta, 0 8px 18px -8px rgb(0 0 0 / 0.7)); }
 .cz-btn:disabled { opacity: 0.6; cursor: default; }
 .cz-btn.sec { background: transparent; color: var(--fg); border: 1px solid var(--line); box-shadow: none; }
+/* 25/12: «.cz a» pisaba la letra oscura del botón dorado cuando es un enlace (1,99:1). */
+.cz a.cz-btn:not(.sec) { color: var(--tinta-oro); }
 .cz-ok { color: var(--green); font-size: 0.875rem; }
 .cz-err { color: var(--red); font-size: 0.875rem; }
 
