@@ -5216,7 +5216,7 @@ html .pin-campo:focus { transform: translateY(-1px); box-shadow: 0 0 0 3px rgb(v
 @media (max-width: 560px) { .vv-celda:not(.vv-c-grande) .pm-anillo { display: none; } }
 @media (max-width: 560px) {
   html .cc-bento-color .vv-c-grande .cc-ring { flex-direction: row; }
-  html .cc-bento-color .vv-c-grande .pm-anillo { width: 96px !important; height: 96px !important; }
+  html .cc-bento-color .vv-c-grande .pm-anillo { max-width: 96px; max-height: 96px; }
   .cc-bento-color .vv-c-grande .pm-anillo svg:not(.pm-anillo__tilde) { width: 100%; height: 100%; }
   .cc-bento-color .vv-c-grande .pm-anillo__numero { font-size: 28px; }
   .cc-bento-color .vv-c-grande .pm-anillo__meta { font-size: 12px; }
