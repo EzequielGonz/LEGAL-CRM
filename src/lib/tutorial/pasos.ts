@@ -130,7 +130,7 @@ export const PASOS: Record<PantallaTutorial, PasoTutorial[]> = {
   ficha: [
     { donde: ["main h1"], titulo: "La ficha", texto: "Todo lo de una persona en un lugar: datos, etapa, chat y notas." },
     { donde: ["main section[aria-label]", "main section"], titulo: "Las secciones", texto: "Cada bloque es una parte de la ficha. Lo que cambies queda guardado con fecha." },
-    { donde: ['[data-tutorial="jarvis"]', ".jv-orbe2"], titulo: "Pedile a Jarvis", texto: "Si no sabés qué hacer con este contacto, preguntale a Jarvis: ve la ficha que tenés abierta." },
+    { donde: ['[data-tutorial="jarvis"]', ".jv-orbe2"], titulo: "Pedile a Jarvis", texto: "Tocá «Jarvis»: lee la charla de este contacto y te dice qué pasó y qué conviene hacer. No le manda nada." },
   ],
   captados: [
     {
@@ -170,7 +170,7 @@ export const PASOS: Record<PantallaTutorial, PasoTutorial[]> = {
   conversacion: [
     general("La conversación", "Acá leés el chat completo con esta persona y le respondés. Lo más nuevo queda abajo.", ["main h1", "main section"]),
     { donde: ["main form", "main textarea"], titulo: "Responder", texto: "Escribí abajo y mandá. Si tomás el chat, el bot deja de contestar hasta que lo devuelvas." },
-    { donde: ['[data-tutorial="jarvis"]', ".jv-orbe2"], titulo: "Pedile a Jarvis", texto: "Si no sabés qué contestar, preguntale a Jarvis: ve el chat que tenés abierto." },
+    { donde: ['[data-tutorial="jarvis"]', ".jv-orbe2"], titulo: "Pedile a Jarvis", texto: "Tocá «Jarvis»: lee este chat, te dice qué sigue y te deja una respuesta para editar. No le manda nada." },
   ],
   ficha_marketing: [
     general("Ficha del negocio", "Todo lo de este negocio de Marketing: datos, análisis, propuesta y chat."),

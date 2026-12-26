@@ -1,0 +1,165 @@
+/* ==========================================================================
+   Jarvis · el aparato (26/12, orden 59: muestra aprobada en docs/ejecucion-plan-2512/muestra-inicio).
+   Carbón con marco de bronce, cabecera de nogal, lente menta y papel donde se escribe. Es el mismo en los
+   cuatro negocios y en los dos modos del panel: por eso cambia los nombres de color acá, una sola vez, y las
+   piezas de adentro los toman. La luz viene de arriba a la izquierda.
+   ========================================================================== */
+:is(.jv-aparato, .jv-aparato [class*="jv-"]) {
+  --e-fondo: #171513; --e-superficie: #1f1b18; --e-superficie-2: #2b2723; --e-superficie-3: #36302b;
+  --e-borde: rgb(255 244 225 / 0.16); --e-control: #9a8870;
+  --e-texto: #f6ead6; --e-texto-cuerpo: #f6ead6; --e-texto-2: #d5c8b4; --e-texto-3: #c2b49e;
+  --e-oro: #d39a62; --e-oro-texto: #e2ab74; --e-oro-suave: #3a2a1b; --e-tinta-oro: #211408; --e-aro-fuerte: #c99360;
+  --e-foco: #8de4c8; --e-ok: #a9f0d9; --e-aviso: #f3c37f; --e-error: #f4a397;
+  --jv-superficie: #211d1a; --jv-superficie-2: #1b1816; --jv-linea: rgb(255 244 225 / 0.12); --jv-linea-fuerte: #7d5733;
+}
+.jv-aparato {
+  --c-gold-200: 247 222 186; --c-gold-300: 240 199 148; --c-gold-400: 226 171 116; --c-gold-500: 211 154 98; --c-gold-600: 169 122 77; --c-gold-700: 138 95 56;
+  --c-slate-50: 23 21 19; --c-slate-100: 31 27 24; --c-slate-200: 88 78 67; --c-slate-300: 122 109 94; --c-slate-400: 160 146 127; --c-slate-500: 194 180 158;
+  --c-slate-600: 213 200 180; --c-slate-700: 230 214 191; --c-slate-800: 238 226 206; --c-slate-900: 246 234 214; --c-slate-950: 252 244 230;
+  --ja-canto: inset 1px 1px 0 rgb(255 244 225 / 0.24), inset -1px -1px 0 rgb(0 0 0 / 0.6);
+  color: var(--e-texto);
+  border: 2px solid; border-color: #e2b581 #7d5733 #6b4a2b #c2905c;
+  background: linear-gradient(160deg, #2b2723, #171513 55%);
+  box-shadow: var(--ja-canto), 0 2px 3px rgb(0 0 0 / 0.55), 0 18px 34px -8px rgb(0 0 0 / 0.65);
+}
+
+.ja-nogal {
+  background: url("/sala/veta.webp"), linear-gradient(150deg, #46301f, #2a1b13 60%, #1e130d); background-blend-mode: soft-light;
+  box-shadow: 0 1px 0 #d39a62, 0 6px 14px rgb(0 0 0 / 0.5);
+}
+
+/* ----------------------------------------------------------------- lente */
+.ja-lente {
+  position: relative; display: block; flex: none; width: 36px; height: 36px; border-radius: 50%;
+  border: 3px solid; border-color: #f0c794 #8a5f38 #77502e #c99360;
+  background: radial-gradient(circle at 36% 30%, #f2fffb 0 6%, #8de4c8 22%, #1f6b58 52%, #08211b 70%);
+  box-shadow: 0 0 0 1px #000, 0 4px 8px rgb(0 0 0 / 0.6), 0 0 16px rgb(141 228 200 / 0.35);
+}
+.ja-lente::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; border: 2px solid #8de4c8; opacity: 0; }
+/* Lo que cuenta: menta = lista; menta con onda = leyendo; ámbar = espera tu OK; apagada = sin conexión. */
+.ja-lente[data-estado="espera_ok"] { background: radial-gradient(circle at 36% 30%, #fffaf0 0 6%, #ffcf7d 22%, #a8640f 54%, #2b1503 72%); box-shadow: 0 0 0 1px #000, 0 4px 8px rgb(0 0 0 / 0.6), 0 0 16px rgb(255 190 90 / 0.45); }
+.ja-lente[data-estado="sin_conexion"] { background: radial-gradient(circle at 36% 30%, #cfc9c0 0 5%, #7d776f 22%, #3b3733 54%, #141211 72%); box-shadow: 0 0 0 1px #000, 0 4px 8px rgb(0 0 0 / 0.6); }
+/* La onda sale solo mientras trabaja. */
+@media (prefers-reduced-motion: no-preference) {
+  .ja-lente[data-estado="leyendo"]::after { animation: ja-onda 1.2s ease-out infinite; }
+}
+@keyframes ja-onda { from { opacity: 0.9; transform: scale(0.8); } 60%, to { opacity: 0; transform: scale(1.25); } }
+
+/* --------------------------------------------------- botones y papel */
+html[data-modo] .marco-panel .jv-aparato [data-parte="recordar"] .btn-gold-sm:not(:disabled), html[data-modo] .jv-aparato .pm-boton:not(.pm-boton--primario, .pm-boton--icono, [aria-pressed="true"], [aria-expanded="true"]) {
+  --fondo: linear-gradient(#4a433d, #2c2825); --sobre: linear-gradient(#554d46, #35302c); --borde: #0c0a09; --borde-sobre: #c99360; --tinta: var(--e-texto);
+  --relieve: inset 0 1px 0 rgb(255 244 225 / 0.24), 0 3px 0 #0c0a09, 0 5px 8px rgb(0 0 0 / 0.4);
+}
+html[data-modo] .jv-aparato .pm-boton--primario {
+  --fondo: linear-gradient(#f3c993, #d79a5a 55%, #bd7f42); --sobre: linear-gradient(#f8d6a8, #e0a868 55%, #c98c4e);
+  --borde: #5b3816; --borde-sobre: #f0c794; --tinta: #24160b;
+  --relieve: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 3px 0 #5a3c20, 0 5px 8px rgb(0 0 0 / 0.4);
+  font-weight: 600;
+}
+/* `:not(#papel)` solo suma peso: la hoja global viste los campos con reglas muy específicas. */
+.jv-aparato :is(.ja-papel, [data-parte="recordar"] input[type="text"]):not(#papel) {
+  color: #211a13 !important; background: #f4ebda url("/texturas/papel.webp") 0 0 / 192px !important; border: 1px solid #0c0a09 !important; border-radius: var(--e-radio-control);
+  box-shadow: inset 0 2px 4px rgb(70 45 20 / 0.35), 0 1px 0 rgb(255 244 225 / 0.18);
+}
+.jv-aparato :is(.ja-papel, [data-parte="recordar"] input[type="text"], .jv-texto2):not(#papel)::placeholder { color: #665541; opacity: 1; }
+
+/* ------------------------------------------------------ tarjeta del chat */
+/* `clip` y no `hidden`: al enfocar algo de adentro, el navegador corría la tarjeta entera y cortaba el encabezado. */
+.ja-tarjeta { display: flex; flex-direction: column; overflow: clip; border-radius: 12px; font-size: 0.875rem; line-height: 1.45; overflow-wrap: anywhere; }
+.ja-tarjeta[hidden] { display: none; }
+.ja-cabeza { display: flex; align-items: center; gap: 10px; padding: 8px 6px 8px 12px; z-index: 1; }
+.ja-cabeza h3 { margin: 0; font-size: 1.125rem; font-weight: 600; line-height: 1.2; color: var(--e-texto); }
+.jv-aparato .ja-cabeza p:not(#x) { margin: 0; text-wrap: nowrap; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; line-height: 1.3; color: #e6d6bf; text-shadow: 0 1px 2px #000; }
+.ja-cuerpo { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px 8px 8px; background: url("/sala/veta.webp") 0 90px, linear-gradient(150deg, #3b281a, #21150e 70%); background-blend-mode: soft-light; scrollbar-width: thin; scrollbar-color: #7d5733 transparent; }
+/* Cada parte es una bandeja hundida en la madera: sombra arriba, luz abajo. */
+.ja-cuerpo > section, .ja-espera section { margin-bottom: 8px; padding: 9px 12px; border-radius: 9px; background: linear-gradient(#13110f, #1d1a17); box-shadow: inset 0 3px 7px rgb(0 0 0 / 0.85), inset 0 0 0 1px rgb(0 0 0 / 0.7), 0 1px 0 rgb(255 226 180 / 0.24); }
+.ja-cuerpo > :not(section, .ja-espera) { padding-inline: 12px; }
+.ja-cuerpo :is(h4, .ja-rotulo):not(#papel) { display: block; margin: 0 0 4px; font-size: 0.875rem; font-weight: 600; color: var(--e-oro-texto); }
+.ja-paso { margin: 0; font-size: 1.125rem; font-weight: 600; line-height: 1.3; color: var(--e-ok); }
+.ja-paso[data-paso="no_escribir"] { color: var(--e-aviso); }
+.ja-motivo { margin: 2px 0 0; color: var(--e-texto-2); }
+.ja-frena { margin: 0 0 8px; padding: 8px 12px; border-radius: 8px; background: #2a1d12; box-shadow: inset 3px 0 0 var(--e-aviso); font-weight: 600; }
+.ja-teclas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 8px; }
+/* Con mouse y poca altura se aprieta, para que «Pasar al mensaje» entre sin desplazar. */
+@media (pointer: fine) {
+  html .jv-aparato .ja-cuerpo .tactil.ja-cita:not(#x) { min-height: 26px; }
+}
+@media (pointer: fine) and (max-height: 860px) {
+  .ja-cuerpo > section { margin-bottom: 6px; padding-block: 6px 8px; }
+  .ja-cuerpo { padding-top: 7px; }
+  .ja-cuerpo textarea.ja-papel { height: 88px; }
+}
+/* Mientras lee: el lugar de cada cosa, para que nada salte al llegar. */
+.ja-espera i { display: block; height: 14px; margin-top: 8px; border-radius: 4px; background: rgb(255 244 225 / 0.1); }
+.ja-espera i + i { width: 62%; }
+.jv-aparato .ja-espera i.ja-papel:not(#papel, #x) { height: 112px; border: 0 !important; background: rgb(255 244 225 / 0.1) !important; box-shadow: none; }
+@media (prefers-reduced-motion: no-preference) { .ja-espera i { animation: ja-late 1.2s ease-in-out infinite alternate; } }
+@keyframes ja-late { to { opacity: 0.45; } }
+.ja-ancho, .ja-principal > * { width: 100%; }
+.ja-principal { margin-top: 10px; }
+.ja-otras { display: flex; flex-wrap: wrap; gap: 0 4px; margin-left: -10px; }
+html[data-modo] .jv-aparato .ja-otras .pm-boton { --fondo: transparent; --sobre: rgb(255 244 225 / 0.08); --borde: transparent; --borde-sobre: transparent; --relieve: 0 0 transparent; --relleno: 10px; --tinta: var(--e-texto-2); text-decoration: underline; text-decoration-color: #7d5733; text-underline-offset: 4px; }
+@media (prefers-reduced-motion: no-preference) {
+  .ja-tarjeta { animation: ja-llega 200ms ease-out; }
+  .ja-cuerpo > section { animation: ja-llega 200ms ease-out backwards; }
+}
+@keyframes ja-llega { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* Con la tarjeta abierta, la entrada general sobra y la tapaba. */
+body:has([data-parte="tarjeta-jarvis"]:not([hidden])) .jv-orbe2 { display: none; }
+/* En la ficha va en su lugar. En el chat tiene pantalla propia; en PC ocupa la columna de la ficha, al lado de la charla. */
+.ja-tarjeta[data-lugar="ficha"] { width: 100%; margin-top: 12px; }
+.ja-tarjeta[data-lugar="ficha"][aria-modal] { position: fixed; inset: 0; z-index: calc(var(--z-hoja, 60) + 1); margin: 0; border-radius: 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+body:has([data-entorno]) .ja-tarjeta[data-lugar="ficha"][aria-modal] { top: 24px; }
+/* El botón que la abre es del mismo material: un solo dorado, el bronce. */
+html[data-modo] .marco-panel .pm-boton.ja-boton.ja-boton.ja-boton {
+  --fondo: linear-gradient(#3a332d, #211d1a); --sobre: linear-gradient(#463e37, #2a2521); --tinta: #f6ead6; --borde: #c99360; --borde-sobre: #f0c794;
+  --relieve: inset 0 1px 0 rgb(255 244 225 / 0.2); font-weight: 600;
+}
+.ja-tarjeta[data-lugar="chat"] { position: absolute; inset: 0; z-index: 9; visibility: visible; }
+.cc-marco-chat:has([data-lugar="chat"]:not([hidden])) :is(.cc-cabecera-chat, .cc-hilo, .cc-compositor) { visibility: hidden; }
+/* Con «reducir movimiento» la hoja global deja una transición mínima en todo: por un cuadro la charla seguía escondida y no recibía el foco. */
+@media (prefers-reduced-motion: reduce) { .cc-marco-chat, .cc-marco-chat * { transition-property: none; } }
+/* La tarjeta se ubica contra el chat entero, no contra el cuadro de escribir. */
+.marco-inbox .cc-marco-chat:has([data-lugar="chat"]:not([hidden])) .cc-compositor { position: static; }
+@media (min-width: 1280px) {
+  html:not([data-jarvis="ficha"]) .ja-tarjeta[data-lugar="chat"] { inset: 0 0 0 auto; width: 20rem; }
+  html:not([data-jarvis="ficha"]) .cc-marco-chat:has([data-lugar="chat"]:not([hidden])) :is(.cc-cabecera-chat, .cc-hilo, .cc-compositor) { visibility: visible; }
+  html:not([data-jarvis="ficha"]) .cc-marco-chat:has([data-lugar="chat"]:not([hidden])) .cc-panel-ficha { visibility: hidden; }
+}
+@media (min-width: 1536px) {
+  html:not([data-jarvis="ficha"]) .ja-tarjeta[data-lugar="chat"], html:not([data-jarvis="ficha"]) .cc-marco-chat:has([data-lugar="chat"]:not([hidden])) .cc-panel-ficha { width: 24rem; }
+}
+
+/* ------------------------------------- la hoja: al costado y encima */
+.jv-aparato.jv-modo :is(.jv-boton, .jv-chip, .jv-ctrl, .jv-neu, .jv-redondo, .jv-b-boton):not(.jv-boton-acento, .jv-redondo-enviar, [aria-pressed="true"], :active) {
+  color: var(--e-texto); background: linear-gradient(#4a433d, #2c2825); border: 1px solid #0c0a09;
+  box-shadow: inset 0 1px 0 rgb(255 244 225 / 0.24), 0 2px 0 #0c0a09, 0 4px 8px rgb(0 0 0 / 0.4);
+}
+.jv-aparato.jv-modo :is(.jv-boton-acento, .jv-redondo-enviar) {
+  color: #24160b; background: linear-gradient(#f3c993, #d79a5a 55%, #bd7f42); border-color: #5b3816;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 2px 0 #5a3c20, 0 4px 8px rgb(0 0 0 / 0.4);
+}
+.jv-aparato .jv-modo-nombre { font-size: 1.125rem; }
+.jv-aparato .jv-modo-nombre * { font: inherit; border: 0; padding: 0; background: none; box-shadow: none; color: var(--e-texto); }
+.jv-aparato .jv-modo-estado { white-space: normal; color: #e6d6bf; text-shadow: 0 1px 2px #000; }
+.jv-aparato .jv-alcance { margin-top: 10px; padding-top: 0; }
+.jv-aparato :is(.jv-alcance-titulo, .jv-sec-titulo) { font-size: 0.875rem; letter-spacing: 0; text-transform: none; color: var(--e-oro-texto); }
+.jv-aparato .jv-form2 { background: #f4ebda url("/texturas/papel.webp") 0 0 / 192px; border-color: #0c0a09; box-shadow: inset 0 2px 4px rgb(70 45 20 / 0.35), 0 1px 0 rgb(255 244 225 / 0.18); }
+.jv-aparato .jv-form2:focus-within { border-color: #0c0a09; box-shadow: 0 0 0 2px var(--e-foco); }
+.jv-aparato .jv-texto2:not(#papel) { color: #211a13 !important; }
+.jv-linea { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; }
+.jv-opciones summary { display: inline-flex; align-items: center; min-height: 44px; border-radius: 8px; cursor: pointer; font-size: 0.875rem; font-weight: 600; color: var(--e-oro-texto); }
+.jv-opciones[open] { flex: 1 0 100%; }
+.jv-opciones > div { display: grid; gap: 8px; justify-items: start; padding-bottom: 8px; }
+.jv-aparato .icl-rotulo { text-align: left; }
+.jv-aparato .icl-switch { border-color: #0c0a09; background: #121010; color: var(--e-texto); }
+.jv-aparato .icl-nota { color: var(--e-texto-2); }
+.jv-aparato .icl-on .icl-pista { background: #1f6b58; }
+.ja-lente--chica { width: 20px; height: 20px; border-width: 2px; box-shadow: 0 0 0 1px #000; }
+
+/* Celular: primero la charla. El alcance queda en un renglón y sin su título a la vista. */
+html[data-jarvis="entera"] .jv-alcance { margin-top: 0; padding: 8px 12px; }
+html[data-jarvis="entera"] .jv-alcance-titulo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+html[data-jarvis="entera"] .jv-alcance-opcion { min-height: 44px; padding-block: 4px; justify-content: center; }
+html[data-jarvis="entera"] .jv-modo-pie { gap: 4px; padding-top: 6px; }

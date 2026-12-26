@@ -240,12 +240,17 @@ export async function pedirFormulario(manejador: (req: Request) => Promise<Respo
 
 export const esGemini = (p: Pedido) => p.url.host === "generativelanguage.googleapis.com";
 
-const respuesta = (parts: unknown[]) => Response.json({ candidates: [{ content: { role: "model", parts }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 } });
+/** Entera o por partes, según cómo la pidan. */
+const respuesta = (p: Pedido, parts: unknown[]) => {
+  const cuerpo = { candidates: [{ content: { role: "model", parts }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 } };
+  if (!p.url.pathname.endsWith(":streamGenerateContent")) return Response.json(cuerpo);
+  return new Response(`data: ${JSON.stringify(cuerpo)}\n\n`, { headers: { "content-type": "text/event-stream" } });
+};
 
 /** Contesta siempre el mismo texto. */
 export const geminiDice = (texto: string) => (p: Pedido) => {
   assert.ok(esGemini(p), `salida inesperada: ${p.url.host}`);
-  return respuesta([{ text: texto }]);
+  return respuesta(p, [{ text: texto }]);
 };
 
 /** Primero pide esas herramientas y, con los resultados en la mano, contesta un texto. */
@@ -254,7 +259,7 @@ export function geminiUsa(llamadas: { name: string; args: Record<string, unknown
   return (p: Pedido) => {
     assert.ok(esGemini(p), `salida inesperada: ${p.url.host}`);
     vuelta += 1;
-    return vuelta === 1 ? respuesta(llamadas.map((l) => ({ functionCall: l }))) : respuesta([{ text: "Listo." }]);
+    return vuelta === 1 ? respuesta(p, llamadas.map((l) => ({ functionCall: l }))) : respuesta(p, [{ text: "Listo." }]);
   };
 }
 

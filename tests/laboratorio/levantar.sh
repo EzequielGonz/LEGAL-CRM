@@ -106,11 +106,17 @@ case "${1:-}" in
     # Un registro por arranque. El anterior se guarda con fecha: nada se borra.
     if [ -s "$SALIDAS" ]; then mv "$SALIDAS" "$DIR/salidas-$(date +%Y%m%d-%H%M%S).log"; else rm -f "$SALIDAS"; fi
     [ -z "${LAB_RELOJ:-}" ] || echo "Reloj corrido: $LAB_RELOJ (la base sigue con la hora real)"
+    # Un Gemini de mentira en esta máquina (gemini-simulado.cjs). Nunca el de verdad: solo se acepta 127.0.0.1.
+    MODELO=()
+    if [ -n "${LAB_GEMINI:-}" ]; then
+      [[ "$LAB_GEMINI" =~ ^http://127\.0\.0\.1:[0-9]+$ ]] || fallar "LAB_GEMINI tiene que ser http://127.0.0.1:PUERTO."
+      MODELO=(GEMINI_API_KEY=laboratorio "GOOGLE_GEMINI_BASE_URL=$LAB_GEMINI")
+    fi
     # Entorno desde cero: ninguna clave de la máquina llega al panel.
     exec env -i PATH="$PATH" HOME="$HOME" TZ=America/Argentina/Buenos_Aires NEXT_TELEMETRY_DISABLED=1 CRM_ENSAYO=1 \
       NODE_OPTIONS="--require $AQUI/bloqueo.cjs" LAB_SALIDAS="$SALIDAS" LAB_RELOJ="${LAB_RELOJ:-}" \
       NEXT_PUBLIC_SUPABASE_URL="http://127.0.0.1:$LAB_API" NEXT_PUBLIC_SUPABASE_ANON_KEY="$(jwt anon)" SUPABASE_SERVICE_ROLE_KEY="$(jwt service_role)" \
-      SESSION_SECRET="secreto-de-sesion-solo-para-el-laboratorio" ACCESS_PIN="${LAB_PIN:-73195284}" NEXT_PUBLIC_SITE_URL="http://127.0.0.1:$LAB_PUERTO" \
+      SESSION_SECRET="secreto-de-sesion-solo-para-el-laboratorio" ACCESS_PIN="${LAB_PIN:-73195284}" NEXT_PUBLIC_SITE_URL="http://127.0.0.1:$LAB_PUERTO" ${MODELO[@]+"${MODELO[@]}"} \
       node node_modules/next/dist/bin/next "$MODO" -p "$LAB_PUERTO" -H 127.0.0.1 ;;
   salidas)
     # El archivo lo crea el propio bloqueo al cargarse: que falte no es «cero salidas».

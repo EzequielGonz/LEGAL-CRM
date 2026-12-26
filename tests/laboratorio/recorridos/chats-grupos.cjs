@@ -1019,7 +1019,8 @@ const CASOS = [
     n: 23, tanda: "tema", titulo: "Movimiento reducido, claro y oscuro: mismas acciones y contraste AA",
     correr: async () => {
       const acciones = () => p.evaluate(() => [...document.querySelectorAll(".marco-inbox a, .marco-inbox button, .marco-inbox input, .marco-inbox select")].filter((e) => e.getClientRects().length).map((e) => `${e.tagName} ${(e.getAttribute("aria-label") ?? e.textContent).replace(/\d+ (min|h|días?)|\d\d:\d\d/g, "").trim()}`));
-      const pantalla = () => p.evaluate(() => ({ modo: document.documentElement.dataset.modo, fondo: getComputedStyle(document.querySelector(".marco-inbox > .cc")).backgroundColor }));
+      // El fondo se mira en una fila: la caja de la lista es el material del negocio, igual de día y de noche (26/12).
+      const pantalla = () => p.evaluate(() => ({ modo: document.documentElement.dataset.modo, fondo: getComputedStyle(document.querySelector(".marco-inbox > .cc li[data-fila]")).backgroundColor }));
       const alternar = async () => {
         if (esCel(vista)) await tocar(p.locator("nav.barra-inferior button[aria-label='Más secciones']"));
         await tocar(p.locator("button:visible", { hasText: "Modo oscuro" }).first());

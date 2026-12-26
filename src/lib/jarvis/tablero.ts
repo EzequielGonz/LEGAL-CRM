@@ -10,6 +10,7 @@
  */
 import type { CifrasPerfilSemana } from "@/lib/asistente/semana-reglas";
 import type { SlugPerfil } from "@/lib/marca";
+import { esUuid } from "@/lib/rutas/comprobar";
 
 const DIA_MS = 86_400_000;
 /** Argentina: UTC−3 todo el año. */
@@ -237,6 +238,25 @@ export function tarjetaDeHerramienta(nombre: string, resultado: unknown, slug: S
         .filter((d: { valor: number }) => d.valor >= 0);
       if (datos.length === 0) return null;
       return { tipo: "barras", titulo: "Mensajes enviados por campaña", datos, enlace: { href: h.campanas, texto: "Abrir campañas" } };
+    }
+    case "previa_campana": {
+      const id = String(r.campana_id ?? "");
+      const [sale, despues, frenados, dudosos] = [num(r.pueden_salir_ahora), num(r.salen_despues), num(r.frenados_por_el_control_actual), num(r.dudosos)];
+      if (!esUuid(id) || sale === null || despues === null || frenados === null || dudosos === null) return null;
+      const datos = [
+        { etiqueta: "Pueden salir ahora", valor: sale },
+        ...(despues ? [{ etiqueta: "Salen después", valor: despues }] : []),
+        { etiqueta: "Frenados por el control actual", valor: frenados },
+        ...(dudosos ? [{ etiqueta: "Dudosos", valor: dudosos }] : []),
+      ];
+      const afuera = despues + frenados;
+      return {
+        tipo: "barras",
+        titulo: `${String(r.campana ?? "Campaña").slice(0, 40)}: ${sale + afuera + dudosos} por resolver`,
+        datos,
+        nota: `Calculado ${fechaCortaAr(r.calculado)}`,
+        enlace: afuera ? { href: `${h.campanas}/${id}?previa=excluidos#previa-excluidos`, texto: afuera === 1 ? "Ver a quién no le llega" : `Ver los ${afuera}` } : { href: `${h.campanas}/${id}`, texto: "Abrir la campaña" },
+      };
     }
     case "estado_lineas": {
       const of = Array.isArray(r.lineas_oficiales) ? r.lineas_oficiales : [];

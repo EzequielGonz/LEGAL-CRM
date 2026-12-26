@@ -46,25 +46,23 @@
   z-index: var(--z-orbe, 35);
   right: 0.6rem;
   bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
-  width: 4.25rem;
-  height: 4.25rem;
+  width: 3.5rem;
+  height: 3.5rem;
   padding: 0;
   border: 0;
   border-radius: 9999px;
   background: transparent;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  /* 11/12 · revisión Emil #12: la sombra toma el color del perfil (antes, violeta en todos). */
-  filter: drop-shadow(0 10px 22px rgb(var(--c-gold-500) / 0.4)) drop-shadow(0 2px 4px rgb(0 0 0 / 0.35));
-  transition: transform 260ms var(--jv-ease), filter 260ms var(--jv-ease);
+  transition: transform 200ms var(--jv-ease);
 }
 @media (min-width: 1024px) {
   .jv-orbe2 { right: 1.4rem; bottom: 1.4rem; }
 }
-.jv-orbe2-lienzo { width: 100%; height: 100%; }
+.jv-orbe2 .ja-lente { width: 100%; height: 100%; }
 /* 11/12 · revisión Emil #4: el orbe crece con el mouse; al tocarlo en el celular no queda agrandado. */
 @media (hover: hover) and (pointer: fine) {
-  .jv-orbe2:hover { transform: scale(1.07) translateY(-2px); filter: drop-shadow(0 14px 30px rgb(var(--c-gold-500) / 0.6)) drop-shadow(0 2px 4px rgb(0 0 0 / 0.35)); }
+  .jv-orbe2:hover { transform: translateY(-2px); }
 }
 .jv-orbe2:active { transform: scale(0.96); }
 .jv-orbe2:focus-visible { outline: 3px solid var(--jv-foco); outline-offset: 3px; }
@@ -96,21 +94,12 @@
 .jv-modo {
   position: fixed; z-index: calc(var(--z-hoja, 60) + 1); inset: 0;
   display: flex; flex-direction: column;
-  color: var(--jv-texto);
-  background:
-    radial-gradient(120% 80% at 0% 0%, rgb(91 74 230 / 0.16), transparent 55%),
-    radial-gradient(90% 70% at 100% 100%, rgb(56 225 255 / 0.08), transparent 60%),
-    rgb(14 15 28 / 0.9);
-  -webkit-backdrop-filter: blur(24px) saturate(1.3);
-  backdrop-filter: blur(24px) saturate(1.3);
   outline: none;
 }
 @media (min-width: 1024px) {
   .jv-modo {
     inset: 2.5vh 2vw; max-width: 1380px; margin: 0 auto;
-    border-radius: 12px; border: 1px solid rgb(255 255 255 / 0.14);
-    box-shadow: 0 1px 0 rgb(255 255 255 / 0.12) inset, 0 2px 6px rgb(0 0 0 / 0.4), 0 30px 60px -20px rgb(0 0 0 / 0.75), 0 60px 120px -40px rgb(40 30 140 / 0.55);
-    overflow: hidden;
+    border-radius: 12px; overflow: hidden;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -123,11 +112,10 @@
 .jv-modo-cargando { align-items: center; justify-content: center; }
 
 .jv-modo-cabeza {
-  display: flex; align-items: center; gap: 0.85rem; padding: 0.75rem 1rem; flex: none;
-  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+  display: flex; align-items: center; gap: 0.85rem; padding: 0.75rem 1rem; flex: none; z-index: 1;
 }
 @media (min-width: 1024px) { .jv-modo-cabeza { padding: 0.9rem 1.4rem; } }
-.jv-modo-orbe { flex: none; width: 64px; height: 64px; }
+.jv-modo-orbe { width: 48px; height: 48px; }
 .jv-modo-id { min-width: 0; flex: 1; }
 .jv-modo-nombre { color: var(--e-texto); margin: 0; font-size: 1.5rem; line-height: 1.1; font-weight: 600; letter-spacing: -0.02em; }
 .jv-modo-estado { margin: 0.2rem 0 0; display: flex; align-items: center; gap: 0.45rem; font-size: 0.875rem; color: var(--jv-texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -161,12 +149,12 @@
 .jv-modo-principal { display: contents; }
 .jv-modo-scroll { order: 1; padding: 1rem; display: flex; flex-direction: column; gap: 1.25rem; }
 .jv-modo-lado { order: 2; padding: 0 1rem 1rem; display: flex; flex-direction: column; gap: 1.25rem; }
-.jv-modo-pie { order: 3; position: sticky; bottom: 0; z-index: 2; padding: 0.6rem 1rem calc(0.8rem + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 0.55rem; background: linear-gradient(180deg, rgb(14 15 28 / 0), rgb(14 15 28 / 0.96) 28%); }
+.jv-modo-pie { order: 3; position: sticky; bottom: 0; z-index: 2; padding: 0.6rem 1rem calc(0.8rem + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 0.55rem; }
 @media (min-width: 1024px) {
   .jv-modo-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) 360px; overflow: hidden; }
   .jv-modo-principal { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid rgb(255 255 255 / 0.08); }
   .jv-modo-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 1.25rem 1.4rem; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.2) transparent; }
-  .jv-modo-pie { position: static; padding: 0.75rem 1.4rem 1rem; background: rgb(255 255 255 / 0.02); border-top: 1px solid rgb(255 255 255 / 0.08); }
+  .jv-modo-pie { position: static; padding: 0.75rem 1.4rem 1rem; }
   .jv-modo-lado { overflow-y: auto; padding: 1.25rem 1.1rem; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.2) transparent; }
 }
 .jv-sec-titulo { margin: 0 0 0.6rem; display: flex; align-items: center; gap: 0.5rem; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--jv-texto-2); }
@@ -369,7 +357,7 @@
 .jv-form2-escucha { border-color: rgb(255 77 109 / 0.7); }
 .jv-texto2 { flex: 1; min-width: 0; resize: none; max-height: 8rem; min-height: 2.75rem; padding: 0.6rem 0; border: 0; outline: none; background: transparent; color: var(--jv-texto); font: inherit; font-size: 1rem; line-height: 1.45; }
 .jv-texto2::placeholder { color: var(--jv-texto-3); }
-.jv-modo textarea.jv-texto2, .jv-modo textarea.jv-texto2:focus, .jv-modo textarea.jv-texto2:focus-visible { border: 0 !important; box-shadow: none !important; outline: none !important; background: transparent !important; }
+.jv-modo textarea.jv-texto2:not(#papel) { border: 0 !important; box-shadow: none !important; outline: none !important; background: transparent !important; }
 .jv-onda { flex: none; width: 6.5rem; height: 2rem; color: var(--e-error); }
 @media (max-width: 479px) { .jv-onda { width: 4.5rem; } }
 .jv-redondo {
@@ -606,15 +594,8 @@ html .jv-escenario .jv-panel, html[data-modo] .jv-escenario .jv-panel { backgrou
 .jv-pildora-amarilla { background: rgb(var(--c-gold-500)); color: var(--e-fondo); box-shadow: none; }
 .jv-pildora-clara { background: rgb(255 255 255 / 0.08); border-color: var(--jv-linea-fuerte); }
 
-/* Ventana de Jarvis (modo inmersivo): el negro del panel, sin halo violeta ni cian. */
-.jv-modo {
-  background: radial-gradient(90% 60% at 0% 0%, rgb(var(--c-gold-500) / 0.06), transparent 60%), rgb(13 13 18 / 0.94);
-}
-@media (min-width: 1024px) {
-  .jv-modo { border-color: var(--jv-linea-fuerte); box-shadow: 0 1px 0 rgb(255 255 255 / 0.08) inset, 0 2px 6px rgb(0 0 0 / 0.4), 0 30px 60px -20px rgb(0 0 0 / 0.8); }
-}
-.jv-modo-pie { background: linear-gradient(180deg, rgb(13 13 18 / 0), rgb(13 13 18 / 0.96) 30%); }
-@media (min-width: 1024px) { .jv-modo-pie { background: rgb(255 255 255 / 0.02); } }
+/* Ventana de Jarvis: el material está en jarvis-aparato.css. */
+.jv-modo-pie { background: #121010; box-shadow: 0 -1px 0 rgb(255 244 225 / 0.14), 0 -8px 16px rgb(0 0 0 / 0.4); }
 
 /* Acentos: lo que era violeta, cian o lila pasa al acento del perfil. */
 .jv-ctrl[aria-pressed="true"], .jv-alcance-opcion[data-activa="1"] { background: rgb(var(--c-gold-500) / 0.14); border-color: rgb(var(--c-gold-500) / 0.55); }

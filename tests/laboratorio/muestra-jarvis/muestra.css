@@ -1,0 +1,30 @@
+/* Solo el marco de la muestra. El chat y Jarvis usan las hojas del panel tal como están. */
+html, body { height: 100%; margin: 0; }
+.mj-marco { display: flex; flex-direction: column; height: 100dvh; background: var(--e-fondo); color: var(--e-texto); }
+.mj-cabeza { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; padding: 12px 20px; }
+.mj-cabeza h1 { margin: 0; font-size: 1.125rem; font-weight: 600; }
+.mj-cabeza h1 span { margin-left: 8px; font-weight: 400; color: var(--e-texto-2); }
+.mj-cabeza p { margin: 0; font-size: 0.875rem; color: var(--e-texto-2); }
+.mj-aviso { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 20px 8px; padding: 4px 4px 4px 14px; border-radius: 8px; background: #2b2723; color: #f6ead6; font-size: 0.875rem; }
+.mj-aviso button { flex: none; }
+.mj-cuerpo { display: flex; flex: 1; min-height: 0; padding: 0 20px 20px; }
+.mj-mandos { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mj-volver:focus-visible { outline: 2px solid var(--e-foco); outline-offset: -2px; }
+.mj-chat { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.mj-volver { display: none; min-height: 44px; padding: 0 16px; border: 0; background: transparent; color: var(--e-texto); font: inherit; font-size: 0.875rem; font-weight: 500; text-align: left; }
+.mj-ficha { display: grid; gap: 8px; margin: 0; }
+.mj-ficha dt { color: var(--e-texto-2); }
+.mj-ficha dd { margin: 0; font-weight: 600; }
+@media (max-width: 767px) {
+  .mj-cabeza { padding: 8px 12px; }
+  .mj-cuerpo { padding: 0; }
+  .mj-aviso { margin: 0 8px 8px; }
+}
+/* En el panel, el marco de Chats compensa los márgenes de la página; acá no los hay. */
+.mj-cuerpo .marco-inbox.marco-inbox.marco-inbox { width: auto; height: auto !important; margin: 0; }
+@media (max-width: 767px) {
+  .marco-inbox:not(:has(.cc-marco-chat)) .mj-chat { display: none; }
+  .mj-cabeza { align-items: center; }
+  .mj-cabeza p, .mj-cabeza h1 span { display: none; }
+  .mj-volver { display: block; }
+}

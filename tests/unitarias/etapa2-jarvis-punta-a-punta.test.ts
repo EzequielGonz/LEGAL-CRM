@@ -9,6 +9,7 @@ import { abrirTurno, cerrarTurno, correrTurno, fallaDelTurno, relojDelTurno } fr
 import type { MotorClaude } from "@/lib/ia/motor";
 import { RUBRO_IDS } from "@/lib/rubros";
 import type { AlcanceJarvis } from "@/lib/jarvis/alcance";
+import { porPartesClaude, porPartesGemini } from "./soporte/por-partes";
 
 type Pedido = { url: URL; metodo: string; cuerpo: any };
 const json = (v: unknown, status = 200, extra: Record<string, string> = {}) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json", ...extra } });
@@ -40,10 +41,10 @@ function red(t: TestContext, o: { gemini: (() => Response)[]; claude?: (() => Re
     const crudo = init?.body ?? (pide ? await pide.clone().text() : undefined);
     const p: Pedido = { url, metodo: init?.method ?? pide?.method ?? "GET", cuerpo: typeof crudo === "string" && crudo ? JSON.parse(crudo) : null };
     pedidos.push(p);
-    if (url.hostname === "generativelanguage.googleapis.com") return (o.gemini.shift() ?? gCaida)();
+    if (url.hostname === "generativelanguage.googleapis.com") return porPartesGemini((o.gemini.shift() ?? gCaida)());
     if (url.hostname === "api.anthropic.com") {
       if (url.pathname.endsWith("/models")) return json({ data: [{ id: "claude-haiku-5-5", display_name: "Claude Haiku 5.5", type: "model" }], has_more: false });
-      return (o.claude?.shift() ?? (() => json({ type: "error", error: { type: "overloaded_error", message: "x" } }, 529)))();
+      return porPartesClaude((o.claude?.shift() ?? (() => json({ type: "error", error: { type: "overloaded_error", message: "x" } }, 529)))());
     }
     assert.equal(url.hostname, "base.prueba", `salió a la red: ${url}`);
     const tabla = url.pathname.replace("/rest/v1/", "");

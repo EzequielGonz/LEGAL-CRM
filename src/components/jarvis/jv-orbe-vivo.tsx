@@ -19,7 +19,7 @@ interface Props {
  * - respira (el radio late lento) y el plasma de adentro gira en tres capas de color;
  * - al pasar el mouse, el brillo sube y el reflejo sigue al puntero;
  * - pensando u hablando: se ilumina y le salen ondas alrededor; escuchando: ondas más cortas y rápidas.
- * Con «reducir movimiento» se dibuja un solo cuadro quieto. Se detiene si la pestaña no se ve o el orbe
+ * En reposo y con «reducir movimiento» se dibuja un solo cuadro quieto. Se detiene si la pestaña no se ve o el orbe
  * sale de la pantalla. Es decorativo (aria-hidden): el estado se dice en texto al lado.
  */
 export function OrbeVivo({ tamano, estado = "reposo", brillo = 0, className }: Props) {
@@ -28,6 +28,8 @@ export function OrbeVivo({ tamano, estado = "reposo", brillo = 0, className }: P
   const brilloRef = useRef(brillo);
   estadoRef.current = estado;
   brilloRef.current = brillo;
+  /** Redibuja al cambiar lo que pasa: en reposo no hay bucle. */
+  const refrescar = useRef<() => void>(() => {});
 
   useEffect(() => {
     const c = lienzo.current;
@@ -178,12 +180,21 @@ export function OrbeVivo({ tamano, estado = "reposo", brillo = 0, className }: P
       ctx.stroke();
     };
 
+    // Quieta en reposo (plano 02, 3.3): se mueve solo mientras escucha, piensa o habla, y para al calmarse.
+    const enReposo = () => estadoRef.current === "reposo" && energia < 0.02;
+    const cuadroQuieto = () => {
+      energia = 0;
+      dibujar(t0 + 1800);
+    };
     const bucle = (ahora: number) => {
       dibujar(ahora);
-      if (corriendo) cuadro = requestAnimationFrame(bucle);
+      if (enReposo()) {
+        parar();
+        cuadroQuieto();
+      } else if (corriendo) cuadro = requestAnimationFrame(bucle);
     };
     const arrancar = () => {
-      if (quieto || corriendo || !visible || document.hidden) return;
+      if (quieto || corriendo || !visible || document.hidden || enReposo()) return;
       corriendo = true;
       cuadro = requestAnimationFrame(bucle);
     };
@@ -192,8 +203,11 @@ export function OrbeVivo({ tamano, estado = "reposo", brillo = 0, className }: P
       cancelAnimationFrame(cuadro);
     };
 
-    dibujar(t0 + 1800);
-    if (!quieto) arrancar();
+    refrescar.current = () => {
+      if (quieto || enReposo()) cuadroQuieto();
+      else arrancar();
+    };
+    refrescar.current();
     const obs = new IntersectionObserver(([en]) => {
       visible = en.isIntersecting;
       if (visible) arrancar();
@@ -209,6 +223,7 @@ export function OrbeVivo({ tamano, estado = "reposo", brillo = 0, className }: P
       window.removeEventListener("pointermove", alMover);
     };
   }, [tamano]);
+  useEffect(() => refrescar.current(), [estado, brillo]);
 
   return <canvas ref={lienzo} aria-hidden="true" className={className} style={{ width: tamano, height: tamano, display: "block" }} />;
 }

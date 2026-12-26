@@ -3,6 +3,7 @@
  * del perfil y prepara acciones que quedan como propuesta hasta que se
  * confirman. Usa el mismo Gemini que los bots (GEMINI_API_KEY / GEMINI_MODEL).
  */
+import { esFaltaDeCreditoGemini } from "@/lib/ia/credito";
 import { GoogleGenAI } from "@google/genai";
 import { contextoCrm, contextoCrmGeneral } from "@/lib/asistente/contexto-crm";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -26,6 +27,7 @@ import { taparDatosPersonales } from "@/lib/bandeja-claude";
 import { DECLARACIONES_GENERALES, NOMBRE_PERFIL, NOMBRES_GENERALES, declaracionesConPerfil, resolverPerfil, sinPerfil, textoArchivosParaModelo, type ResumenArchivo } from "@/lib/asistente/general";
 import { ejecutarHerramientaGeneral, type CtxGeneral } from "@/lib/asistente/general-servidor";
 import { bloqueJarvis } from "@/lib/jarvis/prompt";
+import { nombresDeObjeto, textoDeAccion, textoDeObjeto, type AccionConfirmada, type ObjetoMirado } from "@/lib/jarvis/contexto-servidor";
 import { DECLARACIONES_JARVIS, JARVIS_SIN_PERFIL, NOMBRES_JARVIS } from "@/lib/jarvis/herramientas";
 import { HERRAMIENTAS_VEDADAS, sinVedadas } from "@/lib/jarvis/seguridad";
 import { ejecutarHerramientaJarvis, registrarGastoJarvis, type BorradorJarvis, type CtxJarvis, type UsoModelo } from "@/lib/jarvis/servidor";
@@ -35,12 +37,13 @@ import { tarjetasDeResultados, type TarjetaJarvis } from "@/lib/jarvis/tablero";
 import { leerQuienesEsperan } from "@/lib/cifras/servidor";
 import { cifrasDeEspera } from "@/lib/cifras";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
-import { conLimite, historialLiviano, motivoDePausaLegible, JarvisSinTiempoError, PLAZOS_JARVIS, planDeHerramientas, plazoDeIntento, plazoParaHerramienta, plazoParaLlamada, SALIDA_HERRAMIENTA_VENCIDA, salidaLiviana, textoSinRespuesta, type ParcialesJarvis } from "@/lib/jarvis/sin-ia";
+import { historialLiviano, motivoDePausaLegible, PLAZOS_JARVIS, plazoDeIntento, textoSinRespuesta, type ParcialesJarvis } from "@/lib/jarvis/sin-ia";
+import { aConversacion, aHerramientas, correrBucle, type AvanceBucle } from "@/lib/asistente/bucle";
+import { conectorGemini } from "@/lib/ia/conectores/gemini";
 import { bucleConHerramientasClaude } from "@/lib/claude/bucle";
 import { contextoDelCerebro } from "@/lib/cerebro/nucleo/contexto-servidor";
 import type { MotorClaude } from "@/lib/ia/motor";
 import { abrirGastoDeTurno, type GastoDeTurno } from "@/lib/ia/reserva-servidor";
-import { costoClaudeUsd, type UsoClaude } from "@/lib/claude/precios";
 import { cortoSinRespuesta } from "@/lib/asistente/conciliar";
 import { COSTO_BUSQUEDA_GOOGLE_USD } from "@/lib/presupuesto/reglas";
 import { bloqueRetomar, claveDeHecho, leerConRepeticion, yaGuardada, yaHecha, type LoGuardado } from "@/lib/jarvis/relevo";
@@ -484,90 +487,34 @@ function ctxPanel(ctx: Contexto): CtxPanel {
   };
 }
 
-/**
- * Conversación con Gemini y sus herramientas (hasta 8 vueltas). La usan el
- * asistente de cada perfil y el general: cambia solo qué herramientas tiene
- * y cómo se ejecutan.
- */
+/** El bucle común (`bucle.ts`) con Gemini. Lo usan el asistente de cada perfil y Jarvis: cambia solo qué herramientas tienen. */
 async function bucleConHerramientas(
   contents: any[],
-  systemInstruction: string,
+  sistema: string,
   declaraciones: unknown[],
-  ejecutarUna: (nombre: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>,
-  /** 22/11 (Jarvis): recibe los tokens de cada vuelta para dejar el gasto registrado. */
-  alUso?: (u: { entrada: number; salida: number; razonamiento: number }) => void,
+  ejecutar: (nombre: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>,
+  /** 22/11 (Jarvis): los tokens de cada vuelta, para dejar el gasto registrado. */
+  alUso?: (u: { entrada: number; salida: number }) => void,
   /** 25/12 (REL-9): antes de cada vuelta nueva, ¿el gasto de este turno todavía entra? */
   frenar?: () => Error | null,
   /** 25/12: con el relevo, cada intento tiene solo el tiempo que queda de la ruta. */
-  totalMs: number = PLAZOS_JARVIS.totalMs
+  totalMs?: number,
+  avance?: AvanceBucle,
+  senal?: AbortSignal
 ): Promise<string> {
-  // 11/12: límite claro por llamada (15 s, con corte real) y presupuesto total (40 s) por debajo del máximo de la
-  // ruta: antes una llamada colgada dejaba a Jarvis esperando hasta que Vercel cortaba («tiempo agotado»).
-  // 25/12: si queda menos que eso, el reloj arranca corrido y todos los límites de abajo ya lo descuentan.
-  const inicio = Date.now() - (PLAZOS_JARVIS.totalMs - Math.min(PLAZOS_JARVIS.totalMs, totalMs));
-  for (let i = 0; i < 8; i++) {
-    const plazo = plazoParaLlamada(inicio, Date.now());
-    // Sin tiempo para otra vuelta: se avisa como tiempo agotado (lo que ya quedó guardado se informa aparte).
-    if (plazo === 0) throw new JarvisSinTiempoError("total", totalMs);
-    const sinPlata = i > 0 ? frenar?.() : null;
-    if (sinPlata) throw sinPlata;
-    const corte = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let r: any;
-    try {
-      r = await Promise.race([
-        gemini().models.generateContent({
-          model: identificadorModelo(),
-          contents,
-          config: { systemInstruction, tools: [{ functionDeclarations: declaraciones as any }], abortSignal: corte.signal },
-        }),
-        new Promise<never>((_, rej) => {
-          timer = setTimeout(() => {
-            corte.abort();
-            rej(new JarvisSinTiempoError("llamada", plazo));
-          }, plazo);
-        }),
-      ]);
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-    if (alUso) {
-      const u: any = (r as any).usageMetadata ?? {};
-      alUso({ entrada: u.promptTokenCount ?? 0, salida: u.candidatesTokenCount ?? 0, razonamiento: u.thoughtsTokenCount ?? 0 });
-    }
-    const partes: any[] = r.candidates?.[0]?.content?.parts ?? [];
-    const llamadas = partes.filter((p) => p.functionCall);
-    // 11/12 (revisión): el texto de una vuelta con herramientas es un preámbulo («dame un segundo…»), no la
-    // respuesta: solo vale el texto de la vuelta final, la que no pide herramientas.
-    if (llamadas.length === 0) return partes.filter((p) => typeof p.text === "string").map((p) => p.text).join("\n").trim();
-    contents.push({ role: "model", parts: partes });
-    // Cada herramienta tiene como límite lo que queda del total; si vence, el modelo recibe «tardó demasiado».
-    const correr = async (p: any): Promise<Record<string, unknown>> => {
-      const ms = plazoParaHerramienta(inicio, Date.now());
-      if (ms === 0) return { ...SALIDA_HERRAMIENTA_VENCIDA };
-      const VENCIDA = Symbol("vencida");
-      try {
-        const salida = await conLimite<Record<string, unknown> | typeof VENCIDA>(ejecutarUna(p.functionCall.name ?? "", (p.functionCall.args ?? {}) as Record<string, unknown>), ms, VENCIDA);
-        return salida === VENCIDA ? { ...SALIDA_HERRAMIENTA_VENCIDA } : salidaLiviana(salida);
-      } catch (err) {
-        return { error: String((err as Error)?.message ?? err).slice(0, 200) };
-      }
-    };
-    // Herramientas de una misma vuelta en paralelo, salvo que haya una delicada (la búsqueda en internet, que usa
-    // los nombres que leyeron las demás): entonces van en serie y ella al final.
-    const plan = planDeHerramientas(llamadas.map((p) => String(p.functionCall.name ?? "")));
-    const salidas: Record<string, unknown>[] = new Array(llamadas.length);
-    if (plan.enSerie) {
-      for (const k of plan.orden) salidas[k] = await correr(llamadas[k]);
-    } else {
-      const todas = await Promise.all(llamadas.map(correr));
-      todas.forEach((x, k) => (salidas[k] = x));
-    }
-    const respuestas = llamadas.map((p, k) => ({ functionResponse: { ...(p.functionCall.id ? { id: p.functionCall.id } : {}), name: p.functionCall.name, response: salidas[k] } }));
-    contents.push({ role: "user", parts: respuestas });
-  }
-  // Ocho vueltas de herramientas sin respuesta final: no se devuelve un preámbulo.
-  return "";
+  const r = await correrBucle({
+    conversar: conectorGemini({ cliente: gemini(), modelo: identificadorModelo(), precio: null }),
+    sistema,
+    mensajes: aConversacion(contents),
+    herramientas: aHerramientas(declaraciones),
+    ejecutar,
+    totalMs,
+    alUso,
+    frenar,
+    senal,
+    ...avance,
+  });
+  return r.texto;
 }
 
 /** Historial para Gemini, con las imágenes y los textos adjuntos en el último mensaje. */
@@ -624,14 +571,14 @@ export async function conversarConAsistente(
       (u) => {
         tokens.entrada += u.entrada;
         tokens.salida += u.salida;
-        tokens.razonamiento += u.razonamiento;
-        gasto.contador.sumar({ entrada: u.entrada, salida: u.salida + u.razonamiento });
+        gasto.contador.sumar(u);
       },
       gasto.contador.frenar
     );
     await anotar(texto ? "enviado" : "sin_texto");
   } catch (err) {
-    await anotar("error", String((err as Error)?.message ?? err));
+    // Salud reconoce la falta de crédito por este texto; el del conector ya viene traducido.
+    await anotar("error", `${esFaltaDeCreditoGemini(err) ? "402 prepayment credits · " : ""}${String((err as Error)?.message ?? err)}`);
     throw err;
   } finally {
     await gasto.cerrar(true);
@@ -709,6 +656,14 @@ export interface OpcionesJarvis {
   retomar?: GuardadoJarvis | null;
   /** Permiso del turno calculado con la charla entera; sin él se arma con los mensajes recibidos. */
   permiso?: PermisoTurno;
+  /** 26/12: para mostrar la respuesta mientras se escribe. */
+  avance?: AvanceBucle;
+  /** 26/12: el chat, la ficha o la campaña que tiene abierta, ya comprobada. */
+  mirado?: ObjetoMirado | null;
+  /** 26/12: lo último que confirmó, ya leído de la base. */
+  ultimaAccion?: AccionConfirmada | null;
+  /** 26/12: «Detener». Corta la llamada al modelo; lo que ya se guardó sigue. */
+  senal?: AbortSignal;
 }
 
 /** Arreglos 06/12: en «Los cuatro perfiles», el pedido de código también puede ser de todo el panel («todos»). */
@@ -766,7 +721,9 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
     rubroCerebro,
     busquedas,
     rubroGasto,
-    nombresDelTurno: () => leidos.flatMap((l) => nombresDeResultados(l.resultado)),
+    // El nombre de lo abierto también lo conoce el modelo: tampoco sale a internet.
+    nombresDelTurno: () => [...leidos.flatMap((l) => nombresDeResultados(l.resultado)), ...nombresDeObjeto(opciones.mirado ?? null)],
+    mirado: opciones.mirado,
     guardar: async (tipo, titulo, resumen, payload) => {
       const prop = await guardarPropuesta(RUBRO_IDS[slug], tipo, titulo, resumen, payload, retomadas);
       propuestas.push(prop);
@@ -857,7 +814,7 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
   const guardadoAhora = (visibles: PropuestaVista[]): GuardadoJarvis => ({ propuestas: visibles, enlaces: [...enlaces], borradores: [...borradores], pedidos, pedidosIds: [...pedidosIds], hechas: [...hechas], inciertas: [...new Set([...inciertas, ...enCurso.keys()])] });
   const sinRepetir = (lista: PropuestaVista[]) => [...new Map(lista.map((p) => [p.id, p])).values()];
   // Las restricciones y lo ya guardado van con el pedido, como datos del dueño: nunca adentro de las instrucciones.
-  extra = [extra, bloqueRestricciones(permiso.restricciones), bloqueRetomar(retomar)].filter(Boolean).join("\n\n") || undefined;
+  extra = [extra, textoDeObjeto(opciones.mirado ?? null), textoDeAccion(opciones.ultimaAccion ?? null), bloqueRestricciones(permiso.restricciones), bloqueRetomar(retomar)].filter(Boolean).join("\n\n") || undefined;
   const contents = armarContenidos(mensajes, imagenes, opciones.textos ?? [], extra);
   let gasto: GastoDeTurno | null = null;
   let usoConocido = !opciones.claude;
@@ -915,17 +872,18 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
     // REL-9: el gasto se reserva antes de llamar, se suma en cada vuelta y se concilia al final.
     gasto = await abrirGastoDeTurno({ proveedor: opciones.claude ? "claude" : "gemini", origen: opciones.claude ? opciones.origenClaude ?? "jarvis" : "jarvis", rubroId: rubroGasto, caracteres: largoDeContexto(contents, sistemaJarvis, declaraciones), precio: opciones.claude?.modelo.precio });
     const { contador } = gasto;
-    const precioClaude = opciones.claude?.modelo.precio;
     // Recién acá: lo que se tardó en preparar el pedido ya se descontó.
     const totalMs = plazoDeIntento(opciones.venceEn, Date.now());
     const opcionesClaude = {
       plazoTotalMs: totalMs,
       etiqueta: opciones.etiquetaClaude,
-      alUso: (u: UsoClaude) => {
+      alCosto: (usd: number) => {
         usoConocido = true;
-        if (precioClaude) contador.sumarUsd(costoClaudeUsd(u, precioClaude));
+        contador.sumarUsd(usd);
       },
       frenar: contador.frenar,
+      avance: opciones.avance,
+      senal: opciones.senal,
     };
     texto = opciones.claude
       ? // Con Claude no se llama a `alUso`: su gasto va a claude_gasto y `registrarGastoJarvis` no anota nada de Gemini.
@@ -938,12 +896,13 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
       (u) => {
         uso.entrada += u.entrada;
         uso.salida += u.salida;
-        uso.razonamiento += u.razonamiento;
         uso.llamadas += 1;
-        contador.sumar({ entrada: u.entrada, salida: u.salida + u.razonamiento });
+        contador.sumar({ entrada: u.entrada, salida: u.salida });
       },
       contador.frenar,
-      totalMs
+      totalMs,
+      opciones.avance,
+      opciones.senal
     );
     // Sin texto y sin nada guardado no hay respuesta: es una falla más, y la puede tomar el otro modelo.
     if (!texto && propuestas.length === 0 && borradores.length === 0 && pedidos === 0) throw new RespuestaVaciaError(opciones.claude ? "Claude" : "Gemini");
@@ -951,7 +910,8 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
     await registrarGastoJarvis(rubroGasto, uso, Date.now() - t0, "error", Array.from(usadas));
     // 11/12 (revisión): si se cortó (tiempo agotado, 402, caída) después de guardar propuestas o borradores, no se
     // pierden: viajan pegados al error y la respuesta sin IA los muestra y lo dice.
-    await gasto?.cerrar(usoConocido);
+    // Detenida a mitad de una llamada no se sabe cuánto alcanzó a cobrar: queda lo reservado.
+    await gasto?.cerrar(usoConocido && !opciones.senal?.aborted);
     const { visibles } = sinVedadas(sinRepetir(propuestas));
     if (err && typeof err === "object" && (visibles.length > 0 || borradores.length > 0 || pedidos > 0 || enCurso.size > 0 || inciertas.size > 0)) {
       const parciales: CortadoConParciales["parcialesJarvis"] = guardadoAhora(visibles);

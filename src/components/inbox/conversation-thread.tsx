@@ -12,7 +12,7 @@ import { ventanaDelHilo, type VeredictoVentana } from "@/lib/inbox/ventana-24h";
 import type { Area, Message } from "@/lib/supabase/database.types";
 import { AreaBadge, PenalBadge, SourceBadge, StatusBadge } from "@/components/ui/badge";
 import { datosLegibles, etiquetaPenal } from "@/lib/juridico/marca-penal-vista";
-import { borrarBorrador, guardarBorrador, leerBorrador, sigueEnDuda } from "@/lib/inbox/borrador-chat";
+import { borrarBorrador, guardarBorrador, leerBorrador, sigueEnDuda, sumarAlBorrador } from "@/lib/inbox/borrador-chat";
 import { mergeAudios, mergePoll, SOLAPE_SONDEO_MS, type AudioUpdate, type DeliveryUpdate } from "@/lib/inbox/estados";
 import { useSondeo } from "@/lib/sondeo/use-sondeo";
 import { archivosDelMensaje, publicacionesCompartidas } from "@/lib/adjuntos/en-hilo";
@@ -230,6 +230,32 @@ export function ConversationThread({
     setDraft(b.texto);
     setDudoso(b.dudoso);
   }, [conversationId]);
+  // 26/12: lo que la tarjeta de Jarvis puede hacer en el hilo. Ninguna de las tres manda nada.
+  const saludoRef = useRef<HTMLDivElement>(null);
+  const [marcado, setMarcado] = useState<string | null>(null);
+  useEffect(() => {
+    if (!marcado) return;
+    const m = raizRef.current?.querySelector<HTMLElement>(`[data-mensaje="${CSS.escape(marcado)}"]`);
+    m?.scrollIntoView({ block: "center" });
+    m?.focus({ preventScroll: true });
+    const t = setTimeout(() => setMarcado(null), 4000);
+    return () => clearTimeout(t);
+  }, [marcado]);
+  const irAlMensaje = (id: string) => setMarcado(id);
+  const verSaludo = () => {
+    saludoRef.current?.scrollIntoView({ block: "nearest" });
+    saludoRef.current?.focus({ preventScroll: true });
+  };
+  /** Suma el texto al final de lo que ya había escrito: nunca lo pisa. El campo es de un renglón. */
+  const usarTextoDeJarvis = (texto: string) => {
+    if (sending) return; // al salir el mensaje el campo se vacía: se perdería
+    const junto = sumarAlBorrador(draft, texto);
+    setDraft(junto);
+    setSinConfirmar(false);
+    anotarBorrador(junto, dudoso, intento);
+    campoRef.current?.focus();
+  };
+
   function anotarBorrador(texto: string, mandado: string | null, delIntento: Intento | null) {
     setDudoso(mandado);
     setIntento(delIntento);
@@ -520,7 +546,9 @@ export function ConversationThread({
               </div>
             )}
             <div
-              className={`flex ${m.direction === "saliente" ? "justify-end" : "justify-start"} ${primeroDeTanda && !nuevoDia ? "cc-tanda" : ""}`}
+              data-mensaje={m.id}
+              tabIndex={marcado === m.id ? -1 : undefined}
+              className={`flex ${m.direction === "saliente" ? "justify-end" : "justify-start"} ${primeroDeTanda && !nuevoDia ? "cc-tanda" : ""} ${marcado === m.id ? "rounded-xl outline outline-2 outline-offset-2 outline-[var(--e-foco)]" : ""}`}
             >
               <div
                 className={`cc-burbuja ${historialInicial.current.has(m.id) ? "" : "cc-burbuja--nueva"} ${primeroDeTanda ? "cc-burbuja--cola" : ""} min-w-0 max-w-[85%] rounded-xl px-4 py-2 [overflow-wrap:anywhere] sm:max-w-md ${
@@ -599,7 +627,7 @@ export function ConversationThread({
 
         <div className="chat-compositor cc-compositor flex flex-col [.marco-inbox_&.cc-compositor]:shrink border-t border-[var(--e-borde)] bg-[var(--e-superficie)] p-3">
           {/* 25/12: con poco alto (teclado del celular) se desplaza esto; el campo y «Enviar» quedan siempre a la vista. */}
-          <div className="-mx-1 min-h-0 overflow-y-auto px-1">
+          <div className="-mx-1 -mt-1 min-h-0 overflow-y-auto px-1 pt-1">
             {cortado && (
               <p role="alert" className="mb-2 text-sm font-medium text-[var(--e-error)]">
                 {cortado === "otro_negocio" ? (
@@ -646,14 +674,33 @@ export function ConversationThread({
                 {QUIEN_ATIENDE.asistente}
               </label>
               <span role="status" className="text-sm font-medium text-[var(--e-texto)]">{cambiandoIA ? "Guardando…" : ""}</span>
-              {/* 19/12: borrador editable en Jarvis; lo revisás y lo mandás vos (con la ventana cerrada, primero la plantilla). */}
-              {!ventana.cerrada && visibles.length > 0 ? <AyudaChat perfil={perfil} id={conversationId} accion="responder" /> : null}
+              {/* 26/12: Jarvis en el lugar, también con la ventana cerrada: un trámite puede seguir aunque no se le pueda escribir. Nada sale solo. */}
+              {visibles.length > 0 ? (
+                <AyudaChat
+                  key={conversationId}
+                  perfil={perfil}
+                  id={conversationId}
+                  nombre={contact.full_name}
+                  accion="responder"
+                  estado={{ ventanaCerrada: ventana.cerrada, ultimoMensajeId: visibles.at(-1)?.id ?? null }}
+                  alUsarTexto={ventana.cerrada ? undefined : usarTextoDeJarvis}
+                  alIrAlMensaje={irAlMensaje}
+                  alVerSaludo={ventana.cerrada ? verSaludo : undefined}
+                  alTomar={() => {
+                    faltaLeerAtencion.current = false;
+                    fijarAtencion(false);
+                    router.refresh();
+                  }}
+                />
+              ) : null}
               {ventana.cerrada ? null : <span id="cc-ayuda-atencion" className="hidden basis-full text-xs text-[var(--e-texto-2)] xl:block">{aiOn ? "Al enviar un mensaje, tomás el chat y el asistente se pausa." : "Atendés vos: el asistente no escribe."}</span>}
             </div>
             {ventana.cerrada ? (
               <>
                 {/* 25/12 (plano 04 · 3.5): con la ventana cerrada, en la línea oficial no hay editor: solo sale una plantilla. */}
-                <SaludoEnElChat conversationId={conversationId} perfil={perfil} alEnviar={({ quienSigue, incierto }) => trasLaPlantilla(incierto ? null : quienSigue)} />
+                <div ref={saludoRef} tabIndex={-1} className="rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--e-foco)]">
+                  <SaludoEnElChat conversationId={conversationId} perfil={perfil} alEnviar={({ quienSigue, incierto }) => trasLaPlantilla(incierto ? null : quienSigue)} />
+                </div>
                 {draft.trim() && (
                   <details className="mt-2 text-sm text-[var(--e-texto-2)]">
                     <summary className="tactil flex cursor-pointer items-center rounded font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--e-foco)]">Tenés un texto guardado para cuando conteste</summary>

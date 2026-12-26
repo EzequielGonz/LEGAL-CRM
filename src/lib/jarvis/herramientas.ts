@@ -3,11 +3,11 @@
  * puras. Las demás herramientas (chats, campañas, bot, operaciones del
  * panel) son las del asistente de siempre, menos las vedadas
  * (`seguridad.ts`). Las propias de Jarvis no cambian nada en la base:
- * `dejar_borrador` solo muestra un texto, `estado_lineas` y `explicar_cifra`
- * leen.
+ * `dejar_borrador` solo muestra un texto, `estado_lineas`, `explicar_cifra` y
+ * `previa_campana` leen.
  */
 
-export const NOMBRES_JARVIS = ["dejar_borrador", "estado_lineas", "explicar_cifra", "consultar_cerebro", "buscar_en_internet", "proponer_reabrir_con_plantilla"] as const;
+export const NOMBRES_JARVIS = ["dejar_borrador", "estado_lineas", "explicar_cifra", "consultar_cerebro", "buscar_en_internet", "proponer_reabrir_con_plantilla", "previa_campana"] as const;
 
 /** 05/12: herramientas de Jarvis que no necesitan perfil en «Los cuatro perfiles» (leen el cerebro o internet). */
 export const JARVIS_SIN_PERFIL: readonly string[] = ["explicar_cifra", "consultar_cerebro", "buscar_en_internet"];
@@ -59,6 +59,12 @@ export const DECLARACIONES_JARVIS = [
       },
       required: ["persona"],
     },
+  },
+  {
+    name: "previa_campana",
+    description:
+      "Calcula a cuántos les llegaría una campaña ahora, a cuántos no y por qué, con el mismo cálculo de «Antes de lanzar». Usala cuando pregunten por qué no salen, cuántos quedan o por qué un número de la campaña no coincide. Solo lectura: no lanza ni cambia nada, y no trae nombres de personas.",
+    parametersJsonSchema: { type: "object", properties: { campana: { type: "string", description: "Nombre de la campaña. Dejalo vacío si es la que tiene abierta." } } },
   },
 ] as const;
 

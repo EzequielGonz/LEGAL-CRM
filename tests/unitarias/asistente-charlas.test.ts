@@ -8,7 +8,10 @@ import {
   MAX_MENSAJES_POR_ENVIO,
   MAX_TEXTO_MENSAJE,
   refrescarPropuestas,
+  sanearAjustes,
   sanearMensajes,
+  taparProfundo,
+  taparTexto,
   tituloDeCharla,
 } from "../../src/lib/asistente/charlas";
 
@@ -111,4 +114,22 @@ test("refrescarPropuestas: toma el estado actual; el plan de campañas toma el d
 
 test("idsDePropuestas: sin repetir y solo uuid", () => {
   assert.deepEqual(idsDePropuestas([{ propuestas: [{ id: ID1 }, { id: "malo" }] }, { propuestas: [{ id: ID1 }, { id: ID2 }] }, {}]), [ID1, ID2]);
+});
+
+test("taparTexto: tapa claves y datos de contacto, y deja los identificadores", () => {
+  const t = taparTexto(`Llamar al 11 5555-5555 o a persona@ejemplo.test. Ficha /inbox/${ID1}. Clave ghp_${"a".repeat(30)}`);
+  assert.ok(!t.includes("5555") && !t.includes("@ejemplo") && !t.includes("ghp_"), t);
+  assert.ok(t.includes(ID1));
+  assert.deepEqual(taparProfundo({ filas: ["persona@ejemplo.test", 3], id: ID2 }), { filas: ["•••", 3], id: ID2 });
+});
+
+test("sanearAjustes: solo lo que vino y es válido, con los nombres de la base", () => {
+  assert.deepEqual(sanearAjustes(undefined), {});
+  assert.deepEqual(sanearAjustes({ esfuerzo: "altísimo", conexiones: "sí", otra: 1 }), {});
+  assert.deepEqual(sanearAjustes({ modelo: "", esfuerzo: "max", busquedaWeb: true, conexiones: false, instrucciones: " corto " }), { modelo: null, esfuerzo: "max", busqueda_web: true, conexiones: false, instrucciones: "corto" });
+});
+
+test("tapar: los teléfonos se tapan y los importes quedan", () => {
+  assert.equal(taparTexto("monto 1.250.000 pesos y USD 15000000"), "monto 1.250.000 pesos y USD 15000000");
+  assert.doesNotMatch(taparTexto("llamar al 1155550000"), /1155550000/);
 });

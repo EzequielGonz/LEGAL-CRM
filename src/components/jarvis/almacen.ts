@@ -3,7 +3,10 @@
  * (ventana privada, bloqueado) Jarvis anda igual, solo que no recuerda.
  * La charla se guarda por perfil: nunca se mezcla con la de otro rubro.
  */
+import { useSyncExternalStore } from "react";
 import type { Propuesta } from "@/lib/asistente/eventos";
+import type { SlugPerfil } from "@/lib/marca";
+import type { DatosParte } from "@/components/jarvis/jarvis";
 import { hechosValidos, type HechoJarvis } from "@/lib/jarvis/historial";
 import type { PedidoPendiente } from "@/lib/jarvis/pedido-cliente";
 import type { TarjetaJarvis } from "@/lib/jarvis/tablero";
@@ -21,6 +24,10 @@ export interface MensajeJarvis {
   pendiente?: PedidoPendiente;
   /** 25/12: los límites que Jarvis está respetando en esta charla. */
   restricciones?: string[];
+  /** 26/12: la charla de la base donde quedó esta respuesta. Sin la migración 0746 no viene. */
+  charlaId?: string;
+  /** 26/12: no llegó la respuesta. Con el mismo turno, el servidor devuelve lo que haya contestado sin repetirlo. */
+  reintentar?: string;
 }
 
 const MAX_MENSAJES = 30;
@@ -163,3 +170,38 @@ export function guardarCacheSesion(clave: string, datos: unknown, ahoraMs: numbe
     /* nada */
   }
 }
+
+// ---- el negocio de la pantalla: lo avisa el marco (<Jarvis>) y lo lee el único Jarvis (<JarvisGlobal>)
+
+export interface AvisoNegocio {
+  slug: SlugPerfil;
+  nombrePerfil: string;
+  /** Acento elegido para el negocio (variables del marco): Jarvis vive fuera de él y lo necesita igual. */
+  estilo: Record<string, string>;
+  datosParte: DatosParte | null;
+  parteVisible: boolean;
+  /** Borrador del centro de trabajo que espera quedar escrito en la caja. */
+  traspaso: string | null;
+  acusar: (texto: string) => void;
+}
+
+let aviso: AvisoNegocio | null = null;
+const oyentes = new Set<() => void>();
+function publicar(v: AvisoNegocio | null) {
+  aviso = v;
+  oyentes.forEach((f) => f());
+}
+function suscribir(f: () => void) {
+  oyentes.add(f);
+  return () => void oyentes.delete(f);
+}
+
+export const avisarNegocio = (v: AvisoNegocio) => publicar(v);
+/** Solo toca el aviso si sigue siendo del mismo negocio. */
+export function cambiarAviso(slug: SlugPerfil, f: (a: AvisoNegocio) => Partial<AvisoNegocio>) {
+  if (aviso?.slug === slug) publicar({ ...aviso, ...f(aviso) });
+}
+export function retirarNegocio(slug: SlugPerfil) {
+  if (aviso?.slug === slug) publicar(null);
+}
+export const useAvisoNegocio = () => useSyncExternalStore(suscribir, () => aviso, () => null);

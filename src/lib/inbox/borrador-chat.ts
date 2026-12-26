@@ -66,3 +66,11 @@ export function guardarBorrador(conversacionId: string, texto: string, mandado: 
     /* sin almacenamiento */
   }
 }
+
+/** 26/12: suma un texto sugerido a lo que ya estaba escrito, sin pisarlo ni repetirlo. En un renglón: el campo es así. Pura. */
+export function sumarAlBorrador(escrito: string, sugerido: string): string {
+  const nuevo = sugerido.replace(/\s+/g, " ").trim();
+  const previo = escrito.trimEnd();
+  if (!nuevo || previo.endsWith(nuevo)) return escrito;
+  return previo ? `${previo} ${nuevo}` : nuevo;
+}

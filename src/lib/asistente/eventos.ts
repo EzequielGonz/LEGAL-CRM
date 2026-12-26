@@ -2,10 +2,39 @@
  * Eventos y textos compartidos del asistente (22/11). Sin React ni pantallas: Jarvis (que se carga en
  * todas las pantallas del perfil) los importa desde acá y no arrastra el panel viejo del asistente.
  */
+import type { ObjetoJarvis } from "@/lib/jarvis/contexto";
+import type { SlugPerfil } from "@/lib/marca";
+
 export const EVENTO_ASISTENTE = "crm:asistente";
 
-export function abrirAsistente(texto?: string) {
-  window.dispatchEvent(new CustomEvent(EVENTO_ASISTENTE, { detail: texto ?? null }));
+export interface AperturaJarvis {
+  texto: string | null;
+  objeto: ObjetoJarvis | null;
+  perfil: SlugPerfil | null;
+}
+
+/** Lo que trae el evento. Las llamadas de antes mandaban solo el texto. */
+export function leerApertura(detalle: unknown): AperturaJarvis {
+  const o = (detalle && typeof detalle === "object" ? detalle : { texto: detalle }) as Partial<AperturaJarvis>;
+  return { texto: typeof o.texto === "string" && o.texto ? o.texto : null, objeto: o.objeto ?? null, perfil: o.perfil ?? null };
+}
+
+/** La pantalla de Jarvis con el pedido escrito, sin mandarlo. Pura. */
+export function direccionDeJarvis(a: AperturaJarvis): string {
+  const q = new URLSearchParams();
+  if (a.perfil) q.set("perfil", a.perfil);
+  if (a.texto) q.set("pedido", a.texto);
+  return q.size > 0 ? `/asistente?${q}` : "/asistente";
+}
+
+/**
+ * Abre Jarvis con un pedido escrito (nunca lo manda solo). Quien lo escucha marca el evento con `preventDefault`; si
+ * nadie lo atiende (no hay Jarvis en esa pantalla), lleva a la pantalla completa con el texto.
+ */
+export function abrirAsistente(texto?: string, opciones: { objeto?: ObjetoJarvis; perfil?: SlugPerfil } = {}): void {
+  const apertura: AperturaJarvis = { texto: texto || null, objeto: opciones.objeto ?? null, perfil: opciones.perfil ?? null };
+  const sinAtender = window.dispatchEvent(new CustomEvent(EVENTO_ASISTENTE, { detail: apertura, cancelable: true }));
+  if (sinAtender) window.location.assign(direccionDeJarvis(apertura));
 }
 
 export interface Propuesta {

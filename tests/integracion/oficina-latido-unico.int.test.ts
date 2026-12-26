@@ -81,7 +81,9 @@ test("sin la tabla del candado, la reserva de la orden también evita la campañ
   try {
     await new Promise((ok) => setTimeout(ok, 1500));
     const rs = await Promise.all([1, 2, 3, 4].map(() => latidoDelCerebro("cron", martes())));
-    assert.equal((await campanas()).length, 1);
+    // 26/12: falló una vez en GitHub con 0 y no se pudo repetir: si vuelve a pasar, que diga qué decidió cada latido.
+    const detalle = JSON.stringify(rs.map((r) => ({ motivo: r.motivo, avisos: r.cerebro.avisos, ordenes: r.cerebro.ordenes.map((o) => [o.titulo, o.estado, o.resultado]) })));
+    assert.equal((await campanas()).length, 1, detalle);
     assert.equal(rs.flatMap((r) => r.cerebro.ordenes).filter((o) => o.estado === "ejecutada").length, 1);
   } finally {
     sql("alter table public.cerebro_latidos_guardada rename to cerebro_latidos; notify pgrst, 'reload schema'");

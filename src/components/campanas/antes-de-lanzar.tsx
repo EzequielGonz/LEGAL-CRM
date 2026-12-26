@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Cargando, Esqueleto, Vacio } from "@/components/ui/diseno";
 import { fraseDePrevia, listaDesactualizada, seguirPrevia, type ListaPrevia, type ResumenPrevia } from "@/lib/campanas/previa-respuesta";
 import { mensajeDeError } from "@/lib/errores-ui";
@@ -182,8 +183,14 @@ function ListaDeMotivo({ campaignId, perfil, motivo, huella, cantidad, alRecalcu
   );
 }
 
-function Grupos({ datos, campaignId, perfil, alRecalcular }: { datos: ResumenPrevia; campaignId: string; perfil?: string; alRecalcular: () => void }) {
-  const [abierto, setAbierto] = useState<string | null>(null);
+function Grupos({ datos, campaignId, perfil, abrir, alRecalcular }: { datos: ResumenPrevia; campaignId: string; perfil?: string; abrir?: string | null; alRecalcular: () => void }) {
+  const [abierto, setAbierto] = useState<string | null>(abrir ?? null);
+  // Llegó desde un enlace («Ver los 285»), también con la campaña ya abierta: va al grupo o al motivo.
+  useEffect(() => {
+    if (!abrir) return;
+    setAbierto(abrir);
+    document.getElementById(`previa-${abrir}`)?.scrollIntoView({ block: "start" });
+  }, [abrir]);
   return (
     <div className="mt-4 space-y-4">
       {datos.grupos.map((g) => (
@@ -197,7 +204,7 @@ function Grupos({ datos, campaignId, perfil, alRecalcular }: { datos: ResumenPre
             {g.motivos.map((m) => {
               const visible = abierto === m.clave;
               return (
-                <li key={m.clave}>
+                <li key={m.clave} id={`previa-${m.clave}`}>
                   <button
                     type="button"
                     aria-expanded={visible}
@@ -228,7 +235,7 @@ function Grupos({ datos, campaignId, perfil, alRecalcular }: { datos: ResumenPre
 }
 
 /** El bloque según su estado. Aparte del pedido, para poder probarlo. */
-export function VistaPrevia({ previa, campaignId, perfil, enCurso = false }: { previa: Previa; campaignId: string; perfil?: string; enCurso?: boolean }) {
+export function VistaPrevia({ previa, campaignId, perfil, enCurso = false, abrir }: { previa: Previa; campaignId: string; perfil?: string; enCurso?: boolean; /** Un grupo o un motivo que llega en la dirección. */ abrir?: string | null }) {
   // Al recalcular, el botón que se tocó desaparece mientras carga: el foco va al título, no al principio de la página.
   const titulo = useRef<HTMLHeadingElement>(null);
   const recalcular = () => {
@@ -277,7 +284,7 @@ export function VistaPrevia({ previa, campaignId, perfil, enCurso = false }: { p
                 <strong className="font-semibold">{n(previa.datos.total)} por resolver:</strong> {fraseDePrevia(previa.datos)}
                 {previa.datos.yaResueltos > 0 ? ` Otros ${n(previa.datos.yaResueltos)} ya tienen resultado y no se cuentan acá.` : ""}
               </p>
-              <Grupos datos={previa.datos} campaignId={campaignId} perfil={perfil} alRecalcular={recalcular} />
+              <Grupos datos={previa.datos} campaignId={campaignId} perfil={perfil} abrir={abrir} alRecalcular={recalcular} />
             </>
           )}
         </>
@@ -288,7 +295,7 @@ export function VistaPrevia({ previa, campaignId, perfil, enCurso = false }: { p
 
 export function AntesDeLanzar({ campaignId, perfil, enCurso }: { campaignId: string; perfil?: string; enCurso?: boolean }) {
   const previa = usePrevia(campaignId, perfil, true);
-  return <VistaPrevia previa={previa} campaignId={campaignId} perfil={perfil} enCurso={enCurso} />;
+  return <VistaPrevia previa={previa} campaignId={campaignId} perfil={perfil} enCurso={enCurso} abrir={useSearchParams().get("previa")} />;
 }
 
 /** Lo mismo, corto, dentro de la confirmación de lanzamiento. */

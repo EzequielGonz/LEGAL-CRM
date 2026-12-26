@@ -1,3 +1,4 @@
+import "./materiales-chats.css";
 import { Suspense } from "react";
 import { ConversationList } from "@/components/inbox/conversation-list";
 import type { SlugPerfil } from "@/lib/marca";

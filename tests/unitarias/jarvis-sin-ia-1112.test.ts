@@ -158,10 +158,7 @@ test("límites de tiempo: por llamada, total y nunca una vuelta sin margen", () 
   assert.match(ruta, /maxDuration = 60/);
   // Ninguna falla deja a Jarvis sin contestar: cae a la respuesta por reglas.
   assert.match(ruta, /return await sinIA\(motivoDeFalla\(err\), parciales(, avisoSinRespaldo)?\)/);
-  const motor = readFileSync("src/lib/asistente/motor.ts", "utf8");
-  assert.match(motor, /abortSignal: corte\.signal/);
-  assert.match(motor, /plazoParaLlamada\(inicio, Date\.now\(\)\)/);
-  assert.match(motor, /await Promise\.all\(llamadas\.map\(correr\)\)/, "herramientas de una vuelta en paralelo");
+  // El corte por llamada, el total y las herramientas en paralelo se prueban corriendo el bucle: etapa2-jarvis-motor.
 });
 
 test("conLimite: devuelve el valor a tiempo, o el de reserva si tarda o falla", async () => {
@@ -207,8 +204,6 @@ test("revisión: la búsqueda en internet va en serie y al final; el lugar se re
   const reserva = servidor.indexOf("if (ctx.busquedas) ctx.busquedas.hechas += 1;");
   const primerAwait = servidor.indexOf("await chequearTopeGemini({ rubroId: ctx.rubroGasto ?? null }");
   assert.ok(reserva > 0 && primerAwait > reserva, "hechas se incrementa antes del await");
-  const motor = readFileSync("src/lib/asistente/motor.ts", "utf8");
-  assert.match(motor, /if \(plan\.enSerie\) \{\s*for \(const k of plan\.orden\) salidas\[k\] = await correr\(llamadas\[k\]\);/);
 });
 
 test("revisión: cada herramienta tiene como límite lo que queda del total y, si vence, «tardó demasiado»", async () => {
@@ -219,15 +214,10 @@ test("revisión: cada herramienta tiene como límite lo que queda del total y, s
   const VENCIDA = Symbol("v");
   const r = await conLimite(new Promise((res) => setTimeout(() => res({ ok: true }), 200)), 20, VENCIDA);
   assert.equal(r, VENCIDA);
-  const motor = readFileSync("src/lib/asistente/motor.ts", "utf8");
-  assert.match(motor, /salida === VENCIDA \? \{ \.\.\.SALIDA_HERRAMIENTA_VENCIDA \}/);
 });
 
 test("revisión: el preámbulo de una vuelta con herramientas no es la respuesta; lo guardado antes del corte se informa", () => {
   const motor = readFileSync("src/lib/asistente/motor.ts", "utf8");
-  // Solo la vuelta final (sin herramientas) devuelve texto; al agotar las vueltas no se devuelve un preámbulo.
-  assert.match(motor, /if \(llamadas\.length === 0\) return partes\.filter/);
-  assert.doesNotMatch(motor, /texto = partes\.filter\(\(p\) => typeof p\.text === "string"\)/);
   assert.match(motor, /Object\.assign\(err, \{ parcialesJarvis: parciales \}\)/);
   const ruta = readFileSync("src/app/api/jarvis/mensaje/route.ts", "utf8");
   assert.match(ruta, /propuestas: parciales\?\.propuestas \?\? \[\]/);

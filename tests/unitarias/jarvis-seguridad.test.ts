@@ -31,7 +31,7 @@ test("lo que de verdad recibe el modelo en «Este perfil» y en «Los cuatro per
     externo: (p) => {
       const cuerpo = p.cuerpo as { tools?: { functionDeclarations?: { name: string }[] }[] };
       enviadas.push((cuerpo.tools ?? []).flatMap((x) => x.functionDeclarations ?? []).map((d) => d.name));
-      return Response.json({ candidates: [{ content: { role: "model", parts: [{ text: "listo" }] }, finishReason: "STOP" }] });
+      return new Response(`data: ${JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: "listo" }] }, finishReason: "STOP" }] })}\n\n`, { headers: { "content-type": "text/event-stream" } });
     },
   });
   const delPanel = (DECLARACIONES as any[]).map((d) => d.name as string);
@@ -47,9 +47,9 @@ test("lo que de verdad recibe el modelo en «Este perfil» y en «Los cuatro per
   }
 });
 
-test("las herramientas propias de Jarvis no cambian datos solas: están declaradas y son seis", () => {
+test("las herramientas propias de Jarvis no cambian datos solas: están declaradas y son siete", () => {
   // 05/12: buscar_en_internet solo lee; proponer_reabrir_con_plantilla deja una propuesta (nada sale sin confirmar).
-  assert.deepEqual([...NOMBRES_JARVIS], ["dejar_borrador", "estado_lineas", "explicar_cifra", "consultar_cerebro", "buscar_en_internet", "proponer_reabrir_con_plantilla"]);
+  assert.deepEqual([...NOMBRES_JARVIS], ["dejar_borrador", "estado_lineas", "explicar_cifra", "consultar_cerebro", "buscar_en_internet", "proponer_reabrir_con_plantilla", "previa_campana"]);
   assert.deepEqual((DECLARACIONES_JARVIS as readonly { name: string }[]).map((d) => d.name), [...NOMBRES_JARVIS]);
 });
 

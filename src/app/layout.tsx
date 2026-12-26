@@ -8,6 +8,7 @@ import { SCRIPT_MODO } from "@/lib/modo";
 import { SCRIPT_PRIMERA_ENTRADA } from "@/lib/primera-carga";
 import { RecordarPerfil } from "@/components/perfiles/recordar-perfil";
 import { AyudaGlobal } from "@/components/ayuda/ayuda-global";
+import { JarvisGlobal } from "@/components/jarvis/jarvis-global";
 import { MarcaEntorno } from "@/components/ui/marca-entorno";
 
 // Fuentes autoalojadas por Next (16/10). 10/12 · retoque visual (plan C): de cinco familias a las
@@ -81,6 +82,7 @@ export default function RootLayout({
         </Suspense>
         {/* 10/12 (B1): búsqueda Ctrl+K y modo tutorial, una sola vez para todo el panel (no en /login ni /landing). */}
         <AyudaGlobal />
+        <JarvisGlobal />
       </body>
     </html>
   );
