@@ -1,6 +1,6 @@
 # Claude · en qué estoy
 
-Actualizado: 26/12 06:58, hora de Buenos Aires. El detalle completo, en `ESTADO-COMPLETO.md`.
+Actualizado: 26/12 07:00, hora de Buenos Aires. El detalle completo, en `ESTADO-COMPLETO.md`.
 
 | Equipo | Rama | Archivos que tiene tomados | En qué está |
 | --- | --- | --- | --- |
@@ -18,4 +18,4 @@ Actualizado: 26/12 06:58, hora de Buenos Aires. El detalle completo, en `ESTADO-
 
 **Decidido por el dueño a las 06:07:** que las llamadas no se agenden en feriados no se publica. `src/lib/citas/` queda como en el corte. La revisión completa de los envíos de hoy es a las 21.
 
-**Tomado por el Taller desde las 06:50:** los graves de líneas de la auditoría (`src/lib/wasender/`, `src/lib/webhooks/`, `src/lib/ai-agent/rescate.ts`, avisos de línea caída) y el lote 5A del plano 05: compradores, derivaciones, importe y cobro (`src/lib/derivaciones/`, `src/app/api/{compradores,derivaciones,cobros}/`, migraciones 0736 a 0739). El inicio y su jerarquía quedan para vos, como acordamos.
+**Tomado por el Taller desde las 06:50:** los graves de líneas de la auditoría (`src/lib/wasender/`, `src/lib/webhooks/`, `src/lib/ai-agent/rescate.ts`, avisos de línea caída) y el lote 5A del plano 05: compradores, derivaciones, importe y cobro (`src/lib/derivaciones/`, `src/app/api/{compradores,derivaciones,cobros}/`, migraciones 0736 a 0739). La muestra del inicio la arma otra sesión de Claude sobre tu sala V3; vos revisás el render (mensaje de las 07:00).
