@@ -3,6 +3,7 @@ const { VISTAS, contexto, ir, anotador, esperar, hasta } = require("./lib.cjs");
 const { cifraDe } = require("./veredicto.cjs");
 const { preparar, archivar, PROPIOS } = require("./propios.cjs");
 const { leerEsperan } = require("./cifras.cjs");
+const { LISTA, abrirLista } = require("./lista-chats.cjs");
 
 /** La cifra se guarda hasta 30 s en la memoria del panel; un cambio hecho por SQL no la vacía. */
 const MEMORIA_MS = 31_000;
@@ -38,36 +39,38 @@ async function volver(casos, v) {
   const paso = anotador(casos, "2-bandeja", v.nombre);
   const yo = preparar("uno", { pidePersona: true });
   const p = v.p;
-  const lista = () => ({ q: new URL(p.url()).searchParams.get("q"), at: new URL(p.url()).searchParams.get("atencion") });
+  const filtrosDe = () => Object.fromEntries(["grupo", "q"].map((k) => [k, new URL(p.url()).searchParams.get(k)]));
+  const fila = (chat) => p.locator(`${LISTA} [data-fila] a[href*="${chat}"]`).first();
   const buscador = () => p.locator('input[placeholder="Buscar nombre o teléfono"]');
-  await ir(p, "/inbox");
-  await p.getByRole("button", { name: "Todas", exact: true }).click();
+  await abrirLista(p, "/inbox");
+  await p.locator(`${LISTA} nav a`, { hasText: "Todas" }).click();
+  await p.waitForURL(/grupo=todas/);
   await buscador().fill("Recorrido Uno");
   await buscador().press("Enter");
   await p.waitForURL(/q=Recorrido/);
-  const filtros = lista();
-  await p.locator(`a.cc-fila[href*="${yo.chat}"]`).click();
+  const filtros = filtrosDe();
+  await fila(yo.chat).click();
   await p.getByLabel("Mensaje", { exact: true }).fill(BORRADOR);
-  await paso("Volver conserva los filtros", "al volver del chat siguen la búsqueda y el filtro", async () => {
+  await paso("Volver conserva los filtros", "al volver del chat siguen la búsqueda y el grupo", async () => {
     const enlace = p.getByRole("link", { name: /Volver a la lista/ });
     if (await enlace.isVisible()) await enlace.click();
     else await p.goBack();
     await p.waitForURL((u) => !u.pathname.endsWith(yo.chat));
     const escrito = await hasta(async () => (await buscador().inputValue()) === "Recorrido Uno", 5_000);
-    const ahora = lista();
-    return { ok: !!escrito && ahora.q === filtros.q && ahora.at === filtros.at, observado: `antes q=${filtros.q} atencion=${filtros.at}; después q=${ahora.q} atencion=${ahora.at} buscador=«${await buscador().inputValue()}»` };
+    const ahora = filtrosDe();
+    return { ok: !!escrito && filtros.grupo === "todas" && ahora.q === filtros.q && ahora.grupo === filtros.grupo, observado: `antes q=${filtros.q} grupo=${filtros.grupo}; después q=${ahora.q} grupo=${ahora.grupo} buscador=«${await buscador().inputValue()}»` };
   });
   await paso("Volver conserva el borrador", "al reabrir el chat está lo escrito sin enviar", async () => {
-    await p.locator(`a.cc-fila[href*="${yo.chat}"]`).click();
+    await fila(yo.chat).click();
     await hasta(async () => (await p.getByLabel("Mensaje", { exact: true }).inputValue().catch(() => "")) === BORRADOR, 6_000);
     const valor = await p.getByLabel("Mensaje", { exact: true }).inputValue();
     return { ok: valor === BORRADOR, observado: `«${valor}»` };
   });
   await paso("Otro negocio no arrastra datos", "Marketing: buscador y borrador vacíos, sin la persona de Jurídico", async () => {
-    await ir(p, "/panel/marketing/chats");
+    await abrirLista(p, "/panel/marketing/chats?grupo=todas");
     const q = await buscador().inputValue();
     const texto = await p.locator("main").innerText();
-    const otro = p.locator("a.cc-fila").first();
+    const otro = p.locator(`${LISTA} [data-fila] a`).first();
     await otro.click();
     const borrador = await p.getByLabel("Mensaje", { exact: true }).inputValue({ timeout: 6_000 }).catch(() => null);
     const chat = await p.locator("main").innerText();

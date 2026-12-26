@@ -4,12 +4,15 @@
  * el panel: con la página de origen y sin nada más. Red siempre falsa y datos inventados.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { POST as turnoPOST } from "@/app/api/agent/process/route";
 import { GET as mensajesGET, POST as mensajesPOST } from "@/app/api/conversations/[id]/messages/route";
 import { GET as plantillaGET, POST as plantillaPOST } from "@/app/api/conversations/[id]/plantilla/route";
 import { GET as numeroGET, POST as numeroPOST } from "@/app/api/lineas/numero/route";
 import { POST as scrapingPOST } from "@/app/api/marketing/scraping/route";
+import { POST as archivoPOST } from "@/app/api/plantillas/archivo/route";
 import { POST as enviarAMetaPOST } from "@/app/api/plantillas/enviar-a-meta/route";
 import { POST as sincronizarPOST } from "@/app/api/plantillas/sincronizar/route";
 import { DELETE as piezaDELETE } from "@/app/api/redes/piezas/[id]/route";
@@ -312,6 +315,38 @@ for (const caso of DE_LINEA) {
     assert.equal(c.base.externos().length, 0);
   });
 }
+
+const FILA = (rubro: Perfil) => ({ perfil: rubro, nombre: `aviso_de_prueba_${PERFILES.indexOf(rubro)}`, cuerpo: "Hola, esto es una prueba." });
+const subirArchivo = (perfil: Perfil, filas: Perfil[], confirmar = true) =>
+  llamar(archivoPOST, { ruta: "/api/plantillas/archivo", pagina: "/redes/plantillas", cuerpo: { filas: filas.map(FILA), confirmar, perfil } });
+
+test("plantillas desde un archivo: desde un perfil salen solo las suyas y las demás se informan", async (t) => {
+  for (const confirmar of [false, true]) {
+    const c = await montar(t);
+    const r = await subirArchivo("marketing", ["juridico", "marketing", "agencia_0km"], confirmar);
+    assert.equal(r.status, 200, r.texto.slice(0, 300));
+    const data = JSON.parse(r.texto);
+    assert.deepEqual(data.envios.map((e: { rubro: string }) => e.rubro), ["marketing"]);
+    assert.deepEqual(data.deOtroRubro.map((d: { rubro: string }) => d.rubro), ["juridico", "agencia_0km"]);
+    const nuevas = c.base.filas("whatsapp_templates").filter((f) => String(f.name).startsWith("aviso_de_prueba"));
+    assert.deepEqual(Array.from(new Set(nuevas.map((f) => f.name))).filter((n) => n !== FILA("marketing").nombre), []);
+  }
+});
+
+test("plantillas desde un archivo: si no hay ninguna del perfil abierto, 403 y no sale nada", async (t) => {
+  const c = await montar(t);
+  const antes = c.foto();
+  const r = await subirArchivo("marketing", ["juridico", "coberturas_medicas"]);
+  assert.equal(r.status, 403, r.texto);
+  assert.match(JSON.parse(r.texto).error, /no tiene plantillas de este rubro/);
+  assert.deepEqual(c.base.tablas, antes);
+  assert.equal(c.base.externos().length, 0);
+});
+
+test("plantillas desde un archivo: la pantalla manda su perfil", () => {
+  const pantalla = readFileSync(join(process.cwd(), "src/components/redes/plantillas-archivo.tsx"), "utf8");
+  assert.match(pantalla, /JSON\.stringify\(\{ filas: lista, confirmar, perfil \}\)/);
+});
 
 // ---------------------------------------------------------------------------
 // Publicaciones
