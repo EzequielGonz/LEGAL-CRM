@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { cache } from "react";
 import { SESSION_COOKIE, readSignedSession } from "@/lib/acceso/session";
 import { columnaDecisiones } from "@/lib/decisiones/servidor";
 import type { SlugDecision } from "@/lib/decisiones/reglas";
@@ -11,16 +12,21 @@ import "./decisiones.css";
  * Si la tabla todavía no existe (migración 0718 sin aplicar) o la base no responde, no dibuja nada.
  */
 export async function ColumnaDecisiones({ slug }: { slug: SlugDecision | null }) {
+  const r = await leerDecisiones(slug);
+  if (!r.disponible) return null;
+  return <ListaDecisiones tarjetas={r.tarjetas} decididas={r.decididas} vista={slug} />;
+}
+
+/** Una lectura por pedido: la usan la columna y el aviso corto del inicio (26/12). Si falla, no hay nada que mostrar. */
+export const leerDecisiones = cache(async (slug: SlugDecision | null) => {
   let codigoAnterior = false;
   try {
     codigoAnterior = !!(await readSignedSession((await cookies()).get(SESSION_COOKIE)?.value))?.c6;
   } catch {
     codigoAnterior = false;
   }
-  const r = await columnaDecisiones(slug, { codigoAnterior }).catch(() => ({ disponible: false, tarjetas: [], decididas: [] }));
-  if (!r.disponible) return null;
-  return <ListaDecisiones tarjetas={r.tarjetas} decididas={r.decididas} vista={slug} />;
-}
+  return columnaDecisiones(slug, { codigoAnterior }).catch(() => ({ disponible: false, tarjetas: [], decididas: [] }));
+});
 
 /**
  * Mientras llega la columna no se reserva lugar (auditoría ola 1, 20/12): antes el esqueleto era una `.dd-columna`, la

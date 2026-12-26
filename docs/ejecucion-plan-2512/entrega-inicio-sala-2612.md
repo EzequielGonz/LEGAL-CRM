@@ -12,7 +12,7 @@
 - Se usa antes de que cargue el 3D: sale la foto de la sala (día o noche) con los botones y las cifras. Sin placa de video queda así.
 - La portada anterior sigue entera en `/perfiles/detalle` («Más» → «Detalle de los negocios»). Las direcciones `/perfiles#central` y `/perfiles#empresa` llevan ahí.
 - La curva por día de la muestra no tiene dato real en la portada: se cambió por dos barras de la semana. Sin dato se ve «—».
-- Lo que se le pide a Jarvis: tres respuestas directas en la pared; cualquier otra cosa abre `/asistente`. Si tiene un teléfono, un DNI o una clave, no viaja en la dirección.
+- Lo que se le pide a Jarvis: tres respuestas directas en la pared; cualquier otra cosa abre `/asistente` con el pedido escrito en la caja. Nunca viaja en la dirección. Cuando se una Jarvis nuevo, abre ahí mismo con `abrirAsistente` y se saca `src/lib/portada/pedido.ts`.
 
 ## Cómo está armado
 
@@ -25,6 +25,12 @@
 | Fotos de fondo | `public/sala/` (sin cifras) |
 
 Volver atrás: revertir el commit. No toca la base ni las variables.
+
+## Revisión independiente (26/12)
+
+Marcó 1 grave y 10 medianos. Corregidos y repetidos con sus mismas pruebas: pérdida de la placa, doble clic y Escape, aviso que tapaba los negocios, pedido con datos personales, contraste de día (de 2,2 a 10 como mínimo), chapa sobre el aviso, pared vieja en reposo, dibujo detrás de la lista, «Depende de vos» visible en pantallas chicas y `?next=` repetido.
+
+Queda para después: sin 3D la pared es una tele apagada; en una ventana de 320×256 los negocios tapan el saludo; sin placa igual se baja el motor para dibujar la lista.
 
 ## Sin comprobar
 

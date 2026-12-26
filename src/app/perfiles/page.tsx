@@ -1,5 +1,5 @@
 import { requirePageSession } from "@/lib/acceso/pagina";
-import { ColumnaDecisiones } from "@/components/decisiones/columna-decisiones";
+import { ColumnaDecisiones, leerDecisiones } from "@/components/decisiones/columna-decisiones";
 import { SalaInicio, type PrimeraLectura } from "@/components/sala/sala-inicio";
 import { AREAS_DE_PERFIL, resumenCifrasConMemoria } from "@/lib/cartera-servidor";
 import { crearMedicion } from "@/lib/cifras/medicion";
@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
  * Inicio del panel (26/12, orden 59): la sala con los cuatro negocios. La pantalla sale enseguida y las cifras llegan
  * después, sin volver a armarla. La portada anterior, completa, está en `/perfiles/detalle`.
  */
-export default async function PerfilesPage(props: { searchParams: Promise<{ next?: string }> }) {
+export default async function PerfilesPage(props: { searchParams: Promise<{ next?: string | string[] }> }) {
   const sesion = await requirePageSession();
   if (!sesion.ok) return sesion.fallback;
   // 12/12 (PC-11): si se llegó acá desde una pantalla que necesita perfil, elegir uno la abre en ese perfil.
@@ -35,6 +35,7 @@ export default async function PerfilesPage(props: { searchParams: Promise<{ next
       marcasSinLeer={!marcas}
       destino={destino}
       hora={hora}
+      urgente={leerDecisiones(null).then(({ tarjetas: t }) => (t.length ? { cuantas: t.length, titulo: t[0].titulo, frena: t[0].gravedad === "frena" } : null))}
       decisiones={
         <Suspense fallback={null}>
           <ColumnaDecisiones slug={null} />

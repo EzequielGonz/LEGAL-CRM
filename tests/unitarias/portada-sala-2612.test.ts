@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { destinoSeguro } from "@/lib/perfil-ruta";
 import type { PerfilStats } from "@/lib/perfiles-stats";
 import { ESCRITORIOS, IDEAS, ideaDePregunta, negociosDeSala, respuestaDeIdea, saludo, textoEsperan } from "@/lib/portada/sala";
 
@@ -81,4 +82,31 @@ test("sala: el motor sale de la muestra aprobada, sin datos inventados ni salida
   assert.doesNotMatch(motor, /fetch\(|XMLHttpRequest|https?:\/\/(?!www\.w3\.org)|\beval\(/);
   assert.doesNotMatch(motor, /esperan:\s*\d|captados:\s*\d/);
   assert.doesNotMatch(motor, /window\.(DATOS|SALA|Pared|Puesto)\b/);
+});
+
+test("sala: lo que se le pide a Jarvis nunca viaja en la dirección y se usa una sola vez", async () => {
+  const sala = readFileSync("src/components/sala/sala-inicio.tsx", "utf8");
+  assert.doesNotMatch(sala, /pedido=/);
+  assert.match(sala, /router\.push\("\/asistente"\)/);
+  const { dejarPedido, tomarPedido } = await import("@/lib/portada/pedido");
+  const guardado = new Map<string, string>();
+  const g = globalThis as { sessionStorage?: unknown };
+  const antes = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  try {
+    Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: { getItem: (k: string) => guardado.get(k) ?? null, setItem: (k: string, v: string) => void guardado.set(k, v), removeItem: (k: string) => void guardado.delete(k) } });
+    assert.equal(dejarPedido("resumen de la semana"), true);
+    assert.equal(tomarPedido(), "resumen de la semana");
+    assert.equal(tomarPedido(), "");
+    Object.defineProperty(globalThis, "sessionStorage", { configurable: true, get: () => { throw new Error("bloqueado"); } });
+    assert.equal(dejarPedido("x"), false);
+    assert.equal(tomarPedido(), "");
+  } finally {
+    if (antes) Object.defineProperty(globalThis, "sessionStorage", antes);
+    else delete g.sessionStorage;
+  }
+});
+
+test("inicio: un destino repetido en la dirección no rompe la página", () => {
+  assert.equal(destinoSeguro(["/hoy", "/chats"]), null);
+  assert.equal(destinoSeguro("/hoy"), "/hoy");
 });

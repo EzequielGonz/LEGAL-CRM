@@ -34,7 +34,7 @@ export const dynamic = "force-dynamic";
  * completa por marca (pendientes, semana, última base, captados y accesos),
  * más completa que la del teléfono. Lápiz y tres puntos en cada una.
  */
-export default async function DetallePerfilesPage(props: { searchParams: Promise<{ next?: string }> }) {
+export default async function DetallePerfilesPage(props: { searchParams: Promise<{ next?: string | string[] }> }) {
   const sesion = await requirePageSession();
   if (!sesion.ok) return sesion.fallback;
   // 12/12 (PC-11): si se llegó acá desde una pantalla que necesita perfil, se dice cuál y se vuelve a ella.

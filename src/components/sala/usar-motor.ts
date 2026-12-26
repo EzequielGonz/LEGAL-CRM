@@ -38,7 +38,7 @@ const horaDe = (d: Date) => d.getHours() + d.getMinutes() / 60;
  * Carga la sala después de que la pantalla ya se puede usar y le pasa los datos cada vez que cambian. Si el equipo no
  * abre 3D, quedan las mismas pantallas dibujadas en 2D para la vista de lista.
  */
-export function useMotor({ mundo, negocios, logos, quieto }: { mundo: RefObject<HTMLElement | null>; negocios: NegocioSala[]; logos: Partial<Record<string, string | null>>; quieto: boolean }) {
+export function useMotor({ mundo, negocios, logos, quieto, tapada }: { mundo: RefObject<HTMLElement | null>; negocios: NegocioSala[]; logos: Partial<Record<string, string | null>>; quieto: boolean; /** La vista de lista la cubre: no se dibuja. */ tapada: boolean }) {
   const [estado, setEstado] = useState<EstadoMotor>("cargando");
   const [motor, setMotor] = useState<Motor | null>(null);
   /** El motor guarda este arreglo: se le cambian los valores, nunca el arreglo. */
@@ -51,6 +51,8 @@ export function useMotor({ mundo, negocios, logos, quieto }: { mundo: RefObject<
     if (!nodo) return;
     const corte = new AbortController();
     const { signal } = corte;
+    const corte3d = new AbortController();
+    signal.addEventListener("abort", () => corte3d.abort());
     const stage = document.createElement("canvas");
     stage.className = "sv-escena";
     stage.setAttribute("aria-hidden", "true");
@@ -58,6 +60,8 @@ export function useMotor({ mundo, negocios, logos, quieto }: { mundo: RefObject<
     let m: Motor | null = null;
 
     const en2d = async (modulo: typeof import("@/components/sala/motor"), imagenes: HTMLImageElement[]) => {
+      corte3d.abort();
+      for (const a of m?.sala?.anclas ?? []) a.style.transform = "";
       stage.remove();
       m = modulo.soloPantallas({ negocios: datos.current, logos: imagenes, letra, senal: signal });
       setMotor(m);
@@ -69,7 +73,7 @@ export function useMotor({ mundo, negocios, logos, quieto }: { mundo: RefObject<
       if (!tieneVideo()) return en2d(modulo, imagenes);
       nodo.prepend(stage);
       try {
-        m = await modulo.montarMotor({ negocios: datos.current, logos: imagenes, letra, nodos: { stage, mundo: nodo }, senal: signal });
+        m = await modulo.montarMotor({ negocios: datos.current, logos: imagenes, letra, nodos: { stage, mundo: nodo }, senal: corte3d.signal });
       } catch (e) {
         if (signal.aborted) return;
         console.warn("[sala] sin 3D:", e);
@@ -77,11 +81,11 @@ export function useMotor({ mundo, negocios, logos, quieto }: { mundo: RefObject<
       }
       const sala = m.sala!;
       // Si la placa corta el 3D, queda la foto con las mismas funciones.
-      stage.addEventListener("webglcontextlost", () => { if (!signal.aborted) void en2d(modulo, imagenes); }, { signal });
+      stage.addEventListener("webglcontextlost", () => { if (!signal.aborted) void en2d(modulo, imagenes); }, { signal: corte3d.signal });
       sala.quieto(quietoAlAbrir.current);
       sala.ponerHora(horaDe(new Date()));
       const cada = setInterval(() => sala.ponerHora(horaDe(new Date())), 600_000);
-      signal.addEventListener("abort", () => clearInterval(cada));
+      corte3d.signal.addEventListener("abort", () => clearInterval(cada));
       setMotor(m);
       setEstado("3d");
     };
@@ -113,6 +117,8 @@ export function useMotor({ mundo, negocios, logos, quieto }: { mundo: RefObject<
   useEffect(() => {
     const sala = motor?.sala;
     if (!sala) return;
+    sala.pausar(tapada);
+    if (tapada) return;
     let espera: ReturnType<typeof setTimeout>;
     let dormida = false;
     const despertar = () => {
@@ -127,7 +133,7 @@ export function useMotor({ mundo, negocios, logos, quieto }: { mundo: RefObject<
       clearTimeout(espera);
       eventos.forEach((e) => window.removeEventListener(e, despertar));
     };
-  }, [motor]);
+  }, [motor, tapada]);
 
   return { estado, motor };
 }

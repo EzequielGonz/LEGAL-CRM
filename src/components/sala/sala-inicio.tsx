@@ -7,14 +7,14 @@ import { LogoutButton } from "@/components/acceso/logout-button";
 import { abrirBuscador, verRecorrido } from "@/components/ayuda/eventos";
 import { EditarPerfil, MenuAcciones, usePerfilesEnVivo, type MarcaTarjeta } from "@/components/perfiles/perfil-selector";
 import { CLAVE_3D, CLAVE_VISTA, useMotor } from "@/components/sala/usar-motor";
-import { pareceDatoPersonal } from "@/lib/bandeja-claude";
 import type { ResumenCifras } from "@/lib/cartera-servidor";
 import { textoDeAntes, type CifrasEnPantalla } from "@/lib/cifras/anterior";
-import { avisoTextoLargo } from "@/lib/jarvis/largo";
+import { avisoTextoLargo, MAX_MENSAJE_JARVIS } from "@/lib/jarvis/largo";
 import { temaDe, type SlugPerfil } from "@/lib/marca";
 import { hrefDeAviso, hrefDeCifra } from "@/lib/perfil-accesos";
 import { destinoConPerfil, enlaceDePerfil } from "@/lib/perfil-ruta";
 import type { PerfilStats } from "@/lib/perfiles-stats";
+import { dejarPedido } from "@/lib/portada/pedido";
 import { IDEAS, ideaDePregunta, negociosDeSala, respuestaDeIdea, saludo, textoEsperan, type ClaveIdea, type NegocioSala } from "@/lib/portada/sala";
 import { tieneClaves } from "@/lib/seguridad/claves";
 import "./sala.css";
@@ -23,12 +23,12 @@ export interface PrimeraLectura {
   perfiles: PerfilStats[];
   cifras: Record<string, ResumenCifras | null>;
 }
+/** Lo más urgente de «Depende de vos», para verlo de entrada donde la columna no entra. */
+export type Urgente = { cuantas: number; titulo: string; frena: boolean } | null;
 /** Qué hay abierto. Va en el historial: «atrás» lo cierra y volver de un chat lo encuentra como estaba. */
 type Abierto = { negocio: number } | { idea: ClaveIdea } | null;
 
 const VACIO: PerfilStats[] = [];
-/** Lo que entra cómodo en una dirección; más largo se escribe en Jarvis completo. */
-const MAX_PEDIDO = 1500;
 const ACCESOS = [
   { href: "/resumen", texto: "Resumen de todo" },
   { href: "/asistente", texto: "Jarvis completo" },
@@ -66,6 +66,8 @@ const esPrimeraVez = () => {
 };
 const listaDe = (n: NegocioSala, que: "esperan" | "sin_derivar" | "escribieron") => (que === "escribieron" ? hrefDeCifra(n.slug, "escribieron") : hrefDeAviso(n.slug, que));
 
+const horaArgentina = (d: Date) => Number(new Intl.DateTimeFormat("es-AR", { hour: "2-digit", hourCycle: "h23", timeZone: "America/Argentina/Buenos_Aires" }).format(d));
+
 /**
  * Portada del panel como sala (26/12, orden 59). Los cuatro negocios son escritorios con sus cifras de verdad; se usa
  * desde el primer momento sobre una foto y el 3D entra después, en el mismo lugar. Sin 3D no se pierde nada.
@@ -75,7 +77,8 @@ export function SalaInicio({
   marcas: marcasIniciales,
   marcasSinLeer,
   destino,
-  hora,
+  hora: horaAlAbrir,
+  urgente: urgenteAlAbrir,
   decisiones,
 }: {
   lectura: Promise<PrimeraLectura>;
@@ -85,6 +88,7 @@ export function SalaInicio({
   destino: string | null;
   /** Hora de Argentina al abrir, para el saludo y la foto. */
   hora: number;
+  urgente: Promise<Urgente>;
   decisiones: ReactNode;
 }) {
   const router = useRouter();
@@ -105,6 +109,8 @@ export function SalaInicio({
   const [editando, setEditando] = useState(false);
   const [avisoJarvis, setAvisoJarvis] = useState("");
   const [reloj, setReloj] = useState("");
+  const [hora, setHora] = useState(horaAlAbrir);
+  const [urgente, setUrgente] = useState<Urgente>(null);
 
   useEffect(() => {
     let sigue = true;
@@ -121,6 +127,13 @@ export function SalaInicio({
     };
   }, [lectura, setPerfiles]);
   useEffect(() => {
+    let sigue = true;
+    urgenteAlAbrir.then((u) => sigue && setUrgente(u), () => {});
+    return () => {
+      sigue = false;
+    };
+  }, [urgenteAlAbrir]);
+  useEffect(() => {
     if (perfiles.length || datosViejos) setLeyendo(false);
   }, [perfiles, datosViejos]);
 
@@ -130,7 +143,7 @@ export function SalaInicio({
     return negociosDeSala(perfiles, c, marcas);
   }, [perfiles, vivas, primeras, marcas]);
   const logos = useMemo(() => Object.fromEntries(Object.entries(marcas).map(([s, m]) => [s, m?.logo])), [marcas]);
-  const { estado, motor } = useMotor({ mundo, negocios, logos, quieto });
+  const { estado, motor } = useMotor({ mundo, negocios, logos, quieto, tapada: lista });
   const sala = motor?.sala ?? null;
 
   const elegido = abierto && "negocio" in abierto ? abierto.negocio : null;
@@ -143,8 +156,12 @@ export function SalaInicio({
   useEffect(() => {
     if (window.location.hash === "#central" || window.location.hash === "#empresa") return window.location.replace(`/perfiles/detalle${window.location.hash}`); // router.replace no llega a tiempo en la primera carga
     setLista(leerPreferencia("sala-lista") === "1");
-    setQuieto(leerPreferencia("sala-quieta") === "1" || matchMedia("(prefers-reduced-motion: reduce)").matches);
-    const marcar = () => setReloj(new Date().toLocaleString("es-AR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hour12: false }));
+    const guardada = leerPreferencia("sala-quieta");
+    setQuieto(guardada ? guardada === "1" : matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const marcar = () => {
+      setHora(horaArgentina(new Date()));
+      setReloj(new Date().toLocaleString("es-AR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hour12: false }));
+    };
     marcar();
     const cada = setInterval(marcar, 10_000);
     const guardado = (window.history.state as { sala?: Abierto } | null)?.sala;
@@ -152,9 +169,13 @@ export function SalaInicio({
     return () => clearInterval(cada);
   }, []);
 
-  // «Atrás» cierra lo abierto en vez de salir de la página.
+  // «Atrás» cierra lo abierto en vez de salir de la página. Un doble clic en «Volver» retrocede una sola vez.
+  const cerrando = useRef(false);
   useEffect(() => {
-    const alVolver = (e: PopStateEvent) => setAbierto((e.state as { sala?: Abierto } | null)?.sala ?? null);
+    const alVolver = (e: PopStateEvent) => {
+      cerrando.current = false;
+      setAbierto((e.state as { sala?: Abierto } | null)?.sala ?? null);
+    };
     window.addEventListener("popstate", alVolver);
     return () => window.removeEventListener("popstate", alVolver);
   }, []);
@@ -165,7 +186,11 @@ export function SalaInicio({
     setAbierto(que);
   }, []);
   const cerrar = useCallback(() => {
-    if ((window.history.state as { sala?: Abierto } | null)?.sala) window.history.back();
+    if (cerrando.current) return;
+    if ((window.history.state as { sala?: Abierto } | null)?.sala) {
+      cerrando.current = true;
+      window.history.back();
+    }
     else setAbierto(null);
   }, []);
   useEffect(() => {
@@ -207,7 +232,6 @@ export function SalaInicio({
   const quieta = useRef(true);
   useEffect(() => {
     if (!sala) return;
-    sala.pausar(lista);
     if (quieta.current && !abierto) return; // recién llegada: la lleva el efecto de arriba
     quieta.current = false;
     const angosto = window.innerWidth <= 760 || window.innerWidth <= window.innerHeight;
@@ -242,6 +266,26 @@ export function SalaInicio({
     });
   }, [motor, lista, negocios]);
 
+  // Jarvis puede crecer (un aviso, una respuesta): los negocios se corren para arriba y no quedan tapados.
+  const jarvis = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const j = jarvis.current;
+    if (!j) return;
+    const medir = new ResizeObserver(() => {
+      if (j.offsetHeight) mundo.current?.style.setProperty("--jv", `${j.offsetHeight}px`);
+    });
+    medir.observe(j);
+    return () => medir.disconnect();
+  }, []);
+
+  // Al recuperarse, el botón «Reintentar» desaparece: el foco pasa al primer negocio.
+  const reintento = useRef(false);
+  useEffect(() => {
+    if (datosViejos || !reintento.current) return;
+    reintento.current = false;
+    if (document.activeElement === document.body) chapas.current[0]?.querySelector("a")?.focus({ preventScroll: true });
+  }, [datosViejos]);
+
   const resaltar = (i: number, si: boolean) => {
     motor?.Puesto.dibujar(i, si);
     motor?.sala?.repintar();
@@ -257,11 +301,11 @@ export function SalaInicio({
       if (campo.current) campo.current.value = "";
       return abrir({ idea: directa });
     }
-    const largo = avisoTextoLargo(t, MAX_PEDIDO);
+    const largo = avisoTextoLargo(t, MAX_MENSAJE_JARVIS);
     if (largo) return setAvisoJarvis(largo);
-    // El pedido viaja en la dirección: con datos de una persona o una clave, se escribe directo allá.
-    if (tieneClaves(t) || pareceDatoPersonal(t)) return setAvisoJarvis("Ese pedido tiene datos de una persona o una clave. Abrí Jarvis completo y escribilo ahí.");
-    router.push(`/asistente?pedido=${encodeURIComponent(t)}`);
+    if (tieneClaves(t)) return setAvisoJarvis("Eso parece tener una clave. Sacala y volvé a pedirlo.");
+    if (!dejarPedido(t)) return setAvisoJarvis("Este navegador no deja pasar el pedido. Escribilo en Jarvis completo.");
+    router.push("/asistente");
   }
 
   const n = elegido === null ? null : negocios[elegido];
@@ -279,6 +323,7 @@ export function SalaInicio({
         <button type="button" className="sv-boton sv-ver-decisiones" aria-expanded={verDecisiones ?? undefined} aria-controls="sv-decisiones" onClick={() => setVerDecisiones((v) => !(v ?? document.getElementById("sv-decisiones")?.checkVisibility()))}>
           <span className="sv-largo">Depende de vos</span>
           <span className="sv-corto">Decisiones</span>
+          {urgente ? <b>{urgente.cuantas}</b> : null}
         </button>
         <button type="button" className="sv-boton sv-buscar" onClick={abrirBuscador} aria-keyshortcuts="Control+K Meta+K">
           Buscar
@@ -324,7 +369,7 @@ export function SalaInicio({
               type="button"
               aria-pressed={quieto}
               onClick={() => {
-                guardarPreferencia("sala-quieta", quieto ? "" : "1");
+                guardarPreferencia("sala-quieta", quieto ? "0" : "1");
                 setQuieto(!quieto);
               }}
             >
@@ -362,6 +407,14 @@ export function SalaInicio({
           </h1>
           <p>{destino ? `Elegí uno para abrir ${destino.split("?")[0]}.` : dicho.texto}</p>
           {antes && !datosViejos ? <p className="sv-chico">{textoDeAntes(antes)}</p> : null}
+          {urgente && !destino ? (
+            <button type="button" className="sv-boton sv-urgente" aria-controls="sv-decisiones" onClick={() => setVerDecisiones(true)}>
+              <span>
+                {urgente.frena ? "Frena: " : "Para decidir: "}
+                {urgente.titulo}
+              </span>
+            </button>
+          ) : null}
         </section>
       ) : (
         <h1 className="sr-only">Panel central</h1>
@@ -370,18 +423,25 @@ export function SalaInicio({
       <div className="sv-avisos">
         {aviso ? <p role={avisoError ? "alert" : "status"}>{aviso}</p> : null}
         {datosViejos ? (
-          <p role="status">
-            {datosViejos}{" "}
-            <button type="button" className="sv-boton" onClick={reintentar}>
+          <p>
+            {/* El texto cambia cada minuto: se anuncia una sola vez que las cifras no se actualizan. */}
+            <span role="status" className="sr-only">
+              Las cifras no se están actualizando.
+            </span>
+            <span>{datosViejos}</span>
+            <button
+              type="button"
+              className="sv-boton"
+              onClick={() => {
+                reintento.current = true;
+                reintentar();
+              }}
+            >
               Reintentar
             </button>
           </p>
         ) : null}
         {marcasSinLeer ? <p role="status">No se pudieron leer los nombres y logos propios: se ven los de siempre.</p> : null}
-      </div>
-
-      <div id="sv-decisiones" className="sv-madera sv-decisiones" data-ver={verDecisiones === null ? undefined : verDecisiones ? "si" : "no"} hidden={elegido !== null || !!idea} onClickCapture={() => setVerDecisiones(true)}>
-        {decisiones}
       </div>
 
       <nav aria-label="Tus cuatro negocios" className="sv-puestos" hidden={lista || elegido !== null || !!idea}>
@@ -417,6 +477,10 @@ export function SalaInicio({
           </div>
         ))}
       </nav>
+
+      <div id="sv-decisiones" className="sv-madera sv-decisiones" data-ver={verDecisiones === null ? undefined : verDecisiones ? "si" : "no"} hidden={elegido !== null || !!idea} onClickCapture={() => setVerDecisiones(true)}>
+        {decisiones}
+      </div>
 
       <section className="sv-lista" hidden={!lista || elegido !== null || !!idea} aria-labelledby="sv-lista-t">
         <h2 id="sv-lista-t" className="font-serif">
@@ -503,7 +567,7 @@ export function SalaInicio({
         </aside>
       ) : null}
 
-      <section className="sv-jarvis" aria-label="Jarvis" hidden={elegido !== null}>
+      <section ref={jarvis} className="sv-jarvis" aria-label="Jarvis" hidden={elegido !== null}>
         {respuesta ? (
           <section ref={caja} className="sv-madera sv-dice" aria-label="Respuesta de Jarvis">
             <p role="status">{respuesta.dice}</p>
@@ -525,7 +589,7 @@ export function SalaInicio({
               </button>
             </div>
           </section>
-        ) : (
+        ) : avisoJarvis ? null : (
           <div className="sv-ideas">
             {IDEAS.map((x) => (
               <button key={x.clave} type="button" className="sv-boton" aria-label={x.texto} onClick={() => abrir({ idea: x.clave })}>
