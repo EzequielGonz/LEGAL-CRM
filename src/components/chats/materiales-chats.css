@@ -42,6 +42,7 @@ html .marco-inbox .cc-hilo .cc-burbuja:is(.cc-burbuja--ia, .cc-burbuja--admin):n
   --e-texto: #f6ead6; --e-texto-cuerpo: #f6ead6; --e-texto-2: var(--mc-tenue); --e-texto-3: var(--mc-tenue);
   --e-oro: #e0ab72; --e-oro-texto: #f0cc96; --e-oro-suave: rgb(255 244 225 / 0.14); --e-tinta-oro: #24160b; --e-aro-fuerte: var(--mc-filo); --e-aro: var(--mc-filo);
   --e-foco: #8de4c8; --e-ok: #a9f0d9; --e-aviso: #f8cd8f; --e-error: #ffb9ad; --e-info: #b6d6f8;
+  --d-texto: #f6ead6; --d-texto-2: var(--mc-tenue); --d-texto-3: var(--mc-tenue); --d-aviso: 248 205 143; --d-mal: 255 185 173; --d-ok: 169 240 217;
   --c-slate-50: 23 21 19; --c-slate-100: 40 36 32; --c-slate-200: 88 78 67; --c-slate-300: 140 126 108; --c-slate-400: 190 176 156; --c-slate-500: 213 200 180;
   --c-slate-600: 222 210 191; --c-slate-700: 232 218 197; --c-slate-800: 240 228 208; --c-slate-900: 246 234 214; --c-slate-950: 252 244 230;
   color: var(--e-texto);
@@ -58,6 +59,7 @@ html:not([data-modo="oscuro"]) .marco-inbox:not(:has(.cc-marco-chat), #x) {
   --e-texto: #211a13; --e-texto-cuerpo: #211a13; --e-texto-2: #4d4030; --e-texto-3: #57493a;
   --e-oro: #b0713a; --e-oro-texto: #633e0f; --e-oro-suave: #ecdcbd; --e-tinta-oro: #24160b; --e-aro-fuerte: #8a5a26; --e-aro: #8a5a26;
   --e-foco: #0f5a48; --e-ok: #125238; --e-aviso: #743a04; --e-error: #842a13; --e-info: #1c4a75;
+  --d-texto: #211a13; --d-texto-2: #4d4030; --d-texto-3: #57493a; --d-aviso: 116 58 4; --d-mal: 132 42 19; --d-ok: 18 82 56;
   --c-slate-50: 251 244 230; --c-slate-100: 240 228 205; --c-slate-200: 214 198 170; --c-slate-300: 160 138 106; --c-slate-400: 110 92 68; --c-slate-500: 87 73 58;
   --c-slate-600: 77 64 48; --c-slate-700: 60 49 37; --c-slate-800: 45 36 27; --c-slate-900: 33 26 19; --c-slate-950: 26 20 14;
   color: var(--e-texto);
@@ -188,5 +190,3 @@ html[data-modo] .marco-inbox .btn-gold-sm:not(:disabled, .jv-aparato *, #x) {
 html[data-modo] .marco-inbox .btn-suave-sm:not(:disabled, .jv-aparato *, #x) {
   color: #f6ead6 !important; background: linear-gradient(#4a433d, #2c2825) !important; border: 1px solid #0c0a09 !important; box-shadow: inset 0 1px 0 rgb(255 244 225 / 0.26), 0 2px 0 #0c0a09, 0 4px 6px rgb(0 0 0 / 0.35);
 }
-/* Los avisos de error toman el rojo que se lee sobre cada material. */
-html .marco-inbox .rp-error:not(#x, .jv-aparato *) { color: var(--e-error); }
