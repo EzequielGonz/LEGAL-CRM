@@ -305,6 +305,10 @@ test("«Recordarme»: cada tecla deja una frase que se entiende, y «Hoy» no ap
       assert.ok(r.vence && new Date(r.vence) > ahora, m.frase);
     }
   }
+  for (const m of momentosParaRecordar(manana, true)) {
+    assert.doesNotMatch(m.frase, /Retomar/, "a quien no hay que escribirle no se le retoma la charla");
+    assert.equal(interpretarRecordatorio(m.frase, manana).error, null, m.frase);
+  }
   assert.equal(momentosParaRecordar(manana)[0].rotulo, "Hoy 18:00");
   assert.equal(momentosParaRecordar(new Date("2026-12-26T21:30:00Z"))[0].rotulo, "Mañana 9:00");
 });

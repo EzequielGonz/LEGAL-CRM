@@ -6,6 +6,7 @@ html, body { height: 100%; margin: 0; }
 .mj-cabeza h1 span { margin-left: 8px; font-weight: 400; color: var(--e-texto-2); }
 .mj-cabeza p { margin: 0; font-size: 0.875rem; color: var(--e-texto-2); }
 .mj-aviso { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 20px 8px; padding: 4px 4px 4px 14px; border-radius: 8px; background: #2b2723; color: #f6ead6; font-size: 0.875rem; }
+.mj-aviso button { flex: none; }
 .mj-cuerpo { display: flex; flex: 1; min-height: 0; padding: 0 20px 20px; }
 .mj-lista { flex: 0 0 300px; overflow-y: auto; border-right: 1px solid var(--e-borde); }
 .mj-lista button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; width: 100%; padding: 12px 16px; border: 0; border-bottom: 1px solid var(--e-borde); background: transparent; color: var(--e-texto); font: inherit; font-size: 0.875rem; text-align: left; cursor: pointer; }

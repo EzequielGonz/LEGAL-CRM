@@ -27,6 +27,7 @@ function Ficha({ id, avisarle }: { id: string; avisarle: (t: string) => void }) 
           onClick={() => {
             estado.derivado = true;
             avisar();
+            document.getElementById("cc-panel-ficha")?.focus();
             avisarle("Quedó como derivada. En la muestra no se le avisa a nadie. Tocá «Jarvis» y después «Releer».");
           }}
         >
@@ -98,7 +99,7 @@ function Muestra() {
                   aiEnabled={c.asistente}
                   canal="whatsapp"
                   entroPor="WhatsApp oficial (Meta)"
-                  contact={{ id: c.persona.contacto, full_name: c.persona.nombre, phone: c.persona.telefono, email: null, area: "civil", status: c.estado.captado ? "calificado" : "en_conversacion", source: "organico_whatsapp", qualification_data: {} }}
+                  contact={{ id: c.persona.contacto, full_name: c.persona.nombre, phone: c.persona.telefono, email: null, area: "civil", status: c.estado.captado ? "calificado" : "en_conversacion", source: "organico_whatsapp", qualification_data: c.persona.datos }}
                   initialMessages={c.mensajes}
                   ficha={<Ficha id={c.persona.id} avisarle={setAviso} />}
                 />

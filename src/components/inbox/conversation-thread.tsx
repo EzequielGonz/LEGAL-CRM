@@ -680,6 +680,11 @@ export function ConversationThread({
                   alUsarTexto={ventana.cerrada ? undefined : usarTextoDeJarvis}
                   alIrAlMensaje={irAlMensaje}
                   alVerSaludo={ventana.cerrada ? verSaludo : undefined}
+                  alTomar={() => {
+                    faltaLeerAtencion.current = false;
+                    fijarAtencion(false);
+                    router.refresh();
+                  }}
                 />
               ) : null}
               {ventana.cerrada ? null : <span id="cc-ayuda-atencion" className="hidden basis-full text-xs text-[var(--e-texto-2)] xl:block">{aiOn ? "Al enviar un mensaje, tomás el chat y el asistente se pausa." : "Atendés vos: el asistente no escribe."}</span>}

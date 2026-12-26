@@ -46,8 +46,8 @@
 @keyframes ja-onda { from { opacity: 0.9; transform: scale(0.8); } 60%, to { opacity: 0; transform: scale(1.25); } }
 
 /* --------------------------------------------------- botones y papel */
-html[data-modo] .jv-aparato .pm-boton:not(.pm-boton--primario, .pm-boton--icono, [aria-pressed="true"], [aria-expanded="true"]) {
-  --fondo: linear-gradient(#4a433d, #2c2825); --sobre: linear-gradient(#554d46, #35302c); --borde: #0c0a09; --borde-sobre: #c99360;
+html[data-modo] .marco-panel .jv-aparato [data-parte="recordar"] .btn-gold-sm:not(:disabled), html[data-modo] .jv-aparato .pm-boton:not(.pm-boton--primario, .pm-boton--icono, [aria-pressed="true"], [aria-expanded="true"]) {
+  --fondo: linear-gradient(#4a433d, #2c2825); --sobre: linear-gradient(#554d46, #35302c); --borde: #0c0a09; --borde-sobre: #c99360; --tinta: var(--e-texto);
   --relieve: inset 0 1px 0 rgb(255 244 225 / 0.24), 0 3px 0 #0c0a09, 0 5px 8px rgb(0 0 0 / 0.4);
 }
 html[data-modo] .jv-aparato .pm-boton--primario {

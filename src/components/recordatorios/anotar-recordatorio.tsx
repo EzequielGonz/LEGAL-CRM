@@ -66,6 +66,12 @@ export function AnotarRecordatorio({ perfil, contactId, conversationId, origen, 
       setError((e as Error).message);
     } finally {
       setEnviando(false);
+      // «Guardar» se apaga mientras envía y el foco se perdía: vuelve al mensaje o, si falló, al campo.
+      window.requestAnimationFrame(() => {
+        if (document.activeElement !== document.body) return;
+        const campo = document.getElementById(idCampo) as HTMLInputElement | null;
+        (campo?.value ? campo : foco.estado.current)?.focus();
+      });
     }
   };
 

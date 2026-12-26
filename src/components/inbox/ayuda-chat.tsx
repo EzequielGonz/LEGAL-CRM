@@ -28,6 +28,8 @@ export interface PropsAyudaChat {
   alIrAlMensaje?: (mensajeId: string) => void;
   /** Lleva al saludo con plantilla (ventana cerrada). */
   alVerSaludo?: () => void;
+  /** Se pasó a una persona desde la tarjeta. */
+  alTomar?: () => void;
 }
 
 /** La `key` hace que al cambiar de chat no quede nada del anterior. */
@@ -50,7 +52,7 @@ async function pedirLectura(perfil: SlugPerfil, id: string, tarea: TareaLectura,
 /** En celular y tableta, o con Jarvis abierto al costado, la tarjeta ocupa el lugar de la charla (jarvis-aparato.css). */
 const tapaLaCharla = () => !window.matchMedia("(min-width: 1280px)").matches || document.documentElement.dataset.jarvis === "ficha";
 
-function AyudaDeUnChat({ perfil, id, nombre, estado, alUsarTexto, alIrAlMensaje, alVerSaludo }: PropsAyudaChat) {
+function AyudaDeUnChat({ perfil, id, nombre, estado, alUsarTexto, alIrAlMensaje, alVerSaludo, alTomar }: PropsAyudaChat) {
   const [abierta, setAbierta] = useState(false);
   const [cargando, setCargando] = useState<TareaLectura | null>(null);
   const [error, setError] = useState<{ tarea: TareaLectura; texto: string } | null>(null);
@@ -143,6 +145,7 @@ function AyudaDeUnChat({ perfil, id, nombre, estado, alUsarTexto, alIrAlMensaje,
           alUsarTexto={enLaCharla(alUsarTexto)}
           alIrAlMensaje={enLaCharla(alIrAlMensaje)}
           alVerSaludo={enLaCharla(alVerSaludo)}
+          alTomar={alTomar}
         />
       ) : null}
     </>

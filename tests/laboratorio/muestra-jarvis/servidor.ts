@@ -10,7 +10,7 @@ const mensaje = (conversation_id: string, de: "persona" | "nuestro", body: strin
   ({ id: `m-${++n}`, conversation_id, direction: de === "persona" ? "entrante" : "saliente", sender_type: de === "persona" ? "contacto" : sender, body, created_at, media_url: null, metadata: {}, message_type: "text", delivery_status: de === "persona" ? null : "leido" }) as unknown as Message;
 
 export const chats = new Map(
-  PERSONAS.map((p) => [p.id, { persona: p, estado: { ...p.estado }, asistente: true, mensajes: p.charla.map(([min, de, t]) => mensaje(p.id, de, t, hace(min))) }]),
+  PERSONAS.map((p) => [p.id, { persona: p, estado: { ...p.estado }, asistente: !p.estado.detenido, mensajes: p.charla.map(([min, de, t]) => mensaje(p.id, de, t, hace(min))) }]),
 );
 const recordatorios: { id: string; contacto: string; texto: string; vence_at: string }[] = [];
 const oyentes = new Set<() => void>();

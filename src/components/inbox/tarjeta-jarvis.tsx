@@ -39,6 +39,8 @@ export interface PropsTarjetaJarvis {
   alUsarTexto?: (texto: string) => void;
   alIrAlMensaje?: (mensajeId: string) => void;
   alVerSaludo?: () => void;
+  /** Quedó atendiendo una persona: el hilo lo muestra ya, sin esperar la próxima consulta. */
+  alTomar?: () => void;
 }
 
 const FOCO = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]";
@@ -137,7 +139,7 @@ const Releer = () => (
   </svg>
 );
 
-function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enHilo, ventanaCerrada, alPedir, alSalir, alUsarTexto, alIrAlMensaje, alVerSaludo }: PropsTarjetaJarvis & { lectura: LecturaDeChat }) {
+function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enHilo, ventanaCerrada, alPedir, alSalir, alUsarTexto, alIrAlMensaje, alVerSaludo, alTomar }: PropsTarjetaJarvis & { lectura: LecturaDeChat }) {
   const [respuesta, setRespuesta] = useState(lectura.respuesta ?? "");
   /** La frase con la que se abre el recordatorio; null: cerrado. */
   const [recordando, setRecordando] = useState<string | null>(null);
@@ -176,6 +178,7 @@ function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enH
         body: JSON.stringify({ ai_enabled: false, perfil }),
       });
       const data = await res.json().catch(() => ({}));
+      if (res.ok) alTomar?.();
       setAviso(res.ok ? "Listo: atendés vos, el asistente no escribe." : data.error ?? "No se pudo cambiar quién atiende. Probá de nuevo.");
     } catch {
       setAviso("No se pudo confirmar. Mirá quién atiende antes de probar de nuevo.");
@@ -195,6 +198,17 @@ function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enH
     });
   }
 
+  /** Con la ficha al lado, el botón solo descubría lo que ya estaba atrás: el foco va ahí para que se vea dónde seguir. */
+  function irALaFicha() {
+    alSalir();
+    if (!window.matchMedia("(min-width: 1280px)").matches) return; // más chico, la ficha se abre como diálogo y toma el foco
+    window.requestAnimationFrame(() => {
+      const f = document.getElementById("cc-panel-ficha");
+      f?.setAttribute("tabindex", "-1");
+      f?.focus();
+    });
+  }
+
   const pasarPersona = (
     <Boton key="pasar_a_persona" variante={variante("pasar_a_persona")} cargando={pasando} onClick={pasarAPersona}>
       {NOMBRE_PASO.pasar_a_persona}
@@ -206,7 +220,7 @@ function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enH
       case "derivar":
         // No deriva: abre la ficha del chat, donde está «Marcar como derivado».
         return (
-          <Link key={p} href={`${chat}?panel=derivar`} scroll={false} className={clasesBoton(variante(p))} onClick={alSalir}>
+          <Link key={p} href={`${chat}?panel=derivar`} scroll={false} className={clasesBoton(variante(p))} onClick={irALaFicha}>
             {NOMBRE_PASO.derivar}
           </Link>
         );
@@ -308,7 +322,7 @@ function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enH
         <section data-parte="recordar" aria-label={NOMBRE_PASO.recordar}>
           <h4>{NOMBRE_PASO.recordar}</h4>
           <div className="ja-teclas">
-            {[...momentosParaRecordar(new Date()), { rotulo: "Otro momento", frase: lectura.fraseRecordatorio ?? "" }].map((m) => (
+            {[...momentosParaRecordar(new Date(), lectura.detenido !== null), { rotulo: "Otro momento", frase: lectura.fraseRecordatorio ?? "" }].map((m) => (
               <Boton key={m.rotulo} presionado={recordando === m.frase} onClick={() => setRecordando(recordando === m.frase ? null : m.frase)}>
                 {m.rotulo}
               </Boton>
@@ -327,9 +341,11 @@ function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enH
         <h4>Otras acciones</h4>
         <div className="ja-otras">
           {otras}
-          <Boton variante="fantasma" cargando={cargando === "derivar"} onClick={() => alPedir("derivar")}>
-            Resumen para derivar
-          </Boton>
+          {lectura.paso !== "no_escribir" ? (
+            <Boton variante="fantasma" cargando={cargando === "derivar"} onClick={() => alPedir("derivar")}>
+              Resumen para derivar
+            </Boton>
+          ) : null}
           <Boton variante="fantasma" onClick={preguntar}>
             Preguntarle más
           </Boton>

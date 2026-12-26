@@ -7,6 +7,8 @@ export interface Persona {
   nombre: string;
   telefono: string;
   motivo: string;
+  /** Lo que anotó el asistente. */
+  datos: Record<string, string>;
   /** Minutos hacia atrás, quién y qué. */
   charla: [number, "persona" | "nuestro", string][];
   estado: Pick<EstadoDelChat, "detenido" | "captado" | "derivado">;
@@ -18,7 +20,7 @@ const id = (n: number, grupo: string) => `${String(n).repeat(8)}-0000-4000-8000-
 
 export const PERSONAS: Persona[] = [
   {
-    id: id(1, "a"), contacto: id(1, "c"), nombre: "Marta Ríos", telefono: "5491100000001", motivo: "Choque en una esquina",
+    id: id(1, "a"), contacto: id(1, "c"), nombre: "Marta Ríos", telefono: "5491100000001", motivo: "Choque en una esquina", datos: { heridos: "No", pruebas: "Fotos y un testigo" },
     charla: [
       [96, "persona", "Hola, me chocaron el auto en una esquina y el otro no quiere pasar los datos del seguro."],
       [92, "nuestro", "Hola Marta. ¿Hubo alguien lastimado? ¿Tenés fotos o testigos?"],
@@ -37,7 +39,7 @@ export const PERSONAS: Persona[] = [
     },
   },
   {
-    id: id(2, "a"), contacto: id(2, "d"), nombre: "Julián Paz", telefono: "5491100000002", motivo: "Despido",
+    id: id(2, "a"), contacto: id(2, "d"), nombre: "Julián Paz", telefono: "5491100000002", motivo: "Despido", datos: { antiguedad: "Seis años", carta: "Sí, sin motivo" },
     charla: [
       [40, "persona", "Buenas, me despidieron la semana pasada después de seis años."],
       [36, "nuestro", "Hola Julián, lamento lo que pasó. ¿Te dieron algo por escrito?"],
@@ -54,7 +56,7 @@ export const PERSONAS: Persona[] = [
     },
   },
   {
-    id: id(3, "a"), contacto: id(3, "e"), nombre: "Nora Sosa", telefono: "5491100000003", motivo: "Sucesión",
+    id: id(3, "a"), contacto: id(3, "e"), nombre: "Nora Sosa", telefono: "5491100000003", motivo: "Sucesión", datos: { bienes: "Una casa", herederos: "Tres hermanos" },
     charla: [
       [180, "persona", "Hola, quería saber cómo se hace la sucesión de mi papá. Hay una casa."],
       [170, "nuestro", "Hola Nora. Se puede ver con una profesional del estudio. ¿Querés que te llame?"],
@@ -73,7 +75,7 @@ export const PERSONAS: Persona[] = [
     },
   },
   {
-    id: id(4, "a"), contacto: id(4, "f"), nombre: "Elena Gil", telefono: "5491100000004", motivo: "Pidió la baja",
+    id: id(4, "a"), contacto: id(4, "f"), nombre: "Elena Gil", telefono: "5491100000004", motivo: "Pidió la baja", datos: { decision: "No avanza por ahora" },
     charla: [
       [300, "nuestro", "Hola Elena, ¿pudiste hablarlo con tu familia?"],
       [260, "persona", "Por ahora no voy a hacer nada. No me escriban más, por favor."],
