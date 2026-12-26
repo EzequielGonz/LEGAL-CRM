@@ -22,6 +22,7 @@ import { MARCA_PRESUPUESTO_AL_ESCRIBIR, TEXTO_EN_DUDA } from "@/lib/marketing/pr
 import { INCIDENCE_LABEL } from "@/lib/revision";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { frenoDe, soloFrenos, type Freno } from "./freno";
 import { atiendeChat, conVueltaAlGrupo, nombreDeFila, soloDelNegocio, textoDeFila } from "./seguimiento";
 import { columnasOportunidad, conSuChat, esPenal, type LecturaDeGrupo, type OportunidadLeida } from "./servidor-tipos";
 import type { FilaGrupo } from "./tipos";
@@ -79,13 +80,15 @@ export function motivoGrave(abiertas: string[], escribio: string | null, captado
   return tipo ? INCIDENCE_LABEL[tipo] : null;
 }
 
+const CAPTADO_QUE_ESCRIBIO: Record<Freno | "nada", string> = { baja: "Captado: pidió que no le escriban", llamada: "Captado: no quiere la llamada", nada: "Captado: volvió a escribir" };
+
 /** Por qué es prioritario alguien de la lista única. `null`: espera, pero no es urgente. Pura. */
 function motivoDeLaListaUnica(p: PersonaQueEspera, o: OportunidadPrioritaria | undefined, turnos: TurnoConTexto[], graves: string[]): { nivel: number; motivo: string } | null {
   const grave = motivoGrave(graves, null, false);
   if (grave) return { nivel: 1, motivo: grave };
   if (p.motivos.includes("pidio_persona")) {
     const razon = o?.attention_reason;
-    if (razon === "mensaje_posterior_captado") return { nivel: 1, motivo: "Captado: volvió a escribir" };
+    if (o && razon === "mensaje_posterior_captado") return { nivel: 1, motivo: CAPTADO_QUE_ESCRIBIO[frenoDe(o) ?? "nada"] };
     return { nivel: 1, motivo: TRATAMIENTO_ATENCION[esMotivoAtencion(razon) ? razon : "pide_persona"].label };
   }
   if (o?.conversations?.ai_enabled === false) return { nivel: 1, motivo: "Te contestó: lo atendés vos" };
@@ -245,7 +248,7 @@ async function oportunidadesDe(perfil: SlugPerfil, que: string, filtrar: (q: any
   const s = createAdminClient();
   const [filas, enOtroChat] = await Promise.all([
     completas<OportunidadPrioritaria>(que, (desde, hasta) =>
-      filtrar((s.from("opportunities") as any).select(`${columnasOportunidad(chat)}, ${PROPIAS}`).eq("rubro_id", RUBRO_IDS[perfil])).order("id", { ascending: true }).range(desde, hasta)
+      filtrar(soloFrenos((s.from("opportunities") as any).select(`${columnasOportunidad(chat)}, ${PROPIAS}`)).eq("rubro_id", RUBRO_IDS[perfil])).order("id", { ascending: true }).range(desde, hasta)
     ),
     leerQuienesSiguenEnOtroChat(RUBRO_IDS[perfil]),
   ]);
@@ -261,7 +264,12 @@ async function listaUnica(perfil: SlugPerfil): Promise<Pick<FuentesDePrioritario
   const ids = [...new Set(lista.flatMap((p) => p.oportunidadId ?? []))];
   const partes = await Promise.all(enTandas(ids).map((tanda) => oportunidadesDe(perfil, "quienes esperan", (q) => q.in("id", tanda))));
   const oportunidades = new Map(partes.flat().map((o) => [o.id, o]));
-  return { lista: lista.filter((p) => !p.oportunidadId || oportunidades.has(p.oportunidadId)), oportunidades };
+  // Quien espera desde el formulario y tiene otro chat sin movimiento reciente: se abre ese, donde se le puede contestar.
+  const enSuChat = (p: PersonaQueEspera) => {
+    const o = p.oportunidadId ? oportunidades.get(p.oportunidadId) : undefined;
+    return o?.chat_atras && o.chat_atras === p.conversationId ? { ...p, conversationId: o.conversation_id } : p;
+  };
+  return { lista: lista.filter((p) => !p.oportunidadId || oportunidades.has(p.oportunidadId)).map(enSuChat), oportunidades };
 }
 
 /**

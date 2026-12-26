@@ -69,7 +69,7 @@ function Cuerpo({ fila, grupo, ahoraMs, nombre, boton }: { fila: FilaLista; grup
           <span className="flex min-h-4 items-center gap-1 text-xs font-medium">
             {quien ? <IconoQuien {...quien} /> : null}
             {fila.motivo ? (
-              <span title={`Motivo: ${fila.motivo}`} className={`block min-w-0 truncate ${fila.chat?.detenido ? COLOR.error : COLOR.normal}`}>
+              <span title={`Motivo: ${fila.motivo}`} className={`block min-w-0 truncate ${fila.chat?.detenido ? COLOR.error : fila.alerta ? COLOR.aviso : COLOR.normal}`}>
                 {fila.motivo}
               </span>
             ) : null}

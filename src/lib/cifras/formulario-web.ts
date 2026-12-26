@@ -29,7 +29,14 @@ export interface ChatDelContacto {
 }
 
 /** Para leer, dentro de `contacts(…)`, los chats de la persona. */
-export const chatsDelContacto = (filtra: "" | "!inner" = "") => `chats:conversations!conversations_contact_id_fkey${filtra}(id, ai_enabled, area, last_message_at, channels${filtra}(type))`;
+export const CHATS_DEL_CONTACTO = "chats:conversations!conversations_contact_id_fkey(id, ai_enabled, area, last_message_at, channels(type))";
+/**
+ * Lo mismo, solo si tiene más de uno. `el_suyo` son las oportunidades abiertas atadas a ese chat de red social: quien tiene
+ * uno solo tiene justo ese, y pidiendo que no haya ninguna (`is null`) la base no devuelve a todos los activos de
+ * Instagram (26/12: con más de 5.000, Captados y Prioritarios daban error). WhatsApp entra siempre: ahí no queda atrás.
+ */
+const OTROS_CHATS_DEL_CONTACTO =
+  "chats:conversations!conversations_contact_id_fkey!inner(id, ai_enabled, area, last_message_at, channels!inner(type), el_suyo:opportunities!opportunities_conversation_id_fkey(conversations!opportunities_conversation_id_fkey!inner(channels!inner(type))))";
 
 /** De qué chats puede haber quedado atada: el formulario, donde no se contesta, y las redes. */
 const CANALES_QUE_QUEDAN_ATRAS = ["landing", "instagram", "facebook"];
@@ -159,13 +166,16 @@ async function leerSinMemoria(rubroId: string): Promise<SigueEnOtroChat[]> {
   const desde30 = new Date(Date.now() - DIAS_CON_MOVIMIENTO * DIA).toISOString();
   const oportunidades = await completas<OportunidadConOtroChat>("quienes tienen más de un chat", TOPE, (desde, hasta) =>
     (s.from("opportunities") as any)
-      .select(`id, contact_id, conversation_id, capture_state, attention_state, last_inbound_at, contacts!inner(full_name, ${chatsDelContacto("!inner")}), conversations!opportunities_conversation_id_fkey!inner(channels!inner(type))`)
+      .select(`id, contact_id, conversation_id, capture_state, attention_state, last_inbound_at, contacts!inner(full_name, ${OTROS_CHATS_DEL_CONTACTO}), conversations!opportunities_conversation_id_fkey!inner(channels!inner(type))`)
       .eq("rubro_id", rubroId)
       .neq("capture_state", "perdido")
       .or("attention_category.is.null,attention_category.neq.detencion")
       .in("conversations.channels.type", CANALES_QUE_QUEDAN_ATRAS)
       .in("contacts.chats.channels.type", CANALES_DE_MENSAJERIA)
       .gte("contacts.chats.last_message_at", desde30)
+      .neq("contacts.chats.el_suyo.capture_state", "perdido")
+      .in("contacts.chats.el_suyo.conversations.channels.type", ["instagram", "facebook"])
+      .is("contacts.chats.el_suyo", null)
       .order("id", { ascending: true })
       .range(desde, hasta)
   );

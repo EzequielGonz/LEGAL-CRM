@@ -34,6 +34,8 @@ export interface FilaGrupo {
   /** Último mensaje, texto del compromiso o evidencia. */
   detalle: string | null;
   motivo: string;
+  /** El motivo cambia lo que hay que hacer y se destaca: pidió la baja, no quiere la llamada. */
+  alerta?: boolean;
   /** Título del tramo: «Por derivar», «Vencidos», «Mensajes retenidos»… */
   tramo: string | null;
   /** ISO: antigüedad. */

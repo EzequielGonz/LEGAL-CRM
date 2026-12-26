@@ -301,6 +301,13 @@ test("«Siguiente»: el primer prioritario que no sea el chat abierto; sin nadie
 const pintarFila = (f: FilaLista, x: { perfil?: SlugPerfil; consulta?: string; grupo?: DatosLista["grupo"]; abierta?: boolean } = {}) =>
   pintar(React.createElement(Fila, { fila: f, grupo: x.grupo ?? "captados", perfil: x.perfil ?? "juridico", direccion: dir(x.consulta ?? "grupo=captados"), origen: null, ahoraMs: AHORA, abierta: x.abierta ?? false, alResolver() {} }));
 
+test("un motivo que cambia lo que hay que hacer se destaca, y sin «Derivar» toda la fila abre el chat", () => {
+  const html = pintarFila(fila({ motivo: "Pidió que no le escriban", alerta: true, accion: null }));
+  assert.match(html, /var\(--e-aviso\)[^>]*>Pidió que no le escriban</);
+  assert.equal(html.match(/<a\b/g)?.length, 1);
+  assert.doesNotMatch(pintarFila(fila({ motivo: "Día a confirmar", alerta: false })), /var\(--e-aviso\)[^>]*>Día a confirmar</);
+});
+
 /** Ningún enlace ni botón adentro de otro. */
 function sinAnidar(html: string) {
   let abiertos = 0;

@@ -23,6 +23,7 @@ import { RUBRO_IDS } from "@/lib/rubros";
 import { sendWhatsAppMedia, sendWhatsAppTemplate, WhatsAppSendError, WhatsAppUnconfirmedError, whatsappCredentials } from "@/lib/whatsapp/client";
 import { BUCKET_PRESUPUESTOS, enlaceFirmado, tipoMedio } from "@/lib/adjuntos/salientes";
 import { insertMessageRow } from "@/lib/messaging";
+import { DEVUELTO_AL_ASISTENTE } from "@/lib/atencion/chat";
 import { contactBlockReason, detencionSinVerificar, manualContactCheck } from "@/lib/detention";
 import { getLeadByContact, logMarketingEvent } from "./leads";
 import { anotar, esFallaDeBase, exigir, FallaDeBase, type ErrorBase } from "@/lib/base/resultado";
@@ -31,7 +32,7 @@ import { salidaDeConversacion, type Salida } from "@/lib/wasender/proveedor";
 import { enviarPorWasender } from "@/lib/wasender/envio";
 import { notifyMarketingHandoff } from "@/lib/notify-marketing";
 import { sumarAlPedido } from "./pedido-ampliado";
-import { esperaAUnaPersona, INCIDENCIAS_DE_UNA_PERSONA } from "@/lib/atencion/espera-persona";
+import { esperaAUnaPersona, loTieneUnaPersona, INCIDENCIAS_DE_UNA_PERSONA } from "@/lib/atencion/espera-persona";
 import { estadoDeLaFalla } from "@/lib/chat/envio-unico-servidor";
 import { derivarPorPresupuesto } from "./derivar-presupuesto";
 import { getAutomationPause } from "@/lib/automation-pause";
@@ -118,6 +119,14 @@ export class PresupuestoEnDuda extends PresupuestoError {
   constructor() {
     super(`${TEXTO_EN_DUDA}. No se reenvía solo, para que no le llegue dos veces: fijate con la persona y elegí en Presupuestos si ya le llegó o si lo mandás de nuevo.`, 409);
     this.name = "PresupuestoEnDuda";
+  }
+}
+
+/** La persona contestó que no: solo, no sale nada. Lo decidís vos. */
+class PresupuestoRetenido extends PresupuestoError {
+  constructor(motivo: string) {
+    super(motivo, 409);
+    this.name = "PresupuestoRetenido";
   }
 }
 
@@ -315,7 +324,7 @@ export async function urlSubidaPresupuesto(budgetId: string, nombreArchivo: stri
 }
 
 type Db = ReturnType<typeof createAdminClient>;
-type FilaDeReserva = { enviado_at: string | null; envio_reservado_at: string | null; programado_error: string | null };
+type FilaDeReserva = { enviado_at: string | null; envio_reservado_at: string | null; programado_error: string | null; resultado_detalle?: string | null };
 type EnvioPrevio = { created_at: string; conversation_id?: string | null };
 
 /**
@@ -371,7 +380,7 @@ async function marcarEnviadoTrasCorte(s: Db, budget: any, envio: EnvioPrevio): P
   );
   if (marcado) {
     if (chat) {
-      sigueElAsistente = await retomarSalvoPersona(s, chat, await mirarChat(s, chat));
+      sigueElAsistente = await retomarSalvoPersona(s, chat, await mirarChats(s, chat.contact_id));
       await subirChat(s, chat.id, enviadoAt);
     }
     await registrarVenta(budget.contact_id, { etapa: "presupuesto_enviado" }).catch((err) =>
@@ -393,16 +402,26 @@ async function marcarEnviadoTrasCorte(s: Db, budget: any, envio: EnvioPrevio): P
  *
  * `aviso`: la reserva es para la plantilla. Queda anotada como dudosa desde el principio, así un corte no se confunde con
  * uno del documento, y no se toma si otro clic ya mandó un aviso después de que se leyó el presupuesto.
+ *
+ * 26/12: se toma solo si las anotaciones siguen como se leyeron, así un «no» que llega en el medio obliga a leer de nuevo:
+ * lo del sistema no sale y lo tuyo sí. En esa misma escritura se quita la duda del aviso (si quedara, un corte del documento
+ * pasaría por uno del aviso y saldría dos veces) y el «no» pasa a `resultado_detalle`, donde nada lo pisa.
  */
-async function reservarEnvio(s: Db, budget: any, aviso = false): Promise<string> {
-  for (let intento = 0; intento < 2; intento++) {
+async function reservarEnvio(s: Db, budget: any, quien: "sistema" | "equipo", aviso = false): Promise<string> {
+  let visto: Pick<FilaDeReserva, "programado_error" | "resultado_detalle"> = budget;
+  for (let intento = 0; intento < 3; intento++) {
+    const rechazo = motivoDelRechazo(visto);
+    if (rechazo && quien === "sistema") throw new PresupuestoRetenido(rechazo);
     const reservaAt = ahora();
-    let tomar = s
-      .from("marketing_budgets")
-      .update({ envio_reservado_at: reservaAt, updated_at: reservaAt, ...(aviso ? { programado_error: AVISO_EN_DUDA } : {}) })
-      .eq("id", budget.id)
-      .is("enviado_at", null)
-      .is("envio_reservado_at", null);
+    const cambios: Record<string, unknown> = { envio_reservado_at: reservaAt, updated_at: reservaAt };
+    if (aviso) cambios.programado_error = AVISO_EN_DUDA;
+    else if (rechazo || visto.programado_error === AVISO_EN_DUDA) cambios.programado_error = null;
+    if (rechazo) cambios.resultado_detalle = rechazo;
+    let tomar = s.from("marketing_budgets").update(cambios).eq("id", budget.id).is("enviado_at", null).is("envio_reservado_at", null);
+    for (const columna of ["programado_error", "resultado_detalle"] as const) {
+      const valor = visto[columna] ?? null;
+      tomar = valor === null ? tomar.is(columna, null) : tomar.eq(columna, valor);
+    }
     if (aviso) tomar = tomar.eq("plantilla_pendiente", !!budget.plantilla_pendiente);
     const tomada = exigirParaElPanel(
       await tomar.select("id").maybeSingle(),
@@ -411,14 +430,15 @@ async function reservarEnvio(s: Db, budget: any, aviso = false): Promise<string>
     );
     if (tomada) return reservaAt;
     const fila = exigirParaElPanel(
-      await s.from("marketing_budgets").select("enviado_at, envio_reservado_at, programado_error").eq("id", budget.id).maybeSingle(),
+      await s.from("marketing_budgets").select("enviado_at, envio_reservado_at, programado_error, resultado_detalle").eq("id", budget.id).maybeSingle(),
       "leer la reserva del presupuesto",
       "No se pudo preparar el envío del presupuesto. Probá de nuevo en un momento."
     ) as FilaDeReserva | null;
     if (!fila) throw new PresupuestoError("Presupuesto inexistente.", 404);
     const estado = estadoReservaEnvio(fila, new Date());
     if (estado === "enviado") throw new PresupuestoError("Este presupuesto ya salió.", 409);
-    if (estado === "libre") continue; // otro proceso soltó la reserva entre las dos consultas: se prueba de nuevo
+    visto = fila;
+    if (estado === "libre") continue; // cambió una anotación o se soltó la reserva en el medio: se prueba de nuevo
     if (estado === "en_curso" && !estaEnDuda(fila)) throw new PresupuestoError("Este presupuesto se está enviando en este momento.", 409);
     if (fila.programado_error === AVISO_EN_DUDA) {
       await soltarReserva(s, budget.id, fila.envio_reservado_at as string); // era del aviso: el documento no salió
@@ -453,8 +473,12 @@ async function anotarEnDuda(s: Db, budgetId: string, reservaAt: string): Promise
 }
 
 type ChatDeVenta = { id: string; contact_id: string };
-interface MiradaDelChat {
-  asistente: boolean;
+/** Los chats de Marketing de una persona: el presupuesto sale por WhatsApp, pero la charla (y quien la tomó) puede estar en otro. */
+interface Mirada {
+  /** Los que atiende el asistente. */
+  conAsistente: string[];
+  /** Alguno lo tomó una persona, o ella espera a alguien y alguno está pausado: el asistente no sigue en ninguno. */
+  conPersona: boolean;
   esperaPersona: boolean;
   /** Último mensaje de la persona en los minutos recién pasados (ms), o null. */
   escribio: number | null;
@@ -462,48 +486,58 @@ interface MiradaDelChat {
 /** Cuánto se mira para atrás lo que escribió la persona: alcanza para el mensaje que dispara el envío y los que se crucen. */
 const RECIEN_MS = 10 * 60_000;
 
-/** Quién tiene el chat y si lo espera una persona. null si algo no se pudo leer: ahí no se enciende nada. */
-async function mirarChat(s: Db, chat: ChatDeVenta): Promise<MiradaDelChat | null> {
+/** Quién tiene sus chats de Marketing y si espera a una persona. null si algo no se pudo leer: ahí no se enciende nada. */
+async function mirarChats(s: Db, contactId: string): Promise<Mirada | null> {
   try {
-    const [conv, opps, incidencias, mensajes] = await Promise.all([
-      s.from("conversations").select("ai_enabled").eq("id", chat.id).maybeSingle(),
-      s.from("opportunities").select("attention_state, capture_state").eq("contact_id", chat.contact_id).eq("rubro_id", RUBRO_IDS.marketing),
-      (s.from("incidences") as any).select("id").eq("contact_id", chat.contact_id).eq("status", "abierta").in("kind", [...INCIDENCIAS_DE_UNA_PERSONA]).limit(1),
-      s.from("messages").select("body, created_at").eq("conversation_id", chat.id).eq("direction", "entrante").gte("created_at", new Date(Date.now() - RECIEN_MS).toISOString()).order("created_at", { ascending: false }).limit(20),
+    const [convs, opps, incidencias, mensajes] = await Promise.all([
+      s.from("conversations").select("id, ai_enabled, human_takeover_at").eq("contact_id", contactId).eq("area", "marketing"),
+      s.from("opportunities").select("attention_state, capture_state").eq("contact_id", contactId).eq("rubro_id", RUBRO_IDS.marketing),
+      (s.from("incidences") as any).select("id").eq("contact_id", contactId).eq("status", "abierta").in("kind", [...INCIDENCIAS_DE_UNA_PERSONA]).limit(1),
+      s
+        .from("messages")
+        .select("body, created_at, conversations!inner(contact_id, area)")
+        .eq("conversations.contact_id", contactId)
+        .eq("conversations.area", "marketing")
+        .eq("direction", "entrante")
+        .gte("created_at", new Date(Date.now() - RECIEN_MS).toISOString())
+        .order("created_at", { ascending: false })
+        .limit(20),
     ]);
-    const fila = exigir(conv, "leer quién tiene el chat") as { ai_enabled: boolean } | null;
-    if (!fila) return null;
+    const chats = (exigir(convs, "leer quién tiene sus chats") ?? []) as { id: string; ai_enabled: boolean; human_takeover_at: string | null }[];
     const oportunidades = (exigir(opps, "leer la atención") ?? []) as { attention_state: string | null; capture_state: string | null }[];
     const escritos = (exigir(mensajes, "leer lo que escribió") ?? []) as { body: string | null; created_at: string }[];
+    const esperaPersona = esperaAUnaPersona({
+      atenciones: oportunidades.map((o) => o.attention_state),
+      captado: oportunidades.some((o) => o.capture_state === "captado"),
+      incidenciaAbierta: ((exigir(incidencias, "leer las incidencias") ?? []) as unknown[]).length > 0,
+      escribio: escritos.map((m) => m.body),
+    });
     return {
-      asistente: fila.ai_enabled,
-      esperaPersona: esperaAUnaPersona({
-        atenciones: oportunidades.map((o) => o.attention_state),
-        captado: oportunidades.some((o) => o.capture_state === "captado"),
-        incidenciaAbierta: ((exigir(incidencias, "leer las incidencias") ?? []) as unknown[]).length > 0,
-        escribio: escritos.map((m) => m.body),
-      }),
+      conAsistente: chats.filter((c) => c.ai_enabled).map((c) => c.id),
+      conPersona: chats.some(loTieneUnaPersona) || (esperaPersona && chats.some((c) => !c.ai_enabled)),
+      esperaPersona,
       escribio: escritos.length ? Date.parse(escritos[0].created_at) : null,
     };
   } catch (err) {
-    console.error(`[presupuesto] No se pudo comprobar quién tiene que seguir la conversación ${chat.id}; no se enciende el asistente:`, (err as Error)?.message ?? err);
+    console.error(`[presupuesto] No se pudo comprobar quién tiene que seguir los chats del contacto ${contactId}; no se enciende el asistente:`, (err as Error)?.message ?? err);
     return null;
   }
 }
 
 /** ¿Pasó algo por lo que el chat tiene que quedar con una persona? Si escribió en el medio, su mensaje puede ser ese pedido y todavía no estar anotado. */
-const quedaConUnaPersona = (antes: MiradaDelChat, luego: MiradaDelChat) => luego.esperaPersona || (luego.escribio !== null && luego.escribio > (antes.escribio ?? 0));
+const quedaConUnaPersona = (antes: Mirada, luego: Mirada) => luego.conPersona || luego.esperaPersona || (luego.escribio !== null && luego.escribio > (antes.escribio ?? 0));
 
 /**
- * Con el presupuesto enviado, el asistente retoma la venta. No, si el chat lo tiene una persona (`ai_enabled = false` con
- * `human_takeover_at`), si la persona la está esperando (`esperaAUnaPersona`: esas pausas no cargan la hora) o si lo
- * pausaron mientras salía el documento. Queda la pausa simple de la captación, que sí se levanta.
+ * Con el presupuesto enviado, el asistente retoma la venta. No, si este u otro chat suyo de Marketing lo tiene una persona
+ * (`loTieneUnaPersona`; 26/12: si este seguía encendido, se apaga), si la persona la está esperando (`esperaAUnaPersona`:
+ * esas pausas no cargan la hora) o si lo pausaron mientras salía el documento. Queda la pausa simple de la captación, que
+ * sí se levanta.
  *
- * `antes`: cómo estaba el chat al empezar. La toma se comprueba en la propia actualización; lo demás está en otras
+ * `antes`: cómo estaban sus chats al empezar. La toma se comprueba en la propia actualización; lo demás está en otras
  * tablas, así que se vuelve a mirar después de encender y, si cambió, se apaga sin pisar una toma. Nunca lanza.
  * Devuelve si sigue el asistente, o null si no se pudo confirmar.
  */
-async function retomarSalvoPersona(s: Db, chat: ChatDeVenta, antes: MiradaDelChat | null): Promise<boolean | null> {
+async function retomarSalvoPersona(s: Db, chat: ChatDeVenta, antes: Mirada | null): Promise<boolean | null> {
   /** Cambia el chat si todavía cumple la condición. null: la base no lo confirmó. */
   const cambiar = async (cambios: Record<string, unknown>, condicion: (q: any) => any): Promise<boolean | null> => {
     let filas = 0;
@@ -519,15 +553,20 @@ async function retomarSalvoPersona(s: Db, chat: ChatDeVenta, antes: MiradaDelCha
     return confirmado ? filas > 0 : null;
   };
 
-  const hoy = await mirarChat(s, chat);
-  if (antes && hoy && !antes.asistente && !hoy.asistente && !quedaConUnaPersona(antes, hoy)) {
+  /** Queda en pausa simple, sin hora: no es una toma. Con el asistente encendido, la que hubiera es vieja. */
+  const apagar = async (): Promise<false | null> => {
+    const intento = () => cambiar({ ...DEVUELTO_AL_ASISTENTE, ai_enabled: false, status: "requiere_atencion_humana" }, (q) => q.eq("ai_enabled", true));
+    return ((await intento()) ?? (await intento())) === null ? null : false;
+  };
+
+  const hoy = await mirarChats(s, chat.contact_id);
+  if (hoy?.conPersona) return apagar();
+  if (antes && hoy && !antes.conAsistente.includes(chat.id) && !hoy.conAsistente.includes(chat.id) && !quedaConUnaPersona(antes, hoy)) {
     const encendido = await cambiar({ ai_enabled: true, status: "en_conversacion" }, (q) => q.eq("ai_enabled", false).is("human_takeover_at", null));
     if (encendido === null) return null;
     if (encendido) {
-      const luego = await mirarChat(s, chat);
-      if (luego && !quedaConUnaPersona(antes, luego)) return luego.asistente;
-      const apagar = () => cambiar({ ai_enabled: false, status: "requiere_atencion_humana" }, (q) => q.eq("ai_enabled", true).is("human_takeover_at", null));
-      return ((await apagar()) ?? (await apagar())) === null ? null : false;
+      const luego = await mirarChats(s, chat.contact_id);
+      return luego && !quedaConUnaPersona(antes, luego) ? luego.conAsistente.includes(chat.id) : apagar();
     }
   }
   const sigue = await cambiar({ status: "en_conversacion" }, (q) => q.eq("ai_enabled", true));
@@ -656,8 +695,8 @@ async function enviarDocumento(budget: any, conv: any, quien: "sistema" | "equip
     whatsappCredentials("marketing", credentialKey); // sin claves lanza acá, antes de cambiar la línea y de reservar
     await destino.pasar();
   }
-  const antes = await mirarChat(s, conv);
-  const reservaAt = await reservarEnvio(s, budget);
+  const antes = await mirarChats(s, conv.contact_id);
+  const reservaAt = await reservarEnvio(s, budget, quien);
   let r: Awaited<ReturnType<typeof enviarArchivo>>;
   let llamado = false;
   try {
@@ -668,7 +707,8 @@ async function enviarDocumento(budget: any, conv: any, quien: "sistema" | "equip
       await anotarEnDuda(s, budget.id, reservaAt);
       throw new PresupuestoEnDuda();
     }
-    await soltarReserva(s, budget.id, reservaAt);
+    // No salió: si había quedado en duda el aviso, sigue en duda.
+    await soltarReserva(s, budget.id, reservaAt, budget.programado_error === AVISO_EN_DUDA ? { programado_error: AVISO_EN_DUDA } : {});
     if (err instanceof WhatsAppSendError && !(err instanceof SalidaFrenadaError)) throw new PresupuestoError(err.message, 502);
     throw err;
   }
@@ -754,6 +794,12 @@ async function abrirHiloWhatsApp(contactId: string): Promise<string | null> {
   if (!(contacto as { phone?: string | null } | null)?.phone) return null;
   const canal = await canalWhatsAppDeArea(s, "marketing");
   if (!canal.ok) throw new PresupuestoError("No se pudo comprobar el canal de WhatsApp de Marketing. Probá de nuevo en un momento.", 503);
+  // Nace encendido (así lo crea la base), salvo que la charla ya la tenga o la espere una persona en otro chat.
+  const mirada = await mirarChats(s, contactId);
+  if (!mirada || mirada.conPersona || mirada.esperaPersona) {
+    const creado = await s.from("conversations").insert({ contact_id: contactId, channel_id: canal.id, area: "marketing", ai_enabled: false, status: "requiere_atencion_humana" });
+    if (creado.error?.code !== "23505") exigir(creado, "abrir el hilo de WhatsApp del presupuesto"); // 23505: lo abrió otro recién
+  }
   return (await findOrCreateConversation({ contactId, channelId: canal.id, area: "marketing" })).id as string;
 }
 
@@ -883,7 +929,7 @@ async function despacharPresupuesto(budgetId: string, quien: "sistema" | "equipo
   const listo = exigir(await s.from("marketing_budgets").select("*").eq("id", budgetId).maybeSingle(), "leer el presupuesto a enviar");
   if (!listo || (listo as any).estado !== "listo" || !(listo as any).archivo_path) throw new PresupuestoError("El presupuesto no tiene archivo cargado o ya no está listo.", 409);
   // Contestó que no mientras se intentaba mandar: solo, no sale.
-  if (quien === "sistema" && retenidoPorRechazo(listo as any)) throw new PresupuestoError(motivoDelRechazo(listo as any), 409);
+  if (quien === "sistema" && retenidoPorRechazo(listo as any)) throw new PresupuestoRetenido(motivoDelRechazo(listo as any));
   const { conv, ultimoEntrante } = await conversacionDe(listo);
   // 25/12: antes de elegir por dónde sale. La plantilla de aviso también es escribirle a la persona.
   await exigirContactoHabilitado((conv as any).contact_id, (conv as any).id, quien);
@@ -914,7 +960,7 @@ async function despacharPresupuesto(budgetId: string, quien: "sistema" | "equipo
   const credentialKey = destino.clave;
   whatsappCredentials("marketing", credentialKey); // sin claves lanza acá, antes de cambiar la línea y de reservar
   await destino.pasar();
-  const reservaAt = await reservarEnvio(s, listo, true);
+  const reservaAt = await reservarEnvio(s, listo, quien, true);
   let r: any;
   try {
     r = await sendWhatsAppTemplate("marketing", conv.contacts?.phone, (tpl as any).name, (tpl as any).language, [nombre, negocio], { credentialKey });
@@ -964,11 +1010,12 @@ export async function entregarPresupuesto(conversationId: string): Promise<{ ent
     "leer la conversación del presupuesto pendiente"
   );
   if (!conv || (conv as any).area !== "marketing") return nada;
+  const contactId = (conv as any).contact_id as string;
   const b = exigir(
     await s
     .from("marketing_budgets")
     .select("*")
-    .eq("contact_id", (conv as any).contact_id)
+    .eq("contact_id", contactId)
     .eq("estado", "listo")
     .not("archivo_path", "is", null)
     .is("enviado_at", null)
@@ -981,6 +1028,16 @@ export async function entregarPresupuesto(conversationId: string): Promise<{ ent
   ) as any;
   // 25/12: si antes contestó que no, lo decide una persona aunque después escriba otra cosa.
   if (!b || retenidoPorRechazo(b)) return nada;
+  // 26/12: escribió por una red. El documento va por su hilo de WhatsApp y con la ventana de ESE hilo; si está cerrada sigue
+  // pendiente, sin mandar la plantilla: ya salió al cargarlo o sale a su hora.
+  const porOtroCanal = ((conv as any).channels?.type ?? "whatsapp") !== "whatsapp";
+  const hilo = porOtroCanal ? await conversacionDe(b) : { conv: conv as any, ultimoEntrante: null };
+  if (porOtroCanal && hilo.conv.channels?.type !== "whatsapp") return nada; // no dejó teléfono
+  const salida = await salidaDeConversacion(hilo.conv.id);
+  if (porOtroCanal && salida.proveedor !== "wasender" && !ventanaAbierta(hilo.ultimoEntrante)) return nada;
+  const antes = porOtroCanal ? await mirarChats(s, contactId) : null;
+  /** Quien llama pregunta por el chat donde escribió, no por el hilo por el que salió el documento. */
+  const quienSigueAca = async (enElHilo: boolean | null) => (porOtroCanal ? retomarSalvoPersona(s, { id: conversationId, contact_id: contactId }, antes) : enElHilo);
   const programadoPendiente = !!(b as any).envio_programado_at && !(b as any).programado_procesado_at;
   if (programadoPendiente) {
     // Se toma el programado para que el latido no lo mande otra vez.
@@ -995,11 +1052,13 @@ export async function entregarPresupuesto(conversationId: string): Promise<{ ent
     if (!tomado) return nada; // el latido lo está mandando en este momento
   }
   try {
-    const { sigueElAsistente } = await enviarDocumento(b, conv, "sistema", await salidaDeConversacion(conversationId));
-    return { entregado: true, sigueElAsistente };
+    const { sigueElAsistente } = await enviarDocumento(b, hilo.conv, "sistema", salida);
+    return { entregado: true, sigueElAsistente: await quienSigueAca(sigueElAsistente) };
   } catch (err) {
     // Había salido antes de un corte y recién ahora el chat volvió al asistente: que conteste este mensaje.
-    if (err instanceof PresupuestoYaSalio && err.sigueElAsistente) return { entregado: false, sigueElAsistente: true };
+    if (err instanceof PresupuestoYaSalio && (await quienSigueAca(err.sigueElAsistente))) return { entregado: false, sigueElAsistente: true };
+    // Contestó que no mientras se preparaba el envío: ya quedó retenido y a la vista.
+    if (err instanceof PresupuestoRetenido) return nada;
     // No se sabe si salió: no vuelve a su hora ni se reintenta; ya quedó a la vista.
     if (err instanceof PresupuestoEnDuda) return nada;
     // Si falla, el programado vuelve a quedar para su hora.

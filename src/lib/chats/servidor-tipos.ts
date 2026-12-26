@@ -1,10 +1,11 @@
 /**
  * Piezas comunes de las lecturas de los grupos (25/12, plano 04 · 4A). Solo del servidor; sin lecturas acá.
  */
-import { chatParaContestar, chatsDelContacto, type ChatDelContacto, type SigueEnOtroChat } from "@/lib/cifras/formulario-web";
+import { CHATS_DEL_CONTACTO, chatParaContestar, type ChatDelContacto, type SigueEnOtroChat } from "@/lib/cifras/formulario-web";
 import { listaDeChats } from "@/lib/hoy/piden-persona";
 import { estaMarcadaPenal } from "@/lib/juridico/rama-penal";
 import type { SlugPerfil } from "@/lib/marca";
+import { COLUMNA_AVISOS, COLUMNA_BAJAS, type ConFreno } from "./freno";
 import type { FilaGrupo } from "./tipos";
 
 /** Lo que devuelve cada lectura de grupo: la lista completa, sin páginas. */
@@ -14,16 +15,16 @@ export interface LecturaDeGrupo {
   sinLeer: string[];
 }
 
-/** La parte de la oportunidad que usan Captados y Prioritarios. El teléfono no se lee. `!inner`: solo las que tienen chat. */
+/** La parte de la oportunidad que usan Captados y Prioritarios, con `soloFrenos`. El teléfono no se lee. `!inner`: solo las que tienen chat. */
 export const columnasOportunidad = (chat: "" | "!inner" = "") =>
-  `id, contact_id, conversation_id, area, contacts!inner(full_name, qualification_data, area, ${chatsDelContacto()}), conversations!opportunities_conversation_id_fkey${chat}(ai_enabled, area, channels(type))`;
+  `id, contact_id, conversation_id, area, contacts!inner(full_name, qualification_data, area, ${COLUMNA_BAJAS}, ${CHATS_DEL_CONTACTO}), conversations!opportunities_conversation_id_fkey${chat}(ai_enabled, area, channels(type)), ${COLUMNA_AVISOS}`;
 
-export interface OportunidadLeida {
+export interface OportunidadLeida extends ConFreno {
   id: string;
   contact_id: string | null;
   conversation_id: string | null;
   area: string | null;
-  contacts: { full_name: string | null; qualification_data: Record<string, unknown> | null; area?: string | null; chats?: ChatDelContacto[] } | null;
+  contacts: { full_name: string | null; qualification_data: Record<string, unknown> | null; area?: string | null; chats?: ChatDelContacto[]; bajas?: { created_at: string }[] } | null;
   conversations: { ai_enabled: boolean; area: string | null; channels?: { type: string } | null } | null;
   /** El chat que tiene guardado, si `conSuChat` lo cambió. */
   chat_atras?: string | null;

@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { filasDeCaptados, resumenDeCaptados, type CaptadoLeido } from "@/lib/chats/captados";
+import { frenoDe } from "@/lib/chats/freno";
 
 const AHORA = new Date("2026-12-25T15:00:00Z");
 const haceHoras = (h: number) => new Date(AHORA.getTime() - h * 3600_000).toISOString();
@@ -85,4 +86,50 @@ test("dos oportunidades captadas de la misma persona son una fila: la que falta 
   ]);
   assert.deepEqual(ids(filas), ["otra-persona", "vieja"]);
   assert.equal(resumenDeCaptados(filas, AHORA).total, 2);
+});
+
+test("quién frenó qué: manda lo último que pasó", () => {
+  const aviso = (horas: number, to_value: string, reason: string | null = null) => ({ at: haceHoras(horas), to_value, reason });
+  const NO_QUIERE = "Dijo que no quiere la llamada: se frenaron los avisos. Confirmá si se cancela.";
+  const PIDIO = "Pidió que no le escriban más: quedó dado de baja y se frenaron los avisos de la llamada.";
+  const SIN_REGISTRAR = "Pidió que no le escriban más. NO se pudo registrar la baja: hacelo a mano.";
+  const freno = (avisos: ReturnType<typeof aviso>[], bajaHace?: number) => frenoDe({ avisos, contacts: { bajas: bajaHace === undefined ? [] : [{ created_at: haceHoras(bajaHace) }] } });
+  const agendada = aviso(9, "llamada_agendada");
+  assert.equal(freno([]), null);
+  assert.equal(freno([agendada]), null);
+  assert.equal(freno([aviso(5, "avisos_frenados", NO_QUIERE), agendada]), "llamada", "el orden en que vienen no importa");
+  assert.equal(freno([agendada, aviso(5, "avisos_frenados", PIDIO)], 5), "baja");
+  assert.equal(freno([agendada], 5), "baja", "la cargaste vos, sin que él lo escriba");
+  assert.equal(freno([agendada, aviso(5, "avisos_frenados", PIDIO)]), null, "se levantó");
+  assert.equal(freno([agendada, aviso(5, "avisos_frenados", SIN_REGISTRAR)]), "baja", "no quedó registrada, pero la pidió");
+  assert.equal(freno([aviso(5, "avisos_frenados", PIDIO), aviso(3, "avisos_frenados", NO_QUIERE)]), "llamada", "lo dijo después de la baja que levantaste");
+  for (const nueva of ["llamada_agendada", "jueves a la tarde", "cita del 28/12 15:00", "cita confirmada", "captado"]) {
+    assert.equal(freno([aviso(5, "avisos_frenados", NO_QUIERE), aviso(2, nueva)]), null, nueva);
+    assert.equal(freno([aviso(5, "avisos_frenados", PIDIO), aviso(2, nueva)], 5), null, nueva);
+    assert.equal(freno([aviso(5, "avisos_frenados", PIDIO), aviso(2, nueva), aviso(1, "avisos_frenados", PIDIO)], 5), "baja", `${nueva}, y la vuelve a pedir`);
+  }
+  for (const cancelada of ["llamada_cancelada", "cita cancelada"]) assert.equal(freno([aviso(5, "avisos_frenados", PIDIO), aviso(2, cancelada)], 5), "baja", cancelada);
+});
+
+test("la baja y el «no quiero la llamada» se dicen en su tramo, sin tocar las cifras", () => {
+  const baja = { contacts: { full_name: "Persona", qualification_data: null, bajas: [{ created_at: haceHoras(1) }] } };
+  const noQuiere = { avisos: [{ at: haceHoras(1), to_value: "avisos_frenados", reason: "Dijo que no quiere la llamada" }] };
+  const hecha = { appointments: [{ kind: "llamada", status: "realizada", starts_at: haceHoras(1) }] };
+  const filas = filasDeCaptados("juridico", [
+    captado("1", { captured_at: haceHoras(1) }),
+    captado("2", { ...baja, captured_at: haceHoras(2) }),
+    captado("3", { ...noQuiere, captured_at: haceHoras(3) }),
+    captado("4", { ...baja, derivation_state: "derivado", captured_at: haceHoras(4) }),
+    captado("5", { ...noQuiere, ...hecha, derivation_state: "derivado", captured_at: haceHoras(5) }),
+    captado("6", { ...baja, ...hecha, derivation_state: "derivado", captured_at: haceHoras(6) }),
+  ]);
+  assert.deepEqual(filas.map((f) => [f.motivo, f.tramo, f.accion?.texto ?? null, f.alerta]), [
+    ["Sin llamada agendada", "Por derivar", "Derivar", false],
+    ["Pidió que no le escriban", "Por derivar", null, true],
+    ["No quiere la llamada", "Por derivar", "Derivar", true],
+    ["Pidió que no le escriban", "Derivados", null, true],
+    ["Llamada hecha", "Derivados", null, false],
+    ["Pidió que no le escriban", "Derivados", null, true],
+  ]);
+  assert.deepEqual([filas[1].conversationId, resumenDeCaptados(filas, AHORA).sinDerivar], ["v-2", 3]);
 });

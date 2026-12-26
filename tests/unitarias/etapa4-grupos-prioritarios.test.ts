@@ -48,6 +48,16 @@ function armar(e: Partial<Omit<FuentesDePrioritarios, "oportunidades">> & { opor
 }
 const motivos = (filas: ReturnType<typeof armar>) => filas.map((f) => [f.contactId, f.motivo]);
 
+test("un captado que pidió la baja o no quiere la llamada lo dice, en vez de «volvió a escribir»", () => {
+  const captado = (id: string, cambios: Partial<OportunidadPrioritaria>) => opp(id, { attention_reason: "mensaje_posterior_captado", ...cambios });
+  const noQuiere = [{ at: hace(1), to_value: "avisos_frenados", reason: "Dijo que no quiere la llamada: se frenaron los avisos." }];
+  const filas = armar({
+    lista: ["a", "b", "c"].map((id, i) => espera(id, ["pidio_persona"], { desde: hace(9 - i) })),
+    oportunidades: [captado("a", { contacts: { full_name: "A", qualification_data: null, bajas: [{ created_at: hace(1) }] } }), captado("b", { avisos: noQuiere }), opp("c", { attention_reason: "queja_cliente_captado", avisos: noQuiere })],
+  });
+  assert.deepEqual(motivos(filas), [["a", "Captado: pidió que no le escriban"], ["b", "Captado: no quiere la llamada"], ["c", "Queja de un cliente captado"]]);
+});
+
 test("nivel 1: captado que volvió a escribir, quien pidió una persona y el chat que atendés vos", () => {
   const filas = armar({
     lista: [espera("a", ["te_escribio", "pidio_persona"], { desde: hace(3) }), espera("b", ["pidio_persona"]), espera("c", ["te_escribio"], { desde: hace(1) })],

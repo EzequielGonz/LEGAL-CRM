@@ -13,6 +13,9 @@ export const ATENCION_DE_UNA_PERSONA: readonly string[] = ["requiere_humano", "h
 /** Incidencias que, abiertas, dejan el chat en manos de una persona. */
 export const INCIDENCIAS_DE_UNA_PERSONA: readonly string[] = ["amenaza_legal", "queja_cliente_captado", "crisis"];
 
+/** El chat lo tomó una persona del equipo. Con el asistente encendido, la hora es historia y no una toma vigente. Pura. */
+export const loTieneUnaPersona = (chat: { ai_enabled: boolean | null; human_takeover_at?: string | null }): boolean => chat.ai_enabled === false && !!chat.human_takeover_at;
+
 export interface SituacionDeAtencion {
   /** `attention_state` de sus oportunidades en el negocio. */
   atenciones: (string | null)[];

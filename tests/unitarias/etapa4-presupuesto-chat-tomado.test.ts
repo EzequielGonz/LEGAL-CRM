@@ -10,7 +10,7 @@ import { afterEach, test, type TestContext } from "node:test";
 import { POST as cambiarAsistente } from "@/app/api/conversations/[id]/toggle-ai/route";
 import { invalidateSessionVersionCache, SESSION_COOKIE, signSession } from "@/lib/acceso/session";
 import { cambiarAtencionDelChat } from "@/lib/atencion/chat";
-import { esperaAUnaPersona } from "@/lib/atencion/espera-persona";
+import { esperaAUnaPersona, loTieneUnaPersona } from "@/lib/atencion/espera-persona";
 import { solicitarAtencion } from "@/lib/captacion";
 import { cargarYEnviarPresupuesto, entregarPresupuesto, entregarPresupuestoPendiente, enviarPresupuestosProgramados, PresupuestoYaSalio } from "@/lib/marketing/presupuestos";
 import { setOpportunityState } from "@/lib/opportunities";
@@ -250,6 +250,11 @@ test("esperaAUnaPersona: atención, incidencia abierta o lo que acaba de escribi
   assert.equal(esperaAUnaPersona({ ...nada, incidenciaAbierta: true }), true);
   assert.equal(esperaAUnaPersona({ ...nada, escribio: ["me quiero matar"] }), true);
   assert.equal(esperaAUnaPersona({ ...nada, escribio: ["los voy a denunciar en defensa del consumidor"] }), true);
+});
+
+test("loTieneUnaPersona: apagado y con hora; con el asistente encendido, la hora es historia", () => {
+  assert.equal(loTieneUnaPersona(DE_UNA_PERSONA), true);
+  for (const chat of [DEL_ASISTENTE, PAUSADO_POR_CAPTACION, { ...DEL_ASISTENTE, human_takeover_at: TOMADO_A }]) assert.equal(loTieneUnaPersona(chat), false);
 });
 
 test("captado con el chat ya tomado: la pausa de la captación no borra la toma y sigue la persona", async (t) => {

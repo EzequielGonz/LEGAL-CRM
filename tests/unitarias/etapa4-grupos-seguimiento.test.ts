@@ -38,6 +38,8 @@ function conBase(t: TestContext, tablas: Record<string, Fila[]>, caidas: string[
     let filas = tablas[tabla] ?? [];
     for (const [clave, valor] of u.searchParams) {
       if (["select", "order", "limit", "offset"].includes(clave)) continue;
+      // Recortan lo que viene adentro de la fila, no las filas.
+      if (/^(contacts\.bajas|opportunities\.avisos)\./.test(clave)) continue;
       if (clave === "or") {
         const partes = valor.slice(1, -1).split(",").map((p) => /^(\w+)\.([^]*)$/.exec(p)!);
         filas = filas.filter((f) => partes.some(([, campo, filtro]) => cumple(dato(f, campo), filtro)));
@@ -100,6 +102,20 @@ test("cada cita dice qué es y quién la atiende", async (t) => {
   assert.match(filas[0].accion?.href ?? "", /^\/prospectos\/c-1\?volver=/);
   // Sin chat, la fila ya abre la ficha: no hay segunda acción repetida.
   assert.deepEqual([filas[4].conversationId, filas[4].accion, filas[4].atiende], [null, null, null]);
+});
+
+test("una llamada que la persona frenó no figura en pie: dice por qué y te toca a vos; las otras citas no cambian", async (t) => {
+  const frenados = { opportunities: { avisos: [{ at: en(-1), to_value: "avisos_frenados", reason: "Dijo que no quiere la llamada: se frenaron los avisos. Confirmá si se cancela." }] } };
+  const baja = { contacts: { ...persona.contacts, bajas: [{ created_at: en(-1) }] } };
+  conBase(t, {
+    appointments: [
+      cita("1", { kind: "llamada", llamada_estado: "a_confirmar", ...frenados }),
+      cita("2", { kind: "llamada", llamada_estado: "confirmado", ...baja }),
+      cita("3", { ...frenados, ...baja }),
+    ],
+  });
+  const { filas } = await leerSeguimiento("juridico", AHORA);
+  assert.deepEqual(filas.map((f) => [f.motivo, f.responsable, f.alerta]), [["Llamada: dijo que no la quiere", "vos", true], ["Llamada: pidió que no le escriban", "vos", true], ["Cita", "profesional", false]]);
 });
 
 test("seguimiento automático: solo lo que pide decidir y sigue sin resolver", async (t) => {

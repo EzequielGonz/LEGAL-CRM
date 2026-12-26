@@ -17,6 +17,7 @@ import { RUBRO_IDS } from "@/lib/rubros";
 import { FOLLOWUP_TASK_STATUS_LABEL } from "@/lib/seguimiento/circuito";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { armarDireccion } from "./direccion";
+import { COLUMNA_AVISOS, COLUMNA_BAJAS, frenoDe, soloFrenos, type ConFreno, type Freno } from "./freno";
 import { esPenal, type LecturaDeGrupo } from "./servidor-tipos";
 import type { FilaGrupo, GrupoChats } from "./tipos";
 
@@ -80,6 +81,8 @@ interface ConChat {
 }
 
 export interface CitaAbierta extends ConChat {
+  contacts: (NonNullable<ConChat["contacts"]> & NonNullable<ConFreno["contacts"]>) | null;
+  opportunities?: Pick<ConFreno, "avisos"> | null;
   id: string;
   contact_id: string;
   conversation_id: string | null;
@@ -137,8 +140,12 @@ function filaDeRecordatorio(r: RecordatorioPendiente, ahora: Date): FilaGrupo {
   };
 }
 
+/** La llamada sigue abierta hasta que alguien del equipo la confirme o la cancele, pero ya no está en pie. */
+const LLAMADA_FRENADA: Record<Freno, string> = { baja: "Llamada: pidió que no le escriban", llamada: "Llamada: dijo que no la quiere" };
+
 function filaDeCita(perfil: SlugPerfil, c: CitaAbierta, ahora: Date): FilaGrupo {
   const llamada = c.kind === "llamada";
+  const freno = llamada ? frenoDe({ contacts: c.contacts, avisos: c.opportunities?.avisos }) : null;
   const confirmada = c.status === "confirmada" || c.llamada_estado === "confirmado";
   return {
     clave: `cita:${c.id}`,
@@ -148,11 +155,12 @@ function filaDeCita(perfil: SlugPerfil, c: CitaAbierta, ahora: Date): FilaGrupo 
     nombre: nombreDeFila(c.contacts?.full_name),
     // En una llamada el tipo dice siempre «Llamada al captado»: ya está en el motivo.
     detalle: llamada ? null : textoDeFila(c.consultation_type),
-    motivo: llamada ? (confirmada ? "Llamada confirmada" : "Llamada a confirmar") : "Cita",
+    motivo: freno ? LLAMADA_FRENADA[freno] : llamada ? (confirmada ? "Llamada confirmada" : "Llamada a confirmar") : "Cita",
+    alerta: !!freno,
     tramo: tramoPorFecha(c.starts_at, c.ends_at, ahora),
     desde: null,
     vence: c.starts_at,
-    responsable: c.kind === "ia" ? "asistente" : "profesional",
+    responsable: freno ? "vos" : c.kind === "ia" ? "asistente" : "profesional",
     atiende: atiendeChat(c.conversations?.ai_enabled),
     penal: esPenal(c),
     cantidad: null,
@@ -215,8 +223,12 @@ export async function leerSeguimiento(perfil: SlugPerfil, ahora: Date = new Date
   const [recordatorios, citas, tareas, programadosDelAsistente] = await Promise.all([
     recordatoriosPendientesDelPerfil(rubroId),
     leerFuente<CitaAbierta>(perfil, "Citas y llamadas", (desde, hasta) =>
-      (s.from("appointments") as any)
-        .select("id, contact_id, conversation_id, opportunity_id, area, kind, status, llamada_estado, consultation_type, starts_at, ends_at, contacts(full_name, area, qualification_data), conversations(ai_enabled, area)")
+      soloFrenos(
+        (s.from("appointments") as any).select(
+          `id, contact_id, conversation_id, opportunity_id, area, kind, status, llamada_estado, consultation_type, starts_at, ends_at, contacts(full_name, area, qualification_data, ${COLUMNA_BAJAS}), conversations(ai_enabled, area), opportunities(${COLUMNA_AVISOS})`
+        ),
+        "opportunities."
+      )
         .in("area", AREAS_DE_PERFIL[perfil])
         .in("status", ["pendiente", "confirmada"])
         .gte("starts_at", citasDesde)

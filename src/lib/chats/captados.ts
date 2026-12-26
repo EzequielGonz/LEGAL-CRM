@@ -10,6 +10,7 @@ import { captadoEsperaDeMas } from "@/lib/hoy/colas";
 import type { SlugPerfil } from "@/lib/marca";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { frenoDe, soloFrenos, type Freno } from "./freno";
 import { atiendeChat, conVueltaAlGrupo, nombreDeFila, soloDelNegocio, textoDeFila } from "./seguimiento";
 import { columnasOportunidad, conSuChat, enlaceDeFila, esPenal, type LecturaDeGrupo, type OportunidadLeida } from "./servidor-tipos";
 import type { FilaGrupo, ResumenDeGrupos } from "./tipos";
@@ -18,6 +19,8 @@ export const POR_DERIVAR = "Por derivar";
 export const DERIVADOS = "Derivados";
 
 const TOPE = 5000;
+
+const TEXTO_FRENO: Record<Freno, string> = { baja: "Pidió que no le escriban", llamada: "No quiere la llamada" };
 
 export interface CaptadoLeido extends OportunidadLeida {
   captured_at: string | null;
@@ -30,13 +33,17 @@ export interface CaptadoLeido extends OportunidadLeida {
 
 /**
  * Primero los que falta derivar; en cada tramo, lo más nuevo arriba y sin fecha al final. Una fila por persona: con dos
- * oportunidades captadas queda la primera en ese orden. Pura.
+ * oportunidades captadas queda la primera en ese orden. Quien pidió la baja o no quiere la llamada sigue en su tramo y lo
+ * dice; con la baja no se ofrece derivarlo. Pura.
  */
 export function filasDeCaptados(perfil: SlugPerfil, captados: CaptadoLeido[]): FilaGrupo[] {
   const filas = captados.map((o): FilaGrupo => {
     const derivado = o.derivation_state === "derivado";
     const evento = eventoVigente(o.capture_events);
     const llamada = estadoLlamada(elegirLlamada(o.appointments.filter((c) => c.kind === "llamada")), o.post_derivation_state, derivado);
+    const freno = frenoDe(o);
+    // Con la llamada ya hecha, que antes no la quisiera es historia. La baja vale siempre.
+    const pidio = freno && (freno === "baja" || llamada.clave !== "hecha") ? TEXTO_FRENO[freno] : null;
     const abre = { contactId: o.contact_id, conversationId: o.conversation_id };
     return {
       clave: `o:${o.id}`,
@@ -44,7 +51,8 @@ export function filasDeCaptados(perfil: SlugPerfil, captados: CaptadoLeido[]): F
       oportunidadId: o.id,
       nombre: nombreDeFila(o.contacts?.full_name),
       detalle: textoDeFila(evento?.call_quote ? `«${evento.call_quote}»` : evento?.evidence ?? o.capture_reason),
-      motivo: derivado && llamada.clave === "sin_llamada" ? "Derivado" : llamada.texto,
+      motivo: pidio ?? (derivado && llamada.clave === "sin_llamada" ? "Derivado" : llamada.texto),
+      alerta: !!pidio,
       tramo: derivado ? DERIVADOS : POR_DERIVAR,
       desde: o.captured_at,
       vence: null,
@@ -52,7 +60,7 @@ export function filasDeCaptados(perfil: SlugPerfil, captados: CaptadoLeido[]): F
       atiende: atiendeChat(o.conversations?.ai_enabled),
       penal: esPenal(o),
       cantidad: null,
-      accion: derivado ? null : { texto: "Derivar", href: conVueltaAlGrupo(`${enlaceDeFila(perfil, abre)}?panel=derivar`, perfil, "captados") },
+      accion: derivado || freno === "baja" ? null : { texto: "Derivar", href: conVueltaAlGrupo(`${enlaceDeFila(perfil, abre)}?panel=derivar`, perfil, "captados") },
       recordatorioId: null,
     };
   });
@@ -84,10 +92,11 @@ export async function leerCaptados(perfil: SlugPerfil): Promise<LecturaDeGrupo> 
   const enOtroChat = leerQuienesSiguenEnOtroChat(RUBRO_IDS[perfil]);
   const r = await leerTodasLasPaginas<CaptadoLeido>(
     (desde, hasta) =>
-      (s.from("opportunities") as any)
-        .select(
+      soloFrenos(
+        (s.from("opportunities") as any).select(
           `${columnasOportunidad()}, captured_at, capture_reason, derivation_state, post_derivation_state, capture_events(id, call_quote, evidence, basis, created_at, revoked_at), appointments(kind, status, llamada_estado, starts_at)`
         )
+      )
         .eq("rubro_id", RUBRO_IDS[perfil])
         .eq("capture_state", "captado")
         .order("captured_at", { ascending: false, nullsFirst: false })
