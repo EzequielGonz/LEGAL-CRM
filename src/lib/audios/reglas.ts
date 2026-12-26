@@ -236,3 +236,18 @@ export function cambiarLlaveAudios(valor: unknown, perfil: string, encendido: bo
   perfiles[perfil] = encendido;
   return { perfiles, cambiado_at: ahora.toISOString(), cambiado_por: por };
 }
+
+/**
+ * 12/12 (hallazgo VITA-07): el panel nunca muestra el error crudo del proveedor de IA (inglés, JSON, enlaces de
+ * facturación). Lo traduce a una línea en castellano; el detalle técnico queda en los registros del servidor.
+ */
+export function detalleAudioLegible(detalle: string | null | undefined): string | null {
+  if (!detalle) return null;
+  const t = detalle.toLowerCase();
+  if (/\b402\b|prepayment|credits? (are )?depleted|sin cr[eé]dito|saldo/.test(t)) return "el servicio de IA no tiene saldo";
+  if (/\b429\b|rate limit|resource.?exhausted|quota/.test(t)) return "el servicio de IA está saturado; probá en unos minutos";
+  if (/\b5\d\d\b|unavailable|timeout|timed out|deadline/.test(t)) return "el servicio de IA no respondió a tiempo";
+  // Algo técnico (JSON, enlaces o texto en inglés del proveedor): una frase genérica.
+  if (/[{}]|https?:\/\/|\berror\b.*\bcode\b|the |please /.test(t)) return "el servicio de IA devolvió un error";
+  return detalle;
+}

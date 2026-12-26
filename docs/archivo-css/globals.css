@@ -1,0 +1,213 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Paletas por perfil (canales RGB de slate-* y gold-*): una sola definición por modo.
+   Claro: renovacion.css. Oscuro: tema-premium.css. La versión del 16/10 que estaba acá quedaba tapada
+   en los dos modos y se archivó el 19/12 (src/app/archivo-estilos/globals.sin-uso.css.txt). */
+:root {
+  --background: rgb(var(--c-slate-50));
+  --foreground: rgb(var(--c-slate-900));
+}
+
+[data-tema] {
+  background: rgb(var(--c-slate-50));
+  color: rgb(var(--c-slate-900));
+}
+
+* {
+  scrollbar-color: rgb(var(--c-slate-300)) rgb(var(--c-slate-100));
+}
+
+body {
+  color: var(--foreground);
+  background: var(--background);
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+/* Scrollbar dorado sutil (webkit) */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: rgb(var(--c-slate-100));
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--c-slate-300));
+  border-radius: 9999px;
+  border: 2px solid rgb(var(--c-slate-100));
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--c-gold-500));
+}
+
+@layer base {
+  /* Tipografía prolija (22/11): kerning y ligaduras, suavizado, cifras
+     tabulares donde se alinean columnas y cortes de línea cuidados. */
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-kerning: normal;
+    font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+  }
+  h1, h2, h3, h4 { text-wrap: balance; line-height: 1.2; }
+  h1 { letter-spacing: -0.025em; }
+  h2 { letter-spacing: -0.018em; }
+  h3 { letter-spacing: -0.012em; }
+  h4 { letter-spacing: -0.006em; }
+  p, li, dd, blockquote, figcaption { text-wrap: pretty; line-height: 1.6; }
+  small, .text-xs { letter-spacing: 0.005em; }
+  table, time, output, td, th, .tabular-nums, [class*="cifra"], [class*="contador"] {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "kern" 1, "tnum" 1;
+  }
+  code, kbd, samp, pre, .font-mono {
+    font-feature-settings: "calt" 0, "tnum" 1;
+    font-variant-ligatures: none;
+  }
+  ::selection { background: rgb(var(--c-gold-500) / 0.28); }
+
+  /* Títulos en Inter como el resto de la operación (bloque 4). Playfair se
+     usa solo con la clase font-serif, en la marca y en el ingreso. */
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-sans), system-ui, sans-serif;
+  }
+
+  a,
+  button {
+    transition: color 0.18s ease, background-color 0.18s ease,
+      border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease,
+      opacity 0.18s ease;
+  }
+
+  input,
+  select,
+  textarea {
+    transition: border-color 0.18s ease, box-shadow 0.18s ease,
+      background-color 0.18s ease;
+  }
+
+  input:focus,
+  select:focus,
+  textarea:focus {
+    outline: none;
+  }
+}
+
+@layer components {
+  /* Botón principal: fondo de la tinta del perfil con acento en el borde.
+     Al pasar cambia el tono; no se desplaza ni brilla (bloque 4). */
+  .btn-gold {
+    @apply relative inline-flex items-center justify-center gap-2 rounded-lg
+      bg-gradient-to-br from-slate-800 to-slate-900 px-4 py-2 text-sm
+      font-medium text-gold-200 ring-1 ring-inset ring-gold-500/30
+      transition-colors duration-150 ease-out
+      hover:from-slate-900 hover:to-slate-950 hover:text-gold-100 hover:ring-gold-400/60
+      disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .btn-gold-sm {
+    @apply relative inline-flex items-center justify-center gap-1.5 rounded-md
+      bg-gradient-to-br from-slate-800 to-slate-900 px-3 py-1.5 text-xs
+      font-medium text-gold-200 ring-1 ring-inset ring-gold-500/30
+      transition-colors duration-150 ease-out
+      hover:from-slate-900 hover:to-slate-950 hover:text-gold-100 hover:ring-gold-400/60
+      disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  /* Tarjeta con respuesta al pasar: solo borde y sombra, sin desplazarse. */
+  .card-lift {
+    @apply transition-shadow duration-150 ease-out;
+  }
+
+  /* Anillo de foco dorado para inputs/selects, en reemplazo del azul genérico */
+  .focus-gold:focus {
+    @apply border-gold-500 ring-2 ring-gold-500/20;
+  }
+}
+
+/* ---------------------------------------------------------------------
+   Etapa 2 · Bloque 2 — Accesibilidad común (WCAG 2.2 AA como objetivo)
+   - Foco visible en todo control operable con teclado (contraste ≥ 3:1
+     sobre fondo claro y oscuro: anillo azul marino con borde claro).
+   - Movimiento reducido: sin animaciones ni desplazamientos decorativos.
+   - Salto al contenido principal.
+   --------------------------------------------------------------------- */
+@layer base {
+  a:focus-visible,
+  button:focus-visible,
+  [role="button"]:focus-visible,
+  summary:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:not([tabindex="-1"]):focus-visible {
+    outline: 3px solid rgb(var(--c-slate-700));
+    outline-offset: 2px;
+    box-shadow: 0 0 0 5px #ffffff;
+    border-radius: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .hover\:translate-x-0\.5:hover {
+    transform: none !important;
+  }
+}
+
+.skip-link {
+  position: absolute;
+  left: 0.75rem;
+  top: -4rem;
+  z-index: var(--z-salto, 100);
+  border-radius: 0.5rem;
+  background: rgb(var(--c-slate-900));
+  color: #ffffff;
+  padding: 0.6rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.skip-link:focus {
+  top: 0.75rem;
+}
+
+/* Objetivo táctil de 44 × 44 px para las acciones del panel nuevo. */
+.tactil {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+/* =====================================================================
+   Tokens que faltaban en la guía única (20/12, ola 1 · tarea 1.0a, cerebro/diseno-panel.md §1).
+   Única excepción a «no tocar las hojas globales» en la ola 1: solo suma nombres nuevos y no
+   cambia ninguno. Va en el mismo alcance que los --e-* de retoque.css (no en :root) para que
+   cada var() se resuelva con la paleta del panel y del modo; en :root quedarían vacíos.
+   ===================================================================== */
+html[data-modo] :is(.marco-panel, .sala-perfil, .cl-pagina) {
+  /* Superficie 3: elemento elevado o elegido dentro de la superficie 2. */
+  --e-superficie-3: color-mix(in srgb, var(--e-superficie-2) 70%, var(--e-borde));
+  /* Texto 3: pistas y marcas de hora. Medido: 5,1:1 o más en claro y 6,4:1 o más en oscuro sobre fondo y superficies. */
+  --e-texto-3: color-mix(in srgb, var(--e-texto-2) 90%, var(--e-fondo));
+  /* Foco: un solo nombre para el anillo de 2 px (≥ 3:1). */
+  --e-foco: var(--e-aro-fuerte);
+  /* Sombra nivel 2: al pasar, menús y diálogos (el nivel 1 es --e-sombra). */
+  --e-sombra-alta: 0 2px 4px rgb(22 32 46 / 0.08), 0 16px 32px -12px rgb(22 32 46 / 0.28);
+}
+html[data-modo="oscuro"] :is(.marco-panel, .sala-perfil, .cl-pagina) {
+  --e-sombra-alta: 0 2px 4px rgb(0 0 0 / 0.5), 0 18px 40px -14px rgb(0 0 0 / 0.75);
+}

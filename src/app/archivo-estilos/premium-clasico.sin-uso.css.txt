@@ -1,0 +1,7 @@
+/* Archivado el 12/12 (consolidación de estilos del panel): reglas de premium-clasico.css cuyos selectores
+   usan clases que ya no aparecen en ningún componente (src/). Motivo: código muerto que sumaba capas.
+   Si alguna hace falta, se copia de vuelta a la hoja original. */
+
+.pm-clasico .pc-fila-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.pm-clasico .pc-fila-3 { grid-template-columns: minmax(0, 1fr); }

@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -39,7 +40,7 @@ export function TareasServidorControl({ citas, contenido, configProblem = null }
         }
       }}
     >
-      <p className="text-slate-700">
+      <p className="text-[var(--e-texto-2)]">
         Estado: citas <strong>{citas ? "encendidas" : "apagadas"}</strong> · contenido <strong>{contenido ? "encendido" : "apagado"}</strong>.
         {configProblem ? ` ${configProblem}` : ""}
       </p>
@@ -50,11 +51,11 @@ export function TareasServidorControl({ citas, contenido, configProblem = null }
         <input type="checkbox" className="h-4 w-4 shrink-0" checked={k} onChange={(e) => setK(e.target.checked)} /> Publicar las piezas de contenido programadas (solo con política habilitada y cuenta conectada)
       </label>
       <div className="flex flex-wrap items-center gap-3">
-        <input value={pin} onChange={(e) => setPin(e.target.value)} type="password" inputMode="numeric" autoComplete="off" placeholder="PIN" required aria-label="PIN" className="tactil w-32 rounded-lg border border-slate-300 px-2" />
-        <button type="submit" disabled={busy} className="tactil rounded-lg bg-slate-900 px-4 text-sm font-medium text-white disabled:opacity-60">
+        <input value={pin} onChange={(e) => setPin(e.target.value)} type="password" inputMode="numeric" autoComplete="off" placeholder="PIN" required aria-label="PIN" className="tactil w-32 rounded-lg border border-[var(--e-control)] px-2" />
+        <button type="submit" disabled={busy} aria-busy={busy} className={clasesBoton("secundario")}>
           {busy ? "Guardando…" : "Guardar"}
         </button>
-        <p role="status" aria-live="polite" className={msg ? (msg.ok ? "text-emerald-700" : "font-medium text-red-700") : "sr-only"}>
+        <p role="status" aria-live="polite" className={msg ? (msg.ok ? "text-[var(--e-ok)]" : "font-medium text-[var(--e-error)]") : "sr-only"}>
           {msg?.text ?? ""}
         </p>
       </div>

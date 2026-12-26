@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { NOMBRE_PERFIL, PERFILES_BOT } from "@/lib/agentes/rubro";
+import { fechaAR, fechaHoraAR } from "@/lib/fecha-ar";
+import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
 
 interface Device {
   id: string;
@@ -11,6 +14,7 @@ interface Device {
   last_success_at: string | null;
   last_error: string | null;
   last_error_at: string | null;
+  rubro_id: string | null;
 }
 
 interface Estado {
@@ -62,6 +66,32 @@ const STATUS_LABEL: Record<string, string> = {
   vencido: "Vencido (hay que volver a activarlo)",
 };
 
+/** Negocio al que está atado el dispositivo (null = recibe los cuatro). */
+const negocioDe = (d: Device | null): RubroSlug | null => PERFILES_BOT.find((p) => RUBRO_IDS[p] === d?.rubro_id) ?? null;
+
+/** De qué negocio recibe avisos un dispositivo: los cuatro o uno solo. */
+function SelectorNegocio({ etiqueta, dispositivo, valor, alCambiar, disabled }: { etiqueta: string; dispositivo?: string; valor: RubroSlug | null; alCambiar: (perfil: RubroSlug | null) => void; disabled: boolean }) {
+  return (
+    <label className="inline-flex flex-wrap items-center gap-2 text-xs text-slate-700">
+      {etiqueta}
+      <select
+        aria-label={dispositivo ? `${etiqueta} (${dispositivo})` : undefined}
+        value={valor ?? ""}
+        onChange={(e) => alCambiar((e.target.value || null) as RubroSlug | null)}
+        disabled={disabled}
+        className="min-h-11 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-800 focus-gold disabled:opacity-50"
+      >
+        <option value="">Los cuatro negocios</option>
+        {PERFILES_BOT.map((p) => (
+          <option key={p} value={p}>
+            {NOMBRE_PERFIL[p]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 /**
  * Avisos web en este dispositivo (doc. 1, 15.2 · bloque 1.9): activar,
  * enviar un aviso de prueba y desactivar; muestra si está activo, bloqueado
@@ -74,6 +104,8 @@ export function PushControls({ showDevices = false }: { showDevices?: boolean })
   const [permission, setPermission] = useState<string>("default");
   const [myId, setMyId] = useState<string | null>(null);
   const [label, setLabel] = useState("");
+  /** Lo elegido al activar; sin tocar el selector vale lo que ya tenía el dispositivo (o los cuatro). */
+  const [eleccion, setEleccion] = useState<RubroSlug | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -100,6 +132,7 @@ export function PushControls({ showDevices = false }: { showDevices?: boolean })
 
   const mine = estado?.dispositivos.find((d) => d.id === myId) ?? null;
   const activeHere = !!mine && mine.status === "activo" && permission === "granted";
+  const negocio = eleccion === undefined ? negocioDe(mine) : eleccion;
 
   async function activar() {
     if (!estado?.clave_publica) return;
@@ -124,7 +157,7 @@ export function PushControls({ showDevices = false }: { showDevices?: boolean })
       const res = await fetch("/api/push/suscripcion", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subscription: sub.toJSON(), label: label.trim() || guessLabel() }),
+        body: JSON.stringify({ subscription: sub.toJSON(), label: label.trim() || guessLabel(), perfil: negocio }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "No se pudo registrar el dispositivo");
@@ -189,6 +222,27 @@ export function PushControls({ showDevices = false }: { showDevices?: boolean })
     }
   }
 
+  async function asignar(id: string, perfil: RubroSlug | null) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch(`/api/push/suscripcion/${id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accion: "asignar", perfil }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error);
+      if (id === myId) setEleccion(undefined);
+      setMsg({ ok: true, text: perfil ? `Listo: recibe solo los avisos de ${NOMBRE_PERFIL[perfil]}.` : "Listo: recibe los avisos de los cuatro negocios." });
+      await load();
+    } catch (err: any) {
+      setMsg({ ok: false, text: err instanceof TypeError || !err?.message ? "No se pudo guardar el cambio. Probá de nuevo." : err.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const btn = "rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50";
 
   return (
@@ -223,9 +277,16 @@ export function PushControls({ showDevices = false }: { showDevices?: boolean })
             placeholder="Nombre del dispositivo"
             className="w-40 rounded-lg border border-slate-300 px-2 py-1.5 text-xs outline-none focus-gold"
           />
+          <SelectorNegocio etiqueta="Recibir avisos de" valor={negocio} alCambiar={setEleccion} disabled={busy} />
           <button type="button" onClick={activar} disabled={busy || !estado?.configurado} className="btn-gold px-3 py-1.5 text-xs">
             {busy ? "Activando…" : "Activar avisos"}
           </button>
+        </div>
+      )}
+      {activeHere && mine && (
+        <div className="space-y-1">
+          <SelectorNegocio etiqueta="Recibe avisos de" valor={negocioDe(mine)} alCambiar={(p) => asignar(mine.id, p)} disabled={busy} />
+          {negocioDe(mine) && <p className="text-xs text-slate-600">Los demás negocios no avisan acá.</p>}
         </div>
       )}
       {activeHere && mine && (
@@ -254,12 +315,13 @@ export function PushControls({ showDevices = false }: { showDevices?: boolean })
                       {d.label ?? "Dispositivo"} {d.id === myId ? "(este)" : ""} · {STATUS_LABEL[d.status] ?? d.status}
                     </p>
                     <p className="text-slate-400">
-                      Alta {new Date(d.created_at).toLocaleDateString("es-AR")}
-                      {d.last_success_at ? ` · último aviso ${new Date(d.last_success_at).toLocaleString("es-AR")}` : ""}
+                      Alta {fechaAR(d.created_at)}
+                      {d.last_success_at ? ` · último aviso ${fechaHoraAR(d.last_success_at)}` : ""}
                       {d.last_error ? ` · último error: ${d.last_error.slice(0, 80)}` : ""}
                     </p>
                   </div>
-                  <div className="flex gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {d.id === mine?.id && activeHere ? null : <SelectorNegocio etiqueta="Recibe avisos de" dispositivo={d.label ?? "Dispositivo"} valor={negocioDe(d)} alCambiar={(p) => asignar(d.id, p)} disabled={busy} />}
                     {d.status === "activo" && (
                       <button type="button" onClick={() => probar(d.id)} disabled={busy || !estado?.configurado} className={btn}>
                         Probar

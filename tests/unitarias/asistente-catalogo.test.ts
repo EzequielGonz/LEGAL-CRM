@@ -47,6 +47,8 @@ const INFRAESTRUCTURA = new Set([
   "campaigns/tick",
   "conversations/[id]/subida",
   "landing",
+  // 4/12: recuerda en el navegador el último perfil mostrado; no toca datos del panel.
+  "perfiles/activo",
   "push/prueba",
   "push/suscripcion",
   "push/suscripcion/[id]",

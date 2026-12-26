@@ -32,19 +32,19 @@ export function SeccionAjustes({
       tabIndex={-1}
       data-buscar={`${titulo} ${palabras}`.toLowerCase()}
       data-nivel-ajuste={nivel}
-      className="seccion-ajustes scroll-mt-24 rounded-xl border border-slate-100 bg-slate-50/50 p-4 outline-none sm:p-5"
+      className="seccion-ajustes scroll-mt-24 rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie-2)] p-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)] sm:p-5"
     >
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id={`${id}-titulo`} className="text-base font-semibold text-slate-900">
+        <h2 id={`${id}-titulo`} className="text-base font-semibold text-[var(--e-texto)]">
           {titulo}
         </h2>
         {alcance && (
-          <span className="rounded-full border border-slate-300 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+          <span className="rounded-full border border-[var(--e-control)] px-2.5 py-0.5 text-xs font-medium text-[var(--e-texto-2)]">
             {alcance === "perfil" ? "Este perfil" : "Todos los perfiles"}
           </span>
         )}
       </div>
-      {descripcion && <p className="mb-3 text-sm text-slate-600">{descripcion}</p>}
+      {descripcion && <p className="mb-3 text-sm text-[var(--e-texto-2)]">{descripcion}</p>}
       {children}
     </section>
   );

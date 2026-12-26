@@ -29,6 +29,8 @@ export const ORIGENES_TAREA = [
   "inicio_cita",
   "recuperacion",
   "atencion_humana",
+  // 05/12: recordatorios de la llamada al captado (salen aunque el chat esté en pausa tras captar).
+  "recordatorio_cita",
 ] as const;
 export type OrigenTarea = (typeof ORIGENES_TAREA)[number];
 
@@ -40,6 +42,7 @@ export const ORIGEN_LABEL: Record<OrigenTarea, string> = {
   inicio_cita: "Inicio de cita",
   recuperacion: "Recuperación",
   atencion_humana: "Atención humana",
+  recordatorio_cita: "Recordatorio de la llamada",
 };
 
 export type PoliticaHorario = "entrante" | "salida_empresa" | "manual";

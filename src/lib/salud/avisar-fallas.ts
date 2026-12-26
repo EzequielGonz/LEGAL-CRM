@@ -7,6 +7,7 @@
  * avisos.
  */
 import { MARCAS, type SlugPerfil } from "@/lib/marca";
+import { RUBRO_IDS } from "@/lib/rubros";
 import { leerFallas, type Falla } from "@/lib/salud/fallas";
 
 const PERFILES: SlugPerfil[] = ["juridico", "coberturas_medicas", "agencia_0km", "marketing"];
@@ -20,7 +21,7 @@ export const UMBRAL_AVISO: Record<string, number> = {
   retenidos: 1,
 };
 
-/** Qué fallas se avisan. Los seguimientos y archivos pendientes se resuelven solos o desde Salud. Pura. */
+/** Qué fallas se avisan. Los seguimientos y los archivos pendientes los reintenta el latido (o se resuelven desde Salud). Pura. */
 export function fallasParaAvisar(fallas: Falla[]): Falla[] {
   return fallas.filter((f) => UMBRAL_AVISO[f.clave] !== undefined && f.cantidad >= UMBRAL_AVISO[f.clave]);
 }
@@ -50,7 +51,7 @@ export async function avisarFallasDelSistema(ahora: Date = new Date()): Promise<
   let revisadas = 0;
   const yaDelSistema = new Set<string>();
   for (const slug of PERFILES) {
-    const fallas = fallasParaAvisar(await leerFallas(slug, ahora).catch(() => []));
+    const fallas = fallasParaAvisar(await leerFallas(slug, ahora, { loQueSePueda: true }).catch(() => []));
     for (const f of fallas) {
       const clave = claveDeAviso(slug, f, ahora);
       // Las fallas de todo el sistema aparecen en los cuatro perfiles: se avisan una vez.
@@ -58,11 +59,31 @@ export async function avisarFallasDelSistema(ahora: Date = new Date()): Promise<
       if (f.alcance === "sistema") yaDelSistema.add(clave);
       revisadas++;
       const t = textoDeAviso(slug, f);
-      const { results } = await sendToDevices({ ...t, tag: `falla-${f.clave}`, kind: "aviso", eventKey: clave });
+      const { results } = await sendToDevices({ ...t, tag: `falla-${f.clave}${f.alcance === "perfil" ? `:${slug}` : ""}`, kind: "aviso", eventKey: clave, rubroId: f.alcance === "perfil" ? RUBRO_IDS[slug] : null });
       if (results.some((r) => r.status === "enviado")) avisadas++;
     }
   }
   return { avisadas, revisadas };
+}
+
+/**
+ * 22/11: el latido volvió después de un hueco largo (10 minutos o más sin correr).
+ * Un aviso por hora como mucho. No lleva datos de nadie.
+ */
+export async function avisarAtrasoDeLatido(huecoMs: number, ahora: Date = new Date()): Promise<void> {
+  try {
+    const { sendToDevices } = await import("@/lib/push");
+    await sendToDevices({
+      title: "Falla del sistema",
+      body: `El latido (campañas, seguimientos, recontacto) estuvo ${Math.round(huecoMs / 60_000)} min sin correr y volvió. Tocá para verlo en Salud.`,
+      url: "/salud",
+      tag: "falla-latido-atraso",
+      kind: "aviso",
+      eventKey: `falla:latido-atraso:${ahora.toISOString().slice(0, 13)}`,
+    });
+  } catch (err) {
+    console.error("[salud] No se pudo avisar el atraso del latido:", err);
+  }
 }
 
 /** El latido terminó con error: un aviso por hora como mucho. */

@@ -58,7 +58,13 @@ export function BaseRowsTable({
   lines = [],
   redirectBase = "/campanas",
   fichaHref = null,
+  perfil,
+  motivoSinCampana = null,
 }: {
+  /** 25/12 (B1): por qué esta base no sirve para una campaña. null = sirve. */
+  motivoSinCampana?: string | null;
+  /** 06/12: perfil de la base; el selector de plantillas lo manda al servidor (no depende del último panel abierto). */
+  perfil?: string;
   rows: BaseRowItem[];
   baseId: string;
   /** contactos distintos de toda la base (todas las páginas) */
@@ -113,7 +119,8 @@ export function BaseRowsTable({
   }
 
   const target = useMemo(
-    () => (scope === "base" ? { base_id: baseId } : { contact_ids: Array.from(selected) }),
+    // La selección dice de qué base salió, para que el servidor la controle igual que a la base entera.
+    () => (scope === "base" ? { base_id: baseId } : { contact_ids: Array.from(selected), origen_base_id: baseId }),
     [scope, baseId, selected]
   );
 
@@ -123,11 +130,12 @@ export function BaseRowsTable({
       return;
     }
     setPlanLoading(true);
+    setError(null);
     try {
       const res = await fetch("/api/campaigns/plan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...target, include_previously_contacted: includePrev }),
+        body: JSON.stringify({ ...target, channel_id: channelId, include_previously_contacted: includePrev }),
       });
       const data = await res.json().catch(() => ({}));
       setPlan(res.ok ? data.plan : null);
@@ -135,7 +143,7 @@ export function BaseRowsTable({
     } finally {
       setPlanLoading(false);
     }
-  }, [target, includePrev, scope, selected.size]);
+  }, [target, channelId, includePrev, scope, selected.size]);
 
   useEffect(() => {
     if (showCampaignForm) loadPlan();
@@ -182,15 +190,19 @@ export function BaseRowsTable({
           Seleccionar los contactos de esta página ({selectable.length})
           {selected.size > 0 && <span className="text-xs text-slate-400">· {selected.size} seleccionados</span>}
         </label>
-        <button type="button"
-          onClick={() => {
-            setScope(selected.size > 0 ? "seleccion" : "base");
-            setShowCampaignForm(true);
-          }}
-          className="btn-gold"
-        >
-          Preparar campaña con esta base
-        </button>
+        {motivoSinCampana ? (
+          <p className="max-w-prose rounded-lg border border-[var(--e-aviso)] px-3 py-2 text-sm text-[var(--e-texto)]">{motivoSinCampana}</p>
+        ) : (
+          <button type="button"
+            onClick={() => {
+              setScope(selected.size > 0 ? "seleccion" : "base");
+              setShowCampaignForm(true);
+            }}
+            className="btn-gold"
+          >
+            Preparar campaña con esta base
+          </button>
+        )}
       </div>
 
       {showCampaignForm && (
@@ -264,7 +276,7 @@ export function BaseRowsTable({
           </div>
           <div>
             <span className="mb-1 block text-xs font-medium text-slate-600">Plantilla (catálogo de la línea)</span>
-            <TemplatePicker lineId={lineId || null} value={template} onChange={setTemplate} className={inputCls} />
+            <TemplatePicker lineId={lineId || null} value={template} onChange={setTemplate} className={inputCls} perfil={perfil} />
           </div>
 
           <SendLimitsFields
@@ -305,14 +317,14 @@ export function BaseRowsTable({
         <table className="w-full text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase text-slate-500">
             <tr>
-              <th className="px-4 py-3">
+              <th scope="col" className="px-4 py-3">
                 <span className="sr-only">Elegir</span>
               </th>
-              <th className="px-4 py-3">Fila</th>
-              <th className="px-4 py-3">Nombre</th>
-              <th className="px-4 py-3">Teléfono</th>
-              <th className="px-4 py-3">Resultado</th>
-              <th className="px-4 py-3">Marcas</th>
+              <th scope="col" className="px-4 py-3">Fila</th>
+              <th scope="col" className="px-4 py-3">Nombre</th>
+              <th scope="col" className="px-4 py-3">Teléfono</th>
+              <th scope="col" className="px-4 py-3">Resultado</th>
+              <th scope="col" className="px-4 py-3">Marcas</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">

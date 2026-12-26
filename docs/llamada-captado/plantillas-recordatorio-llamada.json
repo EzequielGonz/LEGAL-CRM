@@ -1,0 +1,74 @@
+[
+  {
+    "perfil": "juridico",
+    "nombre": "recordatorio_llamada_dia_antes",
+    "categoria": "utilidad",
+    "proposito": "recordatorio_llamada",
+    "cuerpo": "Hola, te recordamos que {{1}} te llama {{2}}. Si ese día no podés, tocá «Cambiar el día» o escribinos por acá y lo pasamos al día que quieras.",
+    "botones": "Cambiar el día",
+    "ejemplos": "el martes 9 a la tarde|un abogado del estudio"
+  },
+  {
+    "perfil": "juridico",
+    "nombre": "recordatorio_llamada_1h",
+    "categoria": "utilidad",
+    "proposito": "recordatorio_llamada",
+    "cuerpo": "Hola, en una hora te llama {{1}}. Si no podés atender, tocá «Cambiar el día» o decinos por acá qué día te queda bien y lo reprogramamos.",
+    "botones": "Cambiar el día",
+    "ejemplos": "un abogado del estudio"
+  },
+  {
+    "perfil": "coberturas_medicas",
+    "nombre": "recordatorio_llamada_dia_antes",
+    "categoria": "utilidad",
+    "proposito": "recordatorio_llamada",
+    "cuerpo": "Hola, te recordamos que {{1}} te llama {{2}}. Si ese día no podés, tocá «Cambiar el día» o escribinos por acá y lo pasamos al día que quieras.",
+    "botones": "Cambiar el día",
+    "ejemplos": "el martes 9 a la tarde|un asesor"
+  },
+  {
+    "perfil": "coberturas_medicas",
+    "nombre": "recordatorio_llamada_1h",
+    "categoria": "utilidad",
+    "proposito": "recordatorio_llamada",
+    "cuerpo": "Hola, en una hora te llama {{1}}. Si no podés atender, tocá «Cambiar el día» o decinos por acá qué día te queda bien y lo reprogramamos.",
+    "botones": "Cambiar el día",
+    "ejemplos": "un asesor"
+  },
+  {
+    "perfil": "agencia_0km",
+    "nombre": "recordatorio_llamada_dia_antes",
+    "categoria": "utilidad",
+    "proposito": "recordatorio_llamada",
+    "cuerpo": "Hola, te recordamos que {{1}} te llama {{2}}. Si ese día no podés, tocá «Cambiar el día» o escribinos por acá y lo pasamos al día que quieras.",
+    "botones": "Cambiar el día",
+    "ejemplos": "el martes 9 a la tarde|un asesor comercial"
+  },
+  {
+    "perfil": "agencia_0km",
+    "nombre": "recordatorio_llamada_1h",
+    "categoria": "utilidad",
+    "proposito": "recordatorio_llamada",
+    "cuerpo": "Hola, en una hora te llama {{1}}. Si no podés atender, tocá «Cambiar el día» o decinos por acá qué día te queda bien y lo reprogramamos.",
+    "botones": "Cambiar el día",
+    "ejemplos": "un asesor comercial"
+  },
+  {
+    "perfil": "marketing",
+    "nombre": "recordatorio_llamada_dia_antes",
+    "categoria": "utilidad",
+    "proposito": "recordatorio_llamada",
+    "cuerpo": "Hola, te recordamos que {{1}} te llama {{2}}. Si ese día no podés, tocá «Cambiar el día» o escribinos por acá y lo pasamos al día que quieras.",
+    "botones": "Cambiar el día",
+    "ejemplos": "el martes 9 a la tarde|una persona de nuestro equipo"
+  },
+  {
+    "perfil": "marketing",
+    "nombre": "recordatorio_llamada_1h",
+    "categoria": "utilidad",
+    "proposito": "recordatorio_llamada",
+    "cuerpo": "Hola, en una hora te llama {{1}}. Si no podés atender, tocá «Cambiar el día» o decinos por acá qué día te queda bien y lo reprogramamos.",
+    "botones": "Cambiar el día",
+    "ejemplos": "una persona de nuestro equipo"
+  }
+]

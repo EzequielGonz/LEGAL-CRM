@@ -7,6 +7,7 @@
  *   viejo y dados vuelta, para que el hilo siga en orden cronológico. Antes se
  *   traían todos los mensajes de la conversación.
  */
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Message } from "@/lib/supabase/database.types";
 
 export const LIMITE_HILO = 300;
@@ -21,12 +22,16 @@ export function enOrdenCronologico<T>(desc: T[] | null | undefined): T[] {
 }
 
 /** Últimos mensajes de una conversación, en orden cronológico. Sirve con el cliente de servidor o el de servicio. */
-export async function ultimosMensajes(supabase: { from: (t: string) => any }, conversationId: string, limite = LIMITE_HILO): Promise<Message[]> {
-  const { data } = await supabase
+type LecturaHilo = PromiseLike<{ data: Message[] | null; error: { message: string } | null }>;
+export async function ultimosMensajes(supabase: Pick<SupabaseClient, "from">, conversationId: string, limite = LIMITE_HILO): Promise<Message[]> {
+  const consulta: LecturaHilo = supabase
     .from("messages")
     .select(COLUMNAS_HILO)
     .eq("conversation_id", conversationId)
     .order("created_at", { ascending: false })
-    .limit(limite);
-  return enOrdenCronologico((data ?? []) as Message[]);
+    .limit(limite)
+    .returns<Message[]>();
+  const { data, error } = await consulta;
+  if (error) throw new Error("No se pudo cargar el historial. Volvé a intentar.");
+  return enOrdenCronologico(data);
 }

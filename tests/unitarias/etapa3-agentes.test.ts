@@ -64,7 +64,7 @@ test("módulos: señales y selección por rubro/modo (comunes + rubro + hasta 4 
   assert.ok(sel.some((m) => m.tipo === "instrucciones_comunes"));
   assert.ok(sel.some((m) => m.rubro === "juridico"));
   assert.ok(!sel.some((m) => m.rubro && m.rubro !== "juridico"));
-  assert.ok(sel.filter((m) => m.tipo === "comercial").length <= 4);
+  assert.ok(sel.filter((m) => m.tipo === "modulo_comercial").length <= 4);
   assert.ok(textoDeModulos(sel).length > 200);
   assert.ok(TODOS_LOS_MODULOS.length >= 10);
 });

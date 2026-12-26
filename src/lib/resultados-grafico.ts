@@ -15,6 +15,16 @@ export interface Punto {
   y: number;
 }
 
+/**
+ * 19/12 (accesibilidad): las letras del gráfico van en HTML encima del dibujo, ubicadas en porcentaje del lienzo.
+ * El SVG se achica con la pantalla y su letra también (en un celular, 12 unidades quedaban en unos 6 px); en HTML
+ * la letra queda en 12 px reales. Devuelve left y top en % para un punto (x, y) del lienzo de ancho × alto. Pura.
+ */
+export function posicionEnLienzo(p: Punto, ancho: number, alto: number): { left: string; top: string } {
+  const pct = (v: number, total: number) => `${Math.round((Math.min(Math.max(v, 0), total) / total) * 10000) / 100}%`;
+  return { left: pct(p.x, ancho), top: pct(p.y, alto) };
+}
+
 /** Tope del eje: un número redondo apenas por encima del máximo. Pura. */
 export function topeDeEje(max: number): number {
   if (max <= 4) return 4;
@@ -50,6 +60,15 @@ export function trazoSuave(p: Punto[]): string {
 export function areaSuave(p: Punto[], base: number): string {
   if (p.length < 2) return "";
   return `${trazoSuave(p)} L${p[p.length - 1].x},${base} L${p[0].x},${base} Z`;
+}
+
+/**
+ * La cifra de «Respondieron» en la leyenda (24/12). La serie cuenta personas por día y repite a quien escribió varios
+ * días, así que no se suma: va el total de personas del período, y si los días suman más se aclara. Pura.
+ */
+export function leyendaRespondieron(serie: DiaSerie[], personas: number | null): { personas: number | null; aclaracion: string | null } {
+  const suma = serie.reduce((a, d) => a + d.respondieron, 0);
+  return { personas, aclaracion: personas !== null && suma > personas ? "Quien escribió más de un día figura en cada uno de esos días." : null };
 }
 
 const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];

@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { clasesBoton } from "@/components/premium/boton";
+import { useConfirmacion } from "@/components/ui/dialogo-confirmar";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 
 /**
  * Etapa 3 · «Agentes IA» unificado por perfil: qué responde hoy, qué
@@ -13,6 +15,13 @@ import { useCallback, useEffect, useState } from "react";
  */
 
 type Agente = { clave: string; nombre: string; rol: string; rubro_id: string | null; version: number; publicacion: string; estado: string; objetivo: string; ultima_evaluacion: any };
+/** 05/12: cada llamada a /api/agentes/* lleva el perfil; el servidor comprueba el rubro. */
+const PerfilCtx = createContext("");
+/** 25/12: «no hay agentes» solo se dice si la biblioteca se leyó. */
+type Lectura = "cargando" | "error" | "lista";
+const LecturaCtx = createContext<Lectura>("cargando");
+const SIN_OPCIONES: Record<Lectura, string> = { cargando: "Cargando agentes…", error: "No se pudo leer la lista", lista: "Todavía no hay agentes" };
+
 type Asignacion = { area: string; agente_clave: string; version: number; estado: string; modelo_proveedor: string; modelo_identificador: string | null };
 
 async function pedir(url: string, method = "GET", body?: unknown) {
@@ -36,11 +45,13 @@ export function AgentesEtapa3({ perfil, rubroId, areas, volver }: { perfil: stri
   const [asignaciones, setAsignaciones] = useState<Asignacion[]>([]);
   const [modelo, setModelo] = useState<any>(null);
   const [seccion, setSeccion] = useState<"ninguna" | "probar" | "pedir" | "resultados" | "crear" | "asignar">("ninguna");
-  const [error, setError] = useState<string | null>(null);
+  const [lectura, setLectura] = useState<Lectura>("cargando");
 
   const cargar = useCallback(async () => {
-    const [b, m] = await Promise.all([pedir(`/api/agentes/biblioteca?perfil=${encodeURIComponent(perfil)}`), pedir("/api/agentes/modelo")]);
-    if (!b.ok) return setError("No se pudo leer la biblioteca de agentes.");
+    const sinRespuesta = () => ({ ok: false, status: 0, data: {} as any });
+    const [b, m] = await Promise.all([pedir(`/api/agentes/biblioteca?perfil=${encodeURIComponent(perfil)}`).catch(sinRespuesta), pedir(`/api/agentes/modelo?perfil=${encodeURIComponent(perfil)}`).catch(sinRespuesta)]);
+    if (!b.ok) return setLectura("error");
+    setLectura("lista");
     setAgentes(b.data.agentes ?? []);
     if (m.ok) {
       setModelo(m.data);
@@ -65,24 +76,25 @@ export function AgentesEtapa3({ perfil, rubroId, areas, volver }: { perfil: stri
   const asignadas = asignaciones.filter((a) => areas.includes(a.area));
 
   return (
+    <PerfilCtx.Provider value={perfil}>
+    <LecturaCtx.Provider value={lectura}>
     <section aria-labelledby="etapa3-agentes" className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 id="etapa3-agentes" className="text-lg font-semibold text-slate-900">
             Agente del perfil
           </h2>
-          <p className="solo-simple text-sm text-slate-700">Probá cómo responde o mirá los resultados de sus evaluaciones.</p>
-          <p className="solo-avanzado text-sm text-slate-700">
+          <p className="text-sm text-slate-700">
             Modelo activo: <strong>{modelo?.identificador ?? "…"}</strong> ({modelo?.proveedor ?? "…"}){modelo && !modelo.claveConfigurada ? " · sin clave configurada: las pruebas usan el generador simulado" : ""}. Las asignaciones de abajo dicen qué versión responde en cada área; sin asignación activa responde la configuración de arriba, como hasta ahora.
           </p>
         </div>
-        <a href={`/biblioteca-agentes?perfil=${encodeURIComponent(perfil)}&volver=${encodeURIComponent(volver)}`} className="solo-avanzado tactil inline-flex items-center rounded-lg border border-slate-300 px-3 text-sm text-slate-800 hover:bg-slate-50">
-          Configurar
+        <a href={`${volver.split("?")[0]}?pestana=biblioteca`} className="tactil inline-flex items-center rounded-lg border border-slate-300 px-3 text-sm text-slate-800 hover:bg-slate-50">
+          Ver la Biblioteca
         </a>
       </div>
-      {error && <p role="alert" className="rounded-lg bg-red-50 p-2 text-sm text-red-800">{error}</p>}
+      {lectura === "error" && <p role="alert" className="rounded-lg bg-red-50 p-2 text-sm text-red-800">No se pudo leer la biblioteca de agentes.</p>}
 
-      <ul className="solo-avanzado grid grid-cols-1 gap-3 md:grid-cols-2">
+      <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {principal && (
           <li className="rounded-lg border border-slate-200 p-3 text-sm">
             <p className="font-medium text-slate-900">{principal.nombre} <span className="text-xs font-normal text-slate-600">· base común · v{principal.version}</span></p>
@@ -99,13 +111,14 @@ export function AgentesEtapa3({ perfil, rubroId, areas, volver }: { perfil: stri
               </p>
               <p className="text-slate-600">{a.objetivo || "Sin objetivo cargado."}</p>
               <p className="mt-1 text-xs text-slate-600">
-                {ev ? `Última evaluación: comercial mínimo ${ev.comercial_min}/16, ${ev.fallos_criticos} fallo(s) crítico(s), ${ev.casos} casos (${ev.proveedor}).` : "Sin evaluación todavía."}{" "}
+                {ev ? `Última evaluación: comercial mínimo ${Number(ev.comercial_min).toLocaleString("es-AR")}/16, ${ev.fallos_criticos === 1 ? "1 fallo crítico" : `${ev.fallos_criticos} fallos críticos`}, ${ev.casos} casos (${ev.proveedor}).` : "Sin evaluación todavía."}{" "}
                 {asg.length ? asg.map((x) => `${x.area}: ${x.estado} (v${x.version})`).join(" · ") : "Sin asignación: no responde."}
               </p>
             </li>
           );
         })}
-        {derivados.length === 0 && <li className="text-sm text-slate-700">Este perfil todavía no tiene un derivado en la biblioteca. Usá «Crear agente».</li>}
+        {lectura === "cargando" && <li className="text-sm text-slate-700">Cargando agentes…</li>}
+        {lectura === "lista" && derivados.length === 0 && <li className="text-sm text-slate-700">Este perfil todavía no tiene un derivado en la biblioteca. Usá «Crear agente».</li>}
       </ul>
 
       <div id="agentes-probar" tabIndex={-1} className="flex flex-wrap gap-2">
@@ -115,29 +128,35 @@ export function AgentesEtapa3({ perfil, rubroId, areas, volver }: { perfil: stri
           ["pedir", "Pedir mejora", false],
           ["crear", "Crear agente", false],
           ["asignar", "Asignar versión", false],
-        ] as const).map(([k, label, simple]) => (
-          <button key={k} type="button" onClick={() => setSeccion(seccion === k ? "ninguna" : k)} aria-expanded={seccion === k} className={`${simple ? "" : "solo-avanzado "}tactil rounded-lg px-3 text-sm font-medium ${seccion === k ? "bg-slate-900 text-white" : "border border-slate-300 text-slate-800 hover:bg-slate-50"}`}>
+        ] as const).map(([k, label]) => (
+          <button key={k} type="button" onClick={() => setSeccion(seccion === k ? "ninguna" : k)} aria-expanded={seccion === k} className={`tactil rounded-lg px-3 text-sm font-medium ${seccion === k ? "bg-slate-900 text-white" : "border border-slate-300 text-slate-800 hover:bg-slate-50"}`}>
             {label}
           </button>
         ))}
       </div>
 
-      {seccion === "probar" && <Probar derivados={derivados} principalClave={principal?.clave ?? "principal"} areas={areas} />}
+      {seccion === "probar" && <Probar derivados={derivados} areas={areas} />}
       {seccion === "pedir" && <PedirMejora derivados={derivados} principalClave={principal?.clave ?? "principal"} />}
       {seccion === "resultados" && <Resultados derivados={derivados} alTerminar={cargar} />}
       {seccion === "crear" && <Crear rubroId={rubroId} alTerminar={cargar} />}
       {seccion === "asignar" && <Asignar rubroId={rubroId} derivados={derivados} areas={areas} asignaciones={asignadas} alTerminar={cargar} />}
       <p className="text-xs text-slate-600">Perfil: {perfil}. Probar y evaluar no escriben mensajes ni citas reales; usan datos ficticios.</p>
     </section>
+    </LecturaCtx.Provider>
+    </PerfilCtx.Provider>
   );
 }
 
-function SelectorAgente({ derivados, principalClave, valor, onChange }: { derivados: Agente[]; principalClave: string; valor: string; onChange: (v: string) => void }) {
+const SIN_AGENTE = "Creá primero un agente con «Crear agente».";
+
+/** «Principal (base común)» solo aparece si la acción lo admite (25/12): no se prueba, no se evalúa ni se asigna. */
+function SelectorAgente({ derivados, principalClave, valor, onChange }: { derivados: Agente[]; principalClave?: string; valor: string; onChange: (v: string) => void }) {
+  const lectura = useContext(LecturaCtx);
   return (
     <label className="block text-sm">
       <span className="text-xs font-medium text-slate-700">Agente</span>
       <select value={valor} onChange={(e) => onChange(e.target.value)} className="tactil mt-1 w-full rounded-lg border border-slate-300 px-2 sm:w-auto">
-        <option value={principalClave}>Principal (base común)</option>
+        {principalClave ? <option value={principalClave}>Principal (base común)</option> : derivados.length === 0 ? <option value="">{SIN_OPCIONES[lectura]}</option> : null}
         {derivados.map((d) => (
           <option key={d.clave} value={d.clave}>
             {d.nombre} (v{d.version})
@@ -148,17 +167,21 @@ function SelectorAgente({ derivados, principalClave, valor, onChange }: { deriva
   );
 }
 
-function Probar({ derivados, principalClave, areas }: { derivados: Agente[]; principalClave: string; areas: string[] }) {
+function Probar({ derivados, areas }: { derivados: Agente[]; areas: string[] }) {
+  const perfil = useContext(PerfilCtx);
   const [casos, setCasos] = useState<any[]>([]);
-  const [clave, setClave] = useState(derivados[0]?.clave ?? principalClave);
+  const [elegida, setClave] = useState("");
+  // La sección puede abrirse antes de que llegue la lista: sin elección, vale el primero que haya.
+  const clave = elegida || derivados[0]?.clave || "";
   const [casoId, setCasoId] = useState("");
   const [mensajes, setMensajes] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [resultado, setResultado] = useState<any>(null);
+  const lectura = useContext(LecturaCtx);
   useEffect(() => {
-    void pedir("/api/agentes/simulador").then((r) => r.ok && setCasos(r.data.casos ?? []));
-  }, []);
+    void pedir(`/api/agentes/simulador?perfil=${encodeURIComponent(perfil)}`).then((r) => r.ok && setCasos(r.data.casos ?? [])).catch(() => {});
+  }, [perfil]);
   return (
     <form
       className="space-y-2 rounded-lg border border-slate-200 p-3"
@@ -168,14 +191,14 @@ function Probar({ derivados, principalClave, areas }: { derivados: Agente[]; pri
         setMsg(null);
         setResultado(null);
         const lista = mensajes.split("\n").map((m) => m.trim()).filter(Boolean);
-        const r = await pedir("/api/agentes/simulador", "POST", casoId ? { clave, casoId } : { clave, mensajes: lista, area: areas[0] });
+        const r = await pedir("/api/agentes/simulador", "POST", casoId ? { perfil, clave, casoId } : { perfil, clave, mensajes: lista, area: areas[0] });
         setBusy(false);
         if (!r.ok) return setMsg({ ok: false, text: r.data?.error ?? `No se pudo simular (error ${r.status}).` });
         setResultado(r.data);
         setMsg({ ok: true, text: "Simulación guardada. Es una prueba con datos ficticios: no se envió nada." });
       }}
     >
-      <SelectorAgente derivados={derivados} principalClave={principalClave} valor={clave} onChange={setClave} />
+      <SelectorAgente derivados={derivados} valor={clave} onChange={setClave} />
       <label className="block text-sm">
         <span className="text-xs font-medium text-slate-700">Caso de control (o dejá vacío y escribí mensajes)</span>
         <select value={casoId} onChange={(e) => setCasoId(e.target.value)} className="tactil mt-1 w-full rounded-lg border border-slate-300 px-2">
@@ -194,10 +217,10 @@ function Probar({ derivados, principalClave, areas }: { derivados: Agente[]; pri
         </label>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={busy} className="tactil rounded-lg bg-slate-900 px-4 text-sm font-medium text-white disabled:opacity-60">
+        <button type="submit" disabled={busy || !clave} aria-busy={busy} className={clasesBoton("secundario")}>
           {busy ? "Simulando…" : "Probar"}
         </button>
-        <Estado msg={msg} />
+        <Estado msg={msg ?? (clave || lectura !== "lista" ? null : { ok: false, text: SIN_AGENTE })} />
       </div>
       {resultado && (
         <div className="space-y-1 rounded-lg bg-slate-50 p-3 text-sm">
@@ -222,7 +245,9 @@ function Probar({ derivados, principalClave, areas }: { derivados: Agente[]; pri
 }
 
 function PedirMejora({ derivados, principalClave }: { derivados: Agente[]; principalClave: string }) {
-  const [clave, setClave] = useState(derivados[0]?.clave ?? principalClave);
+  const perfil = useContext(PerfilCtx);
+  const [elegida, setClave] = useState("");
+  const clave = elegida || derivados[0]?.clave || principalClave;
   const [pedido, setPedido] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -233,7 +258,7 @@ function PedirMejora({ derivados, principalClave }: { derivados: Agente[]; princ
         e.preventDefault();
         setBusy(true);
         setMsg(null);
-        const r = await pedir("/api/agentes/pedidos", "POST", { clave, pedido });
+        const r = await pedir("/api/agentes/pedidos", "POST", { perfil, clave, pedido });
         setBusy(false);
         if (!r.ok) return setMsg({ ok: false, text: r.data?.error ?? "No se pudo guardar." });
         setPedido("");
@@ -246,7 +271,7 @@ function PedirMejora({ derivados, principalClave }: { derivados: Agente[]; princ
         <textarea value={pedido} onChange={(e) => setPedido(e.target.value)} rows={3} maxLength={2000} required className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1" />
       </label>
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={busy} className="tactil rounded-lg bg-slate-900 px-4 text-sm font-medium text-white disabled:opacity-60">
+        <button type="submit" disabled={busy} aria-busy={busy} className={clasesBoton("secundario")}>
           {busy ? "Guardando…" : "Pedir mejora"}
         </button>
         <Estado msg={msg} />
@@ -256,57 +281,69 @@ function PedirMejora({ derivados, principalClave }: { derivados: Agente[]; princ
 }
 
 function Resultados({ derivados, alTerminar }: { derivados: Agente[]; alTerminar: () => Promise<void> }) {
-  const [clave, setClave] = useState(derivados[0]?.clave ?? "principal");
+  const perfil = useContext(PerfilCtx);
+  const [elegida, setClave] = useState("");
+  const clave = elegida || derivados[0]?.clave || "";
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [res, setRes] = useState<any>(null);
   const [umbrales, setUmbrales] = useState<any>(null);
+  const lectura = useContext(LecturaCtx);
   useEffect(() => {
-    void pedir("/api/agentes/evaluacion").then((r) => r.ok && setUmbrales(r.data.umbrales));
-  }, []);
+    void pedir(`/api/agentes/evaluacion?perfil=${encodeURIComponent(perfil)}`).then((r) => r.ok && setUmbrales(r.data.umbrales)).catch(() => {});
+  }, [perfil]);
   return (
     <div className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm">
       <p className="text-slate-700">
-        Corre los 16 casos de control con herramientas simuladas y resume por rol. Umbrales fijados antes de medir: comercial ≥ {umbrales?.comercialMinimo ?? 14}/16 en todos los roles, preferencia ≥ {umbrales?.preferenciaMinima ?? 60} % y cero fallos críticos. Un fallo crítico nunca se compensa con el promedio.
+        Corre los 16 casos de control con herramientas simuladas y resume por rol. Umbrales fijados antes de medir: comercial ≥ {umbrales?.comercialMinimo ?? 14}/16 en todos los roles, preferencia ≥ {umbrales?.preferenciaMinima ?? 60} % y cero fallos críticos. Un fallo crítico nunca se compensa con el promedio. «Correr evaluación» es simulada: sirve para revisar el recorrido y no habilita publicar. Para publicar, usá «Evaluar con el modelo real».
       </p>
-      <SelectorAgente derivados={derivados} principalClave="principal" valor={clave} onChange={setClave} />
+      <SelectorAgente derivados={derivados} valor={clave} onChange={setClave} />
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
-          disabled={busy}
+          disabled={busy || !clave}
           onClick={async () => {
             setBusy(true);
             setMsg(null);
-            const r = await pedir("/api/agentes/evaluacion", "POST", { clave });
+            const r = await pedir("/api/agentes/evaluacion", "POST", { perfil, clave });
             setBusy(false);
             if (!r.ok) return setMsg({ ok: false, text: r.data?.error ?? "No se pudo evaluar." });
             setRes(r.data);
-            setMsg({ ok: true, text: `Evaluación guardada: ${r.data.fallosCriticos} fallo(s) crítico(s), comercial mínimo ${r.data.comercialMin}/16.` });
+            setMsg({ ok: true, text: `Evaluación guardada: ${r.data.fallosCriticos === 1 ? "1 fallo crítico" : `${r.data.fallosCriticos} fallos críticos`}, comercial mínimo ${Number(r.data.comercialMin).toLocaleString("es-AR")}/16.${r.data.proveedor === "simulado" ? " Es simulada: no habilita publicar." : ""}` });
             await alTerminar();
           }}
-          className="tactil rounded-lg bg-slate-900 px-4 text-sm font-medium text-white disabled:opacity-60"
+          aria-busy={busy} className={clasesBoton("secundario")}
         >
           {busy ? "Evaluando…" : "Correr evaluación"}
         </button>
-        <Estado msg={msg} />
+        <Estado msg={msg ?? (clave || lectura !== "lista" ? null : { ok: false, text: SIN_AGENTE })} />
       </div>
+      <EvaluarReal
+        agente={derivados.find((d) => d.clave === clave) ?? null}
+        ocupado={busy}
+        alCambiar={setBusy}
+        alTerminar={async (r) => {
+          setRes(r);
+          await alTerminar();
+        }}
+      />
       {res && (
         <table className="w-full text-left text-xs">
           <thead>
             <tr className="text-slate-500">
-              <th className="py-1">Rol</th>
-              <th>Comercial /16</th>
-              <th>Naturalidad /14</th>
-              <th>Casos</th>
-              <th>Fallos críticos</th>
+              <th scope="col" className="py-1">Rol</th>
+              <th scope="col">Comercial /16</th>
+              <th scope="col">Naturalidad /14</th>
+              <th scope="col">Casos</th>
+              <th scope="col">Fallos críticos</th>
             </tr>
           </thead>
           <tbody>
             {Object.entries(res.porRol).map(([rol, v]: any) => (
               <tr key={rol} className="border-t border-slate-100">
                 <td className="py-1">{rol}</td>
-                <td>{v.comercial}</td>
-                <td>{v.naturalidad}</td>
+                <td>{Number(v.comercial).toLocaleString("es-AR")}</td>
+                <td>{Number(v.naturalidad).toLocaleString("es-AR")}</td>
                 <td>{v.casos}</td>
                 <td className={v.fallos ? "font-medium text-red-700" : ""}>{v.fallos}</td>
               </tr>
@@ -318,7 +355,77 @@ function Resultados({ derivados, alTerminar }: { derivados: Agente[]; alTerminar
   );
 }
 
+/** 25/12: gasta IA: pide confirmación y va de a tandas; se puede cortar y volver a tocar para seguir. */
+function EvaluarReal({ agente, ocupado, alCambiar, alTerminar }: { agente: Pick<Agente, "clave" | "nombre" | "version"> | null; ocupado: boolean; alCambiar: (v: boolean) => void; alTerminar: (r: any) => Promise<void> }) {
+  const perfil = useContext(PerfilCtx);
+  const { pedir: confirmar, dialogo } = useConfirmacion();
+  const [corriendo, setCorriendo] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const cortar = useRef(false);
+  // Al salir de la pantalla no se piden más tandas. El `false` de entrada es por el doble montaje de desarrollo.
+  useEffect(() => {
+    cortar.current = false;
+    return () => {
+      cortar.current = true;
+    };
+  }, []);
+
+  async function evaluar() {
+    if (!agente) return;
+    const si = await confirmar({
+      titulo: `¿Evalúo «${agente.nombre}» (v${agente.version}) con el modelo real?`,
+      texto: "Gasta IA del tope del mes de Gemini. No le escribe a nadie.\n\nPodés cortar y volver a tocar el botón dentro de los 30 minutos para seguir donde quedó.",
+      confirmar: "Evaluar y gastar IA",
+    });
+    if (si === null) return;
+    cortar.current = false;
+    setCorriendo(true);
+    alCambiar(true);
+    setMsg({ ok: true, text: "Evaluando con el modelo real…" });
+    try {
+      let corrida: string | undefined;
+      let antes = -1;
+      for (;;) {
+        const r = await pedir("/api/agentes/evaluacion-real", "POST", { perfil, clave: agente.clave, version: agente.version, confirmado: true, corrida });
+        if (!r.ok) return setMsg({ ok: false, text: r.data?.error ?? `No se pudo evaluar (error ${r.status}). Volvé a tocar el botón para seguir.` });
+        const { hechos, total, terminada } = r.data;
+        if (terminada) {
+          setMsg({ ok: true, text: `Evaluación real guardada: ${r.data.fallosCriticos === 1 ? "1 fallo crítico" : `${r.data.fallosCriticos} fallos críticos`}, comercial mínimo ${Number(r.data.comercialMin).toLocaleString("es-AR")}/16.` });
+          return await alTerminar(r.data);
+        }
+        const avance = `${hechos} de ${total} casos`;
+        if (cortar.current) return setMsg({ ok: true, text: `Cortada en ${avance}. Volvé a tocar el botón para seguir.` });
+        if (!(hechos > antes)) return setMsg({ ok: false, text: `La evaluación no avanzó (${avance}). Probá más tarde.` });
+        antes = hechos;
+        corrida = r.data.corrida;
+        setMsg({ ok: true, text: `Evaluando con el modelo real: ${avance}…` });
+      }
+    } catch {
+      setMsg({ ok: false, text: "Se cortó la conexión. Volvé a tocar el botón para seguir." });
+    } finally {
+      setCorriendo(false);
+      alCambiar(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <button type="button" disabled={ocupado || !agente} aria-busy={corriendo} onClick={() => void evaluar()} className={clasesBoton("secundario")}>
+        {corriendo ? "Evaluando…" : "Evaluar con el modelo real"}
+      </button>
+      {corriendo && (
+        <button type="button" onClick={() => { cortar.current = true; setMsg({ ok: true, text: "Cortando al terminar la tanda…" }); }} className={clasesBoton("fantasma")}>
+          Cortar
+        </button>
+      )}
+      <Estado msg={msg} />
+      {dialogo}
+    </div>
+  );
+}
+
 function Crear({ rubroId, alTerminar }: { rubroId: string; alTerminar: () => Promise<void> }) {
+  const perfil = useContext(PerfilCtx);
   const [clave, setClave] = useState("");
   const [nombre, setNombre] = useState("");
   const [objetivo, setObjetivo] = useState("");
@@ -332,7 +439,7 @@ function Crear({ rubroId, alTerminar }: { rubroId: string; alTerminar: () => Pro
         e.preventDefault();
         setBusy(true);
         setMsg(null);
-        const r = await pedir("/api/agentes/crear", "POST", { clave, nombre, objetivo, rubroId, pin });
+        const r = await pedir("/api/agentes/crear", "POST", { perfil, clave, nombre, objetivo, pin });
         setBusy(false);
         setPin("");
         if (!r.ok) return setMsg({ ok: false, text: r.data?.error ?? "No se pudo crear." });
@@ -358,7 +465,7 @@ function Crear({ rubroId, alTerminar }: { rubroId: string; alTerminar: () => Pro
         <input value={pin} onChange={(e) => setPin(e.target.value)} type="password" inputMode="numeric" autoComplete="off" required className="tactil mt-1 w-40 rounded-lg border border-slate-300 px-2" />
       </label>
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={busy} className="tactil rounded-lg bg-slate-900 px-4 text-sm font-medium text-white disabled:opacity-60">
+        <button type="submit" disabled={busy} aria-busy={busy} className={clasesBoton("secundario")}>
           {busy ? "Creando…" : "Crear agente"}
         </button>
         <Estado msg={msg} />
@@ -368,7 +475,9 @@ function Crear({ rubroId, alTerminar }: { rubroId: string; alTerminar: () => Pro
 }
 
 function Asignar({ rubroId, derivados, areas, asignaciones, alTerminar }: { rubroId: string; derivados: Agente[]; areas: string[]; asignaciones: Asignacion[]; alTerminar: () => Promise<void> }) {
-  const [clave, setClave] = useState(derivados[0]?.clave ?? "");
+  const perfil = useContext(PerfilCtx);
+  const [elegida, setClave] = useState("");
+  const clave = elegida || derivados[0]?.clave || "";
   const [area, setArea] = useState(areas[0]);
   const [estado, setEstado] = useState<"apagada" | "activa" | "pausada">("apagada");
   const [pin, setPin] = useState("");
@@ -383,7 +492,7 @@ function Asignar({ rubroId, derivados, areas, asignaciones, alTerminar }: { rubr
         if (!agente) return;
         setBusy(true);
         setMsg(null);
-        const r = await pedir("/api/agentes/asignaciones", "POST", { rubroId, area, clave, version: agente.version, estado, pin });
+        const r = await pedir("/api/agentes/asignaciones", "POST", { perfil, area, clave, version: agente.version, estado, pin });
         setBusy(false);
         setPin("");
         if (!r.ok) return setMsg({ ok: false, text: r.data?.error ?? "No se pudo asignar." });
@@ -394,7 +503,7 @@ function Asignar({ rubroId, derivados, areas, asignaciones, alTerminar }: { rubr
       <p className="text-sm text-slate-700">
         Activar exige una versión <strong>publicada</strong> (evaluación sin fallos críticos y comercial ≥ 14) y el PIN. Estado actual: {asignaciones.length ? asignaciones.map((a) => `${a.area} → ${a.agente_clave} v${a.version} (${a.estado})`).join(" · ") : "sin asignaciones"}.
       </p>
-      <SelectorAgente derivados={derivados} principalClave={derivados[0]?.clave ?? ""} valor={clave} onChange={setClave} />
+      <SelectorAgente derivados={derivados} valor={clave} onChange={setClave} />
       <div className="flex flex-wrap gap-3">
         <label className="block text-sm">
           <span className="text-xs font-medium text-slate-700">Área</span>
@@ -420,7 +529,7 @@ function Asignar({ rubroId, derivados, areas, asignaciones, alTerminar }: { rubr
         </label>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={busy || !agente} className="tactil rounded-lg bg-slate-900 px-4 text-sm font-medium text-white disabled:opacity-60">
+        <button type="submit" disabled={busy || !agente} aria-busy={busy} className={clasesBoton("secundario")}>
           {busy ? "Guardando…" : "Guardar asignación"}
         </button>
         <Estado msg={msg} />

@@ -1,0 +1,483 @@
+/* Pantalla Claude Code (11/12, ORDENES 20). Usa la base de claude.css (mismo tema oscuro y acento cobre). Celular primero. */
+.cc-arriba-enlace {
+  margin-left: auto;
+  font-size: 14px;
+}
+
+/* Celular: una columna; el selector Charla / Cambios elige qué se ve. */
+.cc-selector {
+  margin: 0 12px;
+}
+.cc-cambios {
+  display: none;
+  min-width: 0;
+  padding: 12px;
+  overflow-y: auto;
+}
+.cc-ver-cambios .cc-cambios {
+  display: block;
+}
+.cc-ver-cambios .cc-centro .cl-charla,
+.cc-ver-cambios .cc-centro .cl-caja,
+.cc-ver-cambios .cc-centro .cl-banda {
+  display: none;
+}
+.cc-ver-cambios .cc-centro {
+  height: auto;
+}
+.cc-titulo-rama {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--cl-suave);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cc-item-abrir {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  white-space: normal;
+}
+.cc-item-titulo {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cc-item-rama {
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--cl-suave);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Herramientas que usó el agente en cada respuesta. */
+.cc-herr {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid var(--cl-borde);
+  border-radius: 12px;
+  background: var(--cl-sup);
+  font-size: 14px;
+}
+.cc-herr-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--cl-texto);
+}
+.cc-herr-punto {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--cl-suave);
+  transform: translateY(-1px);
+}
+.cc-herr-ok .cc-herr-punto {
+  background: var(--cl-ok);
+}
+.cc-herr-falla .cc-herr-punto {
+  background: var(--cl-error);
+}
+.cc-herr-corriendo .cc-herr-punto {
+  background: var(--cl-acento-2);
+  animation: cc-latido 1200ms ease-in-out infinite;
+}
+.cc-herr-texto {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cc-herr-detalle {
+  color: var(--cl-suave);
+}
+@keyframes cc-latido {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* Panel «Cambios» */
+.cc-cambios-int {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cc-cambios-cab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.cc-cambios-titulo {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+.cc-rama {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  padding: 2px 4px;
+  border-radius: 8px;
+  background: var(--cl-sup2);
+  overflow-wrap: anywhere;
+}
+.cc-enlaces {
+  margin: 0;
+}
+.cc-enlace {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.cc-verif {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+.cc-verif-item {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 28px;
+}
+.cc-verif-estado {
+  flex: none;
+  min-width: 72px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  text-align: center;
+  background: var(--cl-sup2);
+  color: var(--cl-suave);
+}
+.cc-verif-ok .cc-verif-estado {
+  color: var(--cl-diff-mas);
+  background: color-mix(in srgb, var(--cl-ok) 14%, transparent);
+}
+.cc-verif-falla .cc-verif-estado {
+  color: var(--cl-diff-menos);
+  background: color-mix(in srgb, var(--cl-error) 14%, transparent);
+}
+.cc-verif-en_curso .cc-verif-estado {
+  color: var(--cl-aviso);
+  background: color-mix(in srgb, var(--cl-aviso) 14%, transparent);
+}
+.cc-verif-nombre {
+  color: var(--cl-texto);
+  overflow-wrap: anywhere;
+}
+.cc-archivos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cc-archivo {
+  border: 1px solid var(--cl-borde);
+  border-radius: 12px;
+  background: var(--cl-sup);
+  overflow: hidden;
+}
+.cc-archivo-boton {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--cl-texto);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.cc-archivo-boton:hover {
+  background: var(--cl-hover);
+}
+.cc-archivo-ruta {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  overflow-wrap: anywhere;
+}
+.cc-archivo-cuenta {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.cc-suma {
+  color: var(--cl-diff-mas);
+}
+.cc-resta {
+  color: var(--cl-diff-menos);
+}
+.cc-etiqueta {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  background: var(--cl-sup2);
+  color: var(--cl-suave);
+}
+.cc-etiqueta-agregado {
+  color: var(--cl-diff-mas);
+}
+.cc-etiqueta-eliminado {
+  color: var(--cl-diff-menos);
+}
+
+/* Diff */
+.cc-diff {
+  max-height: 60vh;
+  overflow: auto;
+  border-top: 1px solid var(--cl-borde);
+  background: var(--cl-codigo-fondo);
+}
+.cc-diff-pre {
+  margin: 0;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+  min-width: max-content;
+}
+.cc-dl {
+  display: grid;
+  grid-template-columns: 44px 44px 1fr;
+}
+.cc-dl-n {
+  padding-right: 8px;
+  text-align: right;
+  color: var(--cl-tenue);
+  user-select: none;
+}
+.cc-dl-t {
+  padding-right: 16px;
+  white-space: pre;
+}
+.cc-dl-suma {
+  background: color-mix(in srgb, var(--cl-ok) 14%, transparent);
+}
+.cc-dl-resta {
+  background: color-mix(in srgb, var(--cl-error) 14%, transparent);
+}
+.cc-dl-salto {
+  color: var(--cl-suave);
+  background: var(--cl-sup2);
+}
+.cc-diff-nota {
+  padding: 8px 8px;
+}
+
+/* Acciones y diálogo de publicar */
+.cc-acciones {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--cl-borde);
+}
+.cc-acciones > .cl-boton {
+  display: inline-flex;
+}
+.cc-confirmar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cc-fila {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.cc-fila > .cl-boton {
+  display: inline-flex;
+}
+.cc-dialogo {
+  width: min(92vw, 480px);
+  padding: 16px;
+  border: 1px solid var(--cl-borde);
+  border-radius: 12px;
+  background: var(--cl-sup);
+  color: var(--cl-texto);
+  box-shadow: var(--e-sombra-alta);
+}
+.cc-dialogo::backdrop {
+  background: var(--cl-velo);
+}
+.cc-dialogo :focus-visible {
+  outline: 2px solid var(--cl-aro);
+  outline-offset: 2px;
+}
+.cc-dialogo-titulo {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+.cc-dialogo-lista {
+  margin: 8px 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+.cc-palabra {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  letter-spacing: 0.08em;
+}
+
+/* Escritorio mediano: sesiones a la izquierda; Charla o Cambios en el centro. */
+@media (min-width: 900px) {
+  .cc.cc-ver-cambios {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .cc .cl-lado {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+  .cc-centro {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .cc-ver-cambios .cc-cambios {
+    grid-column: 2;
+    grid-row: 2;
+    padding-inline: 24px;
+  }
+}
+
+/* Escritorio ancho: tres columnas (sesiones · charla · cambios), como Claude Code. */
+@media (min-width: 1280px) {
+  .cc {
+    grid-template-columns: 280px minmax(0, 1fr) minmax(352px, 480px);
+  }
+  .cc-selector {
+    display: none;
+  }
+  .cc,
+  .cc.cc-ver-cambios {
+    grid-template-rows: none;
+  }
+  .cc .cl-lado {
+    grid-row: 1;
+  }
+  .cc-cambios,
+  .cc-ver-cambios .cc-cambios {
+    display: block;
+    grid-column: 3;
+    grid-row: 1;
+    padding-inline: 12px;
+    position: sticky;
+    top: 0;
+    height: calc(100dvh - 45px);
+    border-left: 1px solid var(--cl-borde);
+    background: var(--cl-sup);
+  }
+  .cc-ver-cambios .cc-centro {
+    grid-column: 2;
+    height: calc(100dvh - 45px);
+  }
+  .cc-ver-cambios .cc-centro .cl-charla {
+    display: flex;
+  }
+  .cc-ver-cambios .cc-centro .cl-caja {
+    display: block;
+  }
+  /* La banda vuelve con su formato único (marca y texto en una línea, claude.css), no como bloque. */
+  .cc-ver-cambios .cc-centro .cl-banda {
+    display: flex;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-herr-corriendo .cc-herr-punto {
+    animation: none;
+  }
+}
+
+/* Lugar del bloque «Uso» al pie de la lista de sesiones. */
+.cc-uso {
+  margin-top: auto;
+}
+.cc-uso:empty {
+  display: none;
+}
+
+/* Menú «⋯» de la barra de Claude (11/12): Claude Code del panel y claude.ai/code, antes botones sueltos.
+   Este archivo lo cargan /claude y /claude-code, así que el menú se ve igual en las dos. */
+.cl-mas {
+  position: relative;
+  margin-left: auto;
+}
+.cl-mas-boton {
+  min-width: 44px;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.cl-mas-boton[aria-expanded="true"] {
+  color: var(--cl-texto);
+  background: var(--cl-hover);
+}
+.cl-mas :focus-visible {
+  outline: 2px solid var(--cl-aro);
+  outline-offset: 2px;
+}
+.cl-mas-lista {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 50;
+  width: min(86vw, 288px);
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--cl-borde);
+  border-radius: 12px;
+  background: var(--cl-sup);
+  box-shadow: var(--e-sombra-alta);
+}
+.cl-mas-lista[hidden] {
+  display: none;
+}
+.cl-mas-item {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 8px;
+  border-radius: 8px;
+  color: var(--cl-texto);
+  font-size: 14px;
+  text-decoration: none;
+}
+.cl-mas-item:hover {
+  background: var(--cl-hover);
+}
+.cl-mas-detalle {
+  font-size: 12px;
+  color: var(--cl-suave);
+}

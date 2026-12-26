@@ -1,0 +1,465 @@
+{
+ "p5/cifras": {
+  "commit": "929f3861c8cb18a03e9f46af538cfd6564685a27",
+  "veredicto": "corregir",
+  "hallazgos": [
+   {
+    "gravedad": "alta",
+    "archivo": "src/lib/jarvis/servidor.ts",
+    "problema": "Jarvis sigue contando «esperan» con otra cuenta. Línea 111: `esperandoPersona: metricas?.atencion.requiere_humano ?? 0`. En src/lib/jarvis/parte.ts:117 esa cifra sale con el mismo rótulo que Hoy, «Responder a N personas». Jarvis se abre desde Hoy con el botón «Hablar con Jarvis», así que en la misma pantalla aparecen dos N distintos para «Responder a N personas». Era la contradicción que este paquete tenía que sacar: el propio comentario de esperan.ts nombra a Jarvis. Además, el `?? 0` convierte «no se pudo leer» en cero y Jarvis dice «Todo al día».",
+    "arreglo": "Calcular `esperandoPersona` con `leerQuienesEsperan(rubroId, AREAS_DE_PERFIL[slug]).lista?.length ?? null`. Si es null, que Jarvis no diga «Todo al día» y muestre «—». Que el botón de la decisión vaya a `enlaceEsperan(slug)` y no a Chats. Sumar una prueba unitaria: Hoy y Jarvis tienen que dar la misma N con la misma lista."
+   },
+   {
+    "gravedad": "media",
+    "archivo": "src/lib/perfiles-stats.ts",
+    "problema": "`loadPerfiles` ahora guarda 30 s de memoria (y el sondeo pasó a 60 s), pero la ruta de pausar campaña no la vacía. En la portada de Perfiles o en el teléfono, «Pausar» (perfil-selector.tsx, `pausar` → `refrescar`) pide /api/perfiles/estado y recibe la copia vieja. La tarjeta sigue diciendo «Campaña en curso», con el botón Pausar, hasta 30-60 s después del aviso «Campaña pausada». Con campañas reales puede confundir sobre si se frenó el envío.",
+    "arreglo": "Envolver con `conOlvido` las rutas que cambian el estado de una campaña (/api/campaigns/[id]/pause, reanudar y lanzar), igual que las de responder y derivar. Otra opción: que `refrescar` mande `?fresco=1` después de una acción y la ruta saltee la memoria."
+   },
+   {
+    "gravedad": "media",
+    "archivo": "src/lib/hoy/colas.ts",
+    "problema": "La cifra «Esperan respuesta» no es completa. Los candidatos de «Te escribió» se cortan con `.limit(150)`, ordenados por `last_inbound_at` descendente. Con más de 150 pendientes (por ejemplo, después de una campaña con el bot pausado), la cifra se queda corta y se caen justo los que más esperan, aunque la lista promete «el que más esperó va primero». El documento y el comentario dicen que se sacó el recorte para que la cifra sea completa: el recorte de 60 se fue, pero quedó este tope arriba.",
+    "arreglo": "Ordenar ascendente o paginar hasta agotar. Como mínimo, contar el total aparte (`count: exact`) y, si pasa el tope, mostrar «150 o más» con aviso, nunca una cifra exacta falsa. Sumar una prueba del caso con tope."
+   },
+   {
+    "gravedad": "media",
+    "archivo": "src/lib/cifras/servidor.ts",
+    "problema": "`pidieronSinRespuesta` trae los mensajes del equipo con `.order(desc).limit(1000)` desde el pedido más viejo, y esos pedidos no tienen ventana de fechas. Si el equipo mandó más de 1000 mensajes en ese lapso, el último mensaje del equipo de los chats más viejos queda afuera y esa persona vuelve a contarse como «nadie le contestó» (cuenta de más). Además, un mensaje del equipo con `delivery_status = 'fallido'` cuenta como respuesta y saca a la persona de la lista aunque el mensaje nunca le llegó (cuenta de menos).",
+    "arreglo": "Usar una función de la base que devuelva el último mensaje `admin` por chat (`distinct on conversation_id`), sin tope global y excluyendo `delivery_status = 'fallido'`. Si no, filtrar `.neq('delivery_status','fallido')` y paginar. Sumar pruebas de `siguenEsperando` con una respuesta fallida."
+   },
+   {
+    "gravedad": "media",
+    "archivo": "src/lib/hoy/descartes-motor.ts",
+    "problema": "`colasDeHoy` ahora lanza el error si falla la lectura principal; antes devolvía una lista vacía. `cerrarDescartesAutomaticos` recorre los cuatro perfiles con un `await colasDeHoy(...)` sin try/catch (línea 34). Una falla pasajera en un perfil corta la tarea programada entera y los demás perfiles se quedan sin cerrar sus descartes.",
+    "arreglo": "Envolver cada perfil en try/catch, sumar `r.errores++` y seguir con el siguiente. En /api/hoy/descartar, devolver un 503 con un mensaje claro en vez de un 500 sin manejar."
+   },
+   {
+    "gravedad": "media",
+    "archivo": "docs/plan-0512/cifras.md",
+    "problema": "El punto 2 del pedido no está cumplido. No hay medición «después» de Hoy, Salud, /perfiles ni /oportunidades (solo una estimación por cantidad de consultas), y /oportunidades no recibió ningún cambio de velocidad. El documento lo reconoce, pero el pedido decía «por debajo de 3 s» y «dejá las cifras antes/después».",
+    "arreglo": "Después de aplicar 0681 y 0682 (con OK del dueño), correr `tests/velocidad/medir.mjs` contra la Preview, que es solo lectura, y anotar las cifras reales. Revisar /oportunidades: columnas justas, lecturas en paralelo y el índice de 0681 si corresponde. Hasta entonces, informarlo como «implementado, sin medir»."
+   },
+   {
+    "gravedad": "baja",
+    "archivo": "src/components/recordatorios/recordatorios-hoy.tsx",
+    "problema": "Accesibilidad con teclado. Al marcar «Hecho», «Posponer» o «Archivar», la fila desaparece junto con el botón que tenía el foco, y el foco cae al `body`: quien usa teclado o lector de pantalla pierde su lugar en «Para decidir». Pasa lo mismo en anotar-recordatorio.tsx, porque `cargar()` vuelve a armar la lista.",
+    "arreglo": "Antes de sacar la fila, mover el foco a la fila siguiente, al título «Recordatorios de hoy» o al mensaje de estado (con `tabIndex={-1}` y `ref.focus()`)."
+   },
+   {
+    "gravedad": "baja",
+    "archivo": "src/components/recordatorios/acciones-recordatorio.tsx",
+    "problema": "El campo del motivo acepta hasta 300 caracteres y pide al menos 3. El servidor (`cambiarRecordatorio`) recorta en silencio a 200 y acepta 1. Lo que se ve al escribir no es lo que se guarda.",
+    "arreglo": "Usar los mismos límites de los dos lados: `maxLength={200}` en el campo y mínimo de 3 también en el servidor, con el mismo mensaje."
+   },
+   {
+    "gravedad": "baja",
+    "archivo": "src/components/perfiles/selector-pc.tsx",
+    "problema": "Con `perfilParaRecordar`, una pantalla de la raíz de Jurídico abierta desde una página sin perfil no se anota como perfil activo. En la tarjeta de Jurídico de /perfiles, los accesos «Campañas» e «Historial» (`${base}/campanas` con `base` vacío) llevan a /campanas sin `?perfil=juridico`. Si se eligen a propósito, el perfil activo queda en el anterior (por ejemplo Autos) y la navegación y el rubro no coinciden con lo que se ve.",
+    "arreglo": "En los accesos de la tarjeta de Jurídico, agregar `?perfil=juridico`, o usar `/panel/juridico/...` si existe. Sumar un caso a la prueba de `perfilParaRecordar`."
+   }
+  ],
+  "migraciones": [
+   "0680_recordatorios.sql",
+   "0681_indices_velocidad_hoy.sql",
+   "0682_indice_fallidos_campana.sql"
+  ],
+  "pendientes": [
+   "Medir en la Preview con tests/velocidad/medir.mjs después de aplicar 0681 y 0682. Si Perfiles pasa de 3 s, cambiar la lista por una cuenta liviana. /oportunidades nunca se midió.",
+   "Revisión manual de accesibilidad: oscuro y claro, solo teclado, lector de pantalla y zoom al 200 %. Pantallas: Hoy, /hoy/responder, aviso de Chats y recordatorio con «Archivar».",
+   "Correr npm run build al integrar.",
+   "Aplicar las migraciones con OK del dueño: primero 0680 y 0681; después 0682 sola, fuera de una transacción y fuera del horario de campañas.",
+   "Olvidar las cifras después de responder o derivar vale solo en la instancia que atendió el pedido. En otras instancias de Vercel la cifra puede tardar hasta 20 o 30 s en actualizarse.",
+   "Avisarle al dueño que «Esperan respuesta» puede subir o bajar con la nueva definición."
+  ]
+ },
+ "p5/jarvis": {
+  "commit": "d294840",
+  "veredicto": "integrar",
+  "hallazgos": [
+   {
+    "gravedad": "media",
+    "archivo": "src/lib/asistente/motor.ts (pedir_cambio_de_codigo en DECLARACIONES_JARVIS_TODOS) y src/lib/jarvis/pedido-codigo-servidor.ts",
+    "problema": "En «Los cuatro perfiles», pedir_cambio_de_codigo exige un perfil. Un cambio que toca todo el panel queda cargado en la Bandeja de un solo rubro y solo se ve y se aprueba desde ese perfil.",
+    "arreglo": "En modo todos, aceptá rubro_id null («todo el panel») para los pedidos de código y mostralos en la Bandeja general y en /oficina con el mismo botón «Aprobar»."
+   },
+   {
+    "gravedad": "media",
+    "archivo": "src/app/api/bandeja-claude/route.ts, src/app/api/bandeja-claude/[id]/route.ts (COLUMNAS), src/app/bandeja/page.tsx",
+    "problema": "El GET, la página y la respuesta del PATCH no seleccionan tipo_pedido, propuesta_codigo ni aprobado_at. La propuesta estructurada (qué, por qué, archivos) se guarda pero nunca se muestra; solo queda el texto plano del pedido y no se ve cuándo se aprobó.",
+    "arreglo": "Sumá las tres columnas al select, con reintento sin ellas ante un 42703 como ya hace dejarPedidoDeCodigo. En la tarjeta violeta, mostrá qué, por qué y la lista de archivos antes de «Aprobar», y la fecha de aprobación después."
+   },
+   {
+    "gravedad": "baja",
+    "archivo": "src/lib/jarvis/adjuntos.ts (celdaDeEjemplo, COLUMNA_PERSONAL) y validarTextos en el servidor",
+    "problema": "El enmascarado de planillas muestra las fechas ISO en claro. Una columna de fecha de nacimiento, junto con «María G.» y los conteos por categoría, puede reidentificar a un prospecto ante Gemini. Además, el servidor confía en el enmascarado que hace el navegador.",
+    "arreglo": "Agregá a COLUMNA_PERSONAL los nombres nac, nacimiento, fecha_nac y edad, mostrando solo el rango de edad. En validarTextos, volvé a pasar pareceDatoPersonal por el texto recibido y rechazá o tapá lo que coincida."
+   },
+   {
+    "gravedad": "baja",
+    "archivo": "src/lib/jarvis/alcance.ts (filtrarSeccionesPorRubro) y src/lib/jarvis/servidor.ts (consultar_cerebro)",
+    "problema": "En modo todos, rubroCerebro es null y consultar_cerebro lee todo el cerebro, incluidas las carpetas conversaciones/ y chats/, que en modo perfil se excluyen.",
+    "arreglo": "Excluí siempre conversaciones/ y chats/, aunque no haya rubro, y dejá el filtro por rubro solo para el modo perfil."
+   },
+   {
+    "gravedad": "baja",
+    "archivo": "src/lib/jarvis/alcance.ts (consultaDeBusquedaSegura)",
+    "problema": "La consulta a la búsqueda de Google solo bloquea teléfonos, DNI y correos. Un nombre de contacto o un dato de salud de los resultados del turno puede salir en la consulta.",
+    "arreglo": "Bloqueá también la consulta cuando incluya un nombre de contacto devuelto en el mismo turno, o documentá en el prompt y en docs/plan-0512/jarvis.md que la búsqueda nunca lleva datos de prospectos, y probalo con un test."
+   },
+   {
+    "gravedad": "baja",
+    "archivo": "src/app/api/bandeja-claude/[id]/route.ts (aprobar)",
+    "problema": "transicionPedidoCodigo se llama con la constante ESTADO_ESPERA_PERMISO, así que nunca puede rechazar y es decorativa. La regla real la impone el .eq(\"estado\",\"espera_permiso\").",
+    "arreglo": "Leé el estado actual antes de validar la transición, o sacá la llamada y dejá un comentario que diga que la condición en la base es la que manda. Si no se actualizó ninguna fila, devolvé 409 con un texto claro."
+   },
+   {
+    "gravedad": "nit",
+    "archivo": "src/components/jarvis/jv-borrador.tsx",
+    "problema": "Cada borrador tiene un párrafo role=\"status\" con texto fijo. Con varias tarjetas quedan muchas regiones vivas, y el lector de pantalla las anuncia todas juntas.",
+    "arreglo": "Dejá role=\"status\" solo en el aviso que cambia («Copiado») y sacalo del texto fijo."
+   },
+   {
+    "gravedad": "nit",
+    "archivo": "src/components/jarvis/jarvis-hoja.tsx",
+    "problema": "El alcance se guarda en sessionStorage con una clave global (jarvis:alcance). Si elegís «Los cuatro perfiles» en un perfil, la hoja abre así en los otros, y es fácil no notarlo.",
+    "arreglo": "Guardá el alcance por perfil (jarvis:alcance:${slug}) o volvé a «Este perfil» al cambiar de ruta."
+   },
+   {
+    "gravedad": "nit",
+    "archivo": "src/components/jarvis/jarvis-hoja.tsx y src/lib/jarvis/prompt.ts",
+    "problema": "En modo todos, la hoja no manda planillas (archivos va vacío), pero el prompt v1.3 conserva las reglas de campaña desde planilla. Jarvis puede ofrecer algo que esa vista no permite.",
+    "arreglo": "Condicioná esas reglas del prompt al alcance perfil, o habilitá la subida de planillas también en modo todos."
+   },
+   {
+    "gravedad": "nit",
+    "archivo": "src/lib/jarvis/alcance.ts (perfilDeHerramienta)",
+    "problema": "El mensaje de error dice «la responsable», mientras que el prompt y ORDENES.md hablan del dueño, en masculino.",
+    "arreglo": "Cambiá el texto a «el dueño»."
+   },
+   {
+    "gravedad": "nit",
+    "archivo": "src/lib/jarvis/servidor.ts (COSTO_BUSQUEDA_GOOGLE_USD)",
+    "problema": "El costo fijo de 0.035 USD por búsqueda es una estimación sin fuente, y alimenta el tope compartido de USD 30.",
+    "arreglo": "Confirmalo con la tarifa vigente de grounding de Gemini, citá la fuente en un comentario y anotalo en docs/plan-0512/jarvis.md como valor a revisar."
+   }
+  ],
+  "migraciones": [
+   "Ninguna nueva en esta vuelta. Siguen pendientes de aplicar la 0685 y la 0686 de la entrega del 05/12, sin cambios."
+  ],
+  "pendientes": [
+   "Probar a mano en el navegador la hoja, /asistente, el Cerebro y el Laboratorio: tarjetas, borradores, tope de 3 MB, charla por alcance y bento",
+   "Que los dueños confirmen si alcanzan 20 filas de ejemplo por planilla (MAX_FILAS_TEXTO)",
+   "Comprobar el precio real de la búsqueda de Google con Gemini y ajustar COSTO_BUSQUEDA_GOOGLE_USD (hoy 0,035)",
+   "Revisar que el filtro por rubro con palabras clave no esconda líneas generales útiles",
+   "Aplicar 0685 y 0686 antes de publicar el código (lo hacen los dueños)"
+  ]
+ },
+ "p5/cerebro": {
+  "commit": "1ac5e64463b3f62f8aa28b43e8dd7919df162b50",
+  "veredicto": "corregir",
+  "hallazgos": [
+   {
+    "gravedad": "media",
+    "archivo": "src/lib/cerebro/vivo.ts",
+    "problema": "La alerta en vivo `semana:${slug}` dice «Ni campañas ni seguimientos en 7 días», pero el número `enviados` sale solo de campaign_contacts, y cerebro-vista.tsx le pasa `enviados.actual ?? 1`. Un perfil que mandó seguimientos y ninguna campaña recibe una alerta falsa: dice que no salió nada cuando sí salieron mensajes.",
+    "arreglo": "Hay dos caminos. Uno es cambiar el texto a «Ninguna campaña envió en 7 días». El otro es sumar a `enviados` los seguimientos enviados en la ventana, con la misma comprobación de rubro, y agregar una prueba con campañas en 0 y seguimientos en más de 0."
+   },
+   {
+    "gravedad": "media",
+    "archivo": "src/lib/cerebro/informe.ts",
+    "problema": "aprendizajesDe usa `(c.enviados.actual ?? 0) === 0`. Cuando la consulta falla y devuelve null, lo toma como cero y graba en la memoria, para siempre (cerebro_conocimiento), el aprendizaje «no salió ningún mensaje de campaña», aunque no se sabe si salió o no. Ese dato falso después alimenta las respuestas de Preguntale.",
+    "arreglo": "Cambiar la condición a `c.enviados.actual === 0` y saltear el aprendizaje cuando el valor es null o undefined. Agregar una prueba unitaria con enviados null que compruebe que no se genera ningún aprendizaje."
+   },
+   {
+    "gravedad": "media",
+    "archivo": "src/app/api/cerebro/pendientes/route.ts",
+    "problema": "Al reabrir, el código archiva la regla aprendida (cerebro_conocimiento.archivada_at) antes del update condicional `.eq(\"estado\", p.estado)`. Si ese update da 409 porque otro lo cambió, la regla queda archivada y el pendiente sigue «hecho»: se pierde una regla viva sin que el pendiente se haya reabierto. Además, cambioDeAccion('reabrir') en src/lib/cerebro/pendientes.ts no limpia `respuesta`, así que el pendiente reabierto muestra una respuesta vieja que ya no tiene una regla detrás.",
+    "arreglo": "Hacer primero el update condicional del pendiente y archivar la regla solo si ese update afectó una fila. La otra opción es desarchivar la regla cuando hay 409. Agregar `respuesta: null` en cambioDeAccion de reabrir, con su prueba."
+   },
+   {
+    "gravedad": "baja",
+    "archivo": "src/app/api/cerebro/pendientes/route.ts",
+    "problema": "Si se reabre un pendiente delegado y se lo delega otra vez, se crea una segunda tarea en la Oficina. La primera tarea no se archiva y no se avisa nada, así que quedan tareas duplicadas para el mismo pendiente.",
+    "arreglo": "Bloquear la reapertura mientras la tarea delegada siga abierta. Si no, al reabrir se archiva la tarea vieja con un motivo (nada se borra) y se avisa en la respuesta."
+   },
+   {
+    "gravedad": "baja",
+    "archivo": "src/lib/cerebro/informe-servidor.ts",
+    "problema": "La paginación de agent_turn_logs usa offset y ordena solo por created_at, que no es único. Las filas con la misma marca de tiempo pueden repetirse o quedar afuera entre páginas, y el informe de costo de IA sale desparejo.",
+    "arreglo": "Ordenar por (created_at, id), o paginar por clave (keyset) con created_at y id."
+   },
+   {
+    "gravedad": "baja",
+    "archivo": "supabase/migrations/0690_cerebro_vivo.sql",
+    "problema": "El límite `check version between 1 and 50` por semana, junto con el botón «Generar informe» sin límite de frecuencia, hace que la versión 51 dé un 500 genérico cuando falla el check. Los tres reintentos ante 23505 de informe-servidor.ts no cubren ese caso.",
+    "arreglo": "Detectar el error del check (23514) y responder con un mensaje claro en rioplatense («Ya hay 50 versiones de esta semana»). Si no, poner un límite de frecuencia en la ruta POST del informe."
+   },
+   {
+    "gravedad": "baja",
+    "archivo": "src/lib/cerebro/informe.ts",
+    "problema": "El cuerpo del informe usa `d.desde.slice(0,10)` (fecha ISO en UTC), mientras que el título usa dd/mm en hora local. Cerca de la medianoche, las fechas del texto no coinciden con las del título.",
+    "arreglo": "Usar en el cuerpo el mismo formato dd/mm y la misma zona horaria (America/Argentina/Buenos_Aires) que tituloInforme y semanaDelPeriodo."
+   },
+   {
+    "gravedad": "baja",
+    "archivo": "docs/plan-0512/cerebro.md",
+    "problema": "El documento dice que Preguntale acepta perfil, pero barra-mando.tsx no manda el rubro a /api/cerebro/preguntar. Además, la entrega no está en docs/etapaN/{ENTREGA,INFORME,MIGRACIONES}.md, como pide la convención de CLAUDE.md, y falta explicar cómo aplicar y revertir 0690 y 0691.",
+    "arreglo": "Corregir el documento o pasar el perfil activo desde la barra. Pasar la documentación a docs/etapaN/ con ENTREGA.md, INFORME.md (qué se probó y qué no) y MIGRACIONES.md (aplicar y revertir, con cron.unschedule para 0691)."
+   },
+   {
+    "gravedad": "baja",
+    "archivo": "src/lib/cerebro/mapa.ts",
+    "problema": "REPO_PUBLICO apunta a github.com/…/blob/main. Si el repo pasa a privado, como está previsto, los enlaces del buscador del Mapa quedan rotos para los dueños.",
+    "arreglo": "Cuando la entrada sea un documento de la memoria, enlazar al visor interno /cerebro/archivo, que tiene sesión y protección de rutas. Si no, mostrar la ruta sin enlace cuando el repo no es público."
+   },
+   {
+    "gravedad": "nota",
+    "archivo": "src/lib/cerebro/vivo-servidor.ts",
+    "problema": "«Reintentar los que fallaron» manda mensajes reales a prospectos, y la Preview comparte la base con producción. Tiene confirmación, saltea los que no tienen teléfono y el update es condicional, pero probarlo en la Preview tiene efectos reales.",
+    "arreglo": "Agregar al texto de confirmación cuántos mensajes salen y que se mandan de verdad. Además, dejarlo escrito en el INFORME de la entrega."
+   },
+   {
+    "gravedad": "nota",
+    "problema": "Comprobado y en orden: typecheck (app y tests) sin errores, lint limpio y 1159 de 1159 pruebas unitarias bien, incluida la del índice del Mapa al día. Todas las rutas /api/cerebro/* llaman a requireSession. El cron usa el secreto con timingSafeEqual. Las migraciones 0690 y 0691 se pueden repetir, tienen RLS, no dan permisos a anon ni a authenticated y tienen un disparador que impide DELETE. Delegar comprueba el rubro, y la línea de Wasender se comprueba contra el perfil. No hay datos personales en el índice ni en las pruebas. El foco, aria-live y reduced-motion están bien, y los textos están en rioplatense.",
+    "arreglo": "Nada que arreglar: es el registro de lo que se verificó."
+   }
+  ],
+  "migraciones": [
+   "supabase/migrations/0690_cerebro_vivo.sql: se modificó (todavía no estaba aplicada). cerebro_pendientes suma conocimiento_id (referencia a cerebro_conocimiento) y delegado_grupo_id, también con add column if not exists por si la tabla ya existía. Sigue repetible, con RLS, sin permisos para anon ni authenticated y con DELETE prohibido.",
+   "supabase/migrations/0691_cerebro_informe_cron.sql: sin cambios. Aplicar en orden 0690 y después 0691, con el OK de los dueños."
+  ],
+  "pendientes": [
+   "Aplicar la 0690 y la 0691 en la base, con el OK de los dueños.",
+   "Mirar en la Preview el anillo, el foco con teclado y el bloque «Estado real» de Ordenale.",
+   "Probar Preguntale con la clave real de Gemini.",
+   "No probar «Reintentar los que fallaron» en la Preview salvo que se quiera enviar de verdad: comparte la base con producción.",
+   "Riesgo menor: si falla el último paso de Delegar (anotar el id de la tarea), el pendiente queda «delegado» sin el vínculo. La tarea existe igual en la Oficina.",
+   "POST /api/oficina cambió por dentro (misma respuesta y mismos códigos). Si otra rama toca esa ruta, el conflicto es chico."
+  ]
+ },
+ "p5/chats-arreglos": {
+  "commit": "9b63fca",
+  "veredicto": "corregir",
+  "hallazgos": [
+   {
+    "gravedad": "importante",
+    "archivo": "/home/user/p5/chats-arreglos/src/lib/bases/datos-excel.ts",
+    "problema": "El arreglo de privacidad del bot (hallazgo 1) deja datos personales a la vista. Lo comprobé ejecutando datosExcelParaBot con una fila inventada. (a) taparDatosEnTexto no tapa números escritos con puntos, que es como se escribe el DNI en Argentina: «DNI 31.222.333» y «tel 11.4444.5555» llegan enteros al bot, porque NUMERO_EN_TEXTO solo acepta espacio o guion entre dígitos. (b) Una columna «Doc» con «30.123.456» no cuenta como identificatoria (falta «doc» en la lista) y sale tal cual. (c) La lista de terceros está incompleta: «Hermano», «Pareja», «Abuela», «Concubino», «Empleador» y similares pasan, y el bot recibe nombres de terceros, como «Hermano: Pedro Demo». La entrega dice que el bot ya no recibe familiares ni números de 7 dígitos o más.",
+    "arreglo": "En NUMERO_EN_TEXTO aceptar también el punto y la barra como separadores, por ejemplo /\\+?\\d(?:[ .\\/-]?\\d)+/g, y contar solo los dígitos. Es preferible tapar también un monto como «1.500.000» que dejar pasar un DNI. Sumar «doc» a los términos exactos y las raíces «herman», «abuel», «parej», «concubin», «niet», «sobrin», «tio», «tia», «suegr», «cunad», «novi», «prim», «emplead» y «empleador» a esDatoIdentificatorio. Agregar a tests/unitarias/datos-excel.test.ts casos con DNI y teléfono con puntos, una columna «Doc» y las columnas «Hermano» y «Pareja», siempre con datos inventados."
+   },
+   {
+    "gravedad": "media",
+    "archivo": "/home/user/p5/chats-arreglos/src/components/inbox/conversation-thread.tsx",
+    "problema": "Hay casos en que el bot ya está apagado en el servidor pero el chat lo sigue mostrando encendido. Pasa en dos casos: cuando se corta la conexión al enviar (`incierto`, línea ~374) y cuando el servidor contesta 502 después de tomar el chat, por ejemplo si Meta rechaza la plantilla o falla el guardado. En ambos, el servidor ya corrió claim_manual_send y apagó el bot, pero el hilo no llama a setAiOn(false), y traerNuevos() solo trae mensajes, no el estado del bot. La persona ve el bot activo cuando en realidad no responde, y el interruptor queda al revés. El envío manual sí contempla este caso (setAiOn(false) ante un 502 que no sea «No se pudo pausar»).",
+    "arreglo": "Que ReabrirConPlantilla avise al hilo también ante un error del servidor posterior a la toma, por ejemplo con onEnviado(\"\", { incierto: true }) cuando el status es 502 y el mensaje no empieza con «No se pudo pausar». En el hilo, ante `incierto`, volver a leer ai_enabled de la conversación desde el servidor. Si no, aplicar la misma regla que el envío manual y llamar a setAiOn(false)."
+   },
+   {
+    "gravedad": "baja",
+    "archivo": "/home/user/p5/chats-arreglos/src/lib/chat/reapertura-servidor.ts",
+    "problema": "Si falla la segunda comprobación de detención, hecha después de claim_manual_send, o si cualquier paso entre la toma y Meta lanza una excepción, no sale nada pero el chat queda tomado y con el bot apagado. Es justo lo que el hallazgo 5 quería evitar. Es una carrera poco probable, pero la entrega dice que con un contacto detenido «el chat queda como estaba».",
+    "arreglo": "En ese camino, devolver el bot al estado previo: guardar ai_enabled antes de la toma y restaurarlo si no salió nada. Si se decide dejarlo así, aclararlo en docs/plan-0512/chats-arreglos.md como límite conocido."
+   },
+   {
+    "gravedad": "baja",
+    "archivo": "/home/user/p5/chats-arreglos/src/lib/chat/reapertura-servidor.ts",
+    "problema": "Cada reapertura agrega una o dos filas a ops_change_log y la busca por target, action y at sin índice. La tabla es el registro de toda la operación y crece sin borrados, así que con el tiempo esta lectura, que corre antes de cada envío, se vuelve lenta. La entrega lo deja como pendiente.",
+    "arreglo": "Agregar en la próxima migración de la etapa, repetible y sin borrados, el índice create index if not exists idx_ops_change_log_target_at on public.ops_change_log (target, at desc), y documentarlo en MIGRACIONES.md."
+   },
+   {
+    "gravedad": "menor",
+    "archivo": "/home/user/p5/chats-arreglos/src/lib/chat/reapertura.ts",
+    "problema": "Cuando el nombre no parece de persona, nombrePropuesto lo pasa a tipo título y rompe las siglas: «TALLER DEMO SRL» queda «Taller Demo Srl» y «AUTOS DEL SUR SA» queda «Autos Del Sur Sa». El texto se ve descuidado en la vista previa de la plantilla, aunque se puede editar.",
+    "arreglo": "Al capitalizar, dejar en mayúsculas las siglas de sociedad (SA, SRL, SAS, SH) y no subir los conectores «del», «de» y «la», o proponer el nombre del negocio tal como está guardado."
+   },
+   {
+    "gravedad": "baja",
+    "archivo": "/home/user/p5/chats-arreglos/docs/plan-0512/chats-arreglos.md",
+    "problema": "Quedan sin verificar cosas que pueden romper en producción: npm run build no se corrió, la consulta imported_bases!inner con .in(\"imported_bases.area\") no se probó contra la base real (en la ficha corre con el cliente de la sesión y RLS), y la franja a 1024 y 390 px solo se midió en un arnés local, no en el panel.",
+    "arreglo": "Antes de integrar: correr npm run build y abrir en Preview, sin enviar nada, una ficha con filas de Excel y un chat con la ventana cerrada a 1024×768 y 390×844. Dejar en INFORME el resultado con la versión comprobada."
+   }
+  ],
+  "migraciones": [],
+  "pendientes": [
+   "Before publishing, look at /inbox with a closed-window chat at 1024×768 and 390×844 on Preview with a session, without sending anything. The test page uses a different font, so sizes may shift a few pixels.",
+   "Check against the real database that the query with imported_bases!inner and .in('imported_bases.area', …) works. If it fails, the code falls back to the old read and filters in memory.",
+   "Optional: an index on ops_change_log (target, at) in a future migration if that table grows a lot. No migration number is assigned yet.",
+   "Run npm run build when the branches are integrated."
+  ]
+ },
+ "p5/plantillas-arreglos": {
+  "commit": "9994612",
+  "veredicto": "corregir",
+  "hallazgos": [
+   {
+    "gravedad": "alta",
+    "archivo": "src/components/perfiles/profile-settings-section.tsx (areas = areasForProfile, línea 38) · src/app/api/perfiles/[id]/lineas/route.ts (línea 21) · src/app/api/perfiles/[id]/lineas/[lineId]/route.ts (líneas 23-25) · src/components/perfiles/profile-settings.tsx (líneas 201 y 233-240)",
+    "problema": "En Jurídico, Penal se sigue ofreciendo para crear y reactivar líneas de Meta. En Configuración › Perfil › Líneas, el selector «Área de la línea» todavía muestra «Penal (archivada)», y POST /api/perfiles/[id]/lineas acepta area 'penal' porque areasForProfile(juridico) devuelve civil y penal. Además, la línea archivada por la 0666 conserva el botón «Activar», y el PATCH acepta active=true sin mirar archived_at. Así la línea WHATSAPP_PENAL vuelve a quedar activa y habilitada para campañas mientras sigue marcada como archivada, y se pueden hacer envíos reales desde un número archivado. Esto contradice el punto 2 del pedido y el commit 5cc65f9 («Penal ya no se ofrece para crear nada nuevo»).",
+    "arreglo": "Usar areasParaElegir(areasForProfile(...)) en profile-settings-section y en el POST de lineas, o pasar el área por areaVigente y responder 400 si llega 'penal'. En el PATCH, leer before.archived_at y, si está cargado y piden active=true, responder 409 con el motivo de archivo. En profile-settings.tsx, ocultar «Activar» en las líneas archivadas y mostrar «Archivada: <motivo>». Agregar una prueba pura del filtro."
+   },
+   {
+    "gravedad": "alta",
+    "archivo": "src/components/telefono/phone-campaign-flow.tsx:179 · src/components/campanas/campaign-setup.tsx:207 · src/components/bases/base-rows-table.tsx:267 · src/app/api/plantillas/opciones/route.ts",
+    "problema": "GET /api/plantillas/opciones ahora exige el perfil y, si no llega, usa la cookie perfil_activo. De los cuatro TemplatePicker, solo el formulario de nueva campaña manda el perfil. El middleware no fija la cookie en las rutas /telefono/[slug] (perfilDeRuta devuelve null) y esas pantallas no usan RecordarPerfil, así que la cookie queda con el último panel abierto. Ejemplo: entrar a /panel/coberturas_medicas y después a /telefono/agencia_0km/campana. El selector de plantillas de la campaña desde el celular responde 403 («La línea es de otro perfil»), o 400 si no hay cookie, y no se puede elegir plantilla. Es una regresión en el armado de campañas que el informe deja como pendiente, pero se arregla en el mismo paquete.",
+    "arreglo": "Pasar perfil al TemplatePicker en los tres llamadores. PhoneCampaignFlow ya conoce el slug por la página /telefono/[slug]: agregar la prop. CampaignSetup y BaseRowsTable lo reciben de la página que los arma (panel/[slug] o «juridico» en la raíz). Sumar al informe la prueba manual del flujo del celular."
+   },
+   {
+    "gravedad": "media",
+    "archivo": "supabase/migrations/0666_penal_unificado_en_civil.sql (bloque «Identidades»)",
+    "problema": "Las identidades pasan a Civil sin mirar si su contacto pasó. Si un contacto de Penal choca por teléfono con uno de Civil, el contacto queda en Penal, pero su identidad (wa_id o PSID) pasa a Civil si no choca. Queda una identidad de Civil apuntando a un contacto de Penal. El próximo mensaje entrante por Civil resuelve a ese contacto de Penal y crea o usa una conversación de área civil con contacto penal, mezclando áreas. Es el mismo problema que el arreglo 4 resolvió para conversaciones y oportunidades, pero quedó sin resolver para identidades.",
+    "arreglo": "Mover solo las identidades cuyo contacto ya es de Civil: agregar `and exists (select 1 from public.contacts c where c.id = i.contact_id and c.area = 'civil')` al update. Anotar en ops_change_log los ids que quedan en Penal con su contacto, como ya se hace con ids_conv_quedan. Volver a correr la prueba de las dos corridas en el Postgres local con ese caso."
+   },
+   {
+    "gravedad": "media",
+    "archivo": "src/lib/inbound.ts:347-358 · docs/plan-0512/plantillas-arreglos.md:36",
+    "problema": "El aviso del número de Penal es decorativo. Se inserta en admin_notifications, pero ninguna pantalla lee esa tabla: solo la escriben notify.ts y notify-marketing.ts. Aun así, el informe y el comentario dicen «queda un aviso en el panel». Además se inserta una fila por cada mensaje, sin deduplicar, y el campo error lleva un texto que la hace parecer un envío fallido.",
+    "arreglo": "Opción 1: mostrar el aviso donde se ve, por ejemplo como cartel en la conversación o en la cola de «Hoy» con el motivo llego_por_linea_archivada que ya deja solicitarAtencion, y no escribir en admin_notifications. Opción 2: mantenerlo, pero deduplicado por conversación y día, con error en null, y corregir el informe para que no diga «en el panel» si no se muestra. Distinguir en el informe lo implementado de lo visible."
+   },
+   {
+    "gravedad": "media",
+    "archivo": "src/lib/inbound.ts (bloque decidirLineaArchivada) · src/lib/chat/reapertura.ts decidirComposicion",
+    "problema": "La conversación «pasa a una persona», pero esa persona no puede contestar bien desde el panel. Como el último mensaje entrante es reciente, decidirComposicion ve la ventana de 24 h abierta y permite texto libre. Ese texto sale por el canal de Civil: Meta lo rechaza porque no hay ventana con ese número, o le llega al prospecto desde un número que no conoce. Es exactamente el problema que el propio código describe para el bot. Se arregló para el bot y no para la persona, y hay riesgo de envíos reales fallidos o confusos.",
+    "arreglo": "En el chat, si el último mensaje entrante tiene metadata.llego_por_linea_archivada, mostrar un cartel claro y accesible (role=status) y no ofrecer texto libre. Ofrecer solo «Reabrir con plantilla» desde Civil, o indicar que se conteste desde el teléfono de Penal hasta redirigir el número. Regla pura con prueba en src/lib/chat/reapertura.ts."
+   },
+   {
+    "gravedad": "baja",
+    "archivo": "supabase/migrations/0666_penal_unificado_en_civil.sql (conversaciones)",
+    "problema": "Las conversaciones que pasan a Civil conservan el channel_id del canal de Penal, que queda archivado y con is_connected=false. Una respuesta desde el panel saldría por un canal desconectado. Hoy hay 0 filas, pero la migración se presenta como general y repetible.",
+    "arreglo": "Cuando no choque con unique (contact_id, channel_id), reasignar channel_id al canal de Civil del mismo tipo. Si choca, anotar el id en ops_change_log para unir a mano. Dejarlo dicho en el encabezado de la 0666 y en MIGRACIONES."
+   }
+  ],
+  "migraciones": [
+   "supabase/migrations/0665_plantilla_preferida_y_revision.sql (agrega la función elegir_plantilla_preferida, solo para service_role; para revertir: update template_assignments set preferida = false where preferida; la función puede quedar)",
+   "supabase/migrations/0666_penal_unificado_en_civil.sql (las bases con archivo repetido se archivan con motivo; lo de un contacto con choque se queda en Penal con él; todo con ids en ops_change_log; para revertir, los update del encabezado)",
+   "Orden: 0665 → 0666 (la 0667 es opcional). Ninguna está aplicada a la base real."
+  ],
+  "pendientes": [
+   "El dueño tiene que desconectar o redirigir el número de Penal en Meta antes de publicar: mientras siga recibiendo mensajes, cada uno espera a una persona.",
+   "Aplicar 0665 y 0666 en la base (lo hace el dueño) y después unir a mano lo que figure en conversaciones_que_quedan_en_penal_con_su_contacto y oportunidades_que_quedan_en_penal_con_su_contacto.",
+   "Correr npm run build y las pruebas de integración al integrar la rama.",
+   "Las plantillas sin marca de rubro y sin asignar ya no se ofrecen en «Plantillas por uso»: hay que asignarlas desde el catálogo o renombrarlas con la marca del perfil.",
+   "Si el selector de plantillas de campaña no recibe el perfil y no hay perfil activo recordado, muestra «Falta indicar el perfil.» en lugar de la lista. Hoy solo el formulario de nueva campaña manda el perfil; los otros tres selectores dependen del perfil recordado."
+  ]
+ },
+ "p5/bots": {
+  "commit": "f9d9f03",
+  "veredicto": "corregir",
+  "hallazgos": [
+   {
+    "gravedad": "alta",
+    "archivo": "src/lib/agentes/anonimizar.ts",
+    "problema": "El anonimizador deja pasar nombres. Probé tres casos y en los tres el nombre quedó tal cual: «Yamila. Quiero info del plan», «Yamila acá, quería saber precios» y «hola, yamila aca, quiero info». Pasa cuando el nombre abre la oración solo, va antes de «acá» o va en minúscula y no está en la lista de nombres frecuentes. Si contacts.full_name viene vacío, no hay nombre conocido con qué taparlo. Entonces el nombre se guarda en bot_entrenamiento_semanal (casos y resultados), viaja a Gemini y aparece en la pantalla de Entrenamiento. Eso rompe la regla de dejar fuera los datos personales de los prospectos. Al revés, «Hola Quisiera saber» tapa una palabra común y queda «Hola [nombre] saber».",
+    "arreglo": "En taparNombresSueltos, tapar la palabra con mayúscula que abre la oración cuando no está en PALABRAS_NO_NOMBRE ni en la lista blanca y viene seguida de punto, coma, «acá», «aca» o «aquí». Tapar también la palabra suelta que va antes de «acá» o «aca», o que sigue a un saludo. Si queda la duda, descartar la conversación entera con quedanDatos en vez de mandarla. Sumar a quisiera, quiero, necesito y similares a PALABRAS_NO_NOMBRE. Agregar pruebas unitarias con estos cuatro casos."
+   },
+   {
+    "gravedad": "media-alta",
+    "archivo": "src/lib/agentes/entrenamiento-semanal.ts (decisionDeComparacion) y src/app/api/agentes/asignaciones/route.ts",
+    "problema": "Con «gana biblioteca:X@N» se puede poner como «activa» una versión que no está publicada y nunca pasó la evaluación (fallas críticas, puntaje comercial). Alcanza con que le gane a «hoy» en 3 preguntas, medido con un puntaje casero (preguntas menos retenidas, vacías y largas). Así esa versión puede contestarles a prospectos reales sin el control de calidad que pide la publicación.",
+    "arreglo": "Para habilitar la activación con ganoComparacion, pedir además una evaluación del perfil para esa versión exacta, sin fallas críticas y dentro del umbral, comprobada en comprobarAsignacion. La otra opción es seguir exigiendo la publicación para «activa» y dejar la comparación solo para «a prueba», con comparar_con."
+   },
+   {
+    "gravedad": "media",
+    "archivo": "src/app/api/perfiles/laboratorio/route.ts",
+    "problema": "El Laboratorio ahora es una pestaña de Bot IA de cada perfil, pero cinco acciones del POST por id no comprueban que el recurso sea de ese perfil: volver_atras(id), rol_copia_editada(rol_id), cortar_ab(id), copiar_rol (el rol de origen) y aplicar_rol (base_id y campaign_id). Desde la pestaña de un rubro, mandando el id a mano, se puede revertir, copiar o aplicar un rol de otro rubro sobre una base o campaña de otro rubro. Eso mezcla rubros, contra la orden 05/12.",
+    "arreglo": "Pedir body.perfil válido con perfilValido. Antes de escribir, leer el rubro_id de cada recurso (rol, versión, base, campaña) y compararlo con RUBRO_IDS[perfil]. Si no coincide, devolver 403. Sumar una prueba de integración con un id cruzado."
+   },
+   {
+    "gravedad": "media",
+    "archivo": "src/lib/agentes/entrenamiento-servidor.ts (correrEntrenamientoSemanal con forzar)",
+    "problema": "«Correr ahora», cuando la semana ya tiene corrida, pisa en la misma fila los casos, los resultados, la propuesta y los motivos. Lo hace también en filas ya descartadas o sin cambios. La corrida anterior se pierde sin dejar rastro, y eso va contra la regla de que nada se borra.",
+    "arreglo": "Antes del update, pasar el contenido anterior a un historial: una columna jsonb historial nueva en una migración 01xx o 0676 que se pueda repetir, o una fila archivada aparte. Si la fila está aprobada, no permitir que se vuelva a correr."
+   },
+   {
+    "gravedad": "baja-media",
+    "archivo": "src/lib/agentes/entrenamiento-servidor.ts",
+    "problema": "El error del insert en agent_requests no se mira. Si ese insert falla, la corrida queda en estado «propuesta» pero no aparece ningún pedido en Bandeja ni en pedidos de mejora. Nadie se entera de que hay algo para aprobar, y el ciclo semanal queda cortado sin aviso.",
+    "arreglo": "Comprobar el error del insert. Si falla, marcar la corrida con estado «error» y un motivo, o reintentarlo, y registrar el problema en ops_change_log."
+   },
+   {
+    "gravedad": "baja",
+    "archivo": "src/lib/agentes/entrenamiento-servidor.ts",
+    "problema": "El bloqueo optimista con .eq(\"updated_at\", p.updated_at) no comprueba cuántas filas tocó. Si se aprieta dos veces «Correr ahora», o coinciden el botón y el latido, las dos corridas siguen. Se gastan dos tandas de Gemini y se crean dos pedidos.",
+    "arreglo": "Agregar .select(\"id\") al update. Si no vuelve ninguna fila, cortar y devolver 409 con el texto «ya está corriendo»."
+   },
+   {
+    "gravedad": "baja",
+    "archivo": "src/components/agentes/biblioteca-perfil.tsx",
+    "problema": "La pantalla decide «ganó la comparación» con las últimas 10 comparaciones del GET de evaluacion, y saca la lista de versiones de los últimos 50 snapshots de toda la biblioteca. Las dos cosas pueden no coincidir con lo que valida el servidor: el botón de activar puede no aparecer aunque se pueda activar, o al revés.",
+    "arreglo": "Agregar un endpoint por perfil que devuelva, para cada agente, sus versiones habilitadas (publicadas o con victoria), calculadas con la misma regla que asignaciones, y usarlo en la pantalla."
+   },
+   {
+    "gravedad": "baja",
+    "archivo": "src/app/(dashboard)/configuracion/page.tsx",
+    "problema": "El enlace «Comparar» va siempre a /agentes?pestana=comparar, que es la pestaña de Jurídico, sin importar qué perfil está activo.",
+    "arreglo": "Usar enlaceBotIa(perfilActivo, \"comparar\"), como ya hacen las redirecciones de biblioteca-agentes y comparacion-agentes."
+   }
+  ],
+  "migraciones": [
+   "0675_bots_por_rubro_y_entrenamiento_semanal.sql (not applied): adds `intentos integer not null default 0` to bot_entrenamiento_semanal, including an `add column if not exists` so it can run again without error"
+  ],
+  "pendientes": [
+   "Apply 0675, with the owner's OK.",
+   "Walk through Comparar and Entrenamiento in the Preview with Gemini. The Preview shares the database with production.",
+   "Optional: add profile or PIN to /api/agentes/ajuste and to POST /api/agentes/corpus (sembrar, exportar).",
+   "Watch for over-anonymization: brands or cities missing from the whitelist come out as [nombre].",
+   "Run npm run build when merging."
+  ]
+ },
+ "p5/captados": {
+  "commit": "505a603a8cce660707d99ae3e9865ad79de6ae72",
+  "veredicto": "corregir",
+  "hallazgos": [
+   {
+    "gravedad": "alta",
+    "archivo": "/home/user/p5/captados/src/lib/captacion/prueba.ts",
+    "problema": "El camino «aceptó la propuesta» (esAfirmacionOHorario, línea 307, con AFIRMA y HORARIO en las líneas 203 y 205) capta con respuestas que rechazan la llamada o la desvían al chat. Lo probé con la función real en los 4 rubros. Después de «¿Te queda mejor que te llamen a la mañana o a la tarde?» (o la propuesta de cada rubro) dan ok=true, tipo acepto_propuesta: «Por favor no», «Sí pero no ahora», «Mañana tengo turno con el médico», «Mañana viajo», «Ok gracias», «Perfecto, gracias por la info», «Dale, pasame precios por acá», «Bueno, mandame info por acá» y «Sí, me interesa el plan». Así se rompe la regla central del pedido: si no hay prueba válida, no se capta. El bot captaría y apagaría el chat con gente que dijo que no o que prefiere seguir por escrito.",
+    "arreglo": "En esAfirmacionOHorario: (a) rechazar si el texto termina en «no» (/\\bno$/) o contiene «mejor no», «por favor no», «no ahora», «si pero», «pero no»; (b) rechazar si pide seguir por escrito (/\\b(por aca|por aqui|por mensaje|por whatsapp|por escrito|mandame|pasame|enviame|escribime)\\b/); (c) rechazar cierres de cortesía sin aceptación (/^(ok|okey|perfecto|bueno|listo)? ?gracias\\b|\\bgracias por la info\\b/); (d) que HORARIO cuente solo si el mensaje es casi únicamente la franja (por ejemplo, ≤ 5 palabras y sin verbos de ocupación como tengo, viajo, trabajo, turno, estoy); (e) un «sí» con «me interesa» y algo más no es aceptación de la llamada. Sumar todas estas frases como casos que no cuentan en tests/unitarias/captacion-prueba.test.ts, en los 4 rubros."
+   },
+   {
+    "gravedad": "media",
+    "archivo": "/home/user/p5/captados/src/lib/captacion/prueba.ts",
+    "problema": "pideLlamada da «pidio» con dudas o con contacto que no es del negocio. «No sé si me conviene que me llamen» (con la cita «que me llamen») capta, porque NO_QUE_NO_NIEGA (línea 214) saca «no sé» de las negaciones. En Jurídico, «Quiero hablar con mi abogado primero» capta, porque PIDE_CONTACTO (línea 172) con QUIEN_CONTACTA juridico acepta cualquier «abogado», también el propio de la persona. «Pueden llamarme? o mejor no» también capta: la retractación queda en otra oración y esRechazo no conoce «mejor no».",
+    "arreglo": "Sacar «se» de NO_QUE_NO_NIEGA, o tratar «no sé si» y «no sé» como duda que invalida el pedido de su oración. En PIDE_CONTACTO, no contar posesivos de la persona («mi abogado», «mi asesor», «mi vendedor»): exigir «un/el/del estudio/de ustedes». Agregar «mejor no» y «o no» a NIEGA_CONTACTO o a las señales de esRechazo. Sumar estos casos a las pruebas por rubro."
+   },
+   {
+    "gravedad": "media",
+    "archivo": "/home/user/p5/captados/src/lib/ai-agent/agent.ts",
+    "problema": "finalizar_consulta (línea 958, pruebaDelCierre) y registrar_resultado_marketing «aprobado» usan buscarPruebaEnHistorial cuando falta la cita o no vale. Esa función prueba oración por oración en los últimos 8 mensajes, así que cualquier falso positivo de arriba (por ejemplo «Mañana viajo» después de una propuesta) cierra el caso como captado sin que el bot haya citado nada. Ejemplo comprobado: «Lo pienso. Dale» capta con la cita «Dale».",
+    "arreglo": "Después de corregir esAfirmacionOHorario, en buscarPruebaEnHistorial aceptar el tipo acepto_propuesta solo si la oración es el mensaje entero (o si el resto del mensaje no tiene RECHAZO_SUAVE). Si no, devolver no_pide_llamada. Agregar una prueba con «Lo pienso. Dale»."
+   },
+   {
+    "gravedad": "baja",
+    "archivo": "/home/user/p5/captados/src/components/marketing/circuitos-marketing.tsx",
+    "problema": "El texto visible del circuito de Marketing (línea 103) sigue diciendo «se pide el presupuesto (captado)». Contradice la regla nueva (presupuesto = «Interesado») y confunde al dueño. El comentario de src/app/panel/marketing/presupuestos/page.tsx (línea 29) dice lo mismo.",
+    "arreglo": "Cambiar a «se pide el presupuesto (queda como Interesado; captado es quien pide o acepta una llamada o reunión)» y actualizar el comentario de presupuestos/page.tsx."
+   },
+   {
+    "gravedad": "baja",
+    "archivo": "/home/user/p5/captados/src/app/contactos/captados/page.tsx",
+    "problema": "El estado «Interesado» de Marketing solo se ve en la pestaña Contactos → Captados → Interesados. No aparece en la ficha ni en el panel «Pide presupuesto», donde el dueño trabaja esos casos. El punto 4 del pedido pide que sea «separado y visible».",
+    "arreglo": "Mostrar una pastilla «Interesado» (con textoMotivoInteres) en la ficha de la persona y en las filas de /panel/marketing/presupuestos cuando interest_state='interesado' y no esté captada."
+   },
+   {
+    "gravedad": "baja",
+    "archivo": "/home/user/p5/captados/tests/unitarias",
+    "problema": "La primera corrida de la suite dio 1194/1195 (una falla). Las tres corridas siguientes dieron 1195/1195. Hay una prueba intermitente que la entrega no menciona: el informe dice 1195/1195.",
+    "arreglo": "Correr la suite varias veces y localizar la prueba intermitente (probablemente depende de la hora o de la fecha). Fijar el reloj o informarlo en docs/plan-0512/captados.md."
+   },
+   {
+    "gravedad": "info",
+    "archivo": "/home/user/p5/captados/supabase/migrations/0670_captado_con_prueba.sql",
+    "problema": "Revisada sin problemas bloqueantes. Es repetible (if not exists, create or replace, drop constraint if exists, paso 4b solo con basis null), no borra nada, deja RLS en captados_revisiones y quita los permisos de anon y authenticated en la tabla y en las 3 funciones. El nombre de la restricción capture_events_opportunity_id_key coincide con el unique de 0203. Deshacer respeta el índice appointments_llamada_abierta de 0653. captados_revisar y captados_deshacer comprueban el rubro dentro de la base. La ruta /api/captados/revision llama a requireSession y la página a requirePageSession. No encontré datos personales en las pruebas ni en la documentación. Typecheck de la app y de las pruebas sin errores. Sin probar en esta revisión (igual que en la entrega): PostgREST real, navegador y lector de pantalla.",
+    "arreglo": "Ninguno para integrar. Aplicar 0670 antes de publicar el código, con respaldo y el OK de los dueños, como indica la documentación."
+   }
+  ],
+  "migraciones": [
+   "supabase/migrations/0670_captado_con_prueba.sql"
+  ],
+  "pendientes": [
+   "Apply 0670 to the real database before publishing the code, after taking a backup; the owners' OK is required for production.",
+   "Open Contactos → Captados → «Revisar captados viejos» in the Preview for each of the 4 profiles to check the left-join query against PostgREST. The Preview shares the real database, so any decision taken there is real.",
+   "Check focus and notices with the keyboard and a screen reader on the review page.",
+   "Tell the owners before they compare weeks. The Captados count will drop, because the check is stricter and limpieza no longer captures. «Revisar captados viejos» will list more people, because it now includes those without an event. «Derivados» may drop as already-derived people are moved to Interesado.",
+   "During the first days, watch how many 'no se registró la captación' messages appear, and check «Posible captación» for people coming from limpieza."
+  ]
+ }
+}

@@ -14,8 +14,8 @@ function leerMigracion(): ItemConocimiento[] {
   return filas.map((f) => {
     const campos = f.match(/\$k\$[\s\S]*?\$k\$|array\[[\s\S]*?\]::text\[\]|'\{\}'::text\[\]|null|true|false|\d+(?=\)(,|\non))/g) ?? [];
     const [clave, capa, rubro, titulo, disp, contenido, , , activo, orden] = campos;
-    const disparadores = disp.startsWith("array[") ? [...disp.matchAll(/\$k\$([\s\S]*?)\$k\$/g)].map((m) => m[1]) : [];
-    return { clave: v(clave)!, capa: v(capa) as any, rubro: v(rubro) as any, titulo: v(titulo)!, disparadores, contenido: v(contenido)!, activo: activo === "true", orden: Number(orden) };
+    const disparadores = disp.startsWith("array[") ? [...disp.matchAll(/\$k\$([\s\S]*?)\$k\$/g)].map((m) => m[1]!) : [];
+    return { clave: v(clave!)!, capa: v(capa) as any, rubro: v(rubro) as any, titulo: v(titulo)!, disparadores, contenido: v(contenido)!, activo: activo === "true", orden: Number(orden) };
   });
 }
 const ITEMS: ItemConocimiento[] = leerMigracion();
@@ -40,12 +40,23 @@ test("siempre van la base general y la del rubro; nunca de otro rubro", () => {
   const s = sel("agencia_0km", "hola");
   assert.ok(s.claves.includes("general_venta") && s.claves.includes("general_seguridad") && s.claves.includes("autos_base"));
   const salud = sel("agencia_0km", "estoy embarazada y quiero saber si la prepaga me cubre la cirugía");
+  assert.ok(salud.items.length > 0, "hay fichas elegidas que mirar");
   for (const i of salud.items) assert.ok(i.rubro === null || i.rubro === "agencia_0km" || i.rubro === "comun", `${i.clave} es de ${i.rubro}`);
 });
 
 test("las fichas que resuelve una regla no se recuperan (origen y baja)", () => {
   const s = sel("juridico", "¿De dónde sacaron mi número? No me escriban más");
   assert.ok(!s.claves.includes("O002") && !s.claves.includes("O014"));
+  // Esas dos vienen sin disparadores, así que arriba no saldrían nunca. Acá se les ponen disparadores del mensaje:
+  // con la ficha prendida salen, y apagada (como la deja la migración) no.
+  const probar = (activo: boolean) =>
+    seleccionar({
+      items: ITEMS.map((i) => (i.clave === "O002" || i.clave === "O014" ? { ...i, activo, disparadores: ["mi numero", "no me escriban"] } : i)),
+      rubro: "juridico",
+      entrantes: ["¿De dónde sacaron mi número? No me escriban más"],
+    }).claves.filter((c) => c === "O002" || c === "O014").sort();
+  assert.deepEqual(probar(true), ["O002", "O014"], "con la ficha prendida tienen que salir");
+  assert.deepEqual(probar(false), []);
 });
 
 // Situaciones de la batería T01–T60 del Word: la pieza esperada tiene que llegar al bot.
@@ -90,11 +101,29 @@ test("el bloque respeta el tope, dice que no cambia las reglas y no pasa de 3 fi
   assert.match(s.texto, /no cambia las reglas del sistema/);
   assert.ok(s.items.filter((i) => i.capa === "objecion").length <= 3);
   assert.ok(s.items.filter((i) => i.capa === "tema").length <= 2);
+  // Un tope solo se prueba si hay de más para elegir: este mensaje dispara al menos tres temas y cuatro fichas.
+  const cargado = "me echaron en negro, tuve un accidente de trabajo y la ART no responde, choqué, quiero la sucesión de mi papá, me quiero divorciar, detuvieron a mi hermano y es caro";
+  const candidatas = (capa: string) =>
+    ITEMS.filter((i) => i.activo && i.capa === capa && (i.rubro === "juridico" || (capa === "objecion" && i.rubro === "comun")) && i.disparadores.some((d) => aparece(normalizar(cargado), d))).length;
+  assert.ok(candidatas("tema") > 2 && candidatas("objecion") > 3, `temas ${candidatas("tema")}, fichas ${candidatas("objecion")}`);
+  const lleno = sel("juridico", cargado);
+  assert.equal(lleno.items.filter((i) => i.capa === "tema").length, 2);
+  assert.equal(lleno.items.filter((i) => i.capa === "objecion").length, 3);
+  // Y el tope de caracteres: lo real no llega a MAX_CARACTERES, así que se prueba con fichas largas inventadas.
+  const larga = (clave: string, capa: "tema" | "objecion", orden: number): ItemConocimiento => ({ clave, capa, rubro: "juridico", titulo: clave, disparadores: ["prueba"], contenido: "x".repeat(MAX_CARACTERES * 0.6), activo: true, orden });
+  const justo = seleccionar({ items: [larga("T1", "tema", 1), larga("T2", "tema", 2), larga("F1", "objecion", 3)], rubro: "juridico", entrantes: ["prueba"] });
+  assert.deepEqual(justo.claves, ["T1"], "lo que no entra en el tope queda afuera");
 });
 
 test("el último mensaje pesa más que los anteriores", () => {
   const s = sel("agencia_0km", "¿Cuánto gasta de combustible?", "¿Me toman el usado?");
   assert.ok(s.claves.indexOf("O066") >= 0);
+  // Que esté no dice que pese más: los mismos dos mensajes, en un orden y en el otro, cambian cuál va primero.
+  const usadoPrimero = s.claves;
+  const nafta = sel("agencia_0km", "¿Me toman el usado?", "¿Cuánto gasta de combustible?").claves;
+  for (const claves of [usadoPrimero, nafta]) assert.ok(claves.includes("O066") && claves.includes("O081"), claves.join(", "));
+  assert.ok(usadoPrimero.indexOf("O066") < usadoPrimero.indexOf("O081"), "si lo último es el usado, su ficha va primero");
+  assert.ok(nafta.indexOf("O081") < nafta.indexOf("O066"), "si lo último es el combustible, su ficha va primero");
 });
 
 test("versión por conversación: sin asignación v1, sin comparar la vigente, con 50/50 estable y repartida", () => {

@@ -3,6 +3,8 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { avanzarExtraccion, cancelarExtraccion, crearExtraccion, ExtraccionError, leerExtraccion, leerLimites, listarExtracciones, usadosHoy } from "@/lib/marketing/extraer";
 import { requisitosEjecutarBase } from "@/lib/marketing/ejecutar-base";
 import { mensajeVisible } from "@/lib/error-publico";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -17,6 +19,8 @@ export const maxDuration = 60;
 export async function GET(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const rechazo = rechazoDeOtroPerfil(request, { perfil: "marketing" });
+  if (rechazo) return rechazo;
   const id = new URL(request.url).searchParams.get("id");
   if (id) {
     const e = await leerExtraccion(id);
@@ -30,9 +34,13 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const rechazo = rechazoDeOtroPerfil(request, { perfil: "marketing" });
+  if (rechazo) return rechazo;
   const body = (await request.json().catch(() => ({}))) as Record<string, any>;
   try {
     if (body?.accion === "cancelar") return NextResponse.json(await cancelarExtraccion(String(body?.id ?? "")));
+    const freno = respuestaDiferidoFrenado("encargar una extracción");
+    if (freno) return freno;
     const zonas = Array.isArray(body?.zonas) ? body.zonas.map((z: unknown) => String(z).slice(0, 120)) : [];
     const ext = await crearExtraccion({
       tipo: String(body?.tipo ?? ""),

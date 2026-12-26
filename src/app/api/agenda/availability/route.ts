@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { validarReglasDeAgenda } from "@/lib/rutas/comprobar";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 /**
  * Reemplaza los horarios de un área (días, horarios, duración). 13/11: se
@@ -12,11 +14,17 @@ import { validarReglasDeAgenda } from "@/lib/rutas/comprobar";
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  // Son los turnos que el bot ofrece a las personas.
+  const freno = respuestaDiferidoFrenado("cambiar los horarios de la agenda");
+  if (freno) return freno;
   const body = await request.json().catch(() => null);
   const area = body?.area;
+  // 10/12 (orden 18): los horarios de Penal siguen vivos y editables.
   if (area !== "civil" && area !== "penal") {
     return NextResponse.json({ error: "Área inválida" }, { status: 400 });
   }
+  const ajeno = rechazoDeOtroPerfil(request, { area }, body);
+  if (ajeno) return ajeno;
   const v = validarReglasDeAgenda(body?.rules ?? []);
   if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
 

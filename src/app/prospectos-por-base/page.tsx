@@ -83,7 +83,7 @@ function Cifra({ n, texto }: { n: number | null; texto: string }) {
   return (
     <span className="min-w-[4.5rem]">
       <span className="block text-base font-semibold tabular-nums text-slate-950">{n === null ? "—" : n.toLocaleString("es-AR")}</span>
-      <span className="block text-[11px] text-slate-500">{texto}</span>
+      <span className="block text-xs text-slate-500">{texto}</span>
     </span>
   );
 }
@@ -157,8 +157,8 @@ async function ProspectosContenido({ slug, q, datos }: { slug: SlugPerfil; q: st
             {iniciales(o.contacts?.full_name)}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium text-slate-900">{o.contacts?.full_name ?? "Sin nombre"}</p>
-            <p className="truncate text-xs text-slate-500">
+            <p title={o.contacts?.full_name ?? "Sin nombre"} className="truncate text-sm font-medium text-slate-900">{o.contacts?.full_name ?? "Sin nombre"}</p>
+            <p title={`${o.contacts?.phone ?? "Sin teléfono"} · ${estadoCorto(o).texto} · ${cuandoCorto(o.updated_at)}`} className="truncate text-xs text-slate-500">
               <span className="tabular-nums">{o.contacts?.phone ?? "Sin teléfono"}</span> · {estadoCorto(o).texto} · {cuandoCorto(o.updated_at)}
             </p>
           </div>
@@ -216,7 +216,7 @@ async function ProspectosContenido({ slug, q, datos }: { slug: SlugPerfil; q: st
                     <Icono nombre="bases" className="h-5 w-5" />
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold text-slate-950">{base.name || base.file_name || "Base sin nombre"}</span>
+                    <span title={base.name || base.file_name || "Base sin nombre"} className="block truncate text-sm font-semibold text-slate-950">{base.name || base.file_name || "Base sin nombre"}</span>
                     <span className="block text-xs text-slate-500">Cargada {cuandoCorto(base.created_at)}{base.source_label ? ` · ${base.source_label}` : ""}</span>
                   </span>
                 </span>

@@ -1,0 +1,322 @@
+{
+ "zona": "telefono",
+ "auditoria": {
+  "zona": "telefono",
+  "cobertura": "Vista de teléfono (iPhone 13, 390×664, modo oscuro), solo lectura, producción. Abierto: /telefono y las 12 rutas /telefono/[slug]/campana|clientes|estadisticas de los 4 rubros (todas redirigen a /perfiles); /perfiles; en los 4 rubros: /hoy, /conversaciones, un chat (/inbox/[id] en Jurídico, /panel/[slug]/chats/[id] en los otros), una ficha, lista de campañas, una campaña, /salud y /resultados; solo en Jurídico: /contactos, /agentes, /configuracion; comunes: /oficina, /cerebro, /laboratorio. Interacciones probadas: menú «Más» (abrir, ✕, Escape, tocar afuera), orbe de Jarvis (abrir, Escape), pestañas, desplazamiento completo. Modo claro en /perfiles y /hoy de Marketing: el panel sigue oscuro (es lo pedido). Sin errores de JS, consola, 4xx/5xx ni pedidos fallidos en unas 40 cargas; sin desborde horizontal de página en ninguna. NO cubierto: todo lo que escribe (enviar, derivar, guardar, lanzar); el desplegable «Más opciones» (el clic del script no lo abrió, quedó sin comprobar); teclado en pantalla y zonas seguras de un iPhone real; giro a horizontal; Android; /redes, /wasender, /asistente, /bandeja, agenda y seguimiento en teléfono; 1440 y 1024 no son de esta zona. /hoy tarda unos 14 s en quedar quieta en los 4 rubros (el servidor responde en 1–1,4 s) y no pude aislar el pedido que la demora: puede ser la máquina de prueba. Herramientas: Playwright con el ayudante nav.js, lectura de capturas y grep sobre el código; no cargué skills. Informe: /tmp/claude-0/-home-user/8c59649c-cc60-5c57-bbe5-216901928a02/scratchpad/aud-web/telefono/informe.md",
+  "hallazgos": [
+   {
+    "titulo": "En el celular el chat se lee por una ventana de 173 px",
+    "gravedad": "alto",
+    "ruta": "/inbox/[id] y /panel/[slug]/chats/[id]",
+    "rubro": "los 4",
+    "que_pasa": "Abrí un chat por rubro en teléfono. Esperaba ver la conversación ocupando la pantalla. El hilo de mensajes queda en una caja de unos 173 px de alto (entra un globo y medio) dentro de otra caja que también se desplaza (416 px visibles de 1.492). La cabecera pegajosa del chat es translúcida y el texto de los globos se lee por detrás de las etiquetas.",
+    "certeza": "reproducido",
+    "archivo": "src/components/inbox/conversation-thread.tsx:236 · src/app/vivo.css:428",
+    "arreglo": "En móvil, dar al hilo el alto de la pantalla menos cabecera y compositor, con un solo desplazamiento, y cabecera opaca."
+   },
+   {
+    "titulo": "Una pantalla entera de avisos antes del chat o la ficha",
+    "gravedad": "alto",
+    "ruta": "/inbox/[id], /panel/[slug]/chats/[id], /ficha/[id]",
+    "rubro": "los 4",
+    "que_pasa": "Al abrir un chat o una ficha en teléfono, los primeros ~500 px son: barra de marca, «Más opciones», aviso «Cambiá el código de ingreso», aviso «Un problema frena la operación», pestañas y «Volver». El nombre de la persona aparece al borde inferior, tapado por la barra de abajo; para leer o responder hay que desplazar siempre.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "En chat y ficha, plegar los avisos globales a una línea (o mostrarlos solo en Hoy y Salud) y sacar las pestañas de sección."
+   },
+   {
+    "titulo": "El último perfil usado se pisa con Jurídico por una precarga",
+    "gravedad": "alto",
+    "ruta": "/hoy, /conversaciones, /contactos, /resultados, /salud sin ?perfil=",
+    "rubro": "Coberturas (probado); aplica a Autos y Marketing",
+    "que_pasa": "Con Coberturas como último perfil abrí /hoy y /conversaciones sin ?perfil=. La pantalla mostró Coberturas, pero la precarga del enlace «Cambiar el código» (/configuracion#acceso) hizo que el servidor guardara perfil_activo=juridico. La siguiente pantalla sin ?perfil= abrió Jurídico. La orden dice que sin perfil vale el último usado, nunca Jurídico. No es exclusivo del celular.",
+    "certeza": "reproducido",
+    "archivo": "src/middleware.ts:66 · src/lib/perfil-ruta.ts:59",
+    "arreglo": "No escribir la cookie en pedidos de precarga o RSC (encabezados next-router-prefetch / rsc), o apuntar ese enlace a la configuración del perfil actual."
+   },
+   {
+    "titulo": "Hoy y Jarvis dicen cifras distintas de gente esperando",
+    "gravedad": "medio",
+    "ruta": "/hoy?perfil=juridico (orbe de Jarvis)",
+    "rubro": "Jurídico",
+    "que_pasa": "Hoy dice «2 personas te esperan para que les respondas». Abrí Jarvis desde esa misma pantalla y dice «14 personas esperan que le respondan» y la tarjeta «Esperan respuesta 14». Además el texto de Jarvis usa «le» en plural (va «les»).",
+    "certeza": "reproducido",
+    "archivo": "src/lib/jarvis/parte.ts:93",
+    "arreglo": "Usar la misma cuenta que Hoy o rotular la diferencia; corregir «les respondan»."
+   },
+   {
+    "titulo": "La flecha «‹» tapa el nombre de la pestaña activa",
+    "gravedad": "medio",
+    "ruta": "/inbox/[id] y /panel/[slug]/chats/[id]",
+    "rubro": "los 4",
+    "que_pasa": "Al abrir un chat, la barra de pestañas se corre sola y la flecha izquierda (x 16–48) queda encima del inicio de la pestaña activa (x 16–142): se lee «dos los chats» en lugar de «Todos los chats».",
+    "certeza": "reproducido",
+    "archivo": "src/components/perfiles/encabezado-panel.tsx:115",
+    "arreglo": "Dejar margen de desplazamiento del ancho de la flecha (scroll-padding) o poner las flechas fuera de la fila."
+   },
+   {
+    "titulo": "El orbe de Jarvis tapa texto y botones",
+    "gravedad": "medio",
+    "ruta": "/hoy, /salud, chat, ficha",
+    "rubro": "los 4",
+    "que_pasa": "El orbe es fijo, de 68×68, arriba de la barra de abajo. Tapa el final de las dos frases del saludo de Hoy, parte del pie «Los números de la semana…», etiquetas de la cabecera del chat y el borde del botón dorado de Salud. Esperaba que el contenido lo esquivara.",
+    "certeza": "reproducido",
+    "archivo": "src/components/jarvis/jarvis-vivo.css:45",
+    "arreglo": "En móvil, achicarlo y sumarlo a la barra de abajo, o reservar margen derecho en los bloques de texto."
+   },
+   {
+    "titulo": "Dentro de Jarvis, las sugerencias se enciman con las tarjetas",
+    "gravedad": "medio",
+    "ruta": "/hoy (panel de Jarvis abierto)",
+    "rubro": "Jurídico (visto); el componente es común",
+    "que_pasa": "Con Jarvis abierto, la fila de sugerencias («¿Qué tengo que decidir hoy?», «Resumime el día») queda fija abajo con fondo transparente en su parte superior y se pisa con los títulos «Captados» y «Esperan respuesta» de las tarjetas.",
+    "certeza": "visto una vez",
+    "archivo": "src/components/jarvis/jarvis-vivo.css:160",
+    "arreglo": "Fondo opaco en todo el pie fijo y margen inferior en la lista de tarjetas."
+   },
+   {
+    "titulo": "Oficina: carteles del mapa encimados y fila de salas cortada",
+    "gravedad": "medio",
+    "ruta": "/oficina",
+    "rubro": "común",
+    "que_pasa": "En vista aérea, los carteles «Landings y SEO», «Marketing y análisis» y «Cerebro (dirección)» quedan tapados por otros. La fila de salas mide 776 px en 356 y se corta a la derecha sin señal de que se desliza.",
+    "certeza": "reproducido",
+    "archivo": "src/components/cerebro/oficina-visual.tsx",
+    "arreglo": "En móvil, mostrar solo el cartel de la sala elegida o separar los carteles; agregar degradado o flecha a la fila."
+   },
+   {
+    "titulo": "Botones y enlaces de menos de 44 px",
+    "gravedad": "medio",
+    "ruta": "todas; peor en detalle de campaña, Activos, Resultados y Laboratorio",
+    "rubro": "los 4",
+    "que_pasa": "Medí los objetivos táctiles. «Ver qué hacer» del aviso rojo: 106×27 en todas las pantallas. Detalle de campaña: días «Lun…Sáb» 39×33, «Ver ritmo y configuración completa» 17 de alto, 100 enlaces de la tabla de 49×29. Lista de campañas: nombre-enlace de 21 de alto. Activos: «Posible captación a revisar», «Agendaron», «Te escribieron» de 16 de alto. Resultados: enlaces de 16–17. Chat y ficha: casillas de 13–16. Laboratorio: botones de 16 de alto.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Alto mínimo de 44 px (o relleno táctil) para enlaces y casillas en móvil."
+   },
+   {
+    "titulo": "Detalle de campaña de 10.000 a 15.000 px de alto",
+    "gravedad": "medio",
+    "ruta": "/campanas/[id] y /panel/[slug]/campanas/[id]",
+    "rubro": "los 4",
+    "que_pasa": "Abrí una campaña por rubro. La página mide entre 10.050 y 15.321 px en el teléfono porque lista 100 destinatarios en una tabla que además se desliza de costado (516–590 px en 356). Llegar a lo que está debajo de la tabla exige desplazar unas 20 pantallas.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "En móvil, mostrar 10 destinatarios con «ver más» o plegar la tabla."
+   },
+   {
+    "titulo": "Laboratorio: los campos hacen zoom en iPhone",
+    "gravedad": "bajo",
+    "ruta": "/laboratorio",
+    "rubro": "común",
+    "que_pasa": "Los 9 campos (desplegables, cajas de texto y entradas) tienen letra de 14–14,4 px. En iPhone, por debajo de 16 px la pantalla hace zoom al tocarlos. El efecto del zoom en sí no se probó en un equipo real.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Letra de 16 px en campos en móvil."
+   },
+   {
+    "titulo": "Barra de abajo con nombres a 10,5 px y pegados",
+    "gravedad": "bajo",
+    "ruta": "todas las del panel",
+    "rubro": "los 4",
+    "que_pasa": "Los seis nombres de la barra inferior miden 10,5 px; «Campañas» y «Resultados» se tocan entre sí. En lista de campañas el «%» de los anillos mide 7,2 px.",
+    "certeza": "reproducido",
+    "archivo": "src/app/panel-premium.css:365",
+    "arreglo": "Cinco ítems o nombres más cortos a 11–12 px; subir el sufijo de los anillos."
+   },
+   {
+    "titulo": "/telefono lleva siempre a /perfiles y la app instalada arranca ahí",
+    "gravedad": "bajo",
+    "ruta": "/telefono y /telefono/[slug]/campana|clientes|estadisticas",
+    "rubro": "los 4",
+    "que_pasa": "Las 13 rutas redirigen a /perfiles (decisión del 24/10). Quedan 4 páginas y sus componentes sin uso en el código, y el manifiesto de la app instalada usa /telefono como inicio, así que cada apertura hace una redirección de más.",
+    "certeza": "reproducido",
+    "archivo": "next.config.mjs:59 · public/manifest.webmanifest:7 · src/app/telefono/",
+    "arreglo": "Cambiar start_url e id a /perfiles y archivar las páginas de /telefono."
+   },
+   {
+    "titulo": "«43 agentes en línea» junto a «0 trabajando» y «Claude: sin conectar»",
+    "gravedad": "bajo",
+    "ruta": "/oficina",
+    "rubro": "común",
+    "que_pasa": "La cabecera dice «43 agentes en línea» con punto verde; debajo dice «Equipo de agentes: 0 trabajando» y «Claude: sin conectar». El número sale de la cantidad de agentes definidos, no de una conexión real.",
+    "certeza": "visto una vez",
+    "archivo": "src/components/cerebro/oficina-visual.tsx:369",
+    "arreglo": "Decir «43 agentes» sin «en línea» ni punto verde."
+   },
+   {
+    "titulo": "Cerebro muestra la tecla «Enter» en el celular",
+    "gravedad": "bajo",
+    "ruta": "/cerebro",
+    "rubro": "común",
+    "que_pasa": "Bajo la caja de preguntas dice «Enter para seguir». En el teléfono no hay esa tecla; se envía con el botón.",
+    "certeza": "visto una vez",
+    "archivo": "src/components/cerebro/barra-mando.tsx:255",
+    "arreglo": "Ocultar la pista de teclado en pantallas táctiles."
+   },
+   {
+    "titulo": "El fondo se sigue moviendo con el menú «Más» abierto",
+    "gravedad": "bajo",
+    "ruta": "/hoy (menú Más)",
+    "rubro": "Jurídico (probado)",
+    "que_pasa": "Con el menú «Más» abierto, el body queda con desplazamiento libre: al arrastrar se mueve la página de atrás. El menú cierra bien con ✕, Escape y tocando afuera, y sus filas miden 44 px.",
+    "certeza": "visto una vez",
+    "archivo": "",
+    "arreglo": "Bloquear el desplazamiento del fondo mientras la hoja está abierta."
+   },
+   {
+    "titulo": "Tarjeta de métricas 3 px fuera de pantalla",
+    "gravedad": "bajo",
+    "ruta": "/panel/marketing/campanas/[id]",
+    "rubro": "Marketing",
+    "que_pasa": "En el detalle de una campaña de Marketing, una tarjeta de métricas llega a x=393 en una pantalla de 390. No genera desplazamiento de página.",
+    "certeza": "visto una vez",
+    "archivo": "src/app/chats-campanas.css:324",
+    "arreglo": "min-width: 0 en el ítem de la grilla."
+   }
+  ],
+  "propuesta": ""
+ },
+ "verificacion": {
+  "zona": "telefono",
+  "veredictos": [
+   {
+    "titulo": "En el celular el chat se lee por una ventana de 173 px",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "archivo": "/home/user/crm-main/src/components/inbox/conversation-thread.tsx:217-236 · /home/user/crm-main/src/app/vivo.css:428-433 · /home/user/crm-main/src/app/panel/coberturas_medicas/chats/layout.tsx:14",
+    "motivo": "No pude refutarlo. El contenedor `.cc` es `flex-col overflow-y-auto` (línea 217) y adentro la columna del chat tiene `min-h-[70vh]` (línea 218): en 664 px son 465 px a repartir entre cabecera, hilo (`flex-1 overflow-y-auto`, línea 236) y compositor, así que al hilo le quedan unos 170 px con su propio desplazamiento, anidado en el de `.cc` (que además arrastra la ficha lateral, línea 362). El marco mide `h-[calc(100vh-17rem)] min-h-[26rem]` = 416 px en los tres paneles; en Jurídico es `h-[calc(100vh-4rem)]` (inbox/layout.tsx:10), o sea que el «416» no vale para Jurídico, pero la ventana chica sí. Cabecera translúcida: `.cc-cabecera-chat` es sticky con fondo `rgb(21 23 30 / 0.72)` (vivo.css:428-433) y ninguna regla posterior la vuelve opaca; la captura telefono-chat-cob-compositor.png muestra el texto de un globo legible detrás de las etiquetas."
+   },
+   {
+    "titulo": "Una pantalla entera de avisos antes del chat o la ficha",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "/home/user/crm-main/src/components/perfiles/marco-perfil.tsx:56-70 · /home/user/crm-main/src/app/diseno.css:537-539 · /home/user/crm-main/src/components/acceso/aviso-codigo-anterior.tsx:19",
+    "motivo": "Se ve en la captura del chat de Jurídico: marca, «Más opciones», aviso del código, aviso rojo, pestañas y «Volver» ocupan unos 500 px y el nombre queda al borde, bajo la barra y el orbe. El orden sale de marco-perfil.tsx (CartelCrisis, AvisoCodigoAnterior, BarraSalud, PestanasSeccion, contenido) y diseno.css:538 sube «Más opciones» arriba en las pantallas con `.marco-inbox`. Bajo a medio porque depende del estado: el aviso del código solo sale si la sesión entró con el código de 6 números (aviso-codigo-anterior.tsx:18) y el rojo solo si hay un problema de salud (barra-salud.tsx:38); en la captura de Coberturas sin avisos el chat arranca mucho más arriba. Dato a favor del auditor: el comentario del 22/11 dice que el aviso del código quedó en «una sola línea» y en la captura sigue ocupando dos renglones, así que ese arreglo no se cumple en 390 px. El daño fuerte es la suma con el hallazgo de la ventana de 173 px."
+   },
+   {
+    "titulo": "El último perfil usado se pisa con Jurídico por una precarga",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "/home/user/crm-main/src/middleware.ts:52-69 · /home/user/crm-main/src/lib/perfil-ruta.ts:56-61 · /home/user/crm-main/src/components/acceso/aviso-codigo-anterior.tsx:28",
+    "motivo": "El mecanismo está en el código. El enlace es `<Link href=\"/configuracion#acceso\">` sin `prefetch={false}` (el de BarraSalud sí lo tiene, barra-salud.tsx:53). Desde una página sin `?perfil=` el referente no dice perfil (`perfilDeReferente` da null), no hay redirección, y como `/configuracion` es ruta raíz, `perfilDeRuta` devuelve «juridico» (perfil-ruta.ts:59) y el middleware escribe la cookie en cualquier GET de página, precarga incluida (middleware.ts:66-68). `perfilActivo` lee esa cookie (perfil-activo.ts:16). Bajo a medio: hacen falta dos condiciones a la vez (sesión con código viejo, que es la única que muestra el enlace, y una dirección sin `?perfil=`), y no se mezclan datos: se abre otro perfil con su marca a la vista. Ojo que es más ancho de lo que dice el auditor: pasa igual desde cualquier página cuyo referente no dice perfil (una ficha por id, por ejemplo) y con cualquier enlace precargado a una ruta raíz. El arreglo de apuntar el enlace no alcanza; hay que no escribir la cookie en precargas."
+   },
+   {
+    "titulo": "Hoy y Jarvis dicen cifras distintas de gente esperando",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "/home/user/crm-main/src/lib/jarvis/servidor.ts:111 · /home/user/crm-main/src/lib/hoy/colas.ts:76-117 · /home/user/crm-main/src/lib/jarvis/parte.ts:93",
+    "motivo": "Son dos cuentas distintas. Jarvis usa la métrica cruda `metricas.atencion.requiere_humano` (servidor.ts:111). Hoy arma la cola con filtros propios: máximo 150 candidatos, diez minutos de gracia al bot, sin detenciones ni perdidos, sin los descartes por frase (colas.ts:76-117). Las capturas muestran 2 en Hoy y 14 en Jarvis el mismo día. indicadores.ts:64 dice que «Esperan a una persona» tiene «definición única», y Hoy no la usa. El error de concordancia también está: parte.ts:93 escribe «personas esperan que le respondan»."
+   },
+   {
+    "titulo": "La flecha «‹» tapa el nombre de la pestaña activa",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "/home/user/crm-main/src/components/perfiles/encabezado-panel.tsx:74-77 · /home/user/crm-main/src/app/diseno.css:474",
+    "motivo": "La causa está en la línea 76, no en la 115: al cargar se hace `scrollLeft = actual.offsetLeft - 16`, que deja la pestaña activa pegada al borde izquierdo; como `scrollLeft > 4`, se marca `data-mas-izquierda` (línea 86), aparece la flecha en `left: 0` (diseno.css:494-496) y además la máscara desvanece los primeros 44 px (diseno.css:474). No hay `scroll-padding` ni margen que lo compense. Pasa en toda sección donde la pestaña activa no es la primera. Las dos capturas de chat muestran «dos los chats»."
+   },
+   {
+    "titulo": "El orbe de Jarvis tapa texto y botones",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "/home/user/crm-main/src/components/jarvis/jarvis-vivo.css:45-50 · /home/user/crm-main/src/app/panel-premium.css:368-369",
+    "motivo": "El orbe es `position: fixed`, 4,25 rem, `right: .6rem`, `bottom: calc(5rem + safe-area)`, y ninguna regla posterior lo mueve por debajo de 1024 px (la línea 62 es de escritorio). La captura de Hoy lo muestra sobre el final de las dos frases del saludo. Bajo a bajo: es un botón flotante sobre contenido que se desplaza, el texto se destapa con un toque de desplazamiento, y el final de Hoy ya reserva lugar (`.hy-pagina { padding-bottom: 4.5rem }`, panel-premium.css:369). Lo que sí habría que comprobar y el auditor no midió: si en el chat queda fijo sobre «Enviar» o el clip de adjuntar cuando el compositor llega al fondo."
+   },
+   {
+    "titulo": "Dentro de Jarvis, las sugerencias se enciman con las tarjetas",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "/home/user/crm-main/src/components/jarvis/jarvis-vivo.css:156-160",
+    "motivo": "El pie es `position: sticky; bottom: 0` con fondo `linear-gradient(transparente → 0.96 al 28 %)` (línea 160) y la fila de sugerencias cae justo en ese tramo transparente; la captura telefono-hoy-orbe-abierto.png muestra «Captados» y «Esperan respuesta» debajo de los dos botones. Bajo a bajo: el pie es sticky y va último en el flujo (`order: 3`), así que al llegar al final no tapa nada; el encime es solo mientras se desplaza. Con fondo opaco alcanza; el «margen inferior en la lista» que propone el auditor no hace falta."
+   },
+   {
+    "titulo": "Oficina: carteles del mapa encimados y fila de salas cortada",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "/home/user/crm-main/src/components/cerebro/oficina-visual.tsx",
+    "motivo": "La captura telefono-oficina-mapa.png lo muestra: «Landings y SEO», «Marketing y análisis» y «Cerebro (dirección)» quedan parcialmente tapados por carteles vecinos, y la fila de salas se corta a la derecha (asoma medio punto, sin degradado ni flecha). No busqué la línea exacta de la posición de los carteles; el auditor tampoco la da. Bajo a bajo: es estético en una pantalla accesoria, no se pierde ninguna acción y la mayoría de los carteles se lee."
+   },
+   {
+    "titulo": "Botones y enlaces de menos de 44 px",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "/home/user/crm-main/src/app/accesible.css:62-78 · /home/user/crm-main/src/components/salud/barra-salud.tsx:53 · /home/user/crm-main/src/components/campanas/campaign-detail-view.tsx:172 · /home/user/crm-main/src/components/inbox/conversation-thread.tsx:322-323",
+    "motivo": "Busqué la regla que lo desmintiera y existe, pero no cubre estos casos. accesible.css:62-78 da 44 px en `pointer: coarse` (la emulación de iPhone 13 la activa, nav.js:11), pero excluye todo lo que tenga clases con `bg-`, `border` o `h-`, y `min-height` no rige en enlaces en línea salvo que el padre sea li, td o div. Por eso «Ver qué hacer» (`bg-white/70 px-3 py-1 text-xs`) queda en 27 px y «Ver ritmo y configuración completa» (enlace en línea dentro de un `<p>`) en 17. Además la regla solo vale dentro de `main#contenido`; Laboratorio usa `main#laboratorio`. Dos correcciones: (1) «en todas las pantallas» no es cierto: en la captura de Hoy «Ver qué hacer» es un botón dorado de unos 143 × 43 px; (2) la casilla del chat mide 16 px pero vive en un `label.tactil` de 44 px de alto (globals.css:309), así que su zona táctil cumple. El resto de las medidas no las pude contrastar una por una con el código."
+   },
+   {
+    "titulo": "Detalle de campaña de 10.000 a 15.000 px de alto",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "/home/user/crm-main/src/components/campanas/campaign-detail-view.tsx:32,236,255,270,335",
+    "motivo": "`PAGE_SIZE = 100` (línea 32) y la tabla va en un `overflow-x-auto` (línea 270), sin plegado para celular. Bajo a bajo porque la tabla es lo último de la página: el resumen, «Por qué fallaron» (línea 215) y la configuración (línea 236) van arriba, y debajo de la tabla solo queda el paginador (línea 335). El desplazamiento de costado queda contenido en la tabla, no en la página."
+   },
+   {
+    "titulo": "Laboratorio: los campos hacen zoom en iPhone",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "/home/user/crm-main/src/components/laboratorio/laboratorio.css:61-64 · /home/user/crm-main/src/app/controles.css:84-89 · /home/user/crm-main/src/app/laboratorio/page.tsx:25",
+    "motivo": "Acá estaba la trampa de la regla que pisa a otra y la revisé: controles.css:85-88 fuerza 16 px en campos por debajo de 640 px «para que iOS no haga zoom», pero solo dentro de `[data-tema]`. La página de Laboratorio no usa MarcoPerfil ni lleva `data-tema` (page.tsx:25), así que queda `.lab-campo, .lab-area, .lab-select { font-size: 0.9rem }` = 14,4 px. El zoom en sí no se probó en un equipo real; la condición que lo dispara está. Los botones `.lab-boton` sí tienen `min-height: 44px` (laboratorio.css:51); los «de 16 de alto» tienen que ser otros (el «Ver más» o «Volver a Perfiles»)."
+   },
+   {
+    "titulo": "Barra de abajo con nombres a 10,5 px y pegados",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "/home/user/crm-main/src/app/panel-premium.css:362-366 · /home/user/crm-main/src/app/accesible.css:40-45",
+    "motivo": "`.pp .barra-inferior-nombre { font-size: 10.5px }` por debajo de 1024 px, y panel-premium.css se carga después de vidrio, accesible y diseno (layout.tsx:11-15): ninguna regla posterior lo sube. Es deliberado (el comentario dice «nombres chicos que entran sin cortarse»), pero contradice el piso propio de 12 px de accesible.css:40-45, que solo alcanza a clases de Tailwind. En las capturas «Campañas» y «Resultados» quedan casi tocándose. El «%» de 7,2 px no lo verifiqué en el código."
+   },
+   {
+    "titulo": "/telefono lleva siempre a /perfiles y la app instalada arranca ahí",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "/home/user/crm-main/next.config.mjs:57-62 · /home/user/crm-main/public/manifest.webmanifest:6-7 · /home/user/crm-main/src/app/telefono/",
+    "motivo": "Las dos redirecciones están en next.config.mjs:59-60 y el manifiesto tiene `id` y `start_url` en `/telefono`. Quedan las páginas y layouts de `src/app/telefono/`, inalcanzables. Dos correcciones al arreglo: (1) no cambiar el `id` del manifiesto: es la identidad de la app instalada y cambiarlo la convierte en otra app para quien ya la tiene; alcanza con `start_url`; (2) «componentes sin uso» no es del todo cierto: `components/telefono` también se importa desde push-settings-section.tsx y perfil-selector.tsx, hay que revisarlo antes de archivar."
+   },
+   {
+    "titulo": "«43 agentes en línea» junto a «0 trabajando» y «Claude: sin conectar»",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "/home/user/crm-main/src/components/cerebro/oficina-visual.tsx:267,369 · /home/user/crm-main/src/components/cerebro/oficina.tsx:259",
+    "motivo": "La línea 369 imprime `{todos.length} agentes en línea` y `todos` es la lista de todos los puestos de las salas (línea 267), sin mirar ninguna conexión. «Claude: sin conectar» sale de oficina.tsx:259. La captura muestra el punto verde con «43 agentes en línea»."
+   },
+   {
+    "titulo": "Cerebro muestra la tecla «Enter» en el celular",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "archivo": "/home/user/crm-main/src/components/cerebro/barra-mando.tsx:229-255 · /home/user/crm-main/src/app/cerebro/centro.css:84",
+    "motivo": "El texto existe (línea 255) y ninguna regla lo oculta en pantallas táctiles (centro.css:84; no hay media `pointer: coarse` para `.cz-mando__tecla`). Pero la premisa «en el teléfono no hay esa tecla» no se sostiene: el campo es un `textarea` con `onKeyDown` que envía con Enter sin Mayús (línea 240), y el teclado en pantalla tiene tecla de retorno que dispara ese mismo camino. Nadie probó en un teléfono real si envía o hace salto de línea. Como mucho es un detalle de redacción."
+   },
+   {
+    "titulo": "El fondo se sigue moviendo con el menú «Más» abierto",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "/home/user/crm-main/src/components/ui/use-dialogo.ts · /home/user/crm-main/src/components/menu-mas.tsx:42-43",
+    "motivo": "`useDialogo` deja inerte el resto de la página (foco y lector) pero no toca el `overflow` del body ni pone `overscroll-behavior`; el único lugar del código que bloquea el desplazamiento del fondo es campaign-live-modal.tsx:202-205. El velo `.mas-velo` lleva `data-no-inerte`, así que arrastrar sobre él mueve la página de atrás. Se vio una sola vez por script, pero la ausencia del bloqueo está en el código."
+   },
+   {
+    "titulo": "Tarjeta de métricas 3 px fuera de pantalla",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "archivo": "/home/user/crm-main/src/app/chats-campanas.css:315-330",
+    "motivo": "El código no lo explica y el arreglo propuesto no aplica: `.cc-metricas` ya usa `grid-template-columns: repeat(2, minmax(0, 1fr))` (línea 317), así que el ítem no puede ensanchar la columna y `min-width: 0` no cambiaría nada. Tres píxeles vistos una vez y sin desplazamiento de página apuntan a una medición durante la animación de entrada (transform) o al borde con sombra. Hay que volver a medir con la página quieta antes de tocar nada."
+   }
+  ],
+  "faltantes": [
+   "El desplegable «Más opciones» (el auditor reconoce que no lo pudo abrir): contenido, tamaño de filas y cierre en teléfono.",
+   "Compositor del chat al final del desplazamiento: en telefono-chat-cob-compositor.png el campo de texto queda parcialmente bajo la barra inferior y el orbe está pegado a «Enviar». Falta medir si en el tope del desplazamiento se puede escribir y tocar «Enviar» y el clip sin que los tapen.",
+   "Teclado en pantalla y barra dinámica de Safari: los altos usan `100vh` y `70vh` (inbox/layout.tsx:10, panel/*/chats/layout.tsx:14, conversation-thread.tsx:218), no `dvh`. Falta ver qué queda visible del chat y del pie de Jarvis con el teclado abierto.",
+   "Lista de chats propiamente dicha (/inbox y /panel/[slug]/chats): el layout pone lista y conversación lado a lado; no se comprobó cómo se alterna en 390 px ni el enlace «Volver a la lista».",
+   "Secciones que solo se abrieron en Jurídico o no se abrieron: /contactos, /agentes y /configuracion de los otros tres rubros; /bases, /seguimiento, /agenda, /estadisticas, /casos-cerrados y /prospectos en los cuatro; /redes, /wasender, /asistente, /bandeja, /contenido, /derivar y /login.",
+   "Diálogos y formularios en teléfono: modal de campaña en vivo (campaign-live-modal.tsx), confirmaciones con código (accion-con-pin), armado de campaña (campaign-setup.tsx, de donde salen los días de 39 × 33), acciones de la ficha (ficha-actions.tsx, casilla de la línea 342).",
+   "Otros estados de la cabecera: sesión con el código nuevo (sin aviso), sin problemas de salud, y con el cartel de crisis (CartelCrisis en marco-perfil.tsx:57), que suma otra franja arriba del chat.",
+   "Nivel simple contra avanzado (`solo-simple` / `solo-avanzado`): no consta en cuál se auditó; el avanzado muestra más contenido en la barra de salud y en campañas.",
+   "Alcance real del problema de la cookie de perfil: repetir desde una ficha o un chat por id de Coberturas, Autos y Marketing (páginas cuyo referente no dice perfil) y con otros enlaces precargados a rutas raíz, no solo desde /hoy.",
+   "Si la diferencia entre Hoy y Jarvis (2 contra 14) se repite en Coberturas, Autos y Marketing, y cuál de las dos cifras coincide con la lista de Chats.",
+   "La demora de unos 14 s de /hoy quedó sin aislar: falta una traza para saber si es un pedido, el sondeo en vivo o las animaciones, y si pasa en un teléfono real.",
+   "Oficina en modo «Recorrer» (controles táctiles del 3D), el modo liviano de respaldo y el resto de Cerebro (respuestas, enseñar) en 390 px.",
+   "App instalada: arranque desde el ícono con el manifiesto actual, comportamiento sin conexión con el `start_url` redirigido (sw.js) y zonas seguras en modo standalone.",
+   "Contraste del texto atenuado en oscuro (pestañas inactivas, horas de los globos, rótulos de 10,5 a 13 px): no se midió.",
+   "Modo claro solo se miró en /perfiles y /hoy de Marketing; letra agrandada del sistema, giro a horizontal, Android y movimiento reducido quedaron afuera.",
+   "Las medidas sueltas del hallazgo de botones chicos que no pude contrastar con el código: enlaces de Activos y Resultados de 16–17 px, casillas de la ficha, el «%» de 7,2 px de los anillos y los botones «de 16 de alto» del Laboratorio (no son `.lab-boton`, que tiene 44 px)."
+  ]
+ }
+}

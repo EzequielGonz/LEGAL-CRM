@@ -39,7 +39,7 @@ export const VISTAS_CARTERA: Record<VistaCartera, { titulo: string; bajada: stri
     titulo: "Activos",
     bajada: "Las conversaciones que sirven, de la más cerca de cerrar a la más lejos. Lo urgente está en Hoy; los descartados, en su pestaña.",
     grupos: [
-      { clave: "captados", titulo: "Para cerrar", detalle: "Captados: aceptaron el siguiente paso. Pasalos al profesional.", tono: "caliente", accion: "derivar", fuente: op("captado_sin_derivar") },
+      { clave: "captados", titulo: "Para cerrar", detalle: "Captados: pidieron o aceptaron la llamada. Pasalos al profesional.", tono: "caliente", accion: "derivar", fuente: op("captado_sin_derivar") },
       { clave: "posibles", titulo: "Posible captación a revisar", detalle: "El bot no está seguro de que hayan concretado la llamada: decidilo vos.", tono: "caliente", accion: "ficha", fuente: op("posible_captacion") },
       { clave: "escribieron", titulo: "Te escribieron", detalle: "La última palabra es de ellos y nadie les contestó.", tono: "alerta", accion: "chat", fuente: op("te_escribio") },
       { clave: "piden", titulo: "Oportunidades reales", detalle: "Esperan a una persona y tienen interés, ordenados del más cerca de cerrar al más lejos.", tono: "alerta", accion: "chat", fuente: op("piden_persona") },
@@ -56,7 +56,7 @@ export const VISTAS_CARTERA: Record<VistaCartera, { titulo: string; bajada: stri
       { clave: "citas", titulo: "Citas próximas", detalle: "Todas las citas que vienen, incluidas las de Fase 2.", tono: "caliente", accion: "ficha", fuente: citas("proximas") },
       { clave: "reagendadas", titulo: "Citas reagendadas", detalle: "Se reprogramaron una vez: confirmá que se den.", tono: "alerta", accion: "ficha", fuente: citas("reagendadas") },
       { clave: "fase2", titulo: "Fase 2", detalle: "Revisión agendada con la IA.", tono: "info", accion: "ficha", fuente: citas("fase2") },
-      { clave: "seguimiento", titulo: "En seguimiento", detalle: "No escriben hace más de 3 días. El sistema les manda un mensaje más y, si en 24 horas no contestan, pasan a Caídos. No hay que hacer nada.", tono: "info", accion: "chat", fuente: op("dejaron_de_responder") },
+      { clave: "seguimiento", titulo: "Se les insiste (sin respuesta hace +3 días)", detalle: "No escriben hace más de 3 días. El sistema les manda un mensaje más y, si en 24 horas no contestan, pasan a Caídos. No hay que hacer nada.", tono: "info", accion: "chat", fuente: op("dejaron_de_responder") },
       { clave: "repesca", titulo: "En repesca", detalle: "Terminaron el seguimiento sin avanzar: para volver a intentar a mano.", tono: "info", accion: "ficha", fuente: op("repesca") },
     ],
   },
@@ -80,9 +80,17 @@ export function vistaCartera(v: unknown): VistaCartera {
 }
 
 /** Grupo elegido: el pedido si existe; si no, el primero con algo; si no, el primero. */
+/**
+ * Grupo que pide la dirección (?grupo=), si existe en la vista (11/12, velocidad). Pura.
+ * Con un grupo pedido válido la lista no depende de los conteos: se lee en paralelo con ellos.
+ */
+export function grupoPedido(vista: VistaCartera, pedido: unknown): GrupoCartera | null {
+  return VISTAS_CARTERA[vista].grupos.find((g) => g.clave === pedido) ?? null;
+}
+
 export function grupoElegido(vista: VistaCartera, pedido: unknown, conteos: Record<string, number | null>): GrupoCartera {
   const grupos = VISTAS_CARTERA[vista].grupos;
-  const porPedido = grupos.find((g) => g.clave === pedido);
+  const porPedido = grupoPedido(vista, pedido);
   if (porPedido) return porPedido;
   return grupos.find((g) => (conteos[g.clave] ?? 0) > 0) ?? grupos[0];
 }

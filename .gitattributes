@@ -1,0 +1,3 @@
+cerebro/bitacora.md merge=union
+# Dos sesiones anotan a la vez al final de estos archivos: se conservan los mensajes de las dos.
+cerebro/conversaciones/*.md merge=union

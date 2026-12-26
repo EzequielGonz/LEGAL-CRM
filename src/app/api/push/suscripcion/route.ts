@@ -1,18 +1,21 @@
 import { NextResponse } from "next/server";
-import { registerDevice } from "@/lib/push";
+import { registerDevice, rubroElegido } from "@/lib/push";
 import { vapidConfig } from "@/lib/webpush";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Registra este dispositivo para recibir avisos (después de que la persona
- * aceptó el permiso en el navegador). Body: { subscription, label }.
+ * aceptó el permiso en el navegador). Body: { subscription, label, perfil }.
  */
 export async function POST(request: Request) {
   const sesion = await requireSession(request);
   if (!sesion.ok) return sesion.response;
+  const freno = respuestaDiferidoFrenado("activar los avisos en este equipo");
+  if (freno) return freno;
   if (!vapidConfig().config) {
     return NextResponse.json({ error: "Los avisos web todavía no están configurados en el servidor." }, { status: 409 });
   }
@@ -32,6 +35,8 @@ export async function POST(request: Request) {
       auth,
       label,
       userAgent: request.headers.get("user-agent")?.slice(0, 300) ?? null,
+      // 25/12: el negocio elegido en la pantalla (null = los cuatro), no el de la pantalla desde donde se activó.
+      rubroId: rubroElegido(body?.perfil),
     });
     return NextResponse.json({ ok: true, id });
   } catch (err: any) {

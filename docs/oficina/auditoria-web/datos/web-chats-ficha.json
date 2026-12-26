@@ -1,0 +1,355 @@
+{
+ "zona": "chats-ficha",
+ "auditoria": {
+  "zona": "chats-ficha (Conversaciones y ficha, 4 rubros)",
+  "cobertura": "Producción, navegador real, solo lectura (registro de pedidos cortados vacío en todas las corridas). 1440×900 y 1024×900, modo oscuro y claro.\n\nABIERTO en los 4 rubros (Jurídico, Coberturas, 0 km, Marketing): /conversaciones, /contactos, /bandeja, /derivar, /descartados, /recuperar, /oportunidades, /revision, /limpieza, /prospectos-por-base, /incidencias. Un chat activo (captado) y uno caído por rubro (/conversacion/[id], que redirige a /inbox/[id] o /panel/<rubro>/chats/[id]) y la ficha de cada uno (/ficha/[id]); en Jurídico además /prospectos/[id].\n\nCON DETALLE: Contactos en Coberturas (8 etapas, menú «Más», búsqueda vacía, página 2, selección múltiple). Jurídico: 6 grupos de Chats, 4 grupos de Descartados, 4 vistas de Incidencias, Por base, «Todas las listas» y 4 listas de Oportunidades. Chat: compositor (escribir y adjuntar sin enviar), «Más opciones», filtros de la lista, presencia de audio y foto, en Coberturas, 0 km, Jurídico (a 1024) y Marketing. Ficha en Coberturas: historial, «Más opciones», formulario de «No escribirle más…» (abierto y cancelado). Cruce de rubros: 11 casos con ids de otro rubro e ids inexistentes. Modo claro: Chats, chat, ficha, Contactos e Incidencias en Coberturas.\n\nNO CUBIERTO: enviar, tomar el chat, marcar captado/derivado/perdido, «Pasar a texto», «Deshacer», «Resuelta/Descartar/Levantar», exportar CSV y «Dejar para Claude» (requieren acción). Reproducir audio y abrir foto (son pedidos a /api). Teléfono 375 px, teclado y lector de pantalla. La ficha a 1024 y los chats en modo claro de los otros tres rubros solo se capturaron, sin revisar una por una. El contraste medido por script no dio resultados fiables en oscuro (degradados).\n\nSkills usadas: kocos-crm-diseno-y-accesibilidad (criterios de ficha común, estados y jerarquía). Código contrastado en /home/user/crm-main (rama integracion/rediseno-2211, puede diferir de lo publicado).\nInforme: /tmp/claude-0/-home-user/8c59649c-cc60-5c57-bbe5-216901928a02/scratchpad/aud-web/chats-ficha/informe.md",
+  "hallazgos": [
+   {
+    "titulo": "El rubro activo cambia solo por las precargas de enlaces",
+    "gravedad": "alto",
+    "rubro": "Coberturas, 0 km y portada de perfiles (afecta a los 4)",
+    "ruta": "/conversaciones, /descartados, /limpieza, /incidencias, /bandeja, /perfiles, /derivar, /recuperar, /revision",
+    "que_pasa": "Con Coberturas (o 0 km) activo abrí /conversaciones y recargué: esperaba seguir en Coberturas y apareció el panel de Jurídico. La página precarga /configuracion (ruta de Jurídico) y el middleware escribe la cookie del perfil también en pedidos de precarga. En /perfiles la cookie queda en el último rubro precargado: /derivar -> /perfiles -> /descartados mostró Marketing habiendo entrado como Jurídico. Afecta a todo enlace o dirección sin ?perfil= (/recuperar, /revision, marcadores, «Cambiar el código»). En Marketing la recarga no cambió de rubro.",
+    "certeza": "reproducido",
+    "archivo": "src/middleware.ts:66",
+    "arreglo": "No escribir la cookie perfil_activo si el pedido trae next-router-prefetch o purpose: prefetch; quitar el enlace a /configuracion sin perfil del aviso de salud (src/lib/presupuesto/salud.ts:31)."
+   },
+   {
+    "titulo": "A 1024 px el chat queda inutilizable",
+    "gravedad": "alto",
+    "rubro": "Jurídico (misma pantalla en los 4)",
+    "ruta": "/inbox/[id] y /panel/<rubro>/chats/[id]",
+    "que_pasa": "Abrí un chat a 1024×900 con el menú lateral abierto: esperaba poder leer y escribir. La columna de mensajes mide 160 px, el campo para escribir queda de unos 30 px, «Enviar» se lee letra por letra en vertical y la etiqueta «Responde una persona» se sale sobre el panel de la derecha.",
+    "certeza": "reproducido",
+    "archivo": "src/components/inbox/conversation-thread.tsx:217",
+    "arreglo": "Tres columnas recién desde 1280 px; por debajo, la ficha (hoy fija de 320 px, línea 362) como panel que se abre."
+   },
+   {
+    "titulo": "A 1440×900 el campo para escribir queda fuera de la pantalla",
+    "gravedad": "alto",
+    "rubro": "Coberturas, 0 km y Marketing (medido); misma pantalla en Jurídico",
+    "ruta": "/panel/<rubro>/chats/[id]",
+    "que_pasa": "Abrí un chat a 1440×900: esperaba ver el campo de mensaje. El compositor empieza en y=885 (Coberturas), 929 (0 km) o 817 (Marketing, con un solo aviso), sobre 900 de alto; hay que bajar 110 a 150 px dentro de la página para escribir y el hilo visible mide 397 px. Antes del chat hay migas, fila de «Más opciones», dos avisos y pestañas.",
+    "certeza": "reproducido",
+    "archivo": "src/components/inbox/conversation-thread.tsx:320",
+    "arreglo": "En el chat, avisos en una línea o colapsados y alto del chat igual al alto de la ventana, con el compositor siempre visible."
+   },
+   {
+    "titulo": "No existe «reabrir con plantilla» ni aviso de ventana de 24 h cerrada",
+    "gravedad": "alto",
+    "rubro": "los 4",
+    "ruta": "/conversacion/[id] (chats caídos)",
+    "que_pasa": "Abrí un chat caído por rubro, con último mensaje de hace semanas: esperaba el botón para reabrir con plantilla (orden del 27/11) o un aviso de ventana cerrada. El compositor es el mismo campo libre con «Enviar», sin aviso ni plantilla. El código revisado tampoco lo tiene. Qué pasa al enviar fuera de la ventana no se probó (requiere acción).",
+    "certeza": "reproducido",
+    "archivo": "src/components/inbox/conversation-thread.tsx:320",
+    "arreglo": "Si pasaron 24 h del último mensaje de la persona, reemplazar el campo libre por «Reabrir con plantilla» (elegir, ver vista previa, confirmar)."
+   },
+   {
+    "titulo": "La ficha no tiene las columnas del Excel ni los datos del contacto; Jurídico tiene dos fichas distintas",
+    "gravedad": "alto",
+    "rubro": "los 4",
+    "ruta": "/ficha/[id] y /prospectos/[id]",
+    "que_pasa": "Abrí la ficha de un prospecto en cada rubro: esperaba los datos del contacto y las columnas del Excel (orden del 27/11). /ficha/[id] solo muestra etapa, origen, quién atiende, datos para pasar, archivos e historial; no hay email, DNI, notas ni citas. En Jurídico la misma persona tiene además /prospectos/[id], con datos editables, datos de la IA, citas y conversaciones; las listas llevan a una u otra según la pantalla (Chats y Contactos a /ficha, Incidencias y Limpieza a /prospectos).",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Una sola ficha común para los 4 rubros con Resumen, Conversación, Datos (con las columnas del Excel), Archivos e Historial; /prospectos/[id] redirige a ella."
+   },
+   {
+    "titulo": "Las etapas de Contactos no suman y la lista no coincide con el anillo",
+    "gravedad": "medio",
+    "rubro": "Coberturas (misma lógica en los 4)",
+    "ruta": "/contactos",
+    "que_pasa": "Sumé los 8 anillos de «El recorrido»: 1.472 contra «1.320 personas». Abrí «93 Respondieron» esperando personas en esa etapa: las filas dicen «Etapa: Captados», «No contactar», «En conversación» o «Perdidos». «Perdidos» incluye «No contactar». Los anillos usan indicadores que se pisan y la fila usa una etapa excluyente.",
+    "certeza": "reproducido",
+    "archivo": "src/lib/contactos/consulta.ts:18",
+    "arreglo": "Contar cada anillo con la misma regla excluyente que rotula la fila (etapaDe, línea 187), o aclarar que son acumulados."
+   },
+   {
+    "titulo": "Oportunidades repite Contactos y llama «oportunidad» a toda la base",
+    "gravedad": "medio",
+    "rubro": "los 4",
+    "ruta": "/oportunidades",
+    "que_pasa": "Abrí Oportunidades: esperaba solo oportunidades reales. Dice «1.320 oportunidades» en Coberturas y «1.718» en Marketing (casi todas «Sin contactar»): es la misma lista que Contactos. Ofrece 36 listas que repiten los grupos de Chats, las etapas de Contactos y Descartados. La miga dice «Contactos» y ninguna pestaña queda activa.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Dejar Oportunidades solo como destino de los contadores; sacar la lista «todas» o renombrarla «Personas»."
+   },
+   {
+    "titulo": "Tres vocabularios de estado en el mismo chat",
+    "gravedad": "medio",
+    "rubro": "los 4",
+    "ruta": "/panel/<rubro>/chats/[id], /inbox/[id]",
+    "que_pasa": "En el encabezado del chat hay una etiqueta («Calificado», «Nuevo», «Cerrado (ganado)»); al lado, Etapa («Captado: falta derivar», «Respondió», «Espera a una persona»); con «Más opciones», otros cinco estados. Un chat caído figura «Nuevo» y un captado sin derivar figura «Cerrado (ganado)».",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Una sola etiqueta de etapa en el encabezado, con las mismas palabras que la ficha y las listas."
+   },
+   {
+    "titulo": "Jerga y claves internas a la vista",
+    "gravedad": "medio",
+    "rubro": "Marketing y Jurídico sobre todo",
+    "ruta": "chat y /ficha/[id]",
+    "que_pasa": "«Datos recopilados por la IA» y «Datos para pasarle…» muestran la clave cruda: «sales intent score», «rating», «problema confirmado», «Direccion», «Diagnostico», «Situacion actual», «DOMICILIO». El historial dice «Etapa: en conversacion», «Contacto: respondio», «El sistema» y un identificador interno entre paréntesis. «ubicacion sin confirmar» va sin tilde y repetido en la misma línea.",
+    "certeza": "reproducido",
+    "archivo": "src/components/inbox/conversation-thread.tsx:371",
+    "arreglo": "Diccionario de rótulos en español por rubro; ocultar identificadores; historial en frases («Empezó a conversar», «Quedó captado»)."
+   },
+   {
+    "titulo": "«Más opciones ▾» no es un menú",
+    "gravedad": "medio",
+    "rubro": "los 4",
+    "ruta": "todas las de la zona",
+    "que_pasa": "Toqué «Más opciones ▾» esperando un menú de acciones: cambia toda la pantalla a un modo avanzado (más estados, un filtro extra, detalle del aviso de salud) y el botón pasa a «Ocultar opciones avanzadas».",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Renombrar a «Ver detalle técnico» como interruptor, o mostrar ese detalle donde corresponde."
+   },
+   {
+    "titulo": "El globo de Jarvis tapa controles",
+    "gravedad": "medio",
+    "rubro": "los 4",
+    "ruta": "chat, /contactos, /oportunidades, /incidencias",
+    "que_pasa": "El globo fijo abajo a la derecha (68 px) queda encima de «No escribirle más…» en el chat, de la columna «Acciones» en Contactos, del botón «Ficha» en Oportunidades y de «Siguiente» en Incidencias.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Reservar margen inferior y derecho en el contenido, o achicar y poder mover el globo."
+   },
+   {
+    "titulo": "Captado con seguimiento automático activo",
+    "gravedad": "medio",
+    "rubro": "Coberturas",
+    "ruta": "/ficha/[id] de un captado sin derivar",
+    "que_pasa": "Un prospecto captado y atendido por una persona muestra «Seguimiento: Seguimiento activo» y el historial dice «Contacto 2 programado» para hoy. Esperaba que al captar se cortara el seguimiento o que la ficha lo dijera. No comprobé si el bot llega a escribirle.",
+    "certeza": "sin comprobar: requiere acción",
+    "archivo": "src/lib/seguimiento/motor.ts:465",
+    "arreglo": "Mirar en la base si esa tarea sigue pendiente; al captar, cancelar el seguimiento y mostrar «Seguimiento detenido: captado»."
+   },
+   {
+    "titulo": "Tarjetas pastel en Chats",
+    "gravedad": "medio",
+    "rubro": "los 4",
+    "ruta": "/conversaciones",
+    "que_pasa": "Las tres tarjetas de arriba («Esperando respuesta», «Para cerrar», «Con interés real») son lila, rosa y beige sobre fondo oscuro, contra el pedido del dueño del 27/11 (sin pastel, tonos profundos).",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Pasarlas a la superficie oscura del panel con acento del rubro."
+   },
+   {
+    "titulo": "/derivar ya no deriva: lleva a la portada de perfiles",
+    "gravedad": "bajo",
+    "rubro": "los 4",
+    "ruta": "/derivar",
+    "que_pasa": "Abrí /derivar esperando los captados por derivar: redirige a /perfiles, y al pasar por ahí se dispara el cambio de rubro del primer hallazgo.",
+    "certeza": "reproducido",
+    "archivo": "src/app/derivar/page.tsx:17",
+    "arreglo": "Redirigir a /conversaciones?perfil=<activo>&grupo=captados."
+   },
+   {
+    "titulo": "«Abrir el chat» / «Responder» dentro del chat lleva al mismo chat",
+    "gravedad": "bajo",
+    "rubro": "los 4",
+    "ruta": "/panel/<rubro>/chats/[id], /inbox/[id]",
+    "que_pasa": "En el panel derecho del chat, «Quién atiende este chat» ofrece «Abrir el chat» o «Responder» con enlace a la misma conversación; por la dirección, pierde el «volver a la lista» (no se hizo clic).",
+    "certeza": "visto una vez",
+    "archivo": "",
+    "arreglo": "Ocultarlo cuando ya se está en el chat, o llevar el foco al campo de mensaje."
+   },
+   {
+    "titulo": "El parte de Jarvis tarda unos 10 s",
+    "gravedad": "bajo",
+    "rubro": "los 4",
+    "ruta": "todas (pedido propio /api/jarvis/parte)",
+    "que_pasa": "Cada pantalla abierta sin el parte guardado (10 minutos por rubro) lo pide y tarda 9,8 s en responder. No traba la pantalla, pero la carga total medida sube de 3-4 s a 13-15 s.",
+    "certeza": "reproducido",
+    "archivo": "src/components/jarvis/jarvis.tsx:121",
+    "arreglo": "Devolver primero las cifras por reglas y pedir la redacción aparte; guardar la redacción en la base, no en memoria."
+   },
+   {
+    "titulo": "Detalles de pulido",
+    "gravedad": "bajo",
+    "rubro": "varios",
+    "ruta": "/incidencias, /bandeja, /ficha/[id], /prospectos-por-base, /conversaciones",
+    "que_pasa": "Incidencias repite los cuatro contadores dos veces y el pie «0 incidencias» va en letra de código. Una ficha inexistente responde 200 y la conversación inexistente 404. Las acciones de fila cambian de nombre según la pantalla y en Por base no hay acceso al chat. Contactos, Prospectos y Oportunidades son tres nombres para la misma zona. El teléfono no es un enlace. «Modo oscuro» dice lo mismo en claro y en oscuro. Bandeja dice «1 listas» y su ejemplo nombra Coberturas en todos los rubros. En modo claro las burbujas del bot y de la persona son las dos blancas. Hay un h2 vacío en Chats.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Unificar nombres y acciones de fila; quitar duplicados; corregir textos."
+   },
+   {
+    "titulo": "En 0 km el filtro «Base» ofrece una base llamada «vita»",
+    "gravedad": "bajo",
+    "rubro": "0 km",
+    "ruta": "/panel/agencia_0km/chats/[id] → Más filtros → Base",
+    "que_pasa": "El desplegable de bases de 0 km lista «vita» y «0km». VITA es la marca de Jurídico; no comprobé si es una base de otro rubro o solo un nombre.",
+    "certeza": "sin comprobar: requiere acción",
+    "archivo": "",
+    "arreglo": "Mirar en la base a qué rubro pertenece; si es de Jurídico, corregir el rubro de la base."
+   },
+   {
+    "titulo": "El aviso de salud de 0 km cambió entre cargas",
+    "gravedad": "bajo",
+    "rubro": "0 km",
+    "ruta": "/incidencias, /contactos",
+    "que_pasa": "En una carga el aviso fue rojo («el token de acceso de Meta no sirve: no recibe ni contesta») y minutos después amarillo («no se pudo comprobar el acceso de la línea»).",
+    "certeza": "visto una vez",
+    "archivo": "",
+    "arreglo": "Que el aviso conserve el último estado confirmado mientras la comprobación falla."
+   }
+  ],
+  "propuesta": "Orden sugerido: (1) cortar la escritura de la cookie de perfil en precargas (una línea en el middleware); (2) rehacer el armado del chat: compositor siempre visible, avisos en una línea, tres columnas solo desde 1280 px y ficha como panel que se abre por debajo; (3) en el compositor, aviso de ventana de 24 h cerrada y «Reabrir con plantilla»; (4) una sola ficha para los 4 rubros con Resumen, Conversación, Datos (columnas del Excel), Archivos e Historial, y /prospectos/[id] redirigiendo a ella; (5) un solo vocabulario de etapa en chat, ficha y listas, con los anillos de Contactos contados con la misma regla que la fila; (6) Oportunidades solo como destino de contadores, sin la lista «todas»."
+ },
+ "verificacion": {
+  "zona": "chats-ficha (Conversaciones y ficha, 4 rubros)",
+  "veredictos": [
+   {
+    "titulo": "El rubro activo cambia solo por las precargas de enlaces",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "/home/user/crm-main/src/middleware.ts:66",
+    "motivo": "El mecanismo es cierto: middleware.ts:66-68 escribe la cookie perfil_activo en todo GET de página, sin mirar si es precarga, y perfil-activo.ts:15 la usa cuando la dirección no trae ?perfil=. La causa señalada está mal: el enlace del aviso de salud (presupuesto/salud.ts:31) se pinta con prefetch={false} (components/salud/barra-salud.tsx:73, igual en main) y Next 15.5.29 no precarga con eso (next/dist/client/app-dir/link.js:105, 325, 341). Lo que precarga /configuracion es «Cambiar el código» (components/acceso/aviso-codigo-anterior.tsx:28, Link con precarga por defecto), que solo aparece si se ingresó con el código viejo de 6 números; el texto capturado por el auditor muestra ese aviso. En /perfiles, los Link a /panel/<slug> (components/perfiles/perfil-selector.tsx:90 y 312) precargan los cuatro rubros y queda el último. Alcance menor al informado: solo afecta direcciones sin ?perfil= (el menú lo lleva, lib/menu.ts) y, si el referente dice el perfil, el middleware redirige bien (middleware.ts:54-63). Caminos reales: «Bandeja» y «Salud» desde Cerebro y Oficina (cerebro-vista.tsx:392 y 480, oficina/page.tsx:41), /derivar y marcadores. Bajo a medio. El arreglo del middleware es correcto; sacar el enlace de salud.ts no arregla nada."
+   },
+   {
+    "titulo": "A 1024 px el chat queda inutilizable",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "/home/user/crm-main/src/components/inbox/conversation-thread.tsx:217",
+    "motivo": "La captura chats-ficha-uso-juridico-activo-1024-compositor.png lo muestra: campo de unos 30 px, «Enviar» en vertical y la pastilla saliéndose. El código coincide: tres columnas desde lg (conversation-thread.tsx:217), ficha fija lg:w-80 (línea 362), más la lista y el menú de 16 rem; no encontré ninguna regla CSS posterior que lo corrija (.marco-inbox solo cambia márgenes, controles.css:208-210). Bajo a medio porque es el ancho exacto del corte lg con el menú abierto: el menú se pliega (botón visible en la captura) y a 1366 quedan unos 500 px para el hilo."
+   },
+   {
+    "titulo": "A 1440×900 el campo para escribir queda fuera de la pantalla",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "/home/user/crm-main/src/app/panel/coberturas_medicas/chats/layout.tsx:14",
+    "motivo": "La captura chats-ficha-coberturas_medicas-conv-activo-1440.png no muestra el compositor. La causa no está en conversation-thread.tsx:320 sino en el alto del marco: h-[calc(100vh-17rem)] con min-h-[26rem] (panel/<rubro>/chats/layout.tsx:14, igual en 0 km y Marketing). Descuenta pestañas y «Más opciones», pero no los avisos «Cambiá el código» y de salud ni la fila «Volver a la lista»: el chat arranca en y≈326 y mide 628 px. Es condicional: sin esos dos avisos (sesión con código nuevo y salud en orden) el compositor entra. En Jurídico el marco usa calc(100vh-4rem) ((dashboard)/inbox/layout.tsx:10); ahí no está medido. Se llega con un scroll del contenido (marco-perfil.tsx:50, lg:overflow-y-auto), por eso medio y no alto."
+   },
+   {
+    "titulo": "No existe «reabrir con plantilla» ni aviso de ventana de 24 h cerrada",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "archivo": "/home/user/crm-main/src/components/inbox/conversation-thread.tsx:320",
+    "motivo": "Cierto en producción y en la rama revisada: el compositor (líneas 320-357) es siempre campo libre, no hay nada de ventana ni plantilla en src/components/inbox ni en api/conversations/[id]/ (solo messages, subida y toggle-ai). La orden existe (cerebro/02-ordenes-vigentes.md:350). Dato que el auditor no vio: ya está construido en la rama p27/a8 (commit dde546f del 27/11: reabrir-con-plantilla.tsx, api/conversations/[id]/reapertura, lib/chat/reapertura*.ts, pruebas y migración 0666 sin aplicar), que no está en main ni en integracion/rediseno-2211. El arreglo no es construirlo sino revisar, integrar y publicar esa rama."
+   },
+   {
+    "titulo": "La ficha no tiene las columnas del Excel ni los datos del contacto; Jurídico tiene dos fichas distintas",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "/home/user/crm-main/src/lib/ficha.ts:110",
+    "motivo": "Confirmado en lo central, con una parte inexacta. Columnas del Excel: de la fila original solo se ofrece el domicilio (lib/ficha.ts:110-111). Dos fichas en Jurídico: Incidencias y Limpieza llevan a /prospectos/[id] (incidencias/page.tsx:25, limpieza/page.tsx:39, navegacion.ts:53) y Contactos a /ficha/[id] (tabla-contactos.tsx:111). Inexacto: DNI y email sí se muestran cuando el contacto los tiene, en el encabezado (ficha/[id]/page.tsx:42) y como campos de «Datos para pasar» (lib/ficha.ts:102-103); si no se vieron es porque esos contactos no los tenían. Las columnas del Excel ya están hechas en la rama p27/a8 (commit dde546f, datos-excel-bloque.tsx y lib/ficha/datos-excel.ts), sin integrar. Es un pendiente de integración más una inconsistencia de navegación: medio."
+   },
+   {
+    "titulo": "Las etapas de Contactos no suman y la lista no coincide con el anillo",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "/home/user/crm-main/src/lib/contactos/consulta.ts:17",
+    "motivo": "El código lo prueba: cada anillo cuenta con un indicador independiente (ETAPAS, consulta.ts:17-26; contactos/page.tsx:54-56) y la fila se rotula con una etapa excluyente por prioridad (etapaDe, consulta.ts:187-195). La nota de «Respondieron» dice «contestaron al menos una vez», o sea que el acumulado es intencional, pero la pantalla no lo aclara y suma más que el total. Gravedad correcta."
+   },
+   {
+    "titulo": "Oportunidades repite Contactos y llama «oportunidad» a toda la base",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "/home/user/crm-main/src/app/oportunidades/page.tsx:52",
+    "motivo": "Sin indicador, la pantalla usa el indicador «oportunidades» (toda la base) y lo rotula «N oportunidades» (oportunidades/page.tsx:52 y 156). La pestaña «Lista» está oculta en el menú (lib/menu.ts:124, oculto: true), por eso la miga dice Contactos y ninguna pestaña queda activa. No verifiqué el número exacto de listas (el auditor dice 36). Coincide con la queja del dueño «se repite casi todo» (cerebro/02-ordenes-vigentes.md:338)."
+   },
+   {
+    "titulo": "Tres vocabularios de estado en el mismo chat",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "/home/user/crm-main/src/components/inbox/conversation-thread.tsx:232",
+    "motivo": "El encabezado pinta StatusBadge con contacts.status, el estado viejo (conversation-thread.tsx:232), y al lado la ficha compacta pinta la etapa calculada desde opportunities (ficha-section.tsx, estadoCorto y siguientePasoFicha), más cinco estados en el bloque solo-avanzado (ficha-section.tsx:181). La captura de Jurídico a 1024 muestra «Cerrado (ganado)» junto a «Etapa: Espera a una persona»."
+   },
+   {
+    "titulo": "Jerga y claves internas a la vista",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "/home/user/crm-main/src/components/inbox/conversation-thread.tsx:371",
+    "motivo": "Las claves se muestran solo cambiando guiones bajos por espacios: «Datos recopilados por la IA» (conversation-thread.tsx:371-374), «Datos para pasar» (humanizeKey, lib/ficha.ts:73-76), historial con to_value crudo y «El sistema» (ficha-section.tsx:33 y 295-296). «ubicacion sin confirmar» sale de la clave ubicacion_sin_confirmar (lib/captacion/reglas.ts:94) y se ve repetida en las capturas. El «identificador interno entre paréntesis» del historial no lo pude verificar en el código (sería el texto de e.reason)."
+   },
+   {
+    "titulo": "«Más opciones ▾» no es un menú",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "/home/user/crm-main/src/components/nivel/nivel.tsx:83",
+    "motivo": "El comportamiento es el descripto, pero es un diseño deliberado de dos niveles (simple y avanzado): el botón es un desplegable con aria-expanded que muestra los bloques .solo-avanzado y pasa a «Ocultar opciones avanzadas» (nivel.tsx:83-89). No hay nada roto; es solo el rótulo y la flecha, que sugieren un menú. Bajo."
+   },
+   {
+    "titulo": "El globo de Jarvis tapa controles",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "/home/user/crm-main/src/components/jarvis/jarvis-vivo.css:45",
+    "motivo": "El orbe es fijo, de 4,25 rem, a 1,4 rem del borde en escritorio (jarvis-vivo.css:45-63), y el contenido solo reserva 3,5 rem abajo y 2,25 rem a la derecha (panel.css:522); el margen grande .con-barra-inferior es solo de teléfono (diseno.css:462). Queda una franja que sigue tapada aun con el scroll al final (paginador, última fila). La captura a 1024 lo muestra sobre «No escribirle más…». En el resto de los casos se destapa bajando la página."
+   },
+   {
+    "titulo": "Captado con seguimiento automático activo",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "/home/user/crm-main/supabase/migrations/0605_wasender_seguimiento.sql",
+    "motivo": "El riesgo de fondo (que el bot le escriba a un captado) queda refutado: la compuerta de envío devuelve «oportunidad_cerrada» si capture_state es captado o perdido, y «chat_tomado» o «atencion_humana» si lo atiende una persona (followup_gate en 0605_wasender_seguimiento.sql; motor.ts:441-465 cancela la tarea). Además, desde el 22/11 captar por setOpportunityState cierra el seguimiento y cancela las tareas (lib/opportunities.ts:153-166, también en main). Lo que queda es un rótulo desactualizado: hay vías que marcan captado sin pasar por ahí (lib/limpieza/servidor.ts:232, función SQL en 0203_etapa2_reglas_base.sql:247) o casos captados antes del 22/11, y la ficha sigue diciendo «Seguimiento activo» hasta que la tarea choca con la compuerta. Bajo."
+   },
+   {
+    "titulo": "Tarjetas pastel en Chats",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "/home/user/crm-main/src/components/cartera/vista-cartera.tsx:201",
+    "motivo": "La captura chats-ficha-coberturas_medicas-conversaciones.png muestra las tres cajas lila, rosa y beige sobre fondo oscuro. Salen de CeldaColor color=\"violeta\" y siguientes (vista-cartera.tsx:201). La orden es literal: «Los colores pastel de las cajas: re contra infantiles y de colegio» (cerebro/02-ordenes-vigentes.md:338). No encontré regla posterior que las oscurezca."
+   },
+   {
+    "titulo": "/derivar ya no deriva: lleva a la portada de perfiles",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "/home/user/crm-main/src/app/derivar/page.tsx:17",
+    "motivo": "redirect(\"/perfiles\") en derivar/page.tsx:17. Es deliberado: el comentario (líneas 6-13) dice que la pantalla vieja se retiró en la Etapa 1 y la dirección queda para no romper enlaces guardados. Sí vale llevar al rubro activo en vez de a la portada, porque pasar por /perfiles reescribe la cookie (primer hallazgo)."
+   },
+   {
+    "titulo": "«Abrir el chat» / «Responder» dentro del chat lleva al mismo chat",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "/home/user/crm-main/src/components/ficha/ficha-actions.tsx:178",
+    "motivo": "FichaSection pasa chat.href siempre, también en modo compacto dentro del chat (ficha-section.tsx:269-277), y FichaActions lo pinta como <a href> sin saber que ya se está en esa conversación (ficha-actions.tsx:178-180). La dirección va sin ?volver=, así que se pierde el regreso a la lista con filtros. Las capturas muestran el botón dentro del chat."
+   },
+   {
+    "titulo": "El parte de Jarvis tarda unos 10 s",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "/home/user/crm-main/src/app/api/jarvis/parte/route.ts:26",
+    "motivo": "El pedido sale 1,2 s después de montar, sin bloquear (jarvis.tsx:118-131). La ruta espera la redacción con Gemini antes de responder (api/jarvis/parte/route.ts:26, maxDuration 30) y la caché es solo del navegador, 10 minutos por rubro (jarvis/almacen.ts:113). Los 9,8 s son medición del auditor, coherente con ese diseño. Agrego: cada navegador sin caché dispara una redacción con IA, con costo contra el presupuesto de Gemini."
+   },
+   {
+    "titulo": "Detalles de pulido",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "/home/user/crm-main/src/components/bandeja/bandeja-claude.tsx:258",
+    "motivo": "La mayoría se sostiene, con un ítem falso y uno a medias. FALSO: «Modo oscuro dice lo mismo en claro y en oscuro» es deliberado desde el 15/11 por accesibilidad: nombre fijo, estado en aria-pressed e ícono que cambia (selector-modo.tsx:41-45). A MEDIAS: en modo claro las burbujas del bot y de la persona comparten fondo blanco (chats-campanas.css:258-266), pero una regla posterior le pone al bot una franja azul a la derecha (chats-campanas.css:414-417), van alineadas a lados opuestos y dicen «Agente IA»; se ve en chats-ficha-claro-chat.png. Confirmados en código: «1 listas» (bandeja-claude.tsx:258), ejemplo que nombra Coberturas en todos los rubros (bandeja-claude.tsx:174), teléfono sin enlace (no hay tel: ni wa.me en ficha ni en el hilo), ficha inexistente con 200 (ficha/[id] tiene loading.tsx: la respuesta ya empezó cuando corre notFound, page.tsx:29). No verifiqué en código el h2 vacío ni los contadores repetidos de Incidencias."
+   },
+   {
+    "titulo": "En 0 km el filtro «Base» ofrece una base llamada «vita»",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "archivo": "/home/user/crm-main/src/app/api/inbox/route.ts:46",
+    "motivo": "El desplegable solo lista bases cuya área pertenece al perfil pedido (api/inbox/route.ts:46-53, .in(\"area\", areasPerfil)). Una base de Jurídico no puede aparecer ahí por esta vía: esa base está cargada con área de 0 km y «vita» es solo su nombre. Si es una base de Jurídico subida por error al rubro equivocado solo se sabe mirando sus filas en la base; ni el código ni la captura lo prueban."
+   },
+   {
+    "titulo": "El aviso de salud de 0 km cambió entre cargas",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "archivo": "/home/user/crm-main/src/lib/salud/reglas.ts:162",
+    "motivo": "Visto una sola vez y explicado por el diseño: si la comprobación con Meta falla, el aviso pasa a amarillo «no se pudo comprobar el acceso de la línea» a propósito, para no darla por buena (reglas.ts:162), y si Meta responde token inválido es rojo (reglas.ts:164-165); el resumen se recalcula cada 60 s (barra-salud.tsx:20). No es un defecto demostrado. La propuesta de conservar el último estado confirmado es una mejora razonable, no un arreglo."
+   }
+  ],
+  "faltantes": [
+   "Qué pasa al enviar texto libre con la ventana de 24 h cerrada: api/conversations/[id]/messages/route.ts no tiene ninguna comprobación de ventana, así que el mensaje sale y Meta lo rechaza (131047). Falta ver cómo queda en el hilo (burbuja «fallido», texto de explicarError) y si el chat pasa igual a atención humana, porque handleSend apaga la IA antes de saber si se envió (conversation-thread.tsx:197).",
+   "La rama p27/a8 (commit dde546f: reabrir con plantilla y columnas del Excel en la ficha) no está integrada ni publicada. Hay que auditar esa rama, no producción, antes de integrarla: compuertas del servidor, migración 0666 sin aplicar, «Qué sigue» con ventana cerrada.",
+   "El interruptor «Agente IA activo» cambia el estado en pantalla sin mirar la respuesta del servidor (toggleAi, conversation-thread.tsx:204-212): si el pedido falla, la pantalla dice una cosa y la base otra. No se probó porque requiere acción.",
+   "Separación de rubros en la API, no solo en las páginas: /api/adjuntos/mensaje/[id], /api/conversations/[id]/messages, toggle-ai y /api/inbox?perfil= con ids de otro rubro. El cruce de 11 casos fue solo de páginas.",
+   "Jurídico a 1440×900: el marco usa h-[calc(100vh-4rem)] ((dashboard)/inbox/layout.tsx:10) y el auditor no midió dónde queda el compositor ahí.",
+   "Todo lo que requiere acción: tomar el chat, marcar captado, derivado o perdido, «Deshacer», «Pasar a texto», reproducir audio, abrir foto o PDF, exportar CSV, acciones en lote de Contactos (tope de 50), «Resuelta/Descartar/Levantar» en Incidencias, «Dejar para Claude» en Bandeja y las acciones de /recuperar, /revision y /limpieza.",
+   "Historial largo: el hilo carga solo los últimos 300 mensajes ((dashboard)/inbox/[id]/page.tsx:22-23). No se miró si hay forma de ver los anteriores ni si se avisa que hay más.",
+   "Compositor: es un input de una sola línea y Enter envía (conversation-thread.tsx:338-340). Falta probar texto largo o pegado con saltos de línea, Enter con un adjunto cargado, límite de tamaño y tipos del adjunto, y el mensaje de error.",
+   "Teléfono a 375 px (lista y chat de a uno, «Volver a la lista», barra inferior junto al globo de Jarvis), teclado (orden de foco, foco visible en el compositor y en los filtros) y lector de pantalla (role=log con aria-live).",
+   "La ficha a 1024 px y el modo claro en Jurídico, 0 km y Marketing: se capturaron pero no se revisaron una por una.",
+   "/prospectos/[id] de Jurídico: formularios editables, citas y conversaciones. Se abrió, pero no se revisaron validaciones ni estados vacíos.",
+   "Estados de carga y de error de las listas (base sin responder, /api/inbox con error): la lista y el desplegable de bases fallan en silencio y quedan vacíos (conversation-list.tsx:53-56).",
+   "Consistencia de cifras entre pantallas para un mismo indicador: anillo de Contactos, lista de Oportunidades y grupos de Chats. Solo se comprobó dentro de cada pantalla.",
+   "La cookie de perfil en sesiones con el código nuevo de 8 números y navegando solo por el menú: el auditor reprodujo el cambio de rubro con el aviso del código viejo presente y poniendo la cookie a mano. Falta medir el alcance real en una sesión normal.",
+   "A qué rubro pertenecen las filas de la base «vita» que aparece en 0 km, y si el captado con «Seguimiento activo» tiene una tarea pendiente en followup_tasks: las dos son consultas de solo lectura a la base, y quedaron sin hacer."
+  ]
+ }
+}

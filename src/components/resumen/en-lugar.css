@@ -1,0 +1,37 @@
+/*
+ * Lista «Resolver acá» y propuestas para confirmar (24/12). La importan lista-en-lugar.tsx y
+ * propuesta-en-lugar.tsx, así se ven igual en Hoy y en el Resumen; antes estas reglas estaban en
+ * resumen.css, que solo carga /resumen. Los botones (.rs-btn) y el brillo de carga son de panel-base.css.
+ * Colores: los --e-* de la guía. El Resumen es siempre oscuro y define los --rs-* en su propia hoja.
+ */
+.rs-lista { display: flex; flex-direction: column; gap: 12px; color: var(--rs-texto, var(--e-texto)); }
+.rs-lista__items { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.rs-item { animation: rs-entra var(--mv-lento) var(--mv-llega) backwards; animation-delay: calc(var(--i, 0) * var(--mv-paso-fila)); }
+.rs-item__caja, .rs-prop-item { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border: 1px solid var(--rs-borde, var(--e-borde)); border-radius: var(--e-radio-tarjeta); background: var(--rs-fila-fondo, var(--e-superficie)); }
+.rs-item__quien { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.rs-item__quien b { font-size: var(--t-base); font-weight: 600; color: var(--rs-titulo, var(--e-texto)); }
+.rs-item__quien span { color: var(--rs-texto-2, var(--e-texto-2)); font-size: var(--t-sm); }
+.rs-item__acciones, .rs-lista__pie, .rs-fila-botones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rs-item__form { display: flex; flex-direction: column; gap: 8px; }
+
+.rs-etq, .rs-campo label { color: var(--rs-texto-2, var(--e-texto-2)); font-size: var(--t-sm); font-weight: 600; }
+.rs-campo { display: flex; flex-direction: column; gap: 4px; }
+.rs-input { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--rs-control, var(--e-control)); border-radius: var(--e-radio-control); background: var(--rs-campo-fondo, var(--e-superficie)); color: var(--rs-texto, var(--e-texto)); font: inherit; font-size: var(--t-base); }
+.rs-input::placeholder { color: var(--rs-pista, var(--e-texto-3)); }
+
+.rs-error { margin: 0; color: var(--rs-error, var(--e-error)); font-size: var(--t-sm); font-weight: 500; }
+.rs-aviso { margin: 0; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--rs-ok, var(--e-ok)) 40%, transparent); border-radius: var(--e-radio-control); background: color-mix(in srgb, var(--rs-ok, var(--e-ok)) 12%, transparent); color: var(--rs-ok, var(--e-ok)); font-size: var(--t-sm); font-weight: 500; }
+.rs-vacio { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0; padding: 12px 16px; border: 1px dashed var(--rs-control, var(--e-control)); border-radius: var(--e-radio-tarjeta); color: var(--rs-texto-2, var(--e-texto-2)); font-size: var(--t-base); }
+.rs-vacio--ok { color: var(--rs-ok, var(--e-ok)); }
+.rs-esqueleto { height: 4.25rem; border-radius: var(--e-radio-tarjeta); }
+.rs-nota { margin-top: 1.25rem; text-align: center; color: var(--rs-texto-2, var(--e-texto-2)); font-size: var(--t-sm); }
+.rs-nota--izq { margin-top: 0; text-align: left; }
+
+.rs-prop-item__titulo { margin: 0; font-weight: 600; color: var(--rs-titulo, var(--e-texto)); }
+.rs-prop-item__texto { margin: 0; color: var(--rs-texto-2, var(--e-texto-2)); font-size: var(--t-sm); line-height: 1.5; }
+.rs-pregunta { color: var(--rs-texto, var(--e-texto)); font-weight: 600; font-size: var(--t-base); }
+.rs-check { display: flex; gap: 8px; align-items: flex-start; padding: 12px; border: 1px solid rgb(var(--c-gold-400) / 0.5); border-radius: var(--e-radio-control); background: rgb(var(--c-gold-400) / 0.12); font-size: var(--t-sm); line-height: 1.45; }
+.rs-check input { flex: none; width: 1.25rem; height: 1.25rem; accent-color: rgb(var(--c-gold-400)); }
+
+@keyframes rs-entra { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .rs-item { animation: none; } }

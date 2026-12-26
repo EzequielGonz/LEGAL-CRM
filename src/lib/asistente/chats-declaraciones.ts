@@ -18,8 +18,12 @@ const persona = { type: "string", description: "Nombre o teléfono de la persona
 export const DECLARACIONES_CHATS = [
   {
     name: "buscar_chat",
-    description: "Busca el chat de una persona del perfil por nombre o teléfono y devuelve sus últimos mensajes, quién atiende (bot o persona) y el estado de captación. Solo lectura.",
-    parametersJsonSchema: { type: "object", properties: { persona }, required: ["persona"] },
+    description: "Busca el chat de una persona del perfil por nombre, teléfono o la referencia exacta chat:UUID y devuelve sus últimos mensajes, quién atiende (bot o persona) y el estado de captación. Solo lectura.",
+    parametersJsonSchema: {
+      type: "object",
+      properties: { persona: { ...persona, description: "Si el pedido trae chat:UUID, pasá esa referencia tal cual. Si no, nombre o teléfono de la persona." } },
+      required: ["persona"],
+    },
   },
   {
     name: "proponer_respuesta_chat",
@@ -45,7 +49,7 @@ export const DECLARACIONES_CHATS = [
     description: "Deja como PROPUESTA marcar como captada a una persona. Necesita la evidencia: qué aceptó, en sus palabras.",
     parametersJsonSchema: {
       type: "object",
-      properties: { persona, evidencia: { type: "string", description: "Qué aceptó la persona (lo que dijo)" } },
+      properties: { persona, evidencia: { type: "string", description: "El mensaje textual donde la persona pidió o aceptó la llamada" } },
       required: ["persona", "evidencia"],
     },
   },

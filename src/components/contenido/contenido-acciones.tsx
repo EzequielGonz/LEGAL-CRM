@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { QuedanEnMetricool } from "@/components/redes/quedan-en-metricool";
 
 async function enviar(url: string, method: string, body: unknown) {
   const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -68,9 +69,11 @@ export function PedidoContenido({ perfil }: { perfil: string }) {
 }
 
 /** Pausar el calendario (sin PIN) o reanudarlo (con PIN; exige cuenta y CTA). */
-export function CalendarioControl({ perfil, pausado }: { perfil: string; pausado: boolean }) {
+export function CalendarioControl({ perfil, pausado, enMetricool = 0 }: { perfil: string; pausado: boolean; enMetricool?: number | null }) {
   const router = useRouter();
   const [pin, setPin] = useState("");
+  /** Lo que contestó la última pausa; hasta entonces vale lo que trajo la página. */
+  const [quedan, setQuedan] = useState<{ n: number | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   async function cambiar(pausar: boolean) {
@@ -79,7 +82,8 @@ export function CalendarioControl({ perfil, pausado }: { perfil: string; pausado
     try {
       const r = await enviar("/api/contenido/politica", "PATCH", { perfil, canal: "todos", cambios: { calendario_pausado: pausar }, pin: pausar ? undefined : pin });
       if (!r.ok) return setMsg({ ok: false, text: r.data?.error ?? `No se pudo cambiar (error ${r.status}).` });
-      setMsg({ ok: true, text: pausar ? "Calendario en pausa." : "Calendario reanudado." });
+      setMsg({ ok: true, text: pausar ? "Calendario en pausa: no se manda nada nuevo." : "Calendario reanudado." });
+      setQuedan(pausar ? { n: r.data?.enMetricool ?? null } : null);
       setPin("");
       router.refresh();
     } catch {
@@ -106,6 +110,7 @@ export function CalendarioControl({ perfil, pausado }: { perfil: string; pausado
         </button>
       )}
       <Estado msg={msg} />
+      {(pausado || quedan) && <QuedanEnMetricool perfil={perfil} cantidad={quedan ? quedan.n : enMetricool} />}
     </div>
   );
 }

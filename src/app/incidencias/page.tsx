@@ -3,8 +3,13 @@ import Link from "next/link";
 import clsx from "clsx";
 import { createClient } from "@/lib/supabase/server";
 import { INCIDENCE_LABEL, QUARANTINE_REASON_LABEL, summarizeQuarantine } from "@/lib/revision";
+import { FILTRO_POSIBLE_CLIENTE, filtroRetenidosDelPerfil, rotuloPerfilDeRetenido } from "@/lib/definiciones/retenidos";
 import { DETENTION_LABEL, type DetentionMotive } from "@/lib/detention";
+import { chatGuardado, idDeEntrada, type EntradaGuardada } from "@/lib/webhooks/chats-retenidos";
+import { enlaceConversacion } from "@/lib/cartera";
+import { conVolver } from "@/lib/navegacion";
 import { ReviewAction } from "@/components/revision/review-action";
+import { AVISO_SIN_FIRMA, CONFIRMAR_SIN_FIRMA, esSinFirma } from "@/lib/webhooks/reprocesar";
 import { Pager, pageFromParam } from "@/components/ui/pager";
 import { AdjuntosLista } from "@/components/adjuntos/adjuntos-lista";
 import { ResumenSeccion } from "@/components/nivel/resumen-seccion";
@@ -13,6 +18,7 @@ import { requirePageSession } from "@/lib/acceso/pagina";
 import { perfilActivo } from "@/lib/perfil-activo";
 import { RUBRO_IDS } from "@/lib/rubros";
 import type { SlugPerfil } from "@/lib/marca";
+import { cantidad } from "@/lib/textos/pantalla";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Incidencias" };
@@ -51,14 +57,14 @@ export default async function RevisionPage(
     await Promise.all([
       supabase.from("incidences").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("status", "abierta"),
       supabase.from("contact_detentions").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("status", "vigente"),
-      supabase.from("webhook_quarantine").select("id", { count: "exact", head: true }).is("reviewed_at", null),
+      conteoRetenidos(supabase, slug),
       supabase.from("message_attachments").select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).in("status", ["pendiente", "error"]),
     ]);
 
   const tabs: { key: Tab; label: string; count: number | null }[] = [
     { key: "incidencias", label: "Incidencias abiertas", count: openIncidences },
     { key: "detenciones", label: "Detenciones vigentes", count: activeDetentions },
-    { key: "retenidos", label: "Mensajes retenidos", count: pendingQuarantine },
+    { key: "retenidos", label: "Eventos retenidos", count: pendingQuarantine },
     { key: "adjuntos", label: "Archivos sin guardar", count: unsavedAttachments },
   ];
 
@@ -78,9 +84,11 @@ export default async function RevisionPage(
           estado={(() => {
             // 13/11: las detenciones vigentes son un registro (gente a la que no se le escribe), no trabajo pendiente.
             const total = tabs.filter((t) => t.key !== "detenciones").reduce((a, t) => a + (t.count ?? 0), 0);
-            return total ? `${total.toLocaleString("es-AR")} cosa(s) esperan una decisión` : "No hay nada esperando una decisión";
+            // 25/12: «no se pudo contar» no es «no hay nada».
+            if (tabs.some((t) => t.key !== "detenciones" && t.count === null)) return `${total ? `Hay ${cantidad(total, "cosa")} para decidir y algo` : "Hay algo"} que no se pudo contar: actualizá la página`;
+            return total ? total === 1 ? "Una cosa espera una decisión" : `${cantidad(total, "cosa")} esperan una decisión` : "No hay nada esperando una decisión";
           })()}
-          tono={tabs.some((t) => t.key !== "detenciones" && t.count) ? "atencion" : "ok"}
+          tono={tabs.some((t) => t.key !== "detenciones" && (t.count || t.count === null)) ? "atencion" : "ok"}
           puntos={tabs.map((t) => ({
             texto: t.key === "detenciones" ? "Detenciones vigentes (registro, no es pendiente)" : t.label,
             cantidad: t.count,
@@ -199,11 +207,11 @@ async function Incidencias({
                 {g.telefono ? <span className="ml-2 font-normal tabular-nums text-slate-700">{g.telefono}</span> : null}
               </h2>
               <span className="text-sm text-slate-700">
-                <span className="tabular-nums">{g.filas.length}</span> incidencia(s)
+                <span className="tabular-nums">{cantidad(g.filas.length, "incidencia")}</span>
                 {g.conversationId ? (
                   <>
                     {" · "}
-                    <EnlaceDetalle href={`/conversacion/${g.conversationId}`} className="font-medium text-slate-900 underline underline-offset-2">
+                    <EnlaceDetalle href={`/conversacion/${g.conversationId}`} className="inline-flex min-h-11 items-center font-medium text-slate-900 underline underline-offset-2">
                       Ver conversación
                     </EnlaceDetalle>
                   </>
@@ -353,16 +361,47 @@ async function Detenciones({ searchParams, page, slug, rubroId }: { searchParams
   );
 }
 
+/** 22/11: retenidos pendientes del perfil (definición única de `definiciones/retenidos.ts`). */
+function filtrarRetenidos<T extends { eq: (c: string, v: string) => T; or: (f: string) => T }>(query: T, slug: SlugPerfil): T {
+  const f = filtroRetenidosDelPerfil(slug);
+  return f.tipo === "eq" ? query.eq("rubro_id", f.valor) : query.or(f.valor);
+}
+
+async function conteoRetenidos(supabase: ReturnType<typeof createClient>, slug: SlugPerfil) {
+  // Solo lo que puede ser una persona: los avisos técnicos siguen en la lista, pero no suman.
+  const q: any = filtrarRetenidos((supabase.from("webhook_quarantine") as any).select("id", { count: "exact", head: true }).is("reviewed_at", null).or(FILTRO_POSIBLE_CLIENTE), slug);
+  const { count, error } = await q;
+  return { count: error ? null : (count ?? 0) };
+}
+
 async function Retenidos({ searchParams, page, slug }: { searchParams: { estado?: string }; page: number; slug: SlugPerfil }) {
   const supabase = createClient();
   const pendientes = searchParams.estado !== "revisados";
   let query = supabase
     .from("webhook_quarantine")
-    .select("id, received_at, source, reason, account_id, payload, detail, reviewed_at, reviewed_action, note", { count: "exact" })
+    .select("id, received_at, source, reason, account_id, payload, detail, reviewed_at, reviewed_action, note, rubro_id", { count: "exact" })
+    // En Jurídico, los eventos de la línea van antes de los avisos sin perfil.
+    .order("rubro_id", { ascending: true, nullsFirst: false })
     .order("received_at", { ascending: false })
+    .order("id", { ascending: false })
     .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
   query = pendientes ? query.is("reviewed_at", null) : query.not("reviewed_at", "is", null);
-  const { data: rows, count } = await query;
+  query = filtrarRetenidos(query as any, slug) as any;
+  const { data: rows, count, error } = await query;
+  if (error) return <p role="alert">No se pudieron leer los retenidos. Volvé a intentar.</p>;
+
+  // Una sola consulta para la página. Abrir un chat nunca reproduce el evento.
+  const ids = (rows ?? []).map((fila) => idDeEntrada(fila, slug)).filter((id): id is string => !!id);
+  let entradas: EntradaGuardada[] = [];
+  let sinComprobar = false;
+  if (ids.length) {
+    const guardados = await supabase.from("messages")
+      .select("external_message_id, conversation_id, linea:metadata->>phone_number_id, pagina:metadata->>page_id, conversations!inner(area)")
+      .eq("direction", "entrante").is("duplicate_of", null).in("external_message_id", ids);
+    sinComprobar = !!guardados.error;
+    entradas = (guardados.data ?? []) as unknown as EntradaGuardada[];
+  }
+  const volver = `/incidencias?perfil=${slug}&vista=retenidos&pagina=${page}`;
 
   return (
     <div>
@@ -375,21 +414,23 @@ async function Retenidos({ searchParams, page, slug }: { searchParams: { estado?
         </Link>
       </div>
       <p className="mb-3 text-xs text-slate-500">
-        Eventos de Meta que no se procesaron solos: sin firma válida, de una línea sin perfil o con un error al guardarse.
-        Reprocesar los pasa por el circuito normal (la pausa general y las detenciones siguen aplicando).
+        Incluye mensajes, estados de entrega y avisos de cuenta. Si el mensaje ya está guardado, abrí el chat para revisar la última respuesta.
+        Reprocesar puede activar el bot.
       </p>
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <ul className="divide-y divide-slate-100">
           {(rows ?? []).map((q: any) => {
             const s = summarizeQuarantine(q.source, q.payload);
+            const chat = chatGuardado(q, slug, entradas);
+            const revisar = sinComprobar && !!idDeEntrada(q, slug);
             return (
               <li key={q.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-slate-900">
-                    {QUARANTINE_REASON_LABEL[q.reason] ?? q.reason}
+                    {chat ? "Mensaje guardado · revisar respuesta" : revisar ? "No se pudo comprobar el chat" : q.reason === "error_procesamiento" ? "Error de procesamiento" : QUARANTINE_REASON_LABEL[q.reason] ?? q.reason}
                     <span className="ml-2 text-xs font-normal uppercase text-slate-400">{q.source}</span>
                   </p>
-                  <p className="mt-0.5 truncate text-sm text-slate-600">
+                  <p title={`${s.remitente ? `${s.remitente}: ` : ""}${s.texto ?? "(sin texto)"}`} className="mt-0.5 truncate text-sm text-slate-600">
                     {s.remitente ? `${s.remitente}: ` : ""}
                     {s.texto ?? "(sin texto)"}
                     {s.cantidad > 1 ? ` (+${s.cantidad - 1})` : ""}
@@ -398,19 +439,30 @@ async function Retenidos({ searchParams, page, slug }: { searchParams: { estado?
                     {new Date(q.received_at).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23", dateStyle: "short", timeStyle: "short" })}
                     {q.account_id ? ` · cuenta ${q.account_id}` : ""}
                     {q.detail ? ` · ${q.detail}` : ""}
+                    {` · ${rotuloPerfilDeRetenido(q.rubro_id)}`}
                     {q.reviewed_action ? ` · ${q.reviewed_action}${q.note ? `: ${q.note}` : ""}` : ""}
                   </p>
+                  {esSinFirma(q.reason) && !q.reviewed_at && <p className="mt-1 text-xs font-medium text-red-700">{AVISO_SIN_FIRMA}</p>}
                 </div>
                 {!q.reviewed_at && (
                   <div className="flex shrink-0 flex-wrap gap-2 sm:max-w-xs">
-                    <ReviewAction endpoint={`/api/revision/retenidos/${q.id}`} extra={{ accion: "reprocesar" }} label="Reprocesar" />
+                    {chat ? (
+                      <Link prefetch={false} className="btn-gold-sm" href={conVolver(enlaceConversacion(slug, chat), volver)}>Abrir chat</Link>
+                    ) : revisar ? (
+                      <span role="alert" className="text-sm">Volvé a cargar antes de reprocesar.</span>
+                    ) : esSinFirma(q.reason) ? (
+                      // 11/12 (auditoría B, C6): sin firma de Meta, reprocesar pide escribir «SIN FIRMA».
+                      <ReviewAction endpoint={`/api/revision/retenidos/${q.id}`} extra={{ accion: "reprocesar" }} label="Reprocesar" tone="danger" confirmWord={CONFIRMAR_SIN_FIRMA} />
+                    ) : (
+                      <ReviewAction endpoint={`/api/revision/retenidos/${q.id}`} extra={{ accion: "reprocesar" }} label="Reprocesar" />
+                    )}
                     <ReviewAction endpoint={`/api/revision/retenidos/${q.id}`} extra={{ accion: "descartar" }} label="Descartar" tone="plain" />
                   </div>
                 )}
               </li>
             );
           })}
-          {(rows ?? []).length === 0 && <li className="px-4 py-8 text-center text-sm text-slate-400">No hay mensajes {pendientes ? "pendientes" : "revisados"}.</li>}
+          {(rows ?? []).length === 0 && <li className="px-4 py-8 text-center text-sm text-slate-400">No hay eventos {pendientes ? "pendientes" : "revisados"}.</li>}
         </ul>
         <Pager basePath="/incidencias" params={{ perfil: slug, vista: "retenidos", estado: searchParams.estado }} page={page} pageSize={PAGE_SIZE} total={count ?? 0} unit="eventos" />
       </div>

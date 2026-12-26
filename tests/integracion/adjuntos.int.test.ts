@@ -102,7 +102,7 @@ test("adjuntos: un audio de WhatsApp se guarda en privado, sin datos personales 
   assert.deepEqual(salientes, []);
 
   // Acceso desde la conversación: enlace firmado de corta duración, se abre en el navegador.
-  const res = await abrirDeMensaje(pedido(`http://local/api/adjuntos/mensaje/${messageId}`), { params: { messageId } });
+  const res = await abrirDeMensaje(pedido(`http://local/api/adjuntos/mensaje/${messageId}`), { params: Promise.resolve({ messageId }) });
   assert.equal(res.status, 302);
   const location = res.headers.get("location")!;
   assert.match(location, /\/storage\/v1\/object\/sign\/adjuntos-originales\/civil\//);
@@ -168,7 +168,7 @@ test("adjuntos: si Meta falla, el mensaje igual queda guardado y el original se 
 
   // Meta se recupera: "Guardar ahora" desde la ficha o Revisión.
   red.medios.set(img.mediaId, { bytes: img.bytes, mime: img.mime });
-  const res = await guardarAhora(pedido("http://local", { method: "POST" }), { params: { id: rows[0].id } });
+  const res = await guardarAhora(pedido("http://local", { method: "POST" }), { params: Promise.resolve({ id: rows[0].id }) });
   const body = await res.json();
   assert.equal(res.status, 200, JSON.stringify(body));
   assert.equal(body.estado, "guardado");
@@ -185,7 +185,7 @@ test("adjuntos: lo pesado se guarda a pedido; lo que supera el tope queda regist
   const r = (await adjuntosDe((p.entry[0].changes[0].value.messages[0] as any).id)).rows[0];
   assert.equal(r.status, "pendiente", "no es un error: se guarda al abrirlo");
   assert.match(r.last_error, /17,0 MB/);
-  const res = await abrirAdjunto(pedido(`http://local/api/adjuntos/${r.id}`), { params: { id: r.id } });
+  const res = await abrirAdjunto(pedido(`http://local/api/adjuntos/${r.id}`), { params: Promise.resolve({ id: r.id }) });
   assert.equal(res.status, 302, await res.clone().text());
   assert.equal((await db().from("message_attachments").select("status").eq("id", r.id).single()).data!.status, "guardado");
 
@@ -195,7 +195,7 @@ test("adjuntos: lo pesado se guarda a pedido; lo que supera el tope queda regist
   await processWhatsAppPayload(p2);
   const r2 = (await adjuntosDe((p2.entry[0].changes[0].value.messages[0] as any).id)).rows[0];
   assert.equal(r2.status, "demasiado_grande");
-  const res2 = await abrirAdjunto(pedido(`http://local/api/adjuntos/${r2.id}`), { params: { id: r2.id } });
+  const res2 = await abrirAdjunto(pedido(`http://local/api/adjuntos/${r2.id}`), { params: Promise.resolve({ id: r2.id }) });
   assert.equal(res2.status, 413);
   assert.match(await res2.text(), /50 MB/);
 });
@@ -211,7 +211,7 @@ test("adjuntos: pasados los 7 días de Meta queda 'vencido' (se conserva el regi
   sql(`update message_attachments set received_at = now() - interval '8 days', expires_at = now() - interval '1 day' where id = '${r.id}'`);
   const out = await saveAttachment(r.id);
   assert.equal(out.status, "vencido");
-  const res = await abrirAdjunto(pedido(`http://local/api/adjuntos/${r.id}`), { params: { id: r.id } });
+  const res = await abrirAdjunto(pedido(`http://local/api/adjuntos/${r.id}`), { params: Promise.resolve({ id: r.id }) });
   assert.equal(res.status, 410);
   assert.match(await res.text(), /7 días/);
   const { count } = await db().from("message_attachments").select("id", { count: "exact", head: true }).eq("id", r.id);
@@ -253,7 +253,7 @@ test("adjuntos: Instagram con dos fotos: dos originales, sin mandar el token de 
     [0, "imagen", "guardado", "instagram"],
     [1, "imagen", "guardado", "instagram"],
   ]);
-  const res = await abrirDeMensaje(pedido(`http://local/api/adjuntos/mensaje/${messageId}?n=1`), { params: { messageId } });
+  const res = await abrirDeMensaje(pedido(`http://local/api/adjuntos/mensaje/${messageId}?n=1`), { params: Promise.resolve({ messageId }) });
   assert.equal(res.status, 302);
   assert.ok(res.headers.get("location")!.includes(rows[1].storage_path));
 });
@@ -279,7 +279,7 @@ test("adjuntos: un mensaje anterior a este guardado se registra y se guarda al a
     })
     .select("id")
     .single();
-  const res = await abrirDeMensaje(pedido(`http://local/api/adjuntos/mensaje/${msg!.id}`), { params: { messageId: msg!.id } });
+  const res = await abrirDeMensaje(pedido(`http://local/api/adjuntos/mensaje/${msg!.id}`), { params: Promise.resolve({ messageId: msg!.id }) });
   assert.equal(res.status, 302, await res.clone().text());
   const { data: rows } = await s.from("message_attachments").select("status, kind").eq("message_id", msg!.id);
   assert.deepEqual(rows, [{ status: "guardado", kind: "imagen" }]);
@@ -290,7 +290,7 @@ test("adjuntos: un mensaje anterior a este guardado se registra y se guarda al a
     .insert({ conversation_id: conv!.id, sender_type: "prospecto", direction: "entrante", body: "hola", message_type: "text" })
     .select("id")
     .single();
-  const res2 = await abrirDeMensaje(pedido(`http://local/api/adjuntos/mensaje/${texto!.id}`), { params: { messageId: texto!.id } });
+  const res2 = await abrirDeMensaje(pedido(`http://local/api/adjuntos/mensaje/${texto!.id}`), { params: Promise.resolve({ messageId: texto!.id }) });
   assert.equal(res2.status, 404);
 });
 

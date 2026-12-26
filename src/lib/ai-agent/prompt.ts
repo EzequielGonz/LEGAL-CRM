@@ -6,8 +6,10 @@
 import type { Area } from "@/lib/supabase/database.types";
 import { AREA_TO_RUBRO_ID, RUBRO_IDS } from "@/lib/rubros";
 import { CRITERIO_POR_RUBRO, type RubroSlug } from "@/lib/captacion/reglas";
+import { EJEMPLOS_DE_PRUEBA, PROPUESTA_DE_LLAMADA } from "@/lib/captacion/prueba";
 import { reglaDeRechazo } from "@/lib/captacion/insistencia";
 import { guionSegunModo, type ModoContacto } from "@/lib/agentes/entrante";
+import { SABER_PENAL } from "@/lib/juridico/rama-penal";
 
 export type { ModoContacto } from "@/lib/agentes/entrante";
 
@@ -40,13 +42,17 @@ export function criterioDelRubro(area: Area, rubroId: string | null, modo: ModoC
   const deseables = modo === "entrante" && slug === "juridico" ? DESEABLES_JURIDICO_ENTRANTE : c.deseables;
   return [
     "Captación (regla del sistema):",
-    `- Hay captación solo con: ${c.aceptacion}. Cuando la persona lo acepte, usá la herramienta captar con la evidencia (lo que dijo).`,
+    `- Hay captación solo con: ${c.aceptacion}. Cuando lo pida o lo acepte, usá la herramienta captar y copiá en cita_textual su frase textual (sin cambiarle nada). Sin esa frase el sistema no capta.`,
+    `- Frases que sí cuentan: ${EJEMPLOS_DE_PRUEBA[slug].join("; ")}. «Sí» o «me interesa» sueltos, sin que hayas propuesto la llamada, no cuentan.`,
+    `- Si muestra interés pero todavía no pidió la llamada: ${PROPUESTA_DE_LLAMADA[slug]}`,
     "- Agendar no es captar. Compartir datos no es derivar. Derivar lo hace una persona.",
     `- Datos deseables (si faltan no impiden captar): ${deseables.join(", ")}.`,
     c.zonaAplica ? "- Cuando la persona diga dónde está, registrala con registrar_ubicacion (AMBA o fuera de AMBA). No la llames si no mencionó una zona y nunca supongas AMBA." : "",
     `- Nunca prometas ni informes: ${c.limites.join(", ")}.`,
     ...reglaDeRechazo(slug, modo),
     "- Si pide una persona, pregunta algo fuera de tu alcance o comparte datos sensibles: usá escalar_a_humano con la categoría que corresponda.",
+    // Orden 18 (10/12): la única línea de Meta de Jurídico es la de Civil y su agente sabe también lo penal.
+    area === "civil" ? `\n${SABER_PENAL}` : "",
   ]
     .filter(Boolean)
     .join("\n");

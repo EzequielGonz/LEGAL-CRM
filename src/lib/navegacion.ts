@@ -9,7 +9,8 @@ import type { SlugPerfil } from "@/lib/marca";
 
 /** Solo rutas internas (nunca otra web ni rutas con barra invertida). */
 export function volverSeguro(v: unknown): string | null {
-  return typeof v === "string" && v.startsWith("/") && !v.startsWith("//") && !v.includes("\\") ? v : null;
+  // Un tabulador o salto en el medio («/<tab>/otro.sitio») lo borra el navegador y queda «//otro.sitio».
+  return typeof v === "string" && v.startsWith("/") && !v.startsWith("//") && !v.includes("\\") && !/\p{Cc}/u.test(v) ? v : null;
 }
 
 /** Agrega (o reemplaza) `volver` en un enlace interno. */

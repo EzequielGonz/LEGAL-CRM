@@ -46,4 +46,4 @@ Enlaces, consultas, captaciones, alcance e interacciones disponibles; las impres
 
 ## Casos de control
 
-A28 (pieza correcta o sensible sin evidencia), A29 (token vencido o publicación incierta) y V13. La prueba se hace con destinos simulados; nada se publica en producción sin la política habilitada por la responsable.
+A28 (pieza correcta o sensible sin evidencia), A29 (token vencido o publicación incierta) y V13. La prueba se hace con destinos simulados; nada se publica en producción sin la política habilitada por el dueño.

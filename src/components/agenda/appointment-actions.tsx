@@ -46,7 +46,7 @@ export function AppointmentActions({ appointmentId, status }: { appointmentId: s
         aria-label="Estado del turno"
         value={value}
         onChange={(e) => setValue(e.target.value)}
-        className="rounded-lg border border-slate-300 px-2 py-1 text-xs outline-none focus-gold"
+        className="tactil rounded-lg border border-slate-300 px-2 text-sm outline-none focus-gold"
       >
         {Object.entries(LABEL).map(([k, l]) => (
           <option key={k} value={k}>
@@ -61,9 +61,9 @@ export function AppointmentActions({ appointmentId, status }: { appointmentId: s
             value={nota}
             onChange={(e) => setNota(e.target.value)}
             placeholder="Nota (opcional)"
-            className="w-36 rounded-lg border border-slate-300 px-2 py-1 text-xs outline-none focus-gold"
+            className="w-36 tactil rounded-lg border border-slate-300 px-2 text-sm outline-none focus-gold"
           />
-          <button type="button" onClick={save} disabled={busy} className="btn-gold px-2.5 py-1 text-xs">
+          <button type="button" onClick={save} disabled={busy} className="btn-gold tactil px-3 text-sm">
             {busy ? "…" : "Guardar"}
           </button>
         </>

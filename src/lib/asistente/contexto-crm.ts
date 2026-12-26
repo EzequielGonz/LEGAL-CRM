@@ -44,7 +44,7 @@ export function contextoCrm(slug: SlugPerfil): string {
  * vez. Cambia solo la frase del perfil abierto y suma lo propio de cada perfil.
  */
 export function contextoCrmGeneral(): string {
-  const comun = COMUN.map((l) => l.replace("Todo lo que hacés es dentro del perfil abierto.", "Desde el asistente general podés trabajar sobre cualquiera de los cuatro, de a uno por vez en cada herramienta (parámetro «perfil»), y nunca pasás datos de un perfil a otro."));
+  const comun = COMUN.map((l) => l.replace("Todo lo que hacés es dentro del perfil abierto.", "Desde «Los cuatro perfiles» podés trabajar sobre cualquiera de los cuatro, de a uno por vez en cada herramienta (parámetro «perfil»), y nunca pasás datos de un perfil a otro."));
   const propios = Object.values(POR_PERFIL).flatMap((x) => x ?? []);
   return [...comun, ...propios].join("\n");
 }

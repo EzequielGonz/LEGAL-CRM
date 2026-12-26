@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { AssignmentError, createAssignment } from "@/lib/plantillas";
 import { requireSession } from "@/lib/acceso/autorizacion";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { respuestaErrorInterno } from "@/lib/error-publico";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +16,14 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("cambiar la plantilla que sale");
+  if (freno) return freno;
   const body = await request.json().catch(() => ({}));
+  // 25/12: cada rubro separado.
+  const { data: linea, error: errorLinea } = await createAdminClient().from("profile_lines").select("rubro_id, area").eq("id", String(body?.line_id ?? "")).maybeSingle();
+  if (errorLinea) return respuestaErrorInterno(errorLinea, "plantillas/asignaciones leer la línea");
+  const rechazo = rechazoDeOtroPerfil(request, { rubroId: linea?.rubro_id, area: linea?.area }, body);
+  if (rechazo) return rechazo;
   try {
     const result = await createAssignment({
       lineId: String(body?.line_id ?? ""),

@@ -1,6 +1,8 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useEffect, useState } from "react";
+import { fechaHoraAR } from "@/lib/fecha-ar";
 
 const MAX = 6000;
 
@@ -91,13 +93,13 @@ export function FichaNegocio({ perfil }: { perfil: string }) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-slate-600">
               {ficha.length}/{MAX} caracteres
-              {actualizada ? ` · Última edición: ${new Date(actualizada).toLocaleString("es-AR")}` : ""}
+              {actualizada ? ` · Última edición: ${fechaHoraAR(actualizada)}` : ""}
             </p>
             <div className="flex gap-2">
-              <button type="button" className="btn-suave" disabled={busy || !cambio} onClick={() => setFicha(original)}>
+              <button type="button" className={clasesBoton("fantasma")} disabled={busy || !cambio} onClick={() => setFicha(original)}>
                 Descartar cambios
               </button>
-              <button type="submit" className="btn-gold" disabled={busy || !cambio}>
+              <button type="submit" aria-busy={busy} className={clasesBoton("primario")} disabled={busy || !cambio}>
                 {busy ? "Guardando…" : "Guardar ficha"}
               </button>
             </div>
