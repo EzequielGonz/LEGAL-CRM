@@ -11,7 +11,9 @@ actualizado: 2026-12-26
 | --- | --- |
 | Qué sumó la segunda tanda | Día de la llamada, notas del contacto, pausa del bot y pantallas de Campañas y Perfiles más livianas para la base |
 | Primeros latidos | Bien, entre 3 y 4 segundos, sin etapas con error y sin errores en Vercel |
+| Pantallas reales, de a una (taller, 06:31, todavía en Nano) | Campañas VITA 3,7 s y 0,7 s (antes 7,3); Campañas Marketing 2,5 (antes 6,5); Perfiles 1,4 (antes 4,9); Hoy VITA 3,0 y 2,4 |
 | Base | **0724 aplicada 06:01** (dos cálculos y dos índices, sin tocar datos): 12 de 12 cifras iguales. **0720 a 0723 siguen sin aplicar**: con la 0720 dos campañas no le escriben a la vez al mismo teléfono |
+| Tamaño de la base | **Micro desde las 06:39** (antes Nano), mismo precio (orden 52). Corte de un minuto; mismos datos y el motor volvió solo a las 06:40 |
 | Bots | No cambió su configuración ni su entrenamiento (orden 32) |
 | Desde las 8:00 (órdenes 45 y 47) | El taller reanuda VITA `5041d032` (1.321 pendientes) y `59a3a1d1` (1.170), y Marketing `f91506f1` de a poco. Otras de VITA ya están en curso y arrancan solas. **Revisión completa a las 21** (orden 51) |
 | Freno por spam | El primer rechazo por spam (131048) pausa todas las campañas de esa línea, avisa una vez y las reanuda el dueño |
