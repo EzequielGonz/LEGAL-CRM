@@ -14,7 +14,6 @@ import { respuestaErrorInterno } from "@/lib/error-publico";
 import { esFallaDeBase } from "@/lib/base/resultado";
 import { noSeLeyoLaBase } from "@/lib/bases/no-se-leyo";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
-import { rechazoPorCosas } from "@/app/api/campaigns/control-de-perfil";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -40,10 +39,6 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   if (typeof baseId !== "string" || !baseId) {
     return NextResponse.json({ error: "Falta la base" }, { status: 400 });
   }
-
-  // 25/12: la campaña y la base tienen que ser del perfil que pide.
-  const ajeno = await rechazoPorCosas(request, [["campaigns", params.id], ["imported_bases", baseId]], body);
-  if (ajeno) return ajeno;
 
   const campaign = await getCampaignInfo(params.id);
   if (!campaign) return NextResponse.json({ error: "Campaña no encontrada" }, { status: 404 });

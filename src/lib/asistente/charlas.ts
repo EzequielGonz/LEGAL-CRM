@@ -108,12 +108,6 @@ export function refrescarPropuestas(
   });
 }
 
-/** Los mismos mensajes sin esas propuestas. Pura. */
-export function sinPropuestas(mensajes: MensajeGuardado[], ids: ReadonlySet<string>): MensajeGuardado[] {
-  if (!ids.size) return mensajes;
-  return mensajes.map((m) => ({ ...m, propuestas: m.propuestas.filter((p) => !ids.has(String(p.id).toLowerCase())) }));
-}
-
 /** Ids de propuestas de una lista de mensajes, sin repetir. */
 export function idsDePropuestas(mensajes: { propuestas?: Record<string, unknown>[] }[]): string[] {
   return Array.from(new Set(mensajes.flatMap((m) => (m.propuestas ?? []).map((p) => String(p.id))).filter(esIdCharla)));
