@@ -142,3 +142,12 @@ Los avisos eran de la visita anterior. Al navegar dentro del panel, Next contest
 **Probado:** tipos, estilo y unitarias (5.287, 0 fallan; 2 nuevas para este caso). **Sin probar:** el congelamiento real solo ocurre en Vercel; se confirma después de publicar, mirando que no vuelvan estos avisos. **Sin tocar:** otras lecturas guardadas con `unstable_cache` (conteos, semana, salud) pueden quedar a medias igual, pero no pasan por los turnos ni frenan a otras.
 
 **Velocidad real desde las 06:41 hasta las 08:34:** negocio, 144 pedidos, 114 ms de media (histórica: 1.050); campaña, 243 pedidos, 34 ms de media (histórica: 594).
+
+## Velocidad real del día completo (26/12, 06:41 a 20:40 AR)
+
+| Cifra | Pedidos | Media del día | Media histórica hasta las 06:41 |
+|---|---|---|---|
+| Negocio | 1.806 | 131 ms | 1.050 ms |
+| Campaña | 1.432 | 16 ms | 594 ms |
+
+Entre las 06:45 y las 20:40 la base contestó todos los pedidos de estas dos cifras sin errores; el más lento tardó 0,75 s vistos desde la entrada de la base. Los avisos de corte de las 07:34 y 07:46 no volvieron, aunque el arreglo todavía no está publicado: hubo pocas visitas al panel, así que no prueba nada.
