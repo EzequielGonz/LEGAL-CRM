@@ -87,7 +87,8 @@ function rect(c,x,y,w,h,col,r=0){c.fillStyle=col;c.beginPath();c.roundRect(x,y,w
 // Aplazar los lienzos hasta que la GPU tenga en cola los programas 3D.
 const charts=[], soportes=[]
 function monitor(i,x,y,z,w,h,p=scene){
-  soportes[i]=panel(x,y,z,w,h,unlit(0xffffff,{map:skyline}),p)
+  // Oscuro como un monitor apagado; con mapa, para compartir el programa con la pantalla encendida.
+  soportes[i]=panel(x,y,z,w,h,unlit(0x2a2622,{map:skyline}),p)
 }
 const title=unlit(0xffebc2,{depthWrite:false,transparent:true,map:tex(1700,300,(c,w,h)=>{c.strokeStyle='#fff';c.lineWidth=17;c.lineCap='round';for(let i=0;i<3;i++){c.beginPath();c.arc(170,153,100-i*31,PI,2*PI);c.lineTo(270-i*31,211+i*16);c.stroke();c.beginPath();c.moveTo(70+i*31,153);c.lineTo(70+i*31,211+i*16);c.stroke()}c.fillStyle='#fff';c.fillRect(161,146,18,116);type(c,'J A R V I S',342,232,223,'#fff',500)})})
 panel(1.67,3.82,-4.055,3.51,.62,title)

@@ -24,7 +24,7 @@
 | Fuente del render | `docs/ejecucion-plan-2512/muestra-inicio/`; después de cambiarla: `node scripts/sala/armar-motor.mjs` |
 | Fotos de fondo | `public/sala/` (sin cifras). Si cambian de encuadre, actualizar las esquinas en `src/lib/portada/encuadre.ts` |
 
-Volver atrás: revertir el commit. No toca la base ni las variables.
+Volver atrás: no toca la base ni las variables. Publicado, se vuelve al respaldo de main que se guarda antes de subir. En la rama son los commits del 26/12 que tocan `src/components/sala` (`git log --oneline -- src/components/sala`).
 
 ## Revisión independiente (26/12)
 
@@ -34,18 +34,43 @@ Pedido de Dirección (26/12, 09:38): sin 3D, y mientras carga, la pantalla de la
 
 Queda para después: en una ventana de 320×256 los negocios tapan el saludo; sin placa igual se baja el motor para dibujar la lista.
 
+## Las ocho correcciones de Dirección (26/12, mediodía)
+
+Salen de `revision-inicio-2612.md`. Cada prueba fallaba con `7749bd93` y pasa ahora; la 4 y la vuelta sola a la foto solo se midieron con el código nuevo.
+
+| | Antes | Ahora |
+|---|---|---|
+| 1 | «Al día» con captados sin derivar | «10 esperan» y «4 sin derivar»; «Al día» solo con las dos cifras leídas y en cero |
+| 2 | El pedido a Jarvis quedaba fuera de la vista | La caja aparece centrada, entera y con el cursor, y avisa que falta tocar Enviar |
+| 3 | «Quedaste al día» con datos viejos | Dice de qué hora son y de qué negocio, y no afirma nada |
+| 4 | Los botones saltaban al entrar el 3D | Esperan a que nadie los esté por tocar y pasan en 0,3 s |
+| 5 | Traba de 1,3 s en un celular lento; la ficha tardaba 4,2 s | Peor traba 0,2 s; la ficha, 0,8 s. Un segundo toque enseguida no abre otra cosa |
+| 6 | «Atrás» sacaba de la portada con «Depende de vos» abierto | «Atrás», Escape y tocar afuera lo cierran, y el foco vuelve al botón |
+| 7 | Se caía en navegadores de 2023 | Anda sin `checkVisibility`; el menú «Más» también sin `popover` |
+| 8 | «Probar el 3D igual» no tenía vuelta | «Volver a la foto» en «Más». Si el 3D anda trabado, vuelve solo y lo avisa |
+
+También: cuarta cifra en la ficha (captados de la semana), campaña enviando o pausada con su enlace, hora de Argentina en toda la sala, miles con punto, y tutorial propio de la portada.
+
+Anotado para después (28 de la revisión): «Volver» desde el detalle lleva a la sala.
+
+## Render terminado (Codex, 26/12)
+
+Rehizo personas, materiales, luces, sombras, ciudad y piso en `sala/{arranque,escena,exterior,interior}.js`, con la misma cámara. Se revisó en PC y celular a las 10, 19:30 y 23, y de cerca en los cuatro escritorios. Las cuatro fotos de respaldo se sacaron de nuevo con ese render. La etiqueta de Automotores pasó al costado de su monitor para no tapar la pantalla de la pared; con menos de 1200 px de ancho los cuatro negocios quedan en fila.
+
+Medido por Codex en la PC del dueño (Radeon RX 550, Chrome sin ventana): cerca de 30 cuadros por segundo; primer cuadro entre 4,2 y 5,5 s.
+
 ## Peso y tiempos (laboratorio, red y procesador simulados, sin 3D)
 
 | | Se ven los negocios | Con sus cifras | Baja |
 |---|---|---|---|
-| PC, primera vez | 0,7 s | 0,9 s | 915 KB |
+| PC, primera vez | 0,3 a 1,2 s | 0,7 a 1,4 s | 927 KB |
 | PC, después | 0,3 s | 0,5 s | 32 KB |
-| Celular con datos, primera vez | 0,5 a 1,1 s | 1,3 a 1,4 s | 838 KB |
+| Celular con datos, primera vez | 0,5 a 1,1 s | 1,3 a 1,4 s | 841 KB |
 | Celular con datos, después | 0,7 s | 0,9 s | 31 KB |
 
-Con el 3D prendido baja lo mismo (el motor ya viene en esos KB). Con placa simulada, sin aceleración, apareció a los 6,5 s; en una placa real no se midió. La vista previa con datos reales tampoco: pide el PIN y no lo tengo.
+Con el 3D prendido baja lo mismo (el motor ya viene en esos KB). Con placa simulada, sin aceleración, apareció a los 4,1 s. La vista previa con datos reales tampoco: pide el PIN y no lo tengo.
 
-Recién levantado el servidor, la primera carga tardó 2,1 s y las cifras 2,6 s. El 3D se arma después de las cifras. Fotos: una sola por visita, de 78 a 150 KB.
+Recién levantado el servidor, la primera carga tardó 2,1 s y las cifras 2,6 s. El 3D se arma después de las cifras. Fotos: una sola por visita, de 74 a 153 KB.
 
 ## Sin 3D, sin movimiento y con teclado
 
@@ -57,4 +82,4 @@ Capturas en `muestra-inicio/panel/` (datos inventados).
 
 ## Sin comprobar
 
-Fluidez en la PC y el teléfono del dueño, y lector de pantalla real.
+Fluidez en un teléfono de verdad y en la PC del dueño con el panel (lo de Codex fue sobre la muestra), iPhone y Safari, lector de pantalla real y tiempos con los datos reales.
