@@ -5,6 +5,8 @@ export const CORTE_POR_TIEMPO = "57014";
 /** Se acabó el tiempo que tenía todo el trabajo: lo que falta no se intenta. */
 export const FUERA_DE_PLAZO = "fuera_de_plazo";
 const MINIMO = 20;
+/** Antes de repetir una lectura que falló por otra cosa: un corte de red dura un instante. */
+const RESPIRO_MS = 500;
 
 interface OpcionesTandas {
   inicial?: number;
@@ -37,6 +39,7 @@ export async function hacerEnTandas<T>(
     if (error) {
       if (error.code === CORTE_POR_TIEMPO && tanda.length > MINIMO) tamano = Math.max(MINIMO, Math.floor(tanda.length / 3));
       else if (quedan-- <= 0) return error;
+      else await new Promise((r) => setTimeout(r, RESPIRO_MS));
       continue;
     }
     i += tanda.length;

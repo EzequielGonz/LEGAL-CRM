@@ -19,6 +19,9 @@ export function textoMismaPlantilla(campana: string | null, fecha: string): stri
   return `No se envió: el ${fechaAR(fecha)} ya recibió este mismo mensaje${campana ? ` por la campaña «${campana}»` : " por otra campaña"}.`;
 }
 
+/** ¿El motivo guardado es este? No es una falla: se cuidó de no escribirle dos veces. */
+export const esMismaPlantilla = (error: string | null | undefined): boolean => /^No se envió: el .+ ya recibió este mismo mensaje por /.test(error ?? "");
+
 /** El motivo para no escribirle, o null si puede salir. Si no se puede leer, lanza `FallaDeBase`. */
 export async function motivoMismaPlantilla(
   supabase: any,
