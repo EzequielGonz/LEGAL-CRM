@@ -1,7 +1,7 @@
-From 9baf94f8d1ebb1edb93ad1a188a08b6adf15497c Mon Sep 17 00:00:00 2001
+From d0bb2796dd92f01943dd8c9b107ff3ab9db3f576 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:53:42 +0000
-Subject: [PATCH 1/3] Lote 5A: compradores, derivaciones, importe y cobro (base
+Subject: [PATCH 1/4] Lote 5A: compradores, derivaciones, importe y cobro (base
  y servidor)
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -2068,10 +2068,10 @@ index 635e56ae..8e467556 100644
  
  /** Envuelve una ruta que cambia a quién hay que responder: si sale bien, olvida las cifras guardadas. */
 diff --git a/src/lib/citas/llamada.ts b/src/lib/citas/llamada.ts
-index 6be91b63..cef4442d 100644
+index b9e7d318..1291ffc3 100644
 --- a/src/lib/citas/llamada.ts
 +++ b/src/lib/citas/llamada.ts
-@@ -416,20 +416,30 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrarTare
+@@ -426,20 +426,30 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrarTare
      await cerrar("cancelada", "El día todavía no está confirmado");
      return { action: "cancelada", detail: "sin_confirmar" };
    }
@@ -2115,7 +2115,7 @@ index 6be91b63..cef4442d 100644
    const { data: conv, error: errorConv } = await (s.from("conversations") as any)
      .select("id, area, contact_id, line_id, contacts(full_name, phone), channels(type), profile_lines(credential_key, active)")
      .eq("id", t.conversation_id ?? cita.conversation_id)
-@@ -507,6 +517,10 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrarTare
+@@ -526,6 +536,10 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrarTare
      return reintentar("la línea del chat");
    }
  
@@ -4542,10 +4542,10 @@ index 6da126e2..a3638548 100644
 2.43.0
 
 
-From 3f620d07eac1269f7295554fc9cbcfebef355fe4 Mon Sep 17 00:00:00 2001
+From 3802c079db8a22094efe5fb58ef68ccf63f7807b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:29:00 +0000
-Subject: [PATCH 2/3] Lote 5A: segunda vuelta de correcciones, en curso
+Subject: [PATCH 2/4] Lote 5A: segunda vuelta de correcciones, en curso
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
@@ -4784,10 +4784,10 @@ index bbad9ed2..6adea148 100644
    }
  
 diff --git a/src/lib/citas/llamada.ts b/src/lib/citas/llamada.ts
-index cef4442d..6ed6873e 100644
+index 1291ffc3..79ec58c0 100644
 --- a/src/lib/citas/llamada.ts
 +++ b/src/lib/citas/llamada.ts
-@@ -517,9 +517,19 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrarTare
+@@ -536,9 +536,19 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrarTare
      return reintentar("la línea del chat");
    }
  
@@ -5048,10 +5048,10 @@ index 7b7171f1..f9e4d0b1 100644
 2.43.0
 
 
-From d18ca090a65db140760df7a825c0a546f313d0a5 Mon Sep 17 00:00:00 2001
+From a445518e0141b7940b52373992f6cf846f0e2f80 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:53:23 +0000
-Subject: [PATCH 3/3] =?UTF-8?q?Lote=205A=20encima=20de=20la=20pr=C3=B3xima?=
+Subject: [PATCH 3/4] =?UTF-8?q?Lote=205A=20encima=20de=20la=20pr=C3=B3xima?=
  =?UTF-8?q?=20tanda:=20el=20motivo=20del=20freno=20dice=20que=20el=20caso?=
  =?UTF-8?q?=20ya=20est=C3=A1=20cerrado?=
 MIME-Version: 1.0
@@ -5076,6 +5076,82 @@ index 965a9428..86976453 100644
 +    assert.equal((await correr(a.cita, kind)).status_reason, "El caso ya está cerrado", kind);
    }
    assert.equal(red.enviosA(a.phone).length, 0);
+ });
+-- 
+2.43.0
+
+
+From 2fdbd62c5ea39b98e79528e35b1ccf65870798c9 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 23:11:17 +0000
+Subject: [PATCH 4/4] =?UTF-8?q?Lote=205A:=20las=20pruebas=20=C2=ABsin=20la?=
+ =?UTF-8?q?s=20migraciones=C2=BB=20valen=20tambi=C3=A9n=20en=20una=20base?=
+ =?UTF-8?q?=20que=20no=20las=20tiene?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ .../integracion/derivaciones-rutas.int.test.ts  | 17 +++++++++++------
+ 1 file changed, 11 insertions(+), 6 deletions(-)
+
+diff --git a/tests/integracion/derivaciones-rutas.int.test.ts b/tests/integracion/derivaciones-rutas.int.test.ts
+index 98712018..4a1deb35 100644
+--- a/tests/integracion/derivaciones-rutas.int.test.ts
++++ b/tests/integracion/derivaciones-rutas.int.test.ts
+@@ -222,6 +222,9 @@ test("captar con sinLlamada no agenda; sin la opción, sí", async () => {
+ });
+ 
+ // Las migraciones «sin aplicar» se imitan escondiendo tablas y funciones de la base de pruebas, y se devuelven al final.
++/** Estas dos valen también en una base que todavía no las tiene: ahí no hay nada que esconder. */
++const CON_MIGRACIONES = () => sql("select to_regclass('public.compradores') is not null") === "t";
++
+ test("sin las migraciones, la ficha sigue derivando y anotando el resultado como hoy", async () => {
+   const tablas = ["compradores", "derivaciones", "cargos", "cargo_presupuestos", "cobros"];
+   const funciones = sql(`select oid::regprocedure::text from pg_proc where pronamespace = 'public'::regnamespace and proname ~ '^(derivacion_|cargo_importe|cobro_|venta_por_|llamada_suspender)'`).split("\n");
+@@ -230,8 +233,9 @@ test("sin las migraciones, la ficha sigue derivando y anotando el resultado como
+     await new Promise((r) => setTimeout(r, 1500));
+   };
+   const c = await caso();
+-  sql(funciones.map((f) => `alter function ${f} set schema extensions_prueba`).join(";").replace(/^/, "create schema if not exists extensions_prueba; "));
+-  sql(tablas.map((t) => `alter table public.${t} rename to ${t}_oculta`).join(";"));
++  const aplicadas = CON_MIGRACIONES();
++  if (aplicadas) sql(funciones.map((f) => `alter function ${f} set schema extensions_prueba`).join(";").replace(/^/, "create schema if not exists extensions_prueba; "));
++  if (aplicadas) sql(tablas.map((t) => `alter table public.${t} rename to ${t}_oculta`).join(";"));
+   try {
+     await recargar();
+     assert.equal((await ficha(c.opp, { accion: "derivar", destinatario: "Estudio a mano" })).status, 200);
+@@ -256,8 +260,8 @@ test("sin las migraciones, la ficha sigue derivando y anotando el resultado como
+     assert.equal((await ficha(p.opp, { accion: "perder", motivo: "No siguió" })).status, 200);
+     assert.equal((await oportunidad(p.opp)).capture_state, "perdido");
+   } finally {
+-    sql(tablas.map((t) => `alter table public.${t}_oculta rename to ${t}`).join(";"));
+-    sql(funciones.map((f) => `alter function extensions_prueba.${f.replace(/^public\./, "")} set schema public`).join(";"));
++    if (aplicadas) sql(tablas.map((t) => `alter table public.${t}_oculta rename to ${t}`).join(";"));
++    if (aplicadas) sql(funciones.map((f) => `alter function extensions_prueba.${f.replace(/^public\./, "")} set schema public`).join(";"));
+     await recargar();
+   }
+ });
+@@ -366,7 +370,8 @@ test("venta por presupuesto: nunca queda captada sin venta, y el monto 0 pide el
+ 
+ test("sin las migraciones, «cargar un comprador» del asistente sigue cargando el estudio", async () => {
+   const sinClave = (extra: Record<string, unknown>) => altaComprador(cuerpo({ perfil: "juridico", nombre: "Estudio del asistente (prueba)", telefono: "1100000002", ...extra }));
+-  sql("alter table public.studios disable trigger compradores_de_estudios; alter table public.compradores rename to compradores_oculta; notify pgrst, 'reload schema'");
++  const aplicadas = CON_MIGRACIONES();
++  if (aplicadas) sql("alter table public.studios disable trigger compradores_de_estudios; alter table public.compradores rename to compradores_oculta; notify pgrst, 'reload schema'");
+   try {
+     await new Promise((r) => setTimeout(r, 1500));
+     const r = await leer(await sinClave({ acepta: "Penal" }));
+@@ -374,7 +379,7 @@ test("sin las migraciones, «cargar un comprador» del asistente sigue cargando
+     assert.equal(sql("select area from public.studios where name = 'Estudio del asistente (prueba)'"), "penal");
+     assert.equal((await leer(await altaComprador(cuerpo({ perfil: "juridico", clave: clave(), nombre: "Desde la pantalla", telefono: "11" })))).codigo, "falta_activar");
+   } finally {
+-    sql("alter table public.compradores_oculta rename to compradores; alter table public.studios enable trigger compradores_de_estudios; notify pgrst, 'reload schema'");
++    if (aplicadas) sql("alter table public.compradores_oculta rename to compradores; alter table public.studios enable trigger compradores_de_estudios; notify pgrst, 'reload schema'");
+     await new Promise((r) => setTimeout(r, 1500));
+   }
  });
 -- 
 2.43.0
