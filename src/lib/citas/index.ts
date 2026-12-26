@@ -16,6 +16,7 @@ import { loadContactCalendar } from "@/lib/contacto/calendario";
 import { channelWindow, nextAllowedInstant } from "@/lib/contacto/reglas";
 import { decidirSalidaEmpresa } from "@/lib/contacto/origen";
 import { AutomaticSendBlockedError, bloqueoReintentable, sendOutboundMessage } from "@/lib/messaging";
+import { ESPERA_SIN_LINEA_MS } from "@/lib/linea-de-envio";
 import { logOpportunityEvent } from "@/lib/opportunities";
 import { getProfile, profileIdForArea } from "@/lib/profiles";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
@@ -185,11 +186,14 @@ async function cerrar(id: string, token: string, status: string, reason: string 
   // 19/12: si el cierre falla, se reintenta una vez y queda registrado con el id: una tarea
   // que se queda en «enviando» no la reintenta nadie.
   for (let intento = 1; intento <= 2; intento++) {
-    const { error } = await supabase
+    let q = supabase
       .from("cita_tareas")
       .update({ status, status_reason: reason, updated_at: new Date().toISOString(), ...extra })
       .eq("id", id)
       .eq("claim_token", token);
+    // 26/12: si mientras tanto la persona pidió que no la llamen, la tarea quedó cancelada y no se vuelve a programar.
+    if (status === "programada") q = q.eq("status", "enviando");
+    const { error } = await q;
     if (!error) return;
     console.error(`[citas] Tarea ${id}: no se pudo cerrar como «${status}» (intento ${intento}): ${error.message}`);
   }
@@ -314,6 +318,11 @@ async function ejecutarTarea(t: any, clock: () => Date): Promise<ResultadoTareaC
     }
     return { taskId: t.id, action: "enviada", detail: t.kind };
   } catch (err) {
+    if (err instanceof AutomaticSendBlockedError && err.reason === "linea_no_disponible") {
+      const despues = new Date(clock().getTime() + ESPERA_SIN_LINEA_MS).toISOString();
+      await cerrar(t.id, token, "programada", err.message, { claim_token: null, scheduled_at: despues });
+      return { taskId: t.id, action: "reprogramada", detail: "sin_linea" };
+    }
     if (bloqueoReintentable(err)) return reintentar(t, token, "si correspondía enviar");
     if (err instanceof AutomaticSendBlockedError) {
       await cerrar(t.id, token, "cancelada", err.reason);

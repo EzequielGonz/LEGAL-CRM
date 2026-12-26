@@ -15,6 +15,7 @@
  *
  * Nada de datos de personas en lo que anota: conteos, motivo, id de la línea y de la campaña.
  */
+import { areaCanalCampana, canalWhatsAppDeArea } from "@/lib/campanas/canal-whatsapp";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { getAutomationPause } from "@/lib/automation-pause";
@@ -251,9 +252,9 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
     }
 
     // 5. La campaña, con la misma función que usa Jarvis, y su lanzamiento.
-    const { data: canal } = await db().from("channels").select("id").eq("area", fila.area).order("created_at").limit(1).maybeSingle();
-    if (!canal?.id) {
-      const motivo = "El área de la línea no tiene un canal cargado.";
+    const canal = await canalWhatsAppDeArea(db(), areaCanalCampana(fila.area, fila.area, "meta"));
+    if (!canal.ok) {
+      const motivo = canal.motivo;
       await anotarAccion({ accion, rubro, linea: linea.lineaId, permitida: false, motivo, referencia: o.clave }, ahora);
       return { estado: "fallida", texto: motivo };
     }

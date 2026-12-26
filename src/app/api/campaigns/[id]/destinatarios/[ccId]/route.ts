@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoPorCosas } from "@/app/api/campaigns/control-de-perfil";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,9 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     const freno = respuestaDiferidoFrenado("reintentar el envío");
     if (freno) return freno;
   }
+  // 25/12: solo sobre una campaña del perfil que pide (abajo se comprueba que el destinatario sea de ella).
+  const ajeno = await rechazoPorCosas(request, [["campaigns", params.id]], body);
+  if (ajeno) return ajeno;
   const supabase = createAdminClient();
   const { data: row } = await supabase
     .from("campaign_contacts")

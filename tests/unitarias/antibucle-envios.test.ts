@@ -1,6 +1,7 @@
 /**
  * Antibucle (16/12, prioridad 2 de la auditoría de Gemini):
- * a) solo la calidad roja confirmada por Meta pausa sola una campaña (también en el arnés del Cerebro);
+ * a) solo la calidad roja confirmada por Meta o su freno por spam (131048, 26/12) pausan solos una campaña (en el
+ *    arnés del Cerebro, solo la calidad roja);
  * b) una falla temporal tiene un solo reintento y los errores definitivos (plantilla rechazada, número
  *    inválido, ventana de 24 h cerrada, destinatario bloqueado) quedan en un estado final, fuera de la cola,
  *    hasta que una persona los vuelva a poner.
@@ -202,7 +203,11 @@ test("b) nada vuelve a la cola de una campaña sin una persona", () => {
   assert.ok(marca > 0);
   const tick = motor.slice(motor.indexOf("async function tickLocked"), motor.indexOf("export async function tickAllActiveCampaigns"));
   const despues = tick.slice(tick.indexOf('rpc("campaign_mark_sending"'));
-  assert.doesNotMatch(despues, /finishClaim\([^)]*"pendiente"/);
+  // Única excepción (26/12), freno por spam: Meta contestó con un error (no salió) y vuelve a la cola de una campaña
+  // que YA quedó en pausa, así que solo sale si la reanuda una persona. Si la pausa no se pudo guardar, no entra acá.
+  const porSpam = /if \(!wa && failure\.code === CODIGO_FRENO_SPAM && \(await frenarAlEnviar\(line!\.id, supabase\)\)\) \{\s*await finishClaim\(supabase, claim\.id, token, "pendiente"[^\n]*/;
+  assert.match(despues, porSpam);
+  assert.doesNotMatch(despues.replace(porSpam, ""), /finishClaim\([^)]*"pendiente"/);
   assert.match(despues, /resultadoFallaCampana\(failure, claim\.attempts, note\)/);
 
   // Agregar una base no pisa destinatarios que ya estaban (un fallido no vuelve a «pendiente»).
@@ -223,19 +228,24 @@ function archivos(dir: string): string[] {
   });
 }
 
-test("a) solo la calidad roja de Meta pausa sola una campaña: las demás pausas son de una persona", () => {
+test("a) solo la calidad roja de Meta o su freno por spam pausan solos una campaña: las demás pausas son de una persona", () => {
   const escriben = archivos("src").filter((f) => /status\s*[:=]\s*["']pausada["']/.test(leer(f)));
   assert.deepEqual(escriben.sort(), [
     "src/app/api/marketing/auto-outreach/route.ts", // botón del equipo
     "src/lib/archive.ts", // archivar desde el panel
     "src/lib/campaigns.ts", // pauseCampaign: botón o propuesta aprobada del asistente
-    "src/lib/whatsapp/calidad-servidor.ts", // la única automática: calidad roja de Meta
+    "src/lib/whatsapp/calidad-servidor.ts", // automática: calidad roja de Meta
+    "src/lib/whatsapp/freno-spam-servidor.ts", // automática (26/12): Meta frenó la línea por spam
   ].map((f) => join(...f.split("/"))));
 
   // La automática solo escribe con «baja», que sale únicamente de RED en quality_rating.
   const calidad = leer("src/lib/whatsapp/calidad-servidor.ts");
   assert.match(calidad, /if \(calidad !== "baja"\) return \[\];/);
   assert.match(leer("src/lib/whatsapp/estado-linea.ts"), /RED: "baja"/);
+  // La del spam solo se dispara con el 131048: al enviar o por el aviso de estado.
+  assert.match(leer("src/lib/campaigns.ts"), /failure\.code === CODIGO_FRENO_SPAM && \(await frenarAlEnviar\(/);
+  assert.match(leer("src/lib/delivery-status.ts"), /traeFrenoSpam\(e\.errors\)\) await frenarPorAvisoDeSpam\(/);
+  assert.match(leer("src/lib/envios/freno-spam.ts"), /CODIGO_FRENO_SPAM = 131048;/);
   // Las rutas manuales piden sesión.
   assert.match(leer("src/app/api/marketing/auto-outreach/route.ts"), /await requireSession\(/);
   assert.match(leer("src/app/api/campaigns/[id]/pause/route.ts"), /await requireSession\(/);

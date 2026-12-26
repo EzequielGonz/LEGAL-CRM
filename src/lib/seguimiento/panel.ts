@@ -2,6 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { normalizeTargetHours, FOLLOWUP_RANGE } from "@/lib/contacto/reglas";
 import { logOpportunityEvent } from "@/lib/opportunities";
 import { FallaDeBase, anotar, exigir } from "@/lib/base/resultado";
+import { hacerEnTandas } from "@/lib/base/tandas";
 import { enTandas, leerTodasLasPaginas } from "@/lib/cifras/paginar";
 import { MOTIVO_REPESCA, ORIGEN_REPESCA, repescaCortada, repescaIncompleta } from "@/lib/seguimiento/repesca-base";
 import type { Area } from "@/lib/supabase/database.types";
@@ -317,10 +318,14 @@ async function armarRepesca(rubro: { id: string; name: string }, area: Area): Pr
   try {
     // Una sola orden para toda el área: si dos pedidos corren a la vez, cada persona queda en uno solo.
     // Si se cruza con otra que toma a las mismas personas en otro orden, la base corta una de las dos sin dejar nada a
-    // medias (40P01): se vuelve a pedir, y quien ya quedó en la otra no entra (25/12).
+    // medias (40P01): se vuelve a pedir, y quien ya quedó en la otra no entra (25/12). Con una pausa que crece, para que
+    // la otra termine: sin pausa se volvían a cruzar entre ellas (26/12).
     const reservar = () => sinBase(supabase.from("opportunities").update({ repesca_base_id: base.id }).eq("rubro_id", rubro.id).eq("area", area));
     let reserva = await reservar();
-    for (let i = 0; i < 2 && reserva.error?.code === "40P01"; i++) reserva = await reservar();
+    for (let vuelta = 1; vuelta <= 4 && reserva.error?.code === "40P01"; vuelta++) {
+      await new Promise((r) => setTimeout(r, vuelta * 250 + Math.random() * 250));
+      reserva = await reservar();
+    }
     exigir(reserva, "reservar a las personas");
     const lectura = await leerTodasLasPaginas<any>(
       (desde, hasta) =>
@@ -342,7 +347,8 @@ async function armarRepesca(rubro: { id: string; name: string }, area: Area): Pr
       match_kind: "contacto_existente",
       previously_contacted: true,
     }));
-    for (const tanda of enTandas(filas, FILAS_POR_TANDA)) exigir(await supabase.from("imported_base_rows").insert(tanda), "guardar las filas de la base");
+    // 26/12: cada fila de una base dispara más trabajo; con la base lenta, las tandas se achican solas.
+    exigir({ data: null, error: await hacerEnTandas(filas, async (tanda) => (await supabase.from("imported_base_rows").insert(tanda)).error) }, "guardar las filas de la base");
     // Las mismas cuentas que una importación, para que el detalle de la base las muestre: todos ya existían y fueron contactados.
     const n = filas.length;
     const cuentas = { base_id: base.id, total: n, creados: 0, duplicados: n, invalidos: 0, filas_a_revisar: 0, duplicados_en_archivo: 0, ya_existian: n, en_bases_anteriores: 0, contactos_existentes: n, contactados_anteriormente: n, detenidos: 0, conflictos: 0 };

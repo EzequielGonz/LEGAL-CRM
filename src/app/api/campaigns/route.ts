@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { areaCanalCampana, canalWhatsAppDeArea } from "@/lib/campanas/canal-whatsapp";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { attachRecipients, baseContacts, comprobarBaseDeSeleccion, contactPriorities, SeleccionInvalida, planRecipients, planSummary } from "@/lib/campaign-recipients";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
@@ -6,6 +7,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { validarEleccionWasender } from "@/lib/wasender/campanas";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { ENTRENAMIENTO } from "@/lib/campanas/entrenamiento";
+import { rechazoPorCosas } from "@/app/api/campaigns/control-de-perfil";
 
 /**
  * Crea una campaña (siempre en borrador). Si viene `base_id` (toda una
@@ -49,6 +51,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Faltan campos requeridos" }, { status: 400 });
   }
 
+  // 25/12: todo lo que se nombra (canal, base, línea, rol y plantilla) tiene que ser del perfil que pide.
+  const ajeno = await rechazoPorCosas(
+    request,
+    [
+      ["channels", channel_id],
+      ["imported_bases", base_id || (Array.isArray(contact_ids) && contact_ids.length > 0 ? body.origen_base_id : null)],
+      porWasender ? ["wasender_lineas", body.wasender_line_id] : ["profile_lines", line_id],
+      ["wasender_plantillas", porWasender && body.wasender_rotar_inicio !== true ? body.wasender_plantilla_id : null],
+      ["agent_roles", agent_role_id],
+    ],
+    body
+  );
+  if (ajeno) return ajeno;
+
   const supabase = createAdminClient();
 
   // El área de la campaña tiene que ser la del canal que se eligió, no un
@@ -59,7 +75,7 @@ export async function POST(request: Request) {
   // estadísticas, el envío y el filtrado por área de esa otra línea.
   const { data: channel, error: channelError } = await supabase
     .from("channels")
-    .select("area")
+    .select("area, type")
     .eq("id", channel_id)
     .single();
 
@@ -67,9 +83,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "El canal seleccionado no existe." }, { status: 400 });
   }
 
+  if (channel.type !== "whatsapp") {
+    return NextResponse.json({ error: "Elegí un canal de WhatsApp para la campaña." }, { status: 400 });
+  }
+
   // Línea asignada (opcional al crear: sin línea la campaña queda en borrador
   // y no se puede lanzar hasta asignarla). Tiene que ser del mismo perfil.
   let lineId: string | null = null;
+  let areaLinea: string | null = null;
   let waLineaId: string | null = null;
   let waPlantillaId: string | null = null;
   // 13/11: en vez de una plantilla, rotar entre las plantillas de inicio del perfil.
@@ -79,12 +100,26 @@ export async function POST(request: Request) {
     waPlantillaId = !waRotar && typeof body?.wasender_plantilla_id === "string" && body.wasender_plantilla_id ? body.wasender_plantilla_id : null;
     const problema = await validarEleccionWasender(AREA_TO_RUBRO_ID[channel.area as string], { lineaId: waLineaId, plantillaId: waPlantillaId }, supabase);
     if (problema) return NextResponse.json({ error: problema }, { status: 400 });
+    if (waLineaId) {
+      const { data: linea, error } = await (supabase.from("wasender_lineas" as any) as any).select("area").eq("id", waLineaId).maybeSingle();
+      if (error || !linea) return NextResponse.json({ error: "No se pudo comprobar la línea de WhatsApp." }, { status: 503 });
+      areaLinea = linea.area;
+    }
   } else if (line_id) {
     const { data: line } = await supabase.from("profile_lines").select("id, rubro_id, area").eq("id", line_id).maybeSingle();
     if (!line || line.rubro_id !== AREA_TO_RUBRO_ID[channel.area as string]) {
       return NextResponse.json({ error: "La línea elegida no pertenece a este perfil." }, { status: 400 });
     }
     lineId = line.id;
+    areaLinea = line.area;
+  }
+  // 26/12: si la línea recibe las respuestas en otra área del perfil, se guarda el canal de esa área.
+  let canalDeSalida = channel_id;
+  const areaSalida = areaLinea ? areaCanalCampana(channel.area, areaLinea, porWasender ? "wasender" : "meta") : null;
+  if (areaSalida && areaSalida !== channel.area) {
+    const canal = await canalWhatsAppDeArea(supabase, areaSalida);
+    if (!canal.ok) return NextResponse.json({ error: canal.motivo }, { status: 503 });
+    canalDeSalida = canal.id;
   }
   // 24/10: rol del bot para esta campaña (opcional). Tiene que ser del mismo perfil.
   let rolId: string | null = null;
@@ -175,7 +210,7 @@ export async function POST(request: Request) {
     .insert({
       name,
       area: channel.area,
-      channel_id,
+      channel_id: canalDeSalida,
       message_template_name: templateName,
       template_id: templateId,
       status: "borrador",

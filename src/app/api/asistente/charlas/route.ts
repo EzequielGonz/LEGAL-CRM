@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { ambitoDe, MAX_CUERPO, sanearMensajes } from "@/lib/asistente/charlas";
-import { crearCharla, listarCharlas } from "@/lib/asistente/charlas-servidor";
+import { crearCharla, listarCharlas, mensajesParaGuardar } from "@/lib/asistente/charlas-servidor";
+import { noSeComprobo, perfilDeLaPantalla, rechazoDeLista } from "@/lib/asistente/separacion";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,8 @@ export async function GET(request: Request) {
   if (!auth.ok) return auth.response;
   const a = ambitoDe(new URL(request.url).searchParams.get("perfil"));
   if ("error" in a) return NextResponse.json({ error: a.error }, { status: 400 });
+  const ajeno = rechazoDeLista(request, a.perfil);
+  if (ajeno) return ajeno;
   try {
     return NextResponse.json({ charlas: await listarCharlas(a) });
   } catch (err) {
@@ -34,8 +37,12 @@ export async function POST(request: Request) {
   if ("error" in a) return NextResponse.json({ error: a.error }, { status: 400 });
   const m = sanearMensajes(body?.mensajes);
   if ("error" in m) return NextResponse.json({ error: m.error }, { status: 400 });
+  const ajeno = rechazoDeLista(request, a.perfil);
+  if (ajeno) return ajeno;
+  const propios = await mensajesParaGuardar(m.mensajes, a.perfil, perfilDeLaPantalla(request)).catch((err) => noSeComprobo("charla nueva", err));
+  if (propios instanceof Response) return propios;
   try {
-    return NextResponse.json({ id: await crearCharla(a, m.mensajes) });
+    return NextResponse.json({ id: await crearCharla(a, propios) });
   } catch (err) {
     console.error("[asistente/charlas]", err);
     return NextResponse.json({ error: "No se pudo guardar la charla." }, { status: 500 });

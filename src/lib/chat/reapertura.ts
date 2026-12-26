@@ -438,3 +438,5 @@ export const TEXTO_NO_SALIO: Record<Exclude<SendFailureKind, "incierto">, string
   transitorio: "No salió por una falla momentánea de Meta. Probá de nuevo en unos minutos.",
   desconocido: "No salió: Meta no aceptó el envío. Probá con otra plantilla.",
 };
+/** El límite por spam es de la línea: con otra plantilla tampoco sale. */
+export const TEXTO_FRENO_SPAM = "No salió: Meta limitó esta línea por spam (131048). Sus campañas se pausan solas. Probá de nuevo mañana, no con otra plantilla.";

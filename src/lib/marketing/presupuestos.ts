@@ -15,6 +15,8 @@
  *  - Se guardan los datos de cada fase (necesidad, servicios, precios,
  *    plazos) para automatizar después.
  */
+import { canalWhatsAppDeArea } from "@/lib/campanas/canal-whatsapp";
+import { findOrCreateConversation } from "@/lib/contacts";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getProfile } from "@/lib/profiles";
 import { RUBRO_IDS } from "@/lib/rubros";
@@ -24,6 +26,7 @@ import { insertMessageRow } from "@/lib/messaging";
 import { contactBlockReason, detencionSinVerificar, manualContactCheck } from "@/lib/detention";
 import { getLeadByContact, logMarketingEvent } from "./leads";
 import { anotar, esFallaDeBase, exigir, FallaDeBase, type ErrorBase } from "@/lib/base/resultado";
+import { claveDeEnvio } from "@/lib/linea-de-envio";
 import { salidaDeConversacion, type Salida } from "@/lib/wasender/proveedor";
 import { enviarPorWasender } from "@/lib/wasender/envio";
 import { notifyMarketingHandoff } from "@/lib/notify-marketing";
@@ -644,8 +647,15 @@ async function enviarDocumento(budget: any, conv: any, quien: "sistema" | "equip
   const { data: firmado, error } = await s.storage.from(BUCKET_PRESUPUESTOS).createSignedUrl(budget.archivo_path, 3600);
   if (error || !firmado?.signedUrl) throw new PresupuestoError("No se pudo abrir el archivo guardado.", 500);
   const caption = textoEnvioPresupuesto({ nombre: conv.contacts?.full_name, monto: budget.monto != null ? Number(budget.monto) : null, moneda: budget.moneda, plazo: budget.plazo_entrega });
-  const credentialKey = conv.profile_lines?.active ? conv.profile_lines.credential_key : null;
-  if (salida.proveedor !== "wasender") whatsappCredentials("marketing", credentialKey); // sin claves lanza acá, antes de reservar
+  // 25/12, orden del dueño: con la línea del chat apagada sale por la nueva activa o no sale.
+  let credentialKey: string | null = null;
+  if (salida.proveedor !== "wasender") {
+    const destino = await claveDeEnvio(conv, s, { conexionDeSiempre: true });
+    if (!destino.ok) throw new PresupuestoError(destino.motivo, 409);
+    credentialKey = destino.clave;
+    whatsappCredentials("marketing", credentialKey); // sin claves lanza acá, antes de cambiar la línea y de reservar
+    await destino.pasar();
+  }
   const antes = await mirarChat(s, conv);
   const reservaAt = await reservarEnvio(s, budget);
   let r: Awaited<ReturnType<typeof enviarArchivo>>;
@@ -737,21 +747,29 @@ async function enviarDocumento(budget: any, conv: any, quien: "sistema" | "equip
   return { guardado, extras, extrasFallidos, sigueElAsistente };
 }
 
+/** 26/12: quien solo escribió por una red y dejó su teléfono no tiene hilo de WhatsApp: se abre antes de mandarle. */
+async function abrirHiloWhatsApp(contactId: string): Promise<string | null> {
+  const s = createAdminClient();
+  const contacto = exigir(await s.from("contacts").select("phone").eq("id", contactId).maybeSingle(), "leer el teléfono del contacto");
+  if (!(contacto as { phone?: string | null } | null)?.phone) return null;
+  const canal = await canalWhatsAppDeArea(s, "marketing");
+  if (!canal.ok) throw new PresupuestoError("No se pudo comprobar el canal de WhatsApp de Marketing. Probá de nuevo en un momento.", 503);
+  return (await findOrCreateConversation({ contactId, channelId: canal.id, area: "marketing" })).id as string;
+}
+
 async function conversacionDe(budget: any) {
   const s = createAdminClient();
-  let convId = budget.conversation_id as string | null;
-  if (!convId) {
-    const data = exigir(
-      await s.from("conversations").select("id").eq("contact_id", budget.contact_id).eq("area", "marketing").order("last_message_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
-      "buscar la conversación del presupuesto"
-    );
-    convId = (data as any)?.id ?? null;
-  }
+  // 26/12: sale por WhatsApp, así que queda en su hilo de WhatsApp aunque el pedido haya entrado por una red.
+  const hiloWa = exigir(
+    await s.from("conversations").select("id, channels!inner(type)").eq("contact_id", budget.contact_id).eq("area", "marketing").eq("channels.type", "whatsapp").limit(1).maybeSingle(),
+    "buscar la conversación del presupuesto"
+  );
+  const convId = (hiloWa as { id?: string } | null)?.id ?? (await abrirHiloWhatsApp(budget.contact_id)) ?? (budget.conversation_id as string | null);
   if (!convId) throw new PresupuestoError("No hay conversación de WhatsApp con este contacto.", 409);
   const conv = exigir(
     await s
       .from("conversations")
-      .select("id, contact_id, area, line_id, contacts(full_name, phone, qualification_data), profile_lines(credential_key, active)")
+      .select("id, contact_id, area, line_id, contacts(full_name, phone, qualification_data), channels(type), profile_lines(credential_key, active)")
       .eq("id", convId)
       .maybeSingle(),
     "leer la conversación del presupuesto"
@@ -891,8 +909,11 @@ async function despacharPresupuesto(budgetId: string, quien: "sistema" | "equipo
   }
   const nombre = (conv.contacts?.full_name ?? "").split(" ")[0] || "¿cómo estás?";
   const negocio = (conv.contacts?.qualification_data?.rubro_buscado as string) || "tu negocio";
-  const credentialKey = conv.profile_lines?.active ? conv.profile_lines.credential_key : null;
-  whatsappCredentials("marketing", credentialKey); // sin claves lanza acá, antes de reservar
+  const destino = await claveDeEnvio(conv, s, { conexionDeSiempre: true });
+  if (!destino.ok) return { estado: "listo", detalle: `El archivo quedó listo pero no se mandó nada. ${destino.motivo}` };
+  const credentialKey = destino.clave;
+  whatsappCredentials("marketing", credentialKey); // sin claves lanza acá, antes de cambiar la línea y de reservar
+  await destino.pasar();
   const reservaAt = await reservarEnvio(s, listo, true);
   let r: any;
   try {
@@ -937,7 +958,7 @@ export async function entregarPresupuesto(conversationId: string): Promise<{ ent
   const conv = exigir(
     await s
       .from("conversations")
-      .select("id, contact_id, area, line_id, contacts(full_name, phone, qualification_data), profile_lines(credential_key, active)")
+      .select("id, contact_id, area, line_id, contacts(full_name, phone, qualification_data), channels(type), profile_lines(credential_key, active)")
       .eq("id", conversationId)
       .maybeSingle(),
     "leer la conversación del presupuesto pendiente"

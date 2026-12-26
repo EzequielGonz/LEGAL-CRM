@@ -60,3 +60,57 @@ test("si igual no se puede, lo dice con claridad y al volver a cargar no se dupl
   assert.deepEqual([j.creados, j.duplicados, j.invalidos], [0, 46, 1]);
   assert.equal((await filasDe(j.base_id)).length, 47);
 });
+
+/** Una base a medio cargar, como la deja el servidor si corta la función sin avisar: con la huella tomada y sin resumen. */
+async function dejarColgada(rows: unknown[], haceMin: number): Promise<{ id: string; name: string }> {
+  const r = await pedirCarga(rows);
+  const { base_id: id } = await r.json();
+  assert.equal(r.status, 200);
+  sql(`update public.imported_bases set import_summary = null, created_rows = 0, duplicate_rows = 0, invalid_rows = 0, created_at = now() - interval '${haceMin} minutes' where id = '${id}';
+       delete from public.imported_base_rows where base_id = '${id}' and row_number > 5`);
+  return (await db().from("imported_bases").select("id, name").eq("id", id).single()).data as { id: string; name: string };
+}
+
+test("el mismo archivo mientras se está cargando: avisa y no arranca otra carga", async () => {
+  const rows = archivo(12);
+  const primera = await dejarColgada(rows, 1);
+  const r = await pedirCarga(rows);
+  const j = await r.json();
+  assert.deepEqual([r.status, j.code], [409, "en_curso"], JSON.stringify(j));
+  assert.ok(j.error.includes(primera.name) && /se está cargando ahora/.test(j.error));
+  const { data } = await db().from("imported_bases").select("import_summary, file_fingerprint").eq("id", primera.id).single();
+  assert.equal(data!.import_summary, null);
+  assert.ok(data!.file_fingerprint, "a la que está corriendo no se la toca");
+});
+
+test("una carga que el servidor cortó hace rato no traba el archivo: queda marcada y se vuelve a cargar entera", async () => {
+  const rows = archivo(12);
+  const colgada = await dejarColgada(rows, 20);
+  const r = await pedirCarga(rows);
+  const j = await r.json();
+  assert.equal(r.status, 200, JSON.stringify(j));
+  assert.notEqual(j.base_id, colgada.id);
+  assert.deepEqual([j.creados, j.duplicados, j.invalidos], [0, 13, 1], "nadie se duplica");
+  const { data } = await db().from("imported_bases").select("import_summary, file_fingerprint, archived_at").eq("id", colgada.id).single();
+  assert.equal((data!.import_summary as any).incompleta, true);
+  assert.equal((data!.import_summary as any).filas_guardadas, 5);
+  assert.deepEqual([data!.file_fingerprint, data!.archived_at], [null, null], "no se archiva ni se borra");
+});
+
+test("si no se puede leer quién pidió que no le escriban, la carga no informa cero: se corta y lo dice", async () => {
+  const rows = archivo(8);
+  sql("alter function public.detained_phones(uuid, text[]) rename to detained_phones_prueba");
+  let r: Response;
+  try {
+    r = await pedirCarga(rows);
+  } finally {
+    sql("alter function public.detained_phones_prueba(uuid, text[]) rename to detained_phones");
+  }
+  assert.equal(r.status, 500);
+  const { data } = await db().from("imported_bases").select("id, import_summary, file_fingerprint").order("created_at", { ascending: false }).limit(1).single();
+  assert.match((data!.import_summary as any).error, /No se pudo leer quiénes pidieron que no les escriban/);
+  assert.equal(data!.file_fingerprint, null, "se puede volver a cargar");
+  const { count } = await db().from("contacts").select("id", { count: "exact", head: true }).eq("imported_base_id", data!.id);
+  assert.equal(count, 0, "se corta antes de crear a nadie");
+  assert.equal((await pedirCarga(rows)).status, 200);
+});

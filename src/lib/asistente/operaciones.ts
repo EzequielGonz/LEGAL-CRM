@@ -4,6 +4,7 @@
  * se ejecuta recién cuando la responsable confirma (ver permisos.ts): el
  * asistente nunca envía, lanza ni activa nada por su cuenta.
  */
+import { areaCanalCampana, canalWhatsAppDeArea } from "@/lib/campanas/canal-whatsapp";
 import { NOMBRES_CHATS } from "@/lib/asistente/chats-declaraciones";
 import { ejecutarChats } from "@/lib/asistente/chats";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -173,8 +174,8 @@ export async function ejecutarOperacion(nombre: string, args: Record<string, unk
       if (!t.uno) return { error: t.varios ? "Hay varias plantillas que coinciden." : "No encontré esa plantilla asignada a la línea para campañas.", opciones: (t.varios ?? plantillas).map((x) => x.name) };
       const area = b.uno.area as Area;
       if (AREA_TO_RUBRO_ID[area] !== ctx.rubroId) return { error: "La base es de otro perfil." };
-      const { data: canal } = await s.from("channels").select("id").eq("area", area).order("created_at").limit(1).maybeSingle();
-      if (!canal) return { error: "Este perfil no tiene un canal de WhatsApp configurado." };
+      const canal = await canalWhatsAppDeArea(s, areaCanalCampana(area, l.uno.area, "meta"));
+      if (!canal.ok) return { error: canal.motivo };
       const limite = Number(args.limite_diario);
       const pedido: PedidoCampana = {
         nombre: nombreCampana,

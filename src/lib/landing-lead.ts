@@ -141,7 +141,7 @@ export function planFormulario(input: { contactoNuevo: boolean; consulta: string
 export const TEXTO_RECORDATORIO_FORMULARIO = "Volvió a consultar por la web: leé su consulta en la ficha, en «Qué pasó con esta persona»";
 
 /** Lo mismo cuando dejó un teléfono que no se entiende (26/12): sin corregirlo, nadie le puede escribir. */
-export const TEXTO_RECORDATORIO_TELEFONO = "Consultó por la web y su teléfono está incompleto o mal escrito: miralo en las notas de la ficha, corregilo y escribile";
+export const TEXTO_RECORDATORIO_TELEFONO = "Consultó por la web y su teléfono está incompleto o mal escrito: corregilo en la ficha (está en las notas). Si en un rato no le salió solo el primer mensaje, escribile";
 
 /** Los recordatorios que deja el formulario web: en «Hoy» entran siempre, aunque haya muchos atrasados. */
 export const RECORDATORIOS_DEL_FORMULARIO = [TEXTO_RECORDATORIO_FORMULARIO, TEXTO_RECORDATORIO_TELEFONO];

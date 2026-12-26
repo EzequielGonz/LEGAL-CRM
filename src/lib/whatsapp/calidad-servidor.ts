@@ -49,7 +49,7 @@ export async function leerEstadoCalidad(): Promise<EstadoCalidad> {
   return v && typeof v === "object" ? { at: v.at ?? null, lineas: v.lineas ?? {} } : { at: null, lineas: {} };
 }
 
-/** Única pausa automática de campañas. Solo RED de quality_rating se traduce como «baja». */
+/** Pausa automática por calidad (la otra es el freno por spam). Solo RED de quality_rating se traduce como «baja». */
 export async function pausarPorCalidadMeta(
   linea: { id: string; label: string },
   calidad: string | null,

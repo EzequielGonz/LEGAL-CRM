@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { FollowupError, generateRepescaBase } from "@/lib/seguimiento/panel";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { esUuid } from "@/lib/rutas/comprobar";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +17,9 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => ({}));
   const rubroId = typeof body?.rubro_id === "string" ? body.rubro_id : "";
-  if (!/^[0-9a-f-]{36}$/i.test(rubroId)) return NextResponse.json({ error: "Perfil no válido." }, { status: 400 });
+  if (!esUuid(rubroId)) return NextResponse.json({ error: "Perfil no válido." }, { status: 400 });
+  const ajeno = rechazoDeOtroPerfil(request, { rubroId }, body);
+  if (ajeno) return ajeno;
   try {
     const bases = await generateRepescaBase(rubroId);
     return NextResponse.json({ ok: true, bases });

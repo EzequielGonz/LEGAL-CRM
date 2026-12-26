@@ -20,6 +20,8 @@ import { agentReadiness, getLine, getProfile, getProfileLines, profileIdForArea,
 import { confirmTemplateLive, lineWabaId, recordTemplateSendError, templateProblems, type CatalogTemplateRow } from "@/lib/plantillas";
 import { sendWhatsAppTemplate } from "@/lib/whatsapp/client";
 import { classifySendFailure, failureNote } from "@/lib/envios/errores";
+import { CODIGO_FRENO_SPAM } from "@/lib/envios/freno-spam";
+import { frenarAlEnviar } from "@/lib/whatsapp/freno-spam-servidor";
 import { esCrisis } from "@/lib/agentes/crisis-y-enojo";
 import { reclamoEnMensaje } from "@/lib/atencion/reclamos";
 import { taparDatosPersonales } from "@/lib/bandeja-claude";
@@ -53,6 +55,7 @@ import {
   reaperturaReciente,
   soloFrenanPosteriores,
   HORAS_SIN_CONFIRMAR,
+  TEXTO_FRENO_SPAM,
   TEXTO_NO_SALIO,
   type DecisionComposicion,
   type EnvioSinConfirmar,
@@ -809,8 +812,11 @@ async function enviarPlantilla(conversationId: string, pedido: PedidoReapertura,
     externalId = r?.messages?.[0]?.id ?? null;
   } catch (err) {
     const f = classifySendFailure(err);
-    if (f.kind === "plantilla" || f.kind === "cuenta") await recordTemplateSendError(elegida.tpl.id, failureNote(f));
-    console.error(`[chat] Reapertura con «${elegida.tpl.name}»: ${taparDatosPersonales(failureNote(f))}`);
+    const nota = failureNote(f);
+    if (f.kind === "plantilla" || f.kind === "cuenta") await recordTemplateSendError(elegida.tpl.id, nota);
+    // 26/12: el 131048 es de la línea, salga por donde salga: se pausan sus campañas.
+    if (f.code === CODIGO_FRENO_SPAM) await frenarAlEnviar(line.id, s);
+    console.error(`[chat] Reapertura con «${elegida.tpl.name}»: ${taparDatosPersonales(nota)}`);
     // Si es seguro que no salió, se puede reintentar enseguida; si quedó en duda, la reserva sigue frenando un minuto.
     if (f.certainNotSent) {
       // No salió nada: el chat vuelve a quedar como estaba.
@@ -818,7 +824,7 @@ async function enviarPlantilla(conversationId: string, pedido: PedidoReapertura,
       await liberarReserva(conversationId, reserva, "Meta no lo mandó");
     }
     if (!f.certainNotSent || f.kind === "incierto") throw new ReaperturaError(avisoSinConfirmar(enviadoEn, new Date()), 502, { incierto: true });
-    throw new ReaperturaError(err instanceof SalidaFrenadaError ? err.message : TEXTO_NO_SALIO[f.kind], 502, { releer: true });
+    throw new ReaperturaError(err instanceof SalidaFrenadaError ? err.message : f.code === CODIGO_FRENO_SPAM ? TEXTO_FRENO_SPAM : TEXTO_NO_SALIO[f.kind], 502, { releer: true });
   }
 
   const texto = cuerpoGuardado(elegida.tpl.name, armado.vistaPrevia);

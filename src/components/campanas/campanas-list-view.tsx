@@ -10,6 +10,8 @@ import { unstable_cache } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCampaignFunnelCounts } from "@/lib/campaigns";
 import { getCampaignMetrics } from "@/lib/campaign-metrics";
+import { agendadosPorCampana } from "@/lib/campanas/agendados";
+import { turnoDeCifras } from "@/lib/cifras/turnos";
 import { CAMPAIGN_STATUS_LABEL } from "@/lib/campaign-status";
 import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { opcionesWasender } from "@/lib/wasender/campanas";
@@ -205,16 +207,19 @@ export async function CampanasListView({
     supabase.from("agent_roles" as any).select("id, nombre").eq("rubro_id", rubroId).is("archived_at", null).order("updated_at", { ascending: false }),
   ]);
   // 10/11: líneas y plantillas de Wasender (tablas sin permisos públicos: se leen en el servidor).
-  // 18/11 (velocidad): Wasender, embudo y cifras se piden a la vez, y el embudo se guarda 20 s por campaña
-  // (antes eran unas 7 consultas por campaña en cada carga, una tanda después de la otra).
   // 24/10: las cifras de envío salen del mismo cálculo que el detalle y el Inicio.
-  const [wasender, listaEmbudos, listaMetricas] = await Promise.all([
+  // 26/12 (velocidad): de cada campaña se pide ese cálculo y, para toda la lista, una sola consulta de agendados. Los
+  // nueve conteos del embudo quedan solo para la campaña cuyo cálculo falló.
+  const ids = (campaigns ?? []).map((c: any) => c.id as string);
+  const [wasender, agendados, listaMetricas] = await Promise.all([
     opcionesWasender(rubroId).catch(() => null),
-    Promise.all((campaigns ?? []).map(async (c: any) => [c.id, await embudoEnMemoria(c.id).catch(() => null)] as const)),
-    Promise.all((campaigns ?? []).map(async (c: any) => [c.id, await getCampaignMetrics(c.id).catch(() => null)] as const)),
+    agendadosPorCampana(createAdminClient(), ids).catch(() => null),
+    Promise.all(ids.map(async (id) => [id, await getCampaignMetrics(id).catch(() => null)] as const)),
   ]);
-  const funnels = new Map(listaEmbudos);
   const metricas = new Map(listaMetricas);
+  const funnels = new Map(
+    await Promise.all(ids.map(async (id) => [id, metricas.get(id) ? (agendados ? { agendados: agendados.get(id) ?? 0 } : null) : await turnoDeCifras(() => embudoEnMemoria(id)).catch(() => null)] as const))
+  );
   const cuenta = (estado: string) => (campaigns ?? []).filter((c: any) => c.status === estado).length;
   const enCurso = cuenta("en_curso");
   const rubroPerfil = perfilDe(basePath);

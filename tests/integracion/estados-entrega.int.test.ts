@@ -77,3 +77,20 @@ test("4: la respuesta manual también guarda el identificador y el estado", asyn
   const after2 = await db().from("messages").select("delivery_status").eq("id", data!.id).single();
   assert.equal(after2.data!.delivery_status, "leido");
 });
+
+test("26/12: lo que la persona escribe mientras sale nuestro mensaje queda después del nuestro, no contestado", async () => {
+  const c = await crearContacto({ area: "civil" });
+  const conv = await crearConversacion(c.id, { area: "civil" });
+  red.alRecibirEnvio = async () => {
+    await new Promise((r) => setTimeout(r, 60));
+    const { error } = await db().from("messages").insert({ conversation_id: conv, sender_type: "prospecto", direction: "entrante", body: "Otra cosa que me olvidé" });
+    assert.equal(error, null);
+  };
+  try {
+    await sendOutboundMessage({ conversationId: conv, senderType: "admin", body: "Hola, te escribo del estudio." });
+  } finally {
+    red.alRecibirEnvio = null;
+  }
+  const { data } = await db().from("messages").select("direction").eq("conversation_id", conv).order("created_at");
+  assert.deepEqual(data!.map((m) => m.direction), ["saliente", "entrante"]);
+});

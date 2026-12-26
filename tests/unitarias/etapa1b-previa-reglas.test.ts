@@ -16,7 +16,7 @@ function persona(x: Partial<PersonaPrevia> = {}): PersonaPrevia {
   const telefono = x.telefono === undefined ? `54911${String(serie).padStart(8, "0")}` : x.telefono;
   return {
     id, contactId: `c-${id}`, nombre: "Persona", telefono, telefonoClave: telefono, estado: "pendiente", incierto: false, nota: null, detencion: null,
-    automaticos: 0, fallidos: 0, conflicto: null, diferidoHasta: null, faltaDato: null, tambienEn: { campana: null, recontacto: false, seguimiento: false }, ...x,
+    automaticos: 0, fallidos: 0, conflicto: null, yaRecibio: null, diferidoHasta: null, faltaDato: null, tambienEn: { campana: null, recontacto: false, seguimiento: false }, ...x,
   };
 }
 const motivoDe = (p: PreviaDeCampana, id: string) => p.grupos.flatMap((g) => g.motivos).filter((m) => m.filas.some((f) => f.id === id)).map((m) => m.clave);
@@ -42,6 +42,7 @@ test("CAMP-2: cada caso cae en su motivo y los grupos suman el total", () => {
     [{ conflicto: { texto: "Diferido: otra", incierto: true }, diferidoHasta: "12:10" }, "reserva_incierta"],
     [{ diferidoHasta: "12:10" }, "diferido"],
     [{ faltaDato: "Nombre para {{1}}" }, "falta_dato"],
+    [{ yaRecibio: "No se envió: el 25/12/2026 ya recibió este mismo mensaje por la campaña «Otra».", tambienEn: { campana: "«Otra»", recontacto: false, seguimiento: false } }, "ya_recibio"],
     [{ tambienEn: { campana: "«Otra»", recontacto: true, seguimiento: true } }, "tambien_campana"],
     [{ tambienEn: { campana: null, recontacto: true, seguimiento: true } }, "tambien_recontacto"],
     [{ tambienEn: { campana: null, recontacto: false, seguimiento: true } }, "tambien_seguimiento"],
@@ -53,7 +54,7 @@ test("CAMP-2: cada caso cae en su motivo y los grupos suman el total", () => {
   const p = previaDeCampana(personas, LIBRE);
   casos.forEach(([, motivo], i) => assert.deepEqual(motivoDe(p, personas[i].id), [motivo]));
   cierra(p, casos.length);
-  assert.deepEqual([p.elegibles, p.excluidos, p.dudosos], [5, 9, 3]);
+  assert.deepEqual([p.elegibles, p.excluidos, p.dudosos], [5, 10, 3]);
 });
 
 test("una fila repetida en la lectura se cuenta una vez, y sin nadie no inventa nada", () => {
@@ -97,7 +98,9 @@ test("tope diario: manda el cupo más chico, pasan los primeros de la cola y los
   const p = previaDeCampana(personas, { ...LIBRE, cupos: [{ restante: 9, detalle: "línea" }, { restante: 2, detalle: "campaña" }] });
   cierra(p, 4);
   assert.deepEqual(personas.map((x) => motivoDe(p, x.id)[0]), ["detenido", "sale", "sale", "tope_diario"]);
-  assert.equal(p.grupos[1].motivos.find((m) => m.clave === "tope_diario")!.filas[0].detalle, "campaña");
+  assert.equal(p.grupos[1].motivos.find((m) => m.clave === "tope_diario")!.filas[0].detalle, "campaña Son para quienes van antes en la cola; el resto sigue otro día.");
+  const lleno = previaDeCampana([persona()], { ...LIBRE, cupos: [{ restante: 0, detalle: "Hoy quedan 0." }] });
+  assert.equal(lleno.grupos[1].motivos[0].filas[0].detalle, "Hoy quedan 0.", "sin lugares no hay nada que aclarar");
   assert.equal(cupoRestante(null, 5, "x"), null);
   assert.equal(cupoRestante(0, 5, "x"), null);
   assert.deepEqual(cupoRestante(10, 9, "Tope"), { restante: 1, detalle: "Tope: 10 por día. Hoy queda 1." });

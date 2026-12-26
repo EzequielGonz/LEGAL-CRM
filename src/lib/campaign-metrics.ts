@@ -2,6 +2,7 @@ import { unstable_cache } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import { FallaDeBase, esFallaDeBase } from "@/lib/base/resultado";
+import { turnoDeCifras } from "@/lib/cifras/turnos";
 
 /**
  * Cifras de una campaña (doc. 1, 3.3): un solo cálculo en la base
@@ -34,7 +35,7 @@ export interface CampaignMetrics {
 
 async function leerCampaignMetrics(campaignId: string): Promise<CampaignMetrics | null> {
   const supabase = createAdminClient();
-  const { data, error } = await supabase.rpc("campaign_metrics", { p_campaign: campaignId });
+  const { data, error } = await turnoDeCifras(() => supabase.rpc("campaign_metrics", { p_campaign: campaignId }));
   // Un error no se guarda en memoria: se vuelve a intentar en el próximo pedido.
   if (error) throw new FallaDeBase("calcular las cifras de la campaña", error);
   return (data as CampaignMetrics | null) ?? null;
