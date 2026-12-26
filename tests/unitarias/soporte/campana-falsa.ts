@@ -315,10 +315,11 @@ function datos(proveedor: Proveedor, claveCifrada: string, claveDeOtra: string):
     ],
     wasender_lineas: [
       // Otra línea del mismo perfil, cargada antes: nada de la campaña tiene que salir por ella.
-      { id: "linea-wa-otra", rubro_id: RUBRO, nombre: "Otra línea QR", habilitada: true, estado: "connected", api_key_cifrada: claveDeOtra, archivada_at: null, limite_diario: 100, calentamiento_desde: "2026-01-01T00:00:00Z", reemplaza_linea_meta_id: null },
+      { id: "linea-wa-otra", rubro_id: RUBRO, area: AREA, nombre: "Otra línea QR", habilitada: true, estado: "connected", api_key_cifrada: claveDeOtra, archivada_at: null, limite_diario: 100, calentamiento_desde: "2026-01-01T00:00:00Z", reemplaza_linea_meta_id: null },
       {
         id: LINEA_WA,
         rubro_id: RUBRO,
+        area: AREA,
         nombre: "Línea QR de prueba",
         habilitada: true,
         estado: "connected",

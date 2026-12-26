@@ -4,6 +4,7 @@
  * perfil, la plantilla sale del catálogo asignada a esa línea, los detenidos
  * nunca entran y los ya contactados quedan afuera. Crear no envía nada.
  */
+import { areaCanalCampana, canalWhatsAppDeArea } from "@/lib/campanas/canal-whatsapp";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { attachRecipients, baseContacts, planRecipients, planSummary } from "@/lib/campaign-recipients";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
@@ -31,12 +32,15 @@ export async function validarPedidoCampana(p: PedidoCampana) {
   const s = createAdminClient();
   const rubroId = AREA_TO_RUBRO_ID[p.area];
   const { data: canal } = await s.from("channels").select("id, area").eq("id", p.channel_id).maybeSingle();
-  if (!canal || canal.area !== p.area) throw new Error("El canal no es de este perfil.");
+  if (!canal || !rubroId || AREA_TO_RUBRO_ID[canal.area] !== rubroId) throw new Error("El canal no es de este perfil.");
   const { data: base, error: errBase } = await s.from("imported_bases").select("id, area, name, archived_at").eq("id", p.base_id).maybeSingle();
   if (errBase) throw new Error(NO_SE_LEYO_LA_BASE);
   if (!base || base.area !== p.area || base.archived_at) throw new Error("La base no existe, está archivada o es de otro perfil.");
-  const { data: linea } = await s.from("profile_lines").select("id, rubro_id, label, active, use_for_campaigns").eq("id", p.line_id).maybeSingle();
+  const { data: linea } = await s.from("profile_lines").select("id, area, rubro_id, label, active, use_for_campaigns").eq("id", p.line_id).maybeSingle();
   if (!linea || linea.rubro_id !== rubroId || !linea.active || !linea.use_for_campaigns) throw new Error("La línea no es de este perfil o no está habilitada para campañas.");
+  // 26/12: el canal sale de la línea. Una propuesta guardada antes con otro canal del perfil se crea con el correcto.
+  const deLaLinea = await canalWhatsAppDeArea(s, areaCanalCampana(p.area, linea.area, "meta"));
+  if (!deLaLinea.ok) throw new Error(deLaLinea.motivo);
   const { data: asig } = await s
     .from("template_assignments")
     .select("template:whatsapp_templates(id, name)")
@@ -49,7 +53,7 @@ export async function validarPedidoCampana(p: PedidoCampana) {
   if (!plantilla) throw new Error("Esa plantilla no está asignada a la línea para campañas.");
   const bc = await baseContacts(p.base_id);
   const plan = await planRecipients(bc.ids, { campaignId: null, includePreviouslyContacted: false, priority: bc.priority, filasSinContacto: bc.filasSinContacto });
-  return { base, linea, plantilla: { id: plantilla.id as string, name: plantilla.name as string }, destinatarios: planSummary(plan), plan };
+  return { base, linea, canalId: deLaLinea.id, plantilla: { id: plantilla.id as string, name: plantilla.name as string }, destinatarios: planSummary(plan), plan };
 }
 
 /** Datos de una campaña nueva en borrador (los usan el asistente y el orquestador del Cerebro). */
@@ -98,7 +102,7 @@ export async function crearCampanaBorrador(p: PedidoCampana) {
   const campana = await insertarCampanaBorrador({
     nombre: p.nombre,
     area: p.area,
-    channel_id: p.channel_id,
+    channel_id: v.canalId,
     line_id: p.line_id,
     plantilla: v.plantilla,
     run_days: p.run_days,
