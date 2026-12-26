@@ -4,25 +4,27 @@ T.ShaderChunk[k]=T.ShaderChunk[k].replace(v,'vec3 nr=abs(fDet)*surf_norm-vGrad;f
 'use strict'
 const $=id=>document.getElementById(id),PI=Math.PI, tau=PI*2, sin=Math.sin,cos=Math.cos,V=(x,y,z)=>new T.Vector3(x,y,z)
 let seed=9687;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
-const renderer=new T.WebGLRenderer({canvas:$('stage'),antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:true})
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true
+// Sólo se dibuja el rectángulo de posproceso en este contexto. El MSAA vive en target.
+const renderer=new T.WebGLRenderer({canvas:$('stage'),antialias:false,powerPreference:'high-performance',preserveDrawingBuffer:true})
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(43,1,.035,135)
 scene.background=new T.Color('#ffc89d')
 const group=(x=0,y=0,z=0,p=scene)=>{let o=new T.Group();o.position.set(x,y,z);p.add(o);return o}
 const mat=(color,roughness=.55,metalness=0,o={})=>new T.MeshStandardMaterial({color,roughness,metalness,...o})
 const unlit=(color,o={})=>new T.MeshBasicMaterial({color,...o})
-const tex=(w,h,paint,srgb=true)=>{let c=document.createElement('canvas');c.width=w;c.height=h;paint(c.getContext('2d'),w,h);let t=new T.CanvasTexture(c);if(srgb)t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t}
+const tex=(w,h,paint,srgb=true)=>{let c=document.createElement('canvas');c.width=w;c.height=h;paint(c.getContext('2d',{willReadFrequently:true}),w,h);let t=new T.CanvasTexture(c);if(srgb)t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t}
 const repeat=(t,u,v)=>{t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(u,v);return t}
-const noiseMap=(kind,u,v)=>repeat(tex(512,512,(c,w,h)=>{
+const noiseMap=(kind,u,v)=>repeat(tex(192,192,(c,w,h)=>{
  let a=c.createImageData(w,h)
  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
   let k=4*(j*w+i),n=rnd()-.5,t=j+3.4*sin(i/85+j/25)+2*sin(i/27-j/38)+1.5*sin(i/209)
   let b=kind===0?174+25*sin(t*.9+sin(t*4))+15*sin(t*3.5)+18*sin(t*.19+i/129)+n*32:
       kind===1?185+26*sin(i*2)+19*cos(j*2)+13*cos((j+i)*2.9)+67*n:190+41*n+4*sin(i/6+j/8)+5*cos(i/30)*sin(j/20)
-  a.data.set([b,b,b,255],k)
+  a.data[k]=a.data[k+1]=a.data[k+2]=b;a.data[k+3]=255
  }c.putImageData(a,0,0)
 },false),u,v)
-const woodTex=noiseMap(0,1,1), fabricTex=noiseMap(1,1,1),stoneTex=noiseMap(2,2,2)
+// El acabado definitivo del nogal y las telas se genera al preparar el interior.
+const stoneTex=noiseMap(2,2,2),woodTex=stoneTex,fabricTex=stoneTex
 const textured=(col,t,rough=.74,b=.011)=>mat(col,rough,0,{map:t,bumpMap:t,bumpScale:b})
 const oak=textured(0xd99965,woodTex,.43,.0065),darkOak=textured(0x754637,woodTex,.55,.007),grain=textured(0xa06b4d,woodTex,.43,.008),plaster=textured(0xf4dcc0,stoneTex), charcoal=mat(0x20212a,.42,.29), petrol=textured(0x264744,fabricTex,.84,.006),ink=mat(0x15191b,.3,.27),bronze=mat(0xc09266,.35,.51),alum=mat(0x9a9392,.28,.68),cream=mat(0xeac9a5,.53),glass=mat(0x9fc2be,.15,.1,{transparent:true,opacity:.13,depthWrite:false}),brass=mat(0xedc88b,.28,.61)
 const warm=unlit(0xffdda0),bright=unlit(0xfff3d0),mint=unlit(0x8af9df)
@@ -32,10 +34,10 @@ function mesh(g,m,x,y,z,p=scene){let o=new T.Mesh(g,m);o.position.set(x,y,z);p.a
 const cube=new T.BoxGeometry(1,1,1)
 function box(x,y,z,w,h,d,m,r=0,p=scene){if(r>0)return mesh(cached([w,h,d,r]+'',()=>new T.RoundedBoxGeometry(w,h,d,2,r)),m,x,y,z,p)
  let o=mesh(cube,m,x,y,z,p);o.scale.set(w,h,d);return o}
-const Gball=new T.SphereGeometry(1,24,16)
+const Gball=new T.SphereGeometry(1,24,14)
 function ball(x,y,z,w,h,d,m,p=scene){let o=mesh(Gball,m,x,y,z,p);o.scale.set(w,h,d);return o}
 function cyl(x,y,z,r,h,m,p=scene,k=1,n=32){let o=mesh(cached('c'+k+'/'+n,()=>new T.CylinderGeometry(k,1,1,n)),m,x,y,z,p);o.scale.set(r,h,r);return o}
-function torus(x,y,z,r,t,m,p=scene){let o=mesh(cached('t'+r+'/'+t,()=>new T.TorusGeometry(r,t,10,72)),m,x,y,z,p);o.rotation.x=PI/2;return o}
+function torus(x,y,z,r,t,m,p=scene){let o=mesh(cached('t'+r+'/'+t,()=>new T.TorusGeometry(r,t,r>.2?8:6,r>.6?88:r>.2?52:28)),m,x,y,z,p);o.rotation.x=PI/2;return o}
 function line(a,b,r,m,p=scene,k=1){const A=V(...a),B=V(...b),C=A.clone().lerp(B,.5);let o=cyl(C.x,C.y,C.z,r,A.distanceTo(B),m,p,k,10);o.quaternion.setFromUnitVectors(V(0,1,0),B.sub(A).normalize());return o}
 function bend(points,r,m,p=scene,n=20){return mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(a=>V(...a))),n,r,7,false),m,0,0,0,p)}
 const planeGeo=new T.PlaneGeometry(1,1)
@@ -48,20 +50,10 @@ function halo(x,y,z,w,h,op,p=scene){let s=new T.Sprite(new T.SpriteMaterial({map
 function lit(x,y,z,col,power,dist,p=scene){let l=new T.PointLight(col,power,dist,2);l.position.set(x,y,z);p.add(l);return l}
 const skyLight=new T.HemisphereLight(0xfff0e9,0xbc988d,1.54);scene.add(skyLight)
 let key=new T.DirectionalLight(0xffdeb0,2.65);key.position.set(-8,6,-3);key.target.position.set(1,0,2);scene.add(key,key.target);key.castShadow=true
-Object.assign(key.shadow.camera,{left:-8,right:8,top:7,bottom:-7,near:.1,far:26});const shadowSize=Math.min(renderer.capabilities.maxTextureSize,matchMedia('(pointer: coarse)').matches?2048:4096);key.shadow.mapSize.set(shadowSize,shadowSize);key.shadow.normalBias=.008;key.shadow.bias=-.00014;key.shadow.radius=3
-const fill=new T.DirectionalLight(0xd2e8fc,.64);fill.position.set(2,6,5);scene.add(fill)
-const skyline=tex(4096,1536,(c,w,h)=>{
- let grad=c.createLinearGradient(0,0,0,h)
- for(let [t,v] of [[0,'#51587d'],[.25,'#817e9f'],[.44,'#e19c8a'],[.53,'#ffcc8e'],[.56,'#f4ae85'],[.77,'#444053'],[1,'#211f2b']])grad.addColorStop(t,v)
- c.fillStyle=grad;c.fillRect(0,0,w,h)
- for(let i=0;i<120;i++){let x=rnd()*w,y=280+rnd()*465;c.fillStyle='rgba(255,220,195,'+(.02+rnd()*.11)+')';c.beginPath();c.ellipse(x,y,20+rnd()*320,1+rnd()*7,-.035,0,tau);c.fill()}
- const sx=w*.49,sy=h*.478;let sun=c.createRadialGradient(sx,sy,18,sx,sy,530);sun.addColorStop(0,'#fffece');sun.addColorStop(.23,'#ffd179ab');sun.addColorStop(1,'#ff984000');c.fillStyle=sun;c.fillRect(0,0,w,h);c.fillStyle='#fff9dd';c.beginPath();c.arc(sx,sy,28,0,tau);c.fill()
- for(let j=0;j<3;j++){c.fillStyle=['#c39391','#a5777d','#826678'][j];c.beginPath();c.moveTo(0,h);for(let x=0;x<=w;x+=4)c.lineTo(x,845+j*28+sin(x/97+j*6)*20+sin(x/53)*6+sin(x/15+j)*4);c.lineTo(w,h);c.fill()}
- for(let j=0;j<4;j++)for(let x=-15;x<w;){let b=10+rnd()*(18+j*13),y=810+100*j+rnd()*130-(rnd()<.13?rnd()*195:0),floor=7+j*2
- c.fillStyle=['#ab7e80','#866774','#685669','#38394c'][j];c.fillRect(x,y,b,h);c.fillRect(x+b*.22,y-7,b*.44,9);if(rnd()<.14)c.fillRect(x+b*.45,y-44,2,50)
- c.fillStyle='#ffd5aa36';c.fillRect(x,y,b*.16,h)
- for(let m=0;m<Math.min(27,(h-y)/floor);m++)for(let k=0;k<b-7;k+=6){if(rnd()>.6)continue;c.fillStyle=rnd()<.51?'#ffdc9877':'#2c2c4738';c.fillRect(x+3+k,y+4+m*floor,3,floor*.42)} x+=b+2
- }})
+Object.assign(key.shadow.camera,{left:-8,right:8,top:7,bottom:-7,near:.1,far:26});const shadowSize=Math.min(renderer.capabilities.maxTextureSize,matchMedia('(pointer: coarse)').matches?2048:3072);key.shadow.mapSize.set(shadowSize,shadowSize);key.shadow.normalBias=.008;key.shadow.bias=-.00014;key.shadow.radius=2.5
+const fill=new T.HemisphereLight(0xffdfbf,0xc19b86,.37);scene.add(fill)
+// El cielo nocturno definitivo se genera en mejorarExterior.
+const skyline=tex(4,4,(c,w,h)=>{c.fillStyle='#354a60';c.fillRect(0,0,w,h)})
 const outside=mesh(new T.CylinderGeometry(46,46,52,128,1,true),unlit(0xffffff,{map:skyline,side:T.BackSide}),0,1,0);outside.rotation.y=1.13;outside.castShadow=false
 // Interior
 const floorM=textured(0x6c5650,stoneTex,.42);floorM.transparent=true;floorM.opacity=.9;floorM.depthWrite=false
@@ -92,11 +84,15 @@ lit(-2,2.85,-.4,0xffc584,5,4)
 lit(4.9,2.91,1.4,0xffc895,5.5,5)
 function type(c,str,x,y,size,color='#fff0d8',weight=500,font='Segoe UI'){c.fillStyle=color;c.font=weight+' '+size+'px "'+font+'",Arial';c.fillText(str,x,y)}
 function rect(c,x,y,w,h,col,r=0){c.fillStyle=col;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()}
-const charts=window.pantallas({T,tex,unlit})
+// Aplazar los lienzos hasta que la GPU tenga en cola los programas 3D.
+const charts=[], soportes=[]
+function monitor(i,x,y,z,w,h,p=scene){
+  soportes[i]=panel(x,y,z,w,h,unlit(0xffffff,{map:skyline}),p)
+}
 const title=unlit(0xffebc2,{depthWrite:false,transparent:true,map:tex(1700,300,(c,w,h)=>{c.strokeStyle='#fff';c.lineWidth=17;c.lineCap='round';for(let i=0;i<3;i++){c.beginPath();c.arc(170,153,100-i*31,PI,2*PI);c.lineTo(270-i*31,211+i*16);c.stroke();c.beginPath();c.moveTo(70+i*31,153);c.lineTo(70+i*31,211+i*16);c.stroke()}c.fillStyle='#fff';c.fillRect(161,146,18,116);type(c,'J A R V I S',342,232,223,'#fff',500)})})
 panel(1.67,3.82,-4.055,3.51,.62,title)
 box(1.58,2.19,-4.05,4.12,2.34,.13,ink,.065)
-panel(1.58,2.19,-3.976,4,2.2,charts[0])
+monitor(0,1.58,2.19,-3.976,4,2.2)
 box(1.58,.992,-4,3.6,.015,.045,warm)
 function shelves(x,y,z,rot,n){let p=group(x,y,z);p.rotation.y=rot
 box(0,2.46,0,n,4.7,.15,darkOak,0,p)
@@ -132,7 +128,10 @@ function plant(x,y,z,s,p=scene,tall=false){
  for(let j=0;j<(tall?14:4);j++){let q=j*2.4,rad=tall?.23+rnd()*.39:.19,f=.68+.31*rnd(),tip=[xx*f+rad*cos(q),h*f+.1,zz*f+rad*sin(q)]
  line(trunk.geometry.parameters.path.getPoint(.56+(f-.68)*.92).toArray(),tip,.009,darkOak,pot,.55)
  for(let k=0;k<(tall?6:4);k++){let scale=tall?.19+rnd()*.18:.37+rnd()*.35,leaf=mesh(leafG,plantCols[Math.floor(rnd()*5)],...tip,pot);leaf.rotation.order='YXZ';leaf.rotation.set(.4+rnd()*1.57,k*2.4+j,rnd()*.6);leaf.scale.set(scale*(tall?1.08:1.33),scale,scale)}}}}
-plant(-5.89,0,-3.05,1.17,scene,true);plant(-1.26,0,-3.63,.92);plant(3.67,0,-3.01,.72);plant(6.35,0,2.3,1.25,scene,true);plant(-4.21,0,3.24,.98)
+// Las bases de bronce y las macetas comparten anclaje. Dejar libre la pared
+// también desde la perspectiva oblicua de entrada.
+const macetas=[[-5.89,-3.05,1.09,true],[-2.12,-3.18,.64],[4.66,-2.87,.62],[6.38,3.58,.88,true],[-4.21,3.24,.98]]
+for(const [x,z,s,tall] of macetas)plant(x,0,z,s,scene,tall)
 const tapetes=[0x24406e,0xb4541f,0x1f6a55,0x767f86].map(c=>textured(c,fabricTex,.85,.006))
 const faces=[],gestures=[],armAngles=[-.144,.18,-.12,.09]
 function loft(rows,m,p){let positions=[],uv=[],idx=[],n=24
@@ -142,34 +141,18 @@ const skin=[0xe1a179,0xa96b4e,0xcc8058,0xf4b998].map(c=>mat(c,.74))
 const fabrics=[0xc46c42,0xf0d8bf,0x257b75,0x62819a].map(c=>textured(c,fabricTex))
 const haircolors=[0x2e1f1d,0x241a18,0x50312b,0x925334].map(c=>mat(c,.78))
 function person(p,n){
-const sk=skin[n],shirt=fabrics[n],hair=haircolors[n],long=n===0||n===3
-const b=group(0,0,.685,p);b.rotation.y=armAngles[n]
-let sx=long?.94:1.05
-loft([[.42,.154,.11],[.55,.17,.136],[.65,.164,.12,-.02],[.70,.16,.119,-.033],[.72,.167,.127,-.035],[.74,.161,.12,-.04],[.85,.18,.13,-.068],[.97,.197,.129,-.091],[1.007,.202,.108,-.1],[1.037,.187,.093,-.107],[1.07,.11,.078,-.11],[1.091,.073,.068,-.11],[1.095,0,0,-.11]].map(([y,w,d,z])=>[y,w*sx,d,z]),shirt,b)
-line([0,1.04,-.11],[0,1.19,-.145],.065,sk,b,.92)
-let head=group(0,1.225,-.149,b);head.rotation.order='YXZ';faces.push(head)
-loft([[-.14,.024,.03,-.057],[-.127,.05,.056,-.051],[-.089,.077,.085,-.025],[-.04,.086,.106,-.013],[.012,.092,.105],[.082,.085,.09],[.113,.061,.071],[.139,0,0]],sk,head)
-for(let a of [-1,1]){ball(a*.091,-.025,0,.014,.027,.018,sk,head);ball(a*.037,-.022,-.109,.015,.004,.004,hair,head);if(long)torus(a*.099,-.06,-.003,.012,.003,brass,head).rotation.x=0}
-ball(0,-.05,-.118,.012,.022,.015,sk,head)
-ball(0,.044,.022,.103,.115,.107,hair,head);ball(0,-.002,.067,.094,.087,.069,hair,head)
-if(n===0){ball(0,.096,.139,.066,.069,.071,hair,head);for(let w=-4;w<=4;w++){let arc=torus(0,.096+w*.012,.139,Math.sqrt(.065*.065-w*w*.012*.012),.0039,hair,head);arc.rotation.x+=.14};torus(0,.085,.098,.05,.006,bronze,head).rotation.x=1.14}
-if(n===3)loft([[-.255,.004,.01,.13],[-.23,.084,.051,.13],[-.14,.128,.081,.1],[.02,.117,.1,.04],[.1,.078,.07,.035]],hair,head)
-if(n===1)for(let i=0;i<74;i++){let t=rnd()*tau,d=rnd(),w=.019+rnd()*.021;ball(.087*cos(t)*d,.15-.079*d*d+.013*rnd(),.02+.096*sin(t)*d,w,w,w,hair,head)}
-else for(let i=0;i<31;i++){let a=i/31*PI-PI/2;let v=sin(a),r=cos(a),end=n===3?-.223+rnd()*.036:-.046+rnd()*.018
-bend([[v*.05,.14,-.023],[.091*v,.088,r*.09+.031],[.102*v,.018,.125*r+.009],[v*(n===3?.119:.079),end,.104*r+(n===3?.069:.009)]],.0042,hair,head,11)}
-for(let a of [-1,1]){
- const arm=group(0,0,0,b);gestures.push(arm);let start=[a*.177*sx,.963,-.113],elbow=[a*.252,.77,-.252],wrist=[a*(a<0?.095:.204),.815,-.54]
-line(start,elbow,.072,shirt,arm,.78);ball(...start,.07,.075,.076,shirt,arm);ball(...elbow,.057,.058,.057,shirt,arm)
-line(elbow,wrist,.052,sk,arm,.58);line(elbow,[a*(a<0?.171:.233),.786,-.398],.059,shirt,arm,.92)
-ball(...wrist,.038,.026,.063,sk,arm)
-for(let j=0;j<4;j++)line([wrist[0]+.015*j-.021,.822,-.57],[wrist[0]+.016*j-.022,.811,-.621+.01*Math.abs(j-1)],.008,sk,arm,.88)
-line([a*.09,.51,0],[a*.144,.479,-.391],.094,charcoal,b,.74);line([a*.143,.476,-.394],[a*.175,.118,-.42],.072,charcoal,b,.65);ball(a*.17,.083,-.472,.061,.049,.127,ink,b)
+ // El torso, manos y cabeza se modelan una sola vez en mejorarInterior.
+ const b=group(0,0,.685,p);b.rotation.y=armAngles[n]
+ const head=group(0,1.207,-.125,b);head.rotation.order='YXZ';faces.push(head)
+ for(let a of [-1,1]){
+ gestures.push(group(0,0,0,b))
+ line([a*.09,.51,0],[a*.144,.479,-.391],.094,charcoal,b,.74);line([a*.143,.476,-.394],[a*.175,.118,-.42],.072,charcoal,b,.65);ball(a*.17,.083,-.472,.061,.049,.127,ink,b)
 }
 const chair=group(0,0,.674,p);shade(0,.054,0,1.14,1.1,chair,.79)
 for(let i=0;i<5;i++){let a=1.257*i;line([0,.185,0],[.276*cos(a),.10,.276*sin(a)],.021,ink,chair);ball(.276*cos(a),.081,.276*sin(a),.033,.037,.03,ink,chair)}
 cyl(0,.29,0,.036,.251,alum,chair);box(0,.422,-.022,.49,.099,.446,petrol,.045,chair)
-box(0,.69,.179,.456,.51,.09,petrol,.045,chair).rotation.x=.101
-for(let i=-2;i<=2;i++)box(i*.076,.703,.231,.009,.39,.01,petrol,.004,chair).rotation.x=.101
+box(0,.69,.179,.456,.51,.09,tapetes[n],.045,chair).rotation.x=.101
+for(let i=-2;i<=2;i++)box(i*.076,.703,.231,.009,.39,.01,tapetes[n],.004,chair).rotation.x=.101
 for(let a of [-1,1]){line([a*.23,.41,.05],[a*.235,.665,.048],.015,ink,chair);box(a*.24,.692,0,.042,.035,.238,ink,.015,chair)}
 }
 function station(x,z,a,n){
@@ -180,18 +163,18 @@ function station(x,z,a,n){
  box(0,.754,0,1.96,.056,.9,oak,.026,p)
  box(0,.72,.371,1.5,.008,.014,warm,0,p)
  shade(0,.785,-.119,.91,.421,p)
- box(0,.794,-.185,.265,.018,.167,alum,.009,p)
+ box(0,.791,-.185,.265,.018,.167,alum,.009,p)
  box(0,.933,-.19,.056,.283,.034,alum,.011,p)
  box(0,1.155,-.17,.861,.486,.039,ink,.018,p)
- panel(0,1.155,-.148,.832,.457,charts[n+1],p)
+ monitor(n+1,0,1.155,-.148,.832,.457,p)
  for(let i=0;i<30;i++)box(-.35+i*.024,.79,.322,.012,.001,.002,stitch,0,p);const mousepad=box(0,.786,.183,.76,.006,.31,tapetes[n],.003,p)
  box(-.043,.797,.143,.383,.017,.129,charcoal,.006,p)
  for(let i=0;i<13;i++)for(let k=0;k<4;k++)box(-.21+i*.027,.808,.094+k*.03,.023,.008,.021,k===0?alum:ink,0,p)
- ball(.204*cos(armAngles[n])-.557*sin(armAngles[n]),.799,.685-.204*sin(armAngles[n])-.557*cos(armAngles[n]),.035,.017,.053,cream,p)
+ ball(.238,.803,.154,.034,.022,.055,cream,p)
  let q=n%2===1?-.58:.589
  shade(q,.785,.17,.3,.25,p,.91);shade(q,.7851,.17,.145,.145,p,.94);cyl(q,.84,.17,.046,.114,cream,p,1.14);cyl(q,.897,.17,.049,.002,coffee,p);torus(q+.05,.841,.17,.03,.007,cream,p).rotation.x=0
- shade(-q,.785,.105,.49,.56,p,.81);box(-q,.804,.105,.237,.033,.296,petrol,.01,p).rotation.y=-.17;line([-q,.832,.03],[-q+.038,.831,.195],.006,brass,p)
- if(n===0||n===3)plant(-q,.783,-.226,.214,p)
+ shade(-q,.785,.105,.49,.56,p,.81);box(-q,.804,.105,.237,.033,.296,tapetes[n],.01,p).rotation.y=-.17;line([-q,.832,.03],[-q+.038,.831,.195],.006,brass,p)
+ if(n===0||n===3)plant(-q*1.435,.783,.14,.125,p)
  else{cyl(-q,.798,-.177,.098,.026,bronze,p);line([-q,.8,-.177],[-q,1.06,-.177],.009,brass,p);cyl(-q,1.084,-.177,.116,.082,bronze,p,.78);cyl(-q,1.041,-.177,.109,.008,bright,p);halo(-q,1.03,-.125,.43,.27,.49,p)}
  person(p,n)
 }
@@ -211,9 +194,9 @@ for(let x of [-1.195,5.117]){box(x,2.56,-3.732,.27,5.12,.48,stone,.047);box(x+.1
 // Batch like pieces, preserving independent heads.
 scene.updateMatrixWorld(true)
 const batches=new Map()
-scene.traverse(o=>{if(!o.isMesh||o.material.transparent||o===mirror||o===outside)return
+scene.traverse(o=>{if(!o.isMesh||(o.material.transparent&&o.material.map!==shadowTex)||o===mirror||o===outside)return
 let p=o.parent;while(p){if(faces.includes(p))return;p=p.parent}
 let id=o.geometry.uuid+o.material.uuid;if(!batches.has(id))batches.set(id,[]);batches.get(id).push(o)})
-for(let list of batches.values()){if(list.length<3)continue
+for(let list of batches.values()){if(list.length<2)continue
 let first=list[0],batch=new T.InstancedMesh(first.geometry,first.material,list.length);batch.castShadow=first.castShadow;batch.receiveShadow=first.receiveShadow
 list.forEach((o,i)=>{batch.setMatrixAt(i,o.matrixWorld);o.removeFromParent()});scene.add(batch)}

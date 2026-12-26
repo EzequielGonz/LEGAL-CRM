@@ -1,5 +1,10 @@
 const animExterior=window.mejorarExterior({THREE:T,scene,renderer,camera});
-const animInterior=window.mejorarInterior({THREE:T,scene,renderer,camera});
+function prepararSala(){
+  renderer.setRenderTarget(target)
+  renderer.compile(scene,camera)
+  renderer.setRenderTarget(null)
+}
+const animInterior=window.mejorarInterior({THREE:T,scene,renderer,camera,preparar:prepararSala});
 // Corrección de luz en espacio lineal. El mapa de profundidad usa el frustum de la escena.
 const lente=new T.Vector4(6,1,0,1)
 fx.uniforms.lente={value:lente}
@@ -16,7 +21,7 @@ void main(){
  vec3 mid=texture2D(image,p).rgb;
  float nearFocus=max(0.,lente.x/max(.32,d)-1.);
  float farFocus=max(0.,1.-lente.x/max(.32,d));
- float radius=clamp(nearFocus*4.6+farFocus*6.5,0.,8.4)*lente.y;
+ float radius=clamp(nearFocus*3.5+farFocus*4.25,0.,8.4)*lente.y;
  float mask=smoothstep(.16,1.25,radius);
  vec2 unit=px*clamp(1./(900.*px.y),.76,2.4);
  vec3 b=mid, glow=vec3(0.);
@@ -44,12 +49,15 @@ void main(){
  float amt=lente.z<.5?.125:.0625;
  vec3 c=mix(mid,b/w,mask*.9);
  c*=1.-min(.43,occ*amt*.9);
- c+=glow*(amt*.23);
+ c+=glow*(amt*.17);
  float l=lum(c);
  // Luz exterior fría, luminarias de tungsteno. Conservar las pantallas y los negros.
  vec3 low=vec3(.82,.923,1.04), high=vec3(1.04,.985,.93);
  c*=mix(low,high,smoothstep(.026,.45,l));
+ // Hombro suave para conservar el color de las altas luces y la veta bajo el sol.
  c*=lente.w;
+ vec3 exceso=max(c-1.05,vec3(0.));
+ c-=exceso*exceso/(exceso+1.35);
  c+=vec3(.0012,.0023,.0045);
  c=c*(2.12*c+.079)/(c*(1.93*c+.59)+.204);
  c=mix(vec3(lum(c)),c,1.045);
@@ -85,13 +93,38 @@ function motas(){
  return (s,quality,stop)=>{points.visible=quality>0&&!stop;mat.uniforms.clock.value=s;mat.uniforms.ratio.value=Math.min(2.,target.height/860)}
 }
 const vida=motas()
-skyLight.intensity=1.21;fill.intensity=.55;key.intensity=2.48
+skyLight.intensity=1.18;fill.intensity=.4;key.intensity=1.93
 skyLight.color.setHex(0xd7e5f8)
-key.shadow.normalBias=.012
+key.shadow.normalBias=.006
 function enfocar(){
+ // Mientras el monitor está apagado sólo se ve su superficie oscura.
+ // Vincular la textura al encender, también si el usuario omite la transición.
+ for(let i=0;i<soportes.length;i++){
+   const screen=soportes[i],chart=charts[i]
+   if(screen.material!==chart&&chart.color.r>.05){
+     screen.material.dispose()
+     screen.material=chart
+   }
+ }
  const range=new T.Vector3(pose[4],pose[5],pose[6]).distanceTo(camera.position)
  const close=1.-T.MathUtils.smoothstep(range,2.0,7.3)
  const quality=nivel
- lente.set(range,quality===0?.14:.36+.79*close,quality>=2?1:0,1.04)
+ lente.set(range,quality===0?.14:.28+.71*close,quality>=2?1:0,1.04)
  vida(animTime*tau/42,quality,reduced)
-}window.SALA=window.armarSala(animExterior,animInterior);
+}
+window.SALA=window.armarSala(animExterior,animInterior);
+// Encolar los programas juntos permite al controlador compilarlos en paralelo
+// antes del primer dibujo. La sala se procesa en lineal y la lente en pantalla.
+prepararSala()
+renderer.compile(post,flat)
+charts.push(...window.pantallas({T,tex,unlit}))
+// La puerta ya se puede dibujar. Subir cada lienzo en un intervalo libre
+// evita cargar las cinco texturas a la vez al encender la sala.
+let proximaPantalla=0
+function subirPantalla(){
+  if(proximaPantalla>=charts.length)return
+  const i=proximaPantalla++
+  if(soportes[i].material!==charts[i])renderer.initTexture(charts[i].map)
+  if(proximaPantalla<charts.length)requestAnimationFrame(subirPantalla)
+}
+requestAnimationFrame(()=>requestAnimationFrame(subirPantalla))

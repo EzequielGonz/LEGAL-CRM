@@ -175,9 +175,10 @@ html:has(.sv) .ayuda-flotante { display: none; }
   .sv-saludo { max-width: 330px; } .sv-saludo h1 { font-size: 32px; }
   .sv-avisos { left: auto; right: clamp(16px, 3vw, 40px); transform: none; width: min(560px, calc(100% - 420px)); }
   /* A la derecha, bajo su botón: a la izquierda chocaría con la chapa de VITA. */
-  .sv-urgente { position: fixed; top: 104px; right: clamp(16px, 3vw, 40px); max-width: min(520px, calc(100vw - 420px)); margin: 0; }
   .sv:has(.sv-avisos p) .sv-urgente { display: none; }
 }
+/* Tableta parada: arriba a la derecha. Acostada va bajo el saludo, para no tapar el nombre de la pared. */
+@media (min-width: 761px) and (max-aspect-ratio: 1/1) { .sv-urgente { position: fixed; top: 104px; right: clamp(16px, 3vw, 40px); max-width: calc(100vw - 420px); margin: 0; } }
 @media (max-width: 1379px) { .sv-decisiones { left: auto; right: clamp(16px, 3vw, 40px); top: 72px; width: min(360px, calc(100% - 32px)); max-height: calc(100dvh - 96px); z-index: 4; } }
 @media (max-height: 780px) and (min-width: 900px) { .sv-lista ul { grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; } .sv-lista h2 { width: 100%; } }
 

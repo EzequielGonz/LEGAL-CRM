@@ -252,35 +252,42 @@ export function SalaInicio({
   }, [abierto]);
 
   // Al llegar el 3D: la primera vez de la sesión se entra desde afuera y se prenden las luces; después ya está ahí.
-  const esperaCamara = useRef(1);
+  const llego = useRef(false);
   useEffect(() => {
     if (!sala) return;
     sala.anclas.splice(0, sala.anclas.length, ...chapas.current.filter((c): c is HTMLDivElement => !!c));
     const primera = esPrimeraVez() && !quieto;
     sala.luz(primera ? 0 : 1, true);
     sala.luz(1);
-    esperaCamara.current = primera ? 2600 : 1;
+    llego.current = false;
+    void sala.ir(sala.vista.general, primera ? 2600 : 1).then(() => (llego.current = true));
     // `quieto` se mira solo al entrar.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sala]);
 
   // Los cuatro negocios pasan de la fila a su escritorio cuando la cámara llegó y nadie los está por tocar.
   const [anclado, setAnclado] = useState(false);
+  const [entran, setEntran] = useState(false);
+  useEffect(() => {
+    // En una pantalla más angosta pisarían el saludo o se saldrían: quedan en fila.
+    const mq = matchMedia("(min-width: 1200px)");
+    const ver = () => setEntran(mq.matches);
+    ver();
+    mq.addEventListener("change", ver);
+    return () => mq.removeEventListener("change", ver);
+  }, []);
   const desde = useRef<(DOMRect | undefined)[]>([]);
   useEffect(() => {
-    if (!sala) return setAnclado(false);
-    let llego = false;
-    // El efecto de arriba ya mandó la cámara: este espera a que llegue.
-    void sala.ir(sala.vista.general, esperaCamara.current).then(() => (llego = true));
+    if (!sala || !entran) return setAnclado(false);
     const cada = setInterval(() => {
       const botones = chapas.current.map((c) => c?.querySelector("a"));
-      if (!llego || !chapas.current[0]?.style.transform || botones.some((b) => b?.matches(":hover, :focus"))) return;
+      if (!llego.current || !chapas.current[0]?.style.transform || botones.some((b) => b?.matches(":hover, :focus"))) return;
       clearInterval(cada);
       desde.current = botones.map((b) => b?.getBoundingClientRect());
       setAnclado(true);
     }, 120);
     return () => clearInterval(cada);
-  }, [sala]);
+  }, [sala, entran]);
   useLayoutEffect(() => {
     if (!anclado || quieto || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     chapas.current.forEach((c, i) => {

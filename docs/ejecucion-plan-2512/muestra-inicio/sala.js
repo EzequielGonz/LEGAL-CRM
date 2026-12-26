@@ -95,7 +95,8 @@ window.armarSala=function(animExterior,animInterior){
   // Las chapas que se pisan se escalonan: la del escritorio de atrás sube y estira su hilo.
   function colocar(){
     const cajas=anclas.map((el,i)=>{
-      const q=local(PUESTOS[i],0,i===3?1.5:1.55,-.2);p3.set(...q).project(camera);
+      // La de Automotores va al costado de su monitor: arriba taparía la pantalla de la pared.
+      const q=i===3?local(PUESTOS[i],.8,1.0,-.1):local(PUESTOS[i],0,1.55,-.2);p3.set(...q).project(camera);
       const b=el.firstChild;return {el,b,x:(p3.x*.5+.5)*ancho,y:(-p3.y*.5+.5)*alto,w:b.offsetWidth/2+5,h:b.offsetHeight+7};
     }).sort((a,b)=>b.y-a.y);
     cajas.forEach((c,k)=>{const y0=c.y;

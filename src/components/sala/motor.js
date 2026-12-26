@@ -1,10 +1,10 @@
 /* eslint-disable */
 // @ts-nocheck
 // GENERADO por scripts/sala/armar-motor.mjs a partir de docs/ejecucion-plan-2512/muestra-inicio. No se edita a mano.
-import { AdditiveBlending, BackSide, BoxGeometry, BufferGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, DepthTexture, DirectionalLight, DoubleSide, DynamicDrawUsage, EquirectangularReflectionMapping, Float32BufferAttribute, Group, HalfFloatType, HemisphereLight, InstancedMesh, MathUtils, Matrix3, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, Object3D, OrthographicCamera, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, PointLight, Points, PointsMaterial, Quaternion, RepeatWrapping, RingGeometry, SRGBColorSpace, Scene, ShaderChunk, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, TubeGeometry, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, WebGLRenderer } from "three";
+import { AdditiveBlending, BackSide, BoxGeometry, BufferGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, CubeUVReflectionMapping, CylinderGeometry, DataTexture, DepthTexture, DirectionalLight, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, FrontSide, Group, HalfFloatType, HemisphereLight, InstancedMesh, LinearFilter, MathUtils, Matrix3, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, Object3D, OrthographicCamera, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PointLight, Points, PointsMaterial, Quaternion, RepeatWrapping, RingGeometry, SRGBColorSpace, Scene, ShaderChunk, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, TubeGeometry, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, WebGLRenderer } from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-const T = { AdditiveBlending, BackSide, BoxGeometry, BufferGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, DepthTexture, DirectionalLight, DoubleSide, DynamicDrawUsage, EquirectangularReflectionMapping, Float32BufferAttribute, Group, HalfFloatType, HemisphereLight, InstancedMesh, MathUtils, Matrix3, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, Object3D, OrthographicCamera, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, PointLight, Points, PointsMaterial, Quaternion, Reflector, RepeatWrapping, RingGeometry, RoundedBoxGeometry, SRGBColorSpace, Scene, ShaderChunk, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, TubeGeometry, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, WebGLRenderer };
+const T = { AdditiveBlending, BackSide, BoxGeometry, BufferGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, CubeUVReflectionMapping, CylinderGeometry, DataTexture, DepthTexture, DirectionalLight, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, FrontSide, Group, HalfFloatType, HemisphereLight, InstancedMesh, LinearFilter, MathUtils, Matrix3, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, Object3D, OrthographicCamera, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PointLight, Points, PointsMaterial, Quaternion, Reflector, RepeatWrapping, RingGeometry, RoundedBoxGeometry, SRGBColorSpace, Scene, ShaderChunk, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, TubeGeometry, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, WebGLRenderer };
 
 /** Arma la sala en op.nodos.stage. Todo lo que escucha o repite se corta con op.senal. */
 export async function montarMotor(op) {
@@ -495,25 +495,27 @@ await respiro(1);
 T.ShaderChunk[k]=T.ShaderChunk[k].replace(v,'vec3 nr=abs(fDet)*surf_norm-vGrad;float lr=dot(nr,nr);return lr>1e-24&&lr<1e24?nr*inversesqrt(lr):surf_norm;')}
 const $=id=>op.nodos[id],PI=Math.PI, tau=PI*2, sin=Math.sin,cos=Math.cos,V=(x,y,z)=>new T.Vector3(x,y,z)
 let seed=9687;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
-const renderer=new T.WebGLRenderer({canvas:$('stage'),antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:false})
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true
+// Sólo se dibuja el rectángulo de posproceso en este contexto. El MSAA vive en target.
+const renderer=new T.WebGLRenderer({canvas:$('stage'),antialias:false,powerPreference:'high-performance',preserveDrawingBuffer:false})
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(43,1,.035,135)
 scene.background=new T.Color('#ffc89d')
 const group=(x=0,y=0,z=0,p=scene)=>{let o=new T.Group();o.position.set(x,y,z);p.add(o);return o}
 const mat=(color,roughness=.55,metalness=0,o={})=>new T.MeshStandardMaterial({color,roughness,metalness,...o})
 const unlit=(color,o={})=>new T.MeshBasicMaterial({color,...o})
-const tex=(w,h,paint,srgb=true)=>{let c=document.createElement('canvas');c.width=w;c.height=h;paint(c.getContext('2d'),w,h);let t=new T.CanvasTexture(c);if(srgb)t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t}
+const tex=(w,h,paint,srgb=true)=>{let c=document.createElement('canvas');c.width=w;c.height=h;paint(c.getContext('2d',{willReadFrequently:true}),w,h);let t=new T.CanvasTexture(c);if(srgb)t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t}
 const repeat=(t,u,v)=>{t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(u,v);return t}
-const noiseMap=(kind,u,v)=>repeat(tex(512,512,(c,w,h)=>{
+const noiseMap=(kind,u,v)=>repeat(tex(192,192,(c,w,h)=>{
  let a=c.createImageData(w,h)
  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
   let k=4*(j*w+i),n=rnd()-.5,t=j+3.4*sin(i/85+j/25)+2*sin(i/27-j/38)+1.5*sin(i/209)
   let b=kind===0?174+25*sin(t*.9+sin(t*4))+15*sin(t*3.5)+18*sin(t*.19+i/129)+n*32:
       kind===1?185+26*sin(i*2)+19*cos(j*2)+13*cos((j+i)*2.9)+67*n:190+41*n+4*sin(i/6+j/8)+5*cos(i/30)*sin(j/20)
-  a.data.set([b,b,b,255],k)
+  a.data[k]=a.data[k+1]=a.data[k+2]=b;a.data[k+3]=255
  }c.putImageData(a,0,0)
 },false),u,v)
-const woodTex=noiseMap(0,1,1), fabricTex=noiseMap(1,1,1),stoneTex=noiseMap(2,2,2)
+// El acabado definitivo del nogal y las telas se genera al preparar el interior.
+const stoneTex=noiseMap(2,2,2),woodTex=stoneTex,fabricTex=stoneTex
 const textured=(col,t,rough=.74,b=.011)=>mat(col,rough,0,{map:t,bumpMap:t,bumpScale:b})
 const oak=textured(0xd99965,woodTex,.43,.0065),darkOak=textured(0x754637,woodTex,.55,.007),grain=textured(0xa06b4d,woodTex,.43,.008),plaster=textured(0xf4dcc0,stoneTex), charcoal=mat(0x20212a,.42,.29), petrol=textured(0x264744,fabricTex,.84,.006),ink=mat(0x15191b,.3,.27),bronze=mat(0xc09266,.35,.51),alum=mat(0x9a9392,.28,.68),cream=mat(0xeac9a5,.53),glass=mat(0x9fc2be,.15,.1,{transparent:true,opacity:.13,depthWrite:false}),brass=mat(0xedc88b,.28,.61)
 const warm=unlit(0xffdda0),bright=unlit(0xfff3d0),mint=unlit(0x8af9df)
@@ -523,10 +525,10 @@ function mesh(g,m,x,y,z,p=scene){let o=new T.Mesh(g,m);o.position.set(x,y,z);p.a
 const cube=new T.BoxGeometry(1,1,1)
 function box(x,y,z,w,h,d,m,r=0,p=scene){if(r>0)return mesh(cached([w,h,d,r]+'',()=>new T.RoundedBoxGeometry(w,h,d,2,r)),m,x,y,z,p)
  let o=mesh(cube,m,x,y,z,p);o.scale.set(w,h,d);return o}
-const Gball=new T.SphereGeometry(1,24,16)
+const Gball=new T.SphereGeometry(1,24,14)
 function ball(x,y,z,w,h,d,m,p=scene){let o=mesh(Gball,m,x,y,z,p);o.scale.set(w,h,d);return o}
 function cyl(x,y,z,r,h,m,p=scene,k=1,n=32){let o=mesh(cached('c'+k+'/'+n,()=>new T.CylinderGeometry(k,1,1,n)),m,x,y,z,p);o.scale.set(r,h,r);return o}
-function torus(x,y,z,r,t,m,p=scene){let o=mesh(cached('t'+r+'/'+t,()=>new T.TorusGeometry(r,t,10,72)),m,x,y,z,p);o.rotation.x=PI/2;return o}
+function torus(x,y,z,r,t,m,p=scene){let o=mesh(cached('t'+r+'/'+t,()=>new T.TorusGeometry(r,t,r>.2?8:6,r>.6?88:r>.2?52:28)),m,x,y,z,p);o.rotation.x=PI/2;return o}
 function line(a,b,r,m,p=scene,k=1){const A=V(...a),B=V(...b),C=A.clone().lerp(B,.5);let o=cyl(C.x,C.y,C.z,r,A.distanceTo(B),m,p,k,10);o.quaternion.setFromUnitVectors(V(0,1,0),B.sub(A).normalize());return o}
 function bend(points,r,m,p=scene,n=20){return mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(a=>V(...a))),n,r,7,false),m,0,0,0,p)}
 const planeGeo=new T.PlaneGeometry(1,1)
@@ -539,20 +541,10 @@ function halo(x,y,z,w,h,op,p=scene){let s=new T.Sprite(new T.SpriteMaterial({map
 function lit(x,y,z,col,power,dist,p=scene){let l=new T.PointLight(col,power,dist,2);l.position.set(x,y,z);p.add(l);return l}
 const skyLight=new T.HemisphereLight(0xfff0e9,0xbc988d,1.54);scene.add(skyLight)
 let key=new T.DirectionalLight(0xffdeb0,2.65);key.position.set(-8,6,-3);key.target.position.set(1,0,2);scene.add(key,key.target);key.castShadow=true
-Object.assign(key.shadow.camera,{left:-8,right:8,top:7,bottom:-7,near:.1,far:26});const shadowSize=Math.min(renderer.capabilities.maxTextureSize,matchMedia('(pointer: coarse)').matches?2048:4096);key.shadow.mapSize.set(shadowSize,shadowSize);key.shadow.normalBias=.008;key.shadow.bias=-.00014;key.shadow.radius=3
-const fill=new T.DirectionalLight(0xd2e8fc,.64);fill.position.set(2,6,5);scene.add(fill)
-const skyline=tex(4096,1536,(c,w,h)=>{
- let grad=c.createLinearGradient(0,0,0,h)
- for(let [t,v] of [[0,'#51587d'],[.25,'#817e9f'],[.44,'#e19c8a'],[.53,'#ffcc8e'],[.56,'#f4ae85'],[.77,'#444053'],[1,'#211f2b']])grad.addColorStop(t,v)
- c.fillStyle=grad;c.fillRect(0,0,w,h)
- for(let i=0;i<120;i++){let x=rnd()*w,y=280+rnd()*465;c.fillStyle='rgba(255,220,195,'+(.02+rnd()*.11)+')';c.beginPath();c.ellipse(x,y,20+rnd()*320,1+rnd()*7,-.035,0,tau);c.fill()}
- const sx=w*.49,sy=h*.478;let sun=c.createRadialGradient(sx,sy,18,sx,sy,530);sun.addColorStop(0,'#fffece');sun.addColorStop(.23,'#ffd179ab');sun.addColorStop(1,'#ff984000');c.fillStyle=sun;c.fillRect(0,0,w,h);c.fillStyle='#fff9dd';c.beginPath();c.arc(sx,sy,28,0,tau);c.fill()
- for(let j=0;j<3;j++){c.fillStyle=['#c39391','#a5777d','#826678'][j];c.beginPath();c.moveTo(0,h);for(let x=0;x<=w;x+=4)c.lineTo(x,845+j*28+sin(x/97+j*6)*20+sin(x/53)*6+sin(x/15+j)*4);c.lineTo(w,h);c.fill()}
- for(let j=0;j<4;j++)for(let x=-15;x<w;){let b=10+rnd()*(18+j*13),y=810+100*j+rnd()*130-(rnd()<.13?rnd()*195:0),floor=7+j*2
- c.fillStyle=['#ab7e80','#866774','#685669','#38394c'][j];c.fillRect(x,y,b,h);c.fillRect(x+b*.22,y-7,b*.44,9);if(rnd()<.14)c.fillRect(x+b*.45,y-44,2,50)
- c.fillStyle='#ffd5aa36';c.fillRect(x,y,b*.16,h)
- for(let m=0;m<Math.min(27,(h-y)/floor);m++)for(let k=0;k<b-7;k+=6){if(rnd()>.6)continue;c.fillStyle=rnd()<.51?'#ffdc9877':'#2c2c4738';c.fillRect(x+3+k,y+4+m*floor,3,floor*.42)} x+=b+2
- }})
+Object.assign(key.shadow.camera,{left:-8,right:8,top:7,bottom:-7,near:.1,far:26});const shadowSize=Math.min(renderer.capabilities.maxTextureSize,matchMedia('(pointer: coarse)').matches?2048:3072);key.shadow.mapSize.set(shadowSize,shadowSize);key.shadow.normalBias=.008;key.shadow.bias=-.00014;key.shadow.radius=2.5
+const fill=new T.HemisphereLight(0xffdfbf,0xc19b86,.37);scene.add(fill)
+// El cielo nocturno definitivo se genera en mejorarExterior.
+const skyline=tex(4,4,(c,w,h)=>{c.fillStyle='#354a60';c.fillRect(0,0,w,h)})
 const outside=mesh(new T.CylinderGeometry(46,46,52,128,1,true),unlit(0xffffff,{map:skyline,side:T.BackSide}),0,1,0);outside.rotation.y=1.13;outside.castShadow=false
 // Interior
 const floorM=textured(0x6c5650,stoneTex,.42);floorM.transparent=true;floorM.opacity=.9;floorM.depthWrite=false
@@ -583,11 +575,15 @@ lit(-2,2.85,-.4,0xffc584,5,4)
 lit(4.9,2.91,1.4,0xffc895,5.5,5)
 function type(c,str,x,y,size,color='#fff0d8',weight=500,font='Segoe UI'){c.fillStyle=color;c.font=weight+' '+size+'px "'+font+'",Arial';c.fillText(str,x,y)}
 function rect(c,x,y,w,h,col,r=0){c.fillStyle=col;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()}
-const charts=G.pantallas({T,tex,unlit})
+// Aplazar los lienzos hasta que la GPU tenga en cola los programas 3D.
+const charts=[], soportes=[]
+function monitor(i,x,y,z,w,h,p=scene){
+  soportes[i]=panel(x,y,z,w,h,unlit(0xffffff,{map:skyline}),p)
+}
 const title=unlit(0xffebc2,{depthWrite:false,transparent:true,map:tex(1700,300,(c,w,h)=>{c.strokeStyle='#fff';c.lineWidth=17;c.lineCap='round';for(let i=0;i<3;i++){c.beginPath();c.arc(170,153,100-i*31,PI,2*PI);c.lineTo(270-i*31,211+i*16);c.stroke();c.beginPath();c.moveTo(70+i*31,153);c.lineTo(70+i*31,211+i*16);c.stroke()}c.fillStyle='#fff';c.fillRect(161,146,18,116);type(c,'J A R V I S',342,232,223,'#fff',500)})})
 panel(1.67,3.82,-4.055,3.51,.62,title)
 box(1.58,2.19,-4.05,4.12,2.34,.13,ink,.065)
-panel(1.58,2.19,-3.976,4,2.2,charts[0])
+monitor(0,1.58,2.19,-3.976,4,2.2)
 box(1.58,.992,-4,3.6,.015,.045,warm)
 function shelves(x,y,z,rot,n){let p=group(x,y,z);p.rotation.y=rot
 box(0,2.46,0,n,4.7,.15,darkOak,0,p)
@@ -623,7 +619,10 @@ function plant(x,y,z,s,p=scene,tall=false){
  for(let j=0;j<(tall?14:4);j++){let q=j*2.4,rad=tall?.23+rnd()*.39:.19,f=.68+.31*rnd(),tip=[xx*f+rad*cos(q),h*f+.1,zz*f+rad*sin(q)]
  line(trunk.geometry.parameters.path.getPoint(.56+(f-.68)*.92).toArray(),tip,.009,darkOak,pot,.55)
  for(let k=0;k<(tall?6:4);k++){let scale=tall?.19+rnd()*.18:.37+rnd()*.35,leaf=mesh(leafG,plantCols[Math.floor(rnd()*5)],...tip,pot);leaf.rotation.order='YXZ';leaf.rotation.set(.4+rnd()*1.57,k*2.4+j,rnd()*.6);leaf.scale.set(scale*(tall?1.08:1.33),scale,scale)}}}}
-plant(-5.89,0,-3.05,1.17,scene,true);plant(-1.26,0,-3.63,.92);plant(3.67,0,-3.01,.72);plant(6.35,0,2.3,1.25,scene,true);plant(-4.21,0,3.24,.98)
+// Las bases de bronce y las macetas comparten anclaje. Dejar libre la pared
+// también desde la perspectiva oblicua de entrada.
+const macetas=[[-5.89,-3.05,1.09,true],[-2.12,-3.18,.64],[4.66,-2.87,.62],[6.38,3.58,.88,true],[-4.21,3.24,.98]]
+for(const [x,z,s,tall] of macetas)plant(x,0,z,s,scene,tall)
 const tapetes=[0x24406e,0xb4541f,0x1f6a55,0x767f86].map(c=>textured(c,fabricTex,.85,.006))
 const faces=[],gestures=[],armAngles=[-.144,.18,-.12,.09]
 function loft(rows,m,p){let positions=[],uv=[],idx=[],n=24
@@ -633,34 +632,18 @@ const skin=[0xe1a179,0xa96b4e,0xcc8058,0xf4b998].map(c=>mat(c,.74))
 const fabrics=[0xc46c42,0xf0d8bf,0x257b75,0x62819a].map(c=>textured(c,fabricTex))
 const haircolors=[0x2e1f1d,0x241a18,0x50312b,0x925334].map(c=>mat(c,.78))
 function person(p,n){
-const sk=skin[n],shirt=fabrics[n],hair=haircolors[n],long=n===0||n===3
-const b=group(0,0,.685,p);b.rotation.y=armAngles[n]
-let sx=long?.94:1.05
-loft([[.42,.154,.11],[.55,.17,.136],[.65,.164,.12,-.02],[.70,.16,.119,-.033],[.72,.167,.127,-.035],[.74,.161,.12,-.04],[.85,.18,.13,-.068],[.97,.197,.129,-.091],[1.007,.202,.108,-.1],[1.037,.187,.093,-.107],[1.07,.11,.078,-.11],[1.091,.073,.068,-.11],[1.095,0,0,-.11]].map(([y,w,d,z])=>[y,w*sx,d,z]),shirt,b)
-line([0,1.04,-.11],[0,1.19,-.145],.065,sk,b,.92)
-let head=group(0,1.225,-.149,b);head.rotation.order='YXZ';faces.push(head)
-loft([[-.14,.024,.03,-.057],[-.127,.05,.056,-.051],[-.089,.077,.085,-.025],[-.04,.086,.106,-.013],[.012,.092,.105],[.082,.085,.09],[.113,.061,.071],[.139,0,0]],sk,head)
-for(let a of [-1,1]){ball(a*.091,-.025,0,.014,.027,.018,sk,head);ball(a*.037,-.022,-.109,.015,.004,.004,hair,head);if(long)torus(a*.099,-.06,-.003,.012,.003,brass,head).rotation.x=0}
-ball(0,-.05,-.118,.012,.022,.015,sk,head)
-ball(0,.044,.022,.103,.115,.107,hair,head);ball(0,-.002,.067,.094,.087,.069,hair,head)
-if(n===0){ball(0,.096,.139,.066,.069,.071,hair,head);for(let w=-4;w<=4;w++){let arc=torus(0,.096+w*.012,.139,Math.sqrt(.065*.065-w*w*.012*.012),.0039,hair,head);arc.rotation.x+=.14};torus(0,.085,.098,.05,.006,bronze,head).rotation.x=1.14}
-if(n===3)loft([[-.255,.004,.01,.13],[-.23,.084,.051,.13],[-.14,.128,.081,.1],[.02,.117,.1,.04],[.1,.078,.07,.035]],hair,head)
-if(n===1)for(let i=0;i<74;i++){let t=rnd()*tau,d=rnd(),w=.019+rnd()*.021;ball(.087*cos(t)*d,.15-.079*d*d+.013*rnd(),.02+.096*sin(t)*d,w,w,w,hair,head)}
-else for(let i=0;i<31;i++){let a=i/31*PI-PI/2;let v=sin(a),r=cos(a),end=n===3?-.223+rnd()*.036:-.046+rnd()*.018
-bend([[v*.05,.14,-.023],[.091*v,.088,r*.09+.031],[.102*v,.018,.125*r+.009],[v*(n===3?.119:.079),end,.104*r+(n===3?.069:.009)]],.0042,hair,head,11)}
-for(let a of [-1,1]){
- const arm=group(0,0,0,b);gestures.push(arm);let start=[a*.177*sx,.963,-.113],elbow=[a*.252,.77,-.252],wrist=[a*(a<0?.095:.204),.815,-.54]
-line(start,elbow,.072,shirt,arm,.78);ball(...start,.07,.075,.076,shirt,arm);ball(...elbow,.057,.058,.057,shirt,arm)
-line(elbow,wrist,.052,sk,arm,.58);line(elbow,[a*(a<0?.171:.233),.786,-.398],.059,shirt,arm,.92)
-ball(...wrist,.038,.026,.063,sk,arm)
-for(let j=0;j<4;j++)line([wrist[0]+.015*j-.021,.822,-.57],[wrist[0]+.016*j-.022,.811,-.621+.01*Math.abs(j-1)],.008,sk,arm,.88)
-line([a*.09,.51,0],[a*.144,.479,-.391],.094,charcoal,b,.74);line([a*.143,.476,-.394],[a*.175,.118,-.42],.072,charcoal,b,.65);ball(a*.17,.083,-.472,.061,.049,.127,ink,b)
+ // El torso, manos y cabeza se modelan una sola vez en mejorarInterior.
+ const b=group(0,0,.685,p);b.rotation.y=armAngles[n]
+ const head=group(0,1.207,-.125,b);head.rotation.order='YXZ';faces.push(head)
+ for(let a of [-1,1]){
+ gestures.push(group(0,0,0,b))
+ line([a*.09,.51,0],[a*.144,.479,-.391],.094,charcoal,b,.74);line([a*.143,.476,-.394],[a*.175,.118,-.42],.072,charcoal,b,.65);ball(a*.17,.083,-.472,.061,.049,.127,ink,b)
 }
 const chair=group(0,0,.674,p);shade(0,.054,0,1.14,1.1,chair,.79)
 for(let i=0;i<5;i++){let a=1.257*i;line([0,.185,0],[.276*cos(a),.10,.276*sin(a)],.021,ink,chair);ball(.276*cos(a),.081,.276*sin(a),.033,.037,.03,ink,chair)}
 cyl(0,.29,0,.036,.251,alum,chair);box(0,.422,-.022,.49,.099,.446,petrol,.045,chair)
-box(0,.69,.179,.456,.51,.09,petrol,.045,chair).rotation.x=.101
-for(let i=-2;i<=2;i++)box(i*.076,.703,.231,.009,.39,.01,petrol,.004,chair).rotation.x=.101
+box(0,.69,.179,.456,.51,.09,tapetes[n],.045,chair).rotation.x=.101
+for(let i=-2;i<=2;i++)box(i*.076,.703,.231,.009,.39,.01,tapetes[n],.004,chair).rotation.x=.101
 for(let a of [-1,1]){line([a*.23,.41,.05],[a*.235,.665,.048],.015,ink,chair);box(a*.24,.692,0,.042,.035,.238,ink,.015,chair)}
 }
 function station(x,z,a,n){
@@ -671,18 +654,18 @@ function station(x,z,a,n){
  box(0,.754,0,1.96,.056,.9,oak,.026,p)
  box(0,.72,.371,1.5,.008,.014,warm,0,p)
  shade(0,.785,-.119,.91,.421,p)
- box(0,.794,-.185,.265,.018,.167,alum,.009,p)
+ box(0,.791,-.185,.265,.018,.167,alum,.009,p)
  box(0,.933,-.19,.056,.283,.034,alum,.011,p)
  box(0,1.155,-.17,.861,.486,.039,ink,.018,p)
- panel(0,1.155,-.148,.832,.457,charts[n+1],p)
+ monitor(n+1,0,1.155,-.148,.832,.457,p)
  for(let i=0;i<30;i++)box(-.35+i*.024,.79,.322,.012,.001,.002,stitch,0,p);const mousepad=box(0,.786,.183,.76,.006,.31,tapetes[n],.003,p)
  box(-.043,.797,.143,.383,.017,.129,charcoal,.006,p)
  for(let i=0;i<13;i++)for(let k=0;k<4;k++)box(-.21+i*.027,.808,.094+k*.03,.023,.008,.021,k===0?alum:ink,0,p)
- ball(.204*cos(armAngles[n])-.557*sin(armAngles[n]),.799,.685-.204*sin(armAngles[n])-.557*cos(armAngles[n]),.035,.017,.053,cream,p)
+ ball(.238,.803,.154,.034,.022,.055,cream,p)
  let q=n%2===1?-.58:.589
  shade(q,.785,.17,.3,.25,p,.91);shade(q,.7851,.17,.145,.145,p,.94);cyl(q,.84,.17,.046,.114,cream,p,1.14);cyl(q,.897,.17,.049,.002,coffee,p);torus(q+.05,.841,.17,.03,.007,cream,p).rotation.x=0
- shade(-q,.785,.105,.49,.56,p,.81);box(-q,.804,.105,.237,.033,.296,petrol,.01,p).rotation.y=-.17;line([-q,.832,.03],[-q+.038,.831,.195],.006,brass,p)
- if(n===0||n===3)plant(-q,.783,-.226,.214,p)
+ shade(-q,.785,.105,.49,.56,p,.81);box(-q,.804,.105,.237,.033,.296,tapetes[n],.01,p).rotation.y=-.17;line([-q,.832,.03],[-q+.038,.831,.195],.006,brass,p)
+ if(n===0||n===3)plant(-q*1.435,.783,.14,.125,p)
  else{cyl(-q,.798,-.177,.098,.026,bronze,p);line([-q,.8,-.177],[-q,1.06,-.177],.009,brass,p);cyl(-q,1.084,-.177,.116,.082,bronze,p,.78);cyl(-q,1.041,-.177,.109,.008,bright,p);halo(-q,1.03,-.125,.43,.27,.49,p)}
  person(p,n)
 }
@@ -702,10 +685,10 @@ for(let x of [-1.195,5.117]){box(x,2.56,-3.732,.27,5.12,.48,stone,.047);box(x+.1
 // Batch like pieces, preserving independent heads.
 scene.updateMatrixWorld(true)
 const batches=new Map()
-scene.traverse(o=>{if(!o.isMesh||o.material.transparent||o===mirror||o===outside)return
+scene.traverse(o=>{if(!o.isMesh||(o.material.transparent&&o.material.map!==shadowTex)||o===mirror||o===outside)return
 let p=o.parent;while(p){if(faces.includes(p))return;p=p.parent}
 let id=o.geometry.uuid+o.material.uuid;if(!batches.has(id))batches.set(id,[]);batches.get(id).push(o)})
-for(let list of batches.values()){if(list.length<3)continue
+for(let list of batches.values()){if(list.length<2)continue
 let first=list[0],batch=new T.InstancedMesh(first.geometry,first.material,list.length);batch.castShadow=first.castShadow;batch.receiveShadow=first.receiveShadow
 list.forEach((o,i)=>{batch.setMatrixAt(i,o.matrixWorld);o.removeFromParent()});scene.add(batch)}
 op.senal.addEventListener("abort", () => {
@@ -737,13 +720,20 @@ G.mejorarExterior = function mejorarExterior({ THREE: T, scene, renderer }) {
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
-    draw(canvas.getContext('2d'), width, height);
+    draw(canvas.getContext('2d',{willReadFrequently:true}), width, height);
     const texture = new T.CanvasTexture(canvas);
     texture.colorSpace = T.SRGBColorSpace;
     texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     return texture;
   }
-  const basic = (color, extra = {}) => new T.MeshBasicMaterial({color, ...extra});
+  // ponerHora modifica la ganancia de los materiales básicos. Conservar el
+  // albedo de cada pieza por separado evita perder piso, cubierta y casco.
+  const painted=[];
+  function basic(color,extra={}){
+    const material=new T.MeshBasicMaterial({color,...extra});
+    if(color!==0xffffff)painted.push([material,material.color.clone()]);
+    return material;
+  }
   function add(geometry, material, parent = root) {
     const obj = new T.Mesh(geometry, material);
     parent.add(obj);
@@ -820,13 +810,27 @@ G.mejorarExterior = function mejorarExterior({ THREE: T, scene, renderer }) {
   crown.setAttribute('position',new T.Float32BufferAttribute(leafPos,3));crown.setAttribute('uv',new T.Float32BufferAttribute(leafUV,2));crown.setIndex(leafIndex);
   const bars=new T.CylinderGeometry(.55,1,1,7), batches=new Map();
   const dummy=new T.Object3D(), up=new T.Vector3(0,1,0);
+  // Tonos diurnos por plano de profundidad, en espacio lineal.
+  const mist=new T.Color('#bed1dc'),sun=new T.Color('#f4eada');
+  const brick=new T.Color('#b97c5d'),pane=new T.Color('#8aabbc');
   function instance(geometry,position,scale,color,angle=0,quaternion=null) {
     dummy.position.set(...position); dummy.scale.set(...scale);
     dummy.rotation.set(0,angle,0);
     if(quaternion) dummy.quaternion.copy(quaternion);
     dummy.updateMatrix();
     if(!batches.has(geometry)) batches.set(geometry,[]);
-    batches.get(geometry).push([dummy.matrix.clone(),new T.Color(color)]);
+    const night=new T.Color(color),day=night.clone();
+    const distance=Math.hypot(position[0],position[2]);
+    if(distance>40)day.lerp(mist,.58);
+    else if(distance>35)day.lerp(mist,.37);
+    else if(distance>28){
+      if(color==='#cbab78'||color==='#73858a')day.copy(pane);
+      else if(color==='#624941'||color==='#574941')day.lerp(brick,.64);
+      day.lerp(mist,.15);
+    }else if(distance>16)day.lerp(sun,.17);
+    else if(color==='#ffe2a6')day.set('#a9afb0');
+    else day.multiplyScalar(1.36);
+    batches.get(geometry).push([dummy.matrix.clone(),night,day]);
   }
   function beam(a,b,radius,color) {
     const start=new T.Vector3(...a), end=new T.Vector3(...b);
@@ -876,18 +880,28 @@ G.mejorarExterior = function mejorarExterior({ THREE: T, scene, renderer }) {
       const left=cell*128, floors=15+(cell%4)*4, columns=cell%4===1?4:6+cell%3;
       ctx.fillStyle=['#a9b3b8','#c3b8a6','#8f9ea8','#b4a08d','#bcc2c1','#9aa6ab','#cbbfa9','#a3aeb4'][cell];ctx.fillRect(left,0,128,512);
       for(let i=0;i<260;i++){ctx.fillStyle=azar()<.5?'rgba(255,255,255,.05)':'rgba(40,46,52,.05)';ctx.fillRect(left+azar()*128,azar()*512,1+azar()*5,4+azar()*26)}
+      // El horizonte reflejado es continuo a lo ancho de una fachada.
+      const glazing=cell%3===2;
       for(let row=0;row<floors;row++) {
         const y=Math.floor(row*512/floors), rh=Math.floor(512/floors);
         ctx.fillStyle='rgba(38,44,52,.4)';ctx.fillRect(left,y,128,2);ctx.fillStyle='rgba(255,250,238,.3)';ctx.fillRect(left,y+2,128,1);
         for(let col=0;col<columns;col++) {
           const x=left+col*128/columns+2, cw=128/columns-3;
-          ctx.fillStyle='#4d5a64';ctx.fillRect(x-1,y+3,cw+2,rh-4);
+          ctx.fillStyle=glazing?'#7090a3':'#667983';ctx.fillRect(x-1,y+3,cw+2,rh-4);
           const g=ctx.createLinearGradient(0,y+4,0,y+rh-3),n=azar();
-          g.addColorStop(0,n<.2?'#a9c6d8':'#7b9db4');g.addColorStop(1,n<.2?'#6d8da4':'#46647b');
-          ctx.fillStyle=g;ctx.fillRect(x+1,y+5,cw-2,rh-8);
+          const high=row/floors<.47+.11*Math.sin(col*.7+cell);
+          g.addColorStop(0,high?'#c3dfec':n<.21?'#aec9da':'#8aafc3');
+          g.addColorStop(1,high?'#83aec6':glazing?'#638295':'#556e80');
+          ctx.fillStyle=g;
+          if(glazing)ctx.fillRect(x,y+1,cw+1,rh-2);
+          else ctx.fillRect(x+1,y+5,cw-2,rh-8);
           ctx.fillStyle='rgba(18,28,38,.45)';ctx.fillRect(x+1,y+5,cw-2,2);
-          if(azar()<.34){ctx.fillStyle='rgba(226,218,202,.6)';ctx.fillRect(x+1,y+6,cw-2,2+azar()*rh*.4);}
+          if(azar()<(glazing?.085:.26)){ctx.fillStyle='rgba(226,218,202,.6)';ctx.fillRect(x+1,y+6,cw-2,2+azar()*rh*.4);}
           ctx.fillStyle='rgba(255,252,244,.4)';ctx.fillRect(x-1,y+rh-2,cw+2,1);
+          if(cell%3===0){
+            ctx.fillStyle='rgba(255,238,214,.72)';ctx.fillRect(x-2,y,3,rh);
+            ctx.fillStyle='rgba(38,55,70,.25)';ctx.fillRect(x+1,y+1,3,rh-1);
+          }
         }
       }
     }
@@ -899,10 +913,12 @@ G.mejorarExterior = function mejorarExterior({ THREE: T, scene, renderer }) {
     function point(u,y,v){return [x+cs*u+sn*v,y,z-sn*u+cs*v];}
     const corners=[[-width/2,depth/2],[width/2,depth/2],[width/2,-depth/2],[-width/2,-depth/2]];
     for(let s=0;s<4;s++){
-      const a=corners[s],b=corners[(s+1)%4],tile=(index+s)%8;
+      const a=corners[s],b=corners[(s+1)%4],tile=index%8;
       const l=(tile*128+2)/1024, r=((tile+1)*128-2)/1024;
-      const v=Math.min(.998,.40+height*.045);
-      quad(point(a[0],base,a[1]),point(b[0],base,b[1]),point(b[0],base+height,b[1]),point(a[0],base+height,a[1]),[l,.004,r,.004,r,v,l,v],s===0?1:s===3?.89:.72);
+      const floors=15+(tile%4)*4;
+      const v=Math.min(.998,Math.round(height/.51)/floors);
+      const light=Math.max(0,-Math.sin(angle+s*turn/4)-.42*Math.cos(angle+s*turn/4));
+      quad(point(a[0],base,a[1]),point(b[0],base,b[1]),point(b[0],base+height,b[1]),point(a[0],base+height,a[1]),[l,.004,r,.004,r,v,l,v],.74+.31*light+.085*(index%3));
     }
     instance(cube,[x,base+height+.045,z],[width+.07,.09,depth+.07],'#526573',angle);
     if(index%3===0) instance(cube,point(0,base+height+.27,0),[width*.44,.46,depth*.54],'#314453',angle);
@@ -917,6 +933,13 @@ G.mejorarExterior = function mejorarExterior({ THREE: T, scene, renderer }) {
       const yy=base+height+.12;
       instance(cube,point(0,yy,depth*.5),[width,.035,.03],'#a7c3c6',angle);
       beam(point(0,yy,0),point(0,yy+.85,0),.032,'#566879');
+    }
+    if(index%4===2){
+      // Losas voladas y una medianera vertical rompen la repetición de la grilla.
+      for(let floor=1;floor<height/.54;floor++){
+        instance(cube,point(-width*.21,base+floor*.54,depth*.51),[width*.55,.046,.16],'#879399',angle);
+      }
+      instance(cube,point(width*.065,base+height*.5,depth*.51),[.065,height,.13],'#697b85',angle);
     }
     for(let k=0;k<3;k++){
       const u=(random()-.5)*width*.78;
@@ -1013,7 +1036,11 @@ G.mejorarExterior = function mejorarExterior({ THREE: T, scene, renderer }) {
         vec3 dark=mix(vec3(.003,.009,.018),vec3(.009,.022,.037),fresnel);
         dark+=vec3(.006,.011,.02)*(small-.3)*.38;
         vec3 reflected=(light*.37+halo*.055)*broken*(.65+.35*shoreline);
-        vec3 claro=uTono*(.62+.5*fresnel+.42*(ripple-.4)*(.4+coarse));
+        // El cielo y las torres se quiebran en bandas sobre el agua diurna.
+        float tower=smoothstep(.38,.77,n2(vec2(a*90.+drift*64.,3.7)));
+        vec3 claro=uTono*(.57+.57*fresnel+.43*(ripple-.4)*(.4+coarse));
+        claro*=1.-.26*tower*shoreline;
+        claro+=vec3(.16,.18,.19)*glint*fresnel;
         gl_FragColor=vec4(mix(dark+reflected,claro,uDia),1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -1047,17 +1074,44 @@ G.mejorarExterior = function mejorarExterior({ THREE: T, scene, renderer }) {
     const p=pathCurve.getPointAt(u), dir=pathCurve.getTangentAt(u);
     p.x+=dir.z*offset;p.z-=dir.x*offset;return p;
   }
-  function strip(left,right,y,color){
-    const pos=[],ix=[];
+  // Pavimento curvo. Las juntas y la oclusión de cada apoyo se hornean
+  // sobre la misma UV longitudinal, sin una malla por baldosa.
+  const paving=canvasTexture(2048,128,(ctx,w,h)=>{
+    ctx.fillStyle='#777e80';ctx.fillRect(0,0,w,h);
+    for(let j=0;j<4;j++)for(let i=-1;i<64;i++){
+      const x=i*32+(j%2)*16;
+      ctx.fillStyle=['#bcb8ad','#bcbeb7','#c4c1b7','#afb5b6'][Math.floor(azar()*4)];
+      ctx.fillRect(x+1,j*32+1,31,31);
+    }
+    for(let i=0;i<11000;i++){
+      ctx.fillStyle=azar()>.5?'#36404518':'#ffffff26';
+      ctx.fillRect(azar()*w,azar()*h,1+azar()*2,1);
+    }
+    const rim=ctx.createLinearGradient(0,0,0,h);
+    for(const [t,c] of [[0,'#1825319e'],[.19,'#18253100'],[.82,'#18253100'],[1,'#18253189']])rim.addColorStop(t,c);
+    ctx.fillStyle=rim;ctx.fillRect(0,0,w,h);
+    for(const u of [.08,.21,.39,.52,.72,.92]){
+      ctx.save();ctx.translate(w*u-17,h*.19);ctx.scale(48,97);
+      const gradient=ctx.createRadialGradient(0,0,0,0,0,1);
+      gradient.addColorStop(0,'#13263399');gradient.addColorStop(1,'#13263300');
+      ctx.fillStyle=gradient;ctx.fillRect(-1,-1,2,2);ctx.restore();
+    }
+  });
+  function strip(left,right,y,color,map=null){
+    const pos=[],ix=[],uv=[];
     for(let i=0;i<=72;i++){
-      for(const offset of [left,right]){const p=atPath(i/72,offset);pos.push(p.x,y,p.z);}
+      for(const offset of [left,right]){
+        const p=atPath(i/72,offset);pos.push(p.x,y,p.z);
+        uv.push(i/72,offset===left?0:1);
+      }
       if(i){const a=i*2;ix.push(a-2,a-1,a,a-1,a+1,a);}
     }
-    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(ix);
-    add(g,basic(color,{side:T.DoubleSide}));
+    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(ix);
+    add(g,basic(color,{side:T.DoubleSide,map}));
   }
-  strip(-1.8,1.32,-.86,'#253e3b'); strip(-.54,.62,-.81,'#58646a');
-  strip(.60,.65,-.80,'#aaa494');strip(-.57,-.54,-.80,'#777c77');
+  strip(-1.8,1.32,-.86,'#29423b');strip(-.54,.62,-.81,'#8898a4',paving);
+  strip(.60,.65,-.80,'#929189');strip(-.57,-.54,-.80,'#777c77');
   const gardenColors=['#16372f','#24493d','#304e3f','#41624c','#52705b'];
   for(let i=0;i<40;i++){
     const u=(i+.2)/41, p=atPath(u,i%3?1.02+random()*.18:-1.15);
@@ -1083,11 +1137,12 @@ G.mejorarExterior = function mejorarExterior({ THREE: T, scene, renderer }) {
     instance(cube,[p.x,y+.086,p.z],[.16,.032,.16],'#534f48');
     lanterns.push([p.x,y,p.z]);
   }
+  const groups=[];
   for(const [geometry,list] of batches){
     const material=geometry===crown?basic(0xffffff,{map:leaves,alphaTest:.48,side:T.DoubleSide}):basic(0xffffff);
     const obj=new T.InstancedMesh(geometry,material,list.length);
     list.forEach(([matrix,color],i)=>{obj.setMatrixAt(i,matrix);obj.setColorAt(i,color);});
-    root.add(obj);
+    root.add(obj);groups.push([obj,list]);
   }
   // Glows are depth-tested quads; they illuminate only the visible lamp air.
   const bloom=canvasTexture(64,64,(ctx)=>{
@@ -1143,16 +1198,35 @@ G.mejorarExterior = function mejorarExterior({ THREE: T, scene, renderer }) {
     traffic.instanceMatrix.needsUpdate=true;
   }
   const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)');
-  let lastStep=-1;
+  let lastStep=-1,previousMap=null,previousDay=-1,previousTone=-1;
+  function updateDay(){
+    const day=water.material.uniforms.uDia.value,tone=water.material.uniforms.uTono.value.x;
+    const daylight=fachada.map===atlasDia;
+    // La hora puede volver al mismo valor. Restaurar los pigmentos aunque
+    // sólo haya cambiado la ganancia que pone el reloj de la sala.
+    for(const [m,pigment] of painted){
+      m.color.copy(pigment).multiplyScalar(.78+.74*day);
+      m.color.r*=1+1.6*(tone-.13);
+    }
+    for(const [obj] of groups)obj.material.color.setRGB(1+(tone-.13)*1.6,1,1-(tone-.13)*1.45);
+    active.visible=!daylight;
+    if(day===previousDay&&tone===previousTone&&fachada.map===previousMap)return;
+    previousDay=day;previousTone=tone;previousMap=fachada.map;
+    for(const [obj,list] of groups){
+      list.forEach(([,night,sunlit],i)=>obj.setColorAt(i,tint.copy(night).lerp(sunlit,day)));
+      obj.instanceColor.needsUpdate=true;
+    }
+  }
   function animate(seconds) {
     const t=reduced?.matches?0:seconds;
+    updateDay();
     clock.value=t%3600;
     moverTrafico(t);
     const phase=t*.042+.48;
     boat.position.set(-19.8+Math.cos(phase)*7,-2.08+Math.sin(t*.61)*.017,-13.7+Math.sin(phase)*2.2);
     boat.rotation.set(Math.sin(t*.46)*.015,Math.atan2(-Math.cos(phase)*2.2,-Math.sin(phase)*7),0);
     const step=Math.floor(t*4);
-    if(step!==lastStep) {
+    if(active.visible&&step!==lastStep) {
       for(let i=0;i<liveWindows.length;i++){
         const level=Math.sin(i*8.7+t*.12)+.6*Math.cos(i*4.1+t*.17);
         active.setColorAt(i,tint.copy(dark).lerp(amber,T.MathUtils.smoothstep(level,.4,1.1)*.9));
@@ -1166,7 +1240,7 @@ G.mejorarExterior = function mejorarExterior({ THREE: T, scene, renderer }) {
 };
 'use strict'
 // Ejecutar dentro del mismo ámbito que escena.js, una vez armadas las instancias.
-G.mejorarInterior = function ({ THREE: T, scene, renderer, camera }) {
+G.mejorarInterior = function ({ THREE: T, scene, renderer, camera, preparar }) {
   if (scene.userData.animarInterior) return scene.userData.animarInterior
   const pi = Math.PI, turn = 2*pi
   const fine = !matchMedia('(pointer: coarse)').matches
@@ -1200,12 +1274,31 @@ G.mejorarInterior = function ({ THREE: T, scene, renderer, camera }) {
     Object.assign(m,{map,bumpMap:map,bumpScale:bump,roughness:rough,metalness:metal,needsUpdate:true})
     return m
   }
+  // Dar trabajo a la GPU mientras se calculan veta, textiles y anatomía.
+  const room=roomLight()
+  const backlight=lit(1.62,1.47,-3.28,0x77ddec,1.3,2.85)
+  const polished=[bronze,alum,brass,ink,charcoal,cream,coffee,oak,stone,glass,...tapetes]
+  for(const m of polished)m.envMap=room
+  // Compartir programas PBR. Un texel neutro mantiene constantes los canales
+  // opcionales de color, relieve y rugosidad de los materiales del mismo grupo.
+  const white=tex(1,1,c=>{c.fillStyle='#fff';c.fillRect(0,0,1,1)},false)
+  const prepared=new Set()
+  function prepararMaterial(o){
+    const m=o.material
+    if(!m?.isMeshStandardMaterial||prepared.has(m)||plantCols.includes(m))return
+    prepared.add(m)
+    m.map??=white
+    m.bumpMap??=white
+    if(m.envMap)m.roughnessMap??=white
+  }
+  scene.traverse(prepararMaterial)
+  preparar?.()
   const veneer=surface(512,512,(u,v)=>{
     const f=field(u,v,4,4), ripple=field(u,v,8,16)
-    const z=v+.027*f+.003*ripple+.0012*field(u,v,32,64)
+    const z=v+.036*f+.005*ripple+.0012*field(u,v,32,64)+.014*Math.sin(turn*(u+v))
     const growth=field(u,z,2,32), w=turn*(37*z+.7*growth+.24*field(u,z,4,64))
     const pores=field(u,z,32,256)
-    return 192 + 24*f+12*growth+19*field(u,z,4,128) + 9*ripple +
+    return 180 + 34*f+18*growth+21*field(u,z,4,128) + 12*ripple +
       12*Math.sin(w) - 26*Math.pow(.5+.5*Math.cos(w),10) + 18*pores + (random()-.5)*18
   })
   const marble=surface(512,512,(u,v)=>{
@@ -1215,15 +1308,31 @@ G.mejorarInterior = function ({ THREE: T, scene, renderer, camera }) {
     return 172+26*broad+13*fineVein+7*field(u,v,128,128)+
       Math.max(0,1-5*b)*16+Math.max(0,1-25*b)*38+(random()-.5)*19
   })
-  const satin=surface(256,256,(u,v)=>210+17*field(u,v,4,256)+9*field(u,v,32,128)+(random()-.5)*16)
-  const wool=surface(256,256,(u,v,x,y)=>174+22*Math.cos(x*pi*.5)*Math.sin(y*pi*.5)
-    +19*Math.cos((x+y)*pi*.5)+18*field(u,v,8,8)+54*(random()-.5))
-  finish(oak,0xc88b5b,veneer,.48,.0036)
-  finish(grain,0x8f593e,veneer,.49,.004)
-  finish(darkOak,0x693e30,veneer,.52,.0036)
+  // Lijado longitudinal y pátina. El microrelieve y el brillo usan la misma
+  // dirección para que las marcas se vean sólo al ras de la luz.
+  const satin=surface(256,256,(u,v)=>208+21*field(u,v,4,256)+15*field(u,v,32,128)
+    +9*field(u,v,4,4)+(random()-.5)*19)
+  const wool=surface(256,256,(u,v,x,y)=>{
+    const over=((x>>2)+(y>>2))%2,twist=Math.cos((over?x:y)*pi*.5)
+    return 183+26*twist+12*Math.sin((x+y)*pi*.5)+19*field(u,v,8,8)+57*(random()-.5)
+  })
+  // Grano prensado y cantos lustrados del cuero.
+  const hide=surface(256,256,(u,v)=>{
+    const cell=field(u+.009*field(u,v,32,32),v,64,64)
+    const edge=Math.min(u,v,1-u,1-v)
+    return 189+17*field(u,v,4,4)+21*field(u,v,128,128)
+      -38*Math.max(0,1-Math.abs(cell)*6)+22*Math.max(0,1-35*edge)+21*(random()-.5)
+  })
+  const ceramic=surface(192,128,(u,v)=>{
+    const clay=field(u,v,16,4)+.43*field(u,v,64,32)
+    return 225+10*clay+5*Math.cos(42*turn*v)+15*Math.pow(v,9)-(random()>.996?52:0)
+  })
+  finish(oak,0xb67c51,veneer,.56,.0023)
+  finish(grain,0x935b3f,veneer,.54,.0027)
+  finish(darkOak,0x734734,veneer,.57,.0021)
   finish(stone,0xe5c9a3,marble,.32,.0017)
-  finish(floorM,0x605957,repeat(marble.clone(),3,3),.46,.001)
-  floorM.opacity=.865
+  finish(floorM,0x534f4d,repeat(marble.clone(),3,3),.71,.0015)
+  floorM.opacity=.91
   joint.color.setHex(0x252325)
   finish(petrol,0x29534e,wool,.81,.004)
   for (const m of fabrics) {
@@ -1235,42 +1344,73 @@ G.mejorarInterior = function ({ THREE: T, scene, renderer, camera }) {
   finish(bronze,0xd39a62,satin,.31,.001,.68)
   finish(alum,0xb2afb0,satin,.27,.0008,.68)
   finish(brass,0xf4c98b,satin,.26,.001,.73)
-  Object.assign(cream,{roughness:.29,metalness:.045})
+  finish(cream,0xf1d7b7,ceramic,.3,.0005)
+  for(const m of [bronze,alum,brass,ink,charcoal,cream,coffee,oak,stone]){
+    m.roughnessMap=m===coffee?satin:m.map
+    m.roughness*=1.24
+  }
+  for(const m of tapetes)finish(m,m.color.getHex(),hide,.62,.002)
+  // Vidrio de los paños, con reflejo rasante de la sala. No cubre los monitores.
+  glass.color.setHex(0xc3dee1)
+  glass.opacity=.085
+  glass.side=T.FrontSide
+  glass.roughness=.13
+
   // Reflejos especulares de los ventanales, la garganta y el cielorraso.
   // El mapa de entorno sólo alimenta superficies pulidas. El piso conserva su Reflector.
-  const room=tex(512,256,(c,w,h)=>{
-    const g=c.createLinearGradient(0,0,0,h)
-    for(const [t,col] of [[0,'#594338'],[.28,'#261b1a'],[.46,'#364c60'],[.67,'#131820'],[1,'#493931']])g.addColorStop(t,col)
-    c.fillStyle=g;c.fillRect(0,0,w,h)
-    for(let i=0;i<10;i++) {
-      c.fillStyle=i%3?'#7891bc':'#4d7084'
-      c.fillRect(22+i*22,77,20,83)
+  // CubeUV de la sala. Las seis caras representan los ventanales a la
+  // izquierda y al fondo, la biblioteca, el piso y las tiras del cielorraso.
+  // Para cada rugosidad se integra un cono más ancho sobre esas fuentes.
+  // El formato de Three reserva seis filtros adicionales de 16 px a la derecha.
+  function roomLight(){
+    const width=3*7*16,height=4*64
+    const pixels=new Uint8Array(4*width*height)
+    const faces=[
+      (x,y)=>[1,y,x],(x,y)=>[-x,1,-y],(x,y)=>[-x,y,1],
+      (x,y)=>[-1,y,-x],(x,y)=>[-x,-1,y],(x,y)=>[x,y,-1]
+    ]
+    for(let level=6;level>=-2;level--){
+      const size=2**Math.max(4,level),blur=[.9,.68,.46,.27,.15,.085,.036,.016,.008][level+2]
+      for(const [face,dir] of faces.entries()){
+        const ox=face%3*size+Math.max(0,4-level)*48,oy=height-4*size+(face>2?size:0)
+        for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+          const [a,b,c]=dir((2*x-1)/(size-2)-1,(2*y-1)/(size-2)-1)
+          const scale=1/Math.hypot(a,b,c),dx=a*scale,dy=b*scale,dz=c*scale
+          const left=Math.max(0,-dx),back=Math.max(0,-dz)
+          const horizon=Math.exp(-((dy-.09)**2)/(.067+blur))
+          const sky=(left+.35*back)*horizon/(1+blur*2)
+          const strip=Math.exp(-((dy-.44)**2)/(.0005+blur*blur))
+          const light=(.37+.61*back)*strip*.028/(.028+blur)
+          const ceiling=Math.max(0,dy)*(.5+.5*Math.cos(28*dx)/(1+blur*18))
+          const k=4*((oy+y)*width+ox+x)
+          pixels[k]=255*Math.min(1,.036+.25*sky+.92*light+.165*ceiling)
+          pixels[k+1]=255*Math.min(1,.025+.36*sky+.63*light+.105*ceiling)
+          pixels[k+2]=255*Math.min(1,.021+.49*sky+.35*light+.051*ceiling)
+          pixels[k+3]=255
+        }
+      }
     }
-    c.fillStyle='#ffe1ab'
-    c.fillRect(238,80,236,5)
-    for(let i=0;i<7;i++)c.fillRect(248+36*i,89,3,55)
-    c.fillRect(269,164,122,3)
-    for(let i=0;i<5;i++) c.fillRect(15,24+i*10,461,3)
-  })
-  room.mapping=T.EquirectangularReflectionMapping
-  for(const m of [bronze,alum,brass,ink,charcoal,cream,coffee,oak,stone]) {
-    m.envMap=room
-    m.envMapIntensity=m.metalness>.45?1.45:m===oak?.26:.48
+    const t=new T.DataTexture(pixels,width,height)
+    t.mapping=T.CubeUVReflectionMapping
+    t.minFilter=t.magFilter=T.LinearFilter
+    t.needsUpdate=true
+    return t
+  }
+  for(const m of polished) {
+    m.envMapIntensity=m===glass?3.4:m.metalness>.45?1.65:m===oak?.21:.42
     m.needsUpdate=true
   }
   // Luz azul de la fachada y rebotes cálidos de las luminarias.
   skyLight.color.setHex(0xbedbff);skyLight.groundColor.setHex(0xb48970);skyLight.intensity=1.18
   key.color.setHex(0x91bfff);key.intensity=.78
-  key.position.set(-9,4.7,-4.2)
+  key.position.set(-10,6.65,-2.65)
   fill.color.setHex(0xffd8b3);fill.intensity=.84
-  const lights=scene.children.filter(o=>o.isPointLight)
+  const lights=scene.children.filter(o=>o.isPointLight&&o!==backlight)
   for (const l of lights) {
     if(l.position.z < -3) {l.position.set(1.7,4.51,-3.09); l.intensity=4.6; l.distance=5.7}
-    else if (l.position.x<0){l.position.set(-3.56,2.91,-1.26);l.intensity=7.9;l.distance=6.4}
-    else {l.position.set(2.3,3.24,1.15);l.intensity=10.8;l.distance=6.6}
+    else if (l.position.x<0){l.position.set(-3.56,2.91,-1.26);l.intensity=6.9;l.distance=6.4}
+    else {l.position.set(2.3,3.24,1.15);l.intensity=9.8;l.distance=6.6}
   }
-  // Las pantallas reciben una luz de relleno fría de muy corto alcance.
-  const backlight=lit(1.62,1.47,-3.28,0x77ddec,1.3,2.85)
   warm.color.multiplyScalar(1.55);bright.color.multiplyScalar(1.46)
   const paperLight=tex(256,256,(c,w,h)=>{
     const g=c.createLinearGradient(0,0,0,h)
@@ -1286,6 +1426,8 @@ G.mejorarInterior = function ({ THREE: T, scene, renderer, camera }) {
   // Reagrupar las piezas nuevas por material, con UV independientes en cada tabla.
   const details=group()
   details.name='Carpintería, iluminación y objetos de trabajo'
+  panel(-4,2.62,-4.286,6,4.8,glass,details)
+  panel(-7.032,2.62,1.25,11,4.8,glass,details).rotation.y=pi/2
   const columns=group(0,0,0,details)
   const slats=new T.RoundedBoxGeometry(.053,4.98,.11,1,.006)
   const frame=new T.Matrix4(), pos=new T.Vector3(), size=new T.Vector3(), quat=new T.Quaternion()
@@ -1354,61 +1496,92 @@ G.mejorarInterior = function ({ THREE: T, scene, renderer, camera }) {
       const j=Math.round(v*(rows.length-1))
       const [x,y,z,rx,ry]=rows[j],a=rows[Math.max(0,j-1)],b=rows[Math.min(rows.length-1,j+1)]
       const angle=u*turn,dy=b[1]-a[1],dz=b[2]-a[2],len=Math.hypot(dy,dz)||1
-      const ripple=1+fold*(.044*Math.sin(7*angle-3*v)+.027*Math.sin(4*angle+19*v))
+      const ripple=1+fold*(.044*Math.sin(7*angle-3*v)+.041*Math.sin(4*angle+21*v)+.028*Math.sin(3*angle-42*v))
       const w=rx*ripple*Math.sin(angle),h=ry*ripple*Math.cos(angle)
       return [x+w,y-dz*h/len,z+dy*h/len]
     },true)
     return mesh(g,m,0,0,0,parent)
   }
-  // Los dedos y hombros iniciales estaban fusionados; se regeneran en los
-  // nodos animados de cada brazo y se agrupan por tejido, piel y accesorio.
-  for(const batch of scene.children){
-    if(batch.isInstancedMesh&&((batch.geometry===Gball&&fabrics.includes(batch.material))||
-      (batch.geometry.isBufferGeometry&&skin.includes(batch.material))))batch.visible=false
-  }
+  // El hilo sigue el crecimiento desde la nuca. El brillo se corta por mechón.
   const strandMap=surface(512,256,(u,v)=>{
     const x=u+.003*field(u,v,8,4)+.002*field(u,v,32,8)
-    return 174+34*field(x,v,16,2)+38*field(x,v,128,4)+26*field(x,v,256,4)+20*(random()-.5)
+    return 163+43*field(x,v,32,2)+51*field(x,v,128,4)+36*field(x,v,256,4)+23*(random()-.5)
   })
   const jewel=mat(0xb58952,.23,.8,{envMap:room,envMapIntensity:1.8})
   const darkTrim=mat(0x242328,.34,.27,{envMap:room,envMapIntensity:.85})
-  const wine=mat(0x52272a,.56),thread=mat(0xe9d2a2,.58)
+  const thread=mat(0xe9d2a2,.58)
   const smoothPoint=(x,y,z,s,m,p)=>{const o=mesh(cached('beadV3',()=>new T.SphereGeometry(1,12,8)),m,x,y,z,p);o.scale.set(...s);return o}
   const paperBlue=mat(0x9baabc,.51)
-  const hairTones=[0x38241e,0x281b19,0x624431,0x734332]
-  const skinTones=[0xd49877,0x995b43,0xb97752,0xe6a888]
-  const outfit=[0x3f5f96,0xcf6a34,0x2c8267,0x98a1a8]
-  const jacket=[0x22365c,0x7c3a1a,0x175040,0x4d565d]
-  const personal=[]
+  const hairTones=[0x3c2723,0x2c1f1c,0x58382b,0x6e3b2c]
+  const skinTones=[0xca8868,0x995d46,0xb87556,0xe4a384]
+  const outfit=[0x405780,0xbd653c,0x347968,0x959ca5]
+  const jacket=[0x243752,0x814128,0x1d5046,0x505962]
+  const personal=[],up=new T.Vector3(0,1,0)
+  const complexion=surface(128,128,(u,v)=>238+7*field(u,v,8,8)+6*field(u,v,16,16)+13*(random()-.5))
   for(const [n,head] of faces.entries()){
     const body=head.parent,hair=haircolors[n],shirt=fabrics[n],sk=skin[n]
-    const coat=finish(mat(0),jacket[n],wool,.8,.0018)
+    const coat=finish(mat(0),jacket[n],wool,.79,.0011)
     const trim=n%2?paperBlue:thread
-    finish(hair,hairTones[n],strandMap,.46,.0008)
-    hair.envMap=room;hair.envMapIntensity=.41
-    sk.color.setHex(skinTones[n]);sk.roughness=.57
-    shirt.color.setHex(outfit[n]);shirt.bumpScale=.0018
-    // Integrar cabeza y cuello con un borde de camisa y costuras en el hombro.
+    finish(hair,hairTones[n],strandMap,n===1?.61:.49,.00038)
+    hair.envMap=room;hair.envMapIntensity=.65
+    finish(sk,skinTones[n],complexion,.62,.00015)
+    sk.envMap=room;sk.envMapIntensity=.47
+    shirt.color.setHex(outfit[n]);shirt.bumpScale=.0008
+    // Apoyo en la cadera y torsión hacia la pantalla. Las mangas siguen el
+    // hombro, mientras los puntos de apoyo de las manos quedan en la mesa.
+    const bob=n===3,bun=n===0,wide=!bob&&!bun
+    body.rotation.y=armAngles[n]*.54
+    const shift=[-.047,-.044,.044,.096][n]
+    const height=[.003,.019,.012,-.005][n]
+    head.position.set(shift,1.206+height,bob?-.087:-.115)
+    head.scale.set(wide?.87:.84,wide?.89:.86,wide?.88:.85)
     const wear=group(0,0,0,body)
-    const torso=body.children.find(o=>o.isMesh&&o.material===shirt)
-    if(torso) {
-      const a=torso.geometry.attributes.position
-      for(let i=0;i<a.count;i++){
-        const x=a.getX(i),y=a.getY(i),z=a.getZ(i)
-        const weight=smooth(Math.min(1,Math.max(0,1-Math.abs(.812-y)/.23)))
-        a.setZ(i,z+weight*(.005*Math.cos(62*y+15*x)+.002*Math.sin(60*x+46*y)))
-      }
-      torso.geometry.computeVertexNormals()
+    const sections=[
+      [.44,.153,.109,0],[.55,.167,.128,-.009],[.65,.151,.11,-.029],
+      [.727,.154,.106,-.042],[.82,.173,.119,-.06],[.918,.19,.13,-.079],
+      [.987,.201,.116,-.09],[1.018,.192,.104,-.096],[1.049,.137,.087,-.099],
+      [1.071,.081,.069,-.102],[1.076,.044,.04,-.105]
+    ]
+    function backPoint(u,v) {
+      const t=v*(sections.length-1),i=Math.min(Math.floor(t),sections.length-2)
+      const [y,rx,rz,z]=sections[i].map((a,k)=>a+(sections[i+1][k]-a)*(t-i))
+      const a=u*turn, sx=Math.sin(a),cz=Math.cos(a)
+      const h=T.MathUtils.smoothstep(y,.56,1.08),x=rx*sx*(wide?1.02:.94)
+      const seam=Math.abs(sx),shoulder=Math.exp(-((y-.901)**2)/.0039)
+      // Pinzas que nacen en las axilas y pliegues de compresión en la cintura.
+      const pinch=(y-.92+.42*(.18-Math.abs(x)))*88
+      const waist=Math.exp(-((y-.725)**2)/.0054)
+      const wave=.0075*waist*Math.sin(116*y+19*x+n)+.006*seam*shoulder*Math.sin(pinch+n)
+        +.0038*Math.sin(57*x+6*y+n)*h+.004*Math.sin(32*x-13*y)*shoulder
+      const ridge=.009*shoulder*Math.cos(34*x-3.1)
+      return [x+shift*h*.66+sx*wave,y+height*h,z+cz*(rz+wave+ridge)+.013*h*(bob?1:0)]
     }
-    loft([[1.043,.104,.091,-.108],[1.067,.098,.087,-.109],[1.092,.084,.078,-.114],[1.098,.073,.072,-.114],[1.095,.061,.064,-.114]],coat,wear)
-    const chain=torus(0,1.092,-.115,.080,.0017,n===0||n===3?jewel:trim,wear);chain.scale.x=1.05
+    mesh(surfaceGrid(40,46,backPoint,true),shirt,0,0,0,wear)
+    const seamLine=(u,v,du,dv,r,m)=>{
+      const pts=Array.from({length:12},(_,i)=>{
+        const p=backPoint(u+du*i/11,v+dv*i/11);p[2]+=.0009;return p
+      })
+      bend(pts,r,m,wear,14)
+    }
+    const neckX=shift*.72,neckZ=bob?-.086:-.103
+    loft([[1.017,.085,.074],[1.05,.073,.065],[1.089,.058,.055],[1.128,.054,.054],[1.17,.065,.066]]
+      .map(([y,w,d],i)=>[y+height,w,d,neckZ-i*.002,neckX+i*shift*.06]),sk,wear)
+    // Cuello vuelto en los sacos, puño de punto en las otras dos prendas.
+    const stand=n===0||n===1
+    const collar=group(neckX,1.055+height,neckZ,wear)
+    collar.rotation.z=-shift*.77
+    loft([[-.016,.091,.081],[.008,.081,.074],[.014,.078,.072],[stand?.041:.022,.073,.066],
+      [stand?.043:.024,.062,.06],[.005,.059,.057]],coat,collar)
+    if(stand)loft([[-.009,.093,.085],[.014,.09,.082],[.037,.081,.076],[.043,.074,.068]],
+      n===0?shirt:coat,collar)
+    const chain=torus(0,stand?.04:.023,0,.071,.0013,n===0||n===3?jewel:trim,collar)
+    chain.scale.x=1.05
     for(const s of [-1,1]){
-      bend([[s*.07,1.061,-.037],[s*.125,1.037,-.028],[s*.176,1.008,-.035],[s*.192,.981,-.052]],.0017,coat,wear,9)
+      seamLine(s*.077,.81,s*.114,-.19,.00145,coat)
+      if(stand)seamLine(s*.081,.807,s*.114,-.19,.00088,shirt)
     }
-    if(n===1||n===3){
-      bend([[-.16,.994,-.023],[0,.965,.035],[.16,.994,-.023]],.0016,coat,wear,14)
-      bend([[0,.966,.035],[0,.921,.051],[.002,.87,.07]],.0013,coat,wear,9)
-    }
+    if(n===1||n===3)seamLine(-.156,.563,.312,0,.0011,coat)
+    if(n===0||n===1)seamLine(0,.55,0,-.36,.001,coat)
     combine(wear)
     // Piel y peinado siguen la cabeza original y conservan sus gestos.
     head.clear()
@@ -1433,39 +1606,68 @@ G.mejorarInterior = function ({ THREE: T, scene, renderer, camera }) {
     }
     loft([[-.071,.004,.004,-.112],[-.064,.013,.011,-.114],[-.055,.012,.014,-.116],[-.042,.009,.012,-.11],[-.012,.005,.006,-.101]],sk,face)
     bend([[-.019,-.085,-.106],[-.008,-.086,-.112],[0,-.085,-.113],[.009,-.086,-.111],[.019,-.085,-.106]],.0025,lip,face,8)
-    const bob=n===3,bun=n===0
-    // Cofia esculpida con sienes, raya descentrada y línea de nacimiento irregular.
-    const scalp=surfaceGrid(fine?88:60,22,(u,v)=>{
-      const theta=turn*u,fringe=Math.max(0,-Math.cos(theta)), rear=Math.max(0,Math.cos(theta))
-      const end=1.95+.8*rear-.82*fringe+.085*Math.cos(theta*3)+.025*Math.sin(theta*17)
-      const phi=end*(1-v)+.003*v,t=theta+.23*v+.047*Math.sin(4*phi+theta)
-      const lock=(n===1?.004:.0018)*Math.sin(24*theta+Math.sin(2*phi)*2)+.0018*Math.cos(11*t-2*phi)
-      const r=Math.sin(phi),wave=1+.038*Math.cos(5*phi+theta*4)
-      return [(bob?.109:.103)*r*Math.sin(t)*wave+lock*r*Math.sin(t)-.015*v*v,
-        .027+(.134+lock)*Math.cos(phi)+.006*Math.sin(3*t)*r,
-        .013+(.125+lock)*r*Math.cos(t)+.019*rear*r]
-    },true)
-    mesh(scalp,hair,0,0,0,face)
-    if(bob){
-      // El cabello cae hacia la espalda y se curva suavemente sobre los hombros.
-      const locks=surfaceGrid(fine?92:62,30,(u,v)=>{
-        const t=(u-.5)*3.51, d=1-v, a=t+.12*Math.sin(t*3+d*4)*d
-        const wave=.0038*Math.sin(t*23-3*d)+.0027*Math.cos(t*12+4*d)
-        const width=.075+.048*Math.sin(Math.min(1,d*2.7)*pi*.5)+.009*Math.sin(d*8+t)+wave
-        return [width*Math.sin(a)-.009*Math.cos(9*d)+.007*Math.sin(22*d+t)*d,
-          .111-.329*d+d*d*(.013*Math.cos(13*t)+.019*Math.sin(4*t)-.022*Math.cos(t)),
-          .026+.105*d*d+(.052+.069*Math.sin(pi*d)+wave)*Math.cos(a)+.007*Math.sin(10*d+2*t)]
+    // Una superficie continua de la coronilla a las puntas. El largo, la
+    // dirección de peinado y el contorno de las sienes cambian en cada cabeza.
+    function lockPoint(u,v,offset=0){
+      const a=u*turn, ca=Math.cos(a), sa=Math.sin(a)
+      const rear=Math.max(0,ca),front=Math.max(0,-ca)
+      const fall=bob?T.MathUtils.smoothstep(ca,-.42,.23):0
+      const edge=1.85+(wide?.48:.82)*rear-.66*front+.073*Math.sin(a*3)+.029*Math.sin(a*21)
+      const d=1-v, sweep=n===2?.53:bun?-.28:.21
+      const phi=edge*d, curl=n===1?.005*Math.cos(24*a+13*v)*Math.cos(32*v+5*a):0
+      const lock=.0024*Math.sin(23*a+3*Math.cos(phi))+.0017*Math.sin(39*a+2*phi)+curl
+      const angle=a+sweep*v+.085*Math.sin(phi*3+2*a)+fall*.076*Math.sin(16*d+3*a)
+      const t=Math.sin(phi),r=t*(1+.024*Math.sin(a*4-5*phi))
+      const wave=fall*d*d*(.012*Math.cos(12*d+a*3)+.006*Math.sin(28*d+a*5))
+      const fade=wide?1-.089*d**5:1
+      let x=((bob?.107:.102)+offset+lock)*r*Math.sin(angle)*fade
+      let z=.006+((wide?.122:.129)+offset+lock)*r*Math.cos(angle)*fade
+      let y=.024+(.133+lock+offset)*Math.cos(phi)+.004*Math.sin(3*a)*r
+      if(n===2){x-=.034*v*v;y+=.01*r*Math.sin(a+1.4)*v}
+      if(bun){y+=rear*.026*v;z+=.018*rear*r}
+      if(bob){
+        const depth=d**2.3*fall
+        x+=sa*(.086*depth+.014*Math.sin(d*4)*fall)+wave
+        y+=depth*(-.174+.015*Math.cos(17*a)+.011*Math.sin(9*a)-.021*ca)
+        z+=depth*(.12+.039*ca)+wave+.018*fall*Math.sin(pi*d)
+      }
+      return [x,y,z]
+    }
+    mesh(surfaceGrid(fine?96:72,bob?40:26,(u,v)=>lockPoint(u,v),true),hair,0,0,0,face)
+    // Mechones finos con punta afinada que siguen la misma curva del cuero cabelludo.
+    const highlights=hair.clone()
+    highlights.color.multiplyScalar(n===1?1.36:1.54)
+    for(let j=0;j<(bob?48:32);j++){
+      const base=(j+.19*Math.sin(41*j))/(bob?48:32)
+      const ends=.62+.3*(.5+.5*Math.sin(j*19))
+      const strand=surfaceGrid(2,bob?17:11,(u,v)=>{
+        const w=Math.sin(pi*v)**.6
+        const a=base+.006*Math.sin(j+9*v)+(u-.5)*w*(bob?.009:.011)
+        const p=lockPoint(a,v*ends,.0023+.003*w*Math.sin(pi*u))
+        p[1]-=(1-v)**5*(bob?.022:.009)*(.5+.5*Math.sin(j*11))
+        return p
       })
-      hair.side=T.DoubleSide
-      mesh(locks,hair,0,0,0,face)
+      mesh(strand,j%3?hair:highlights,0,0,0,face)
+    }
+    if(bob){hair.side=highlights.side=T.DoubleSide}
+    if(n===1){
+      // Rizos cortos, aplanados en las sienes y agrupados hacia la frente.
+      for(let j=0;j<68;j++){
+        const u=j*.618034%1,v=.24+.62*(j/68)
+        const arc=Array.from({length:7},(_,i)=>{
+          const a=turn*i/7+j
+          return lockPoint(u+.028*Math.cos(a),v+.04*Math.sin(a),.002+.002*Math.sin(a))
+        })
+        bend(arc,.0045,j%6?hair:highlights,face,7)
+      }
     }
     if(bun){
-      const chignon=surfaceGrid(60,22,(u,v)=>{
-        const a=turn*u,h=v*pi,r=Math.sin(h)*(.069+.004*Math.sin(12*a+3*h))
-        return [r*Math.sin(a),-.061*Math.cos(h)+.115,.124+r*Math.cos(a)]
+      const chignon=surfaceGrid(56,20,(u,v)=>{
+        const a=turn*u,h=v*pi,r=Math.sin(h)*(.068+.005*Math.sin(11*a+4*h)+.003*Math.sin(17*a-3*h))
+        return [r*Math.sin(a)-.012*v,-.06*Math.cos(h)+.113,.122+r*Math.cos(a)]
       },true)
       mesh(chignon,hair,0,0,0,face)
-      const tie=torus(0,.092,.108,.049,.005,jewel,face);tie.rotation.x=.62
+      const tie=torus(0,.088,.11,.05,.005,jewel,face);tie.rotation.x=.62
     }
     if(n===1||n===3){
       // Gafas de lectura finas y patillas apoyadas en las orejas.
@@ -1483,7 +1685,7 @@ G.mejorarInterior = function ({ THREE: T, scene, renderer, camera }) {
         smoothPoint(s*.105,-.026,0,[.019,.042,.04],darkTrim,face)
         cyl(s*.119,-.026,0,.033,.011,bronze,face).rotation.z=pi/2
         cyl(s*.126,-.026,0,.029,.008,darkTrim,face).rotation.z=pi/2
-        torus(s*.13,-.026,0,.022,.0014,bronze,face).rotation.z=pi/2
+        torus(s*.13,-.026,0,.022,.0014,bronze,face).rotation.set(0,pi/2,0)
       }
       bend([[.125,-.043,-.008],[.12,-.074,-.08],[.087,-.088,-.117],[.05,-.089,-.128]],.0027,darkTrim,face,12)
       smoothPoint(.048,-.089,-.128,[.012,.006,.006],darkTrim,face)
@@ -1492,50 +1694,64 @@ G.mejorarInterior = function ({ THREE: T, scene, renderer, camera }) {
     for(const s of [-1,1]){
       const handIndex=2*n+(s===1?1:0),arm=gestures[handIndex]
       arm.clear()
-      const w=s===1?.204:-.095, elbow=.25*s,shoulder=s*(bun||bob?.161:.179)
-      const fx=f=>elbow+(w-elbow)*f
+      // Coordenadas de la tecla o del ratón llevadas al espacio del cuerpo.
+      const mouse=s===1, angle=body.rotation.y
+      const tx=mouse?.238:[-.095,-.073,-.117,-.064][n],tz=mouse?.224:.244
+      const w=tx*Math.cos(angle)-(tz-.685)*Math.sin(angle)
+      const wz=tx*Math.sin(angle)+(tz-.685)*Math.cos(angle)
+      const elbow=s*(wide?.252:.231)+shift*.54, shoulder=s*(wide?.174:.159)+shift*.62
+      const y=1+height, ez=-.201
+      const fore=(t,r,h)=>[elbow+(w-elbow)*t,.837-.004*t,ez+(wz-ez)*t,r,h]
       sweep([
-        [shoulder*.88,1.018,-.08,.01,.012],[shoulder*.98,1.002,-.095,.048,.052],
-        [shoulder,.973,-.108,.069,.075],[shoulder*1.11,.921,-.137,.064,.069],
-        [s*.222,.88,-.167,.058,.061],[s*.24,.84,-.198,.057,.054],
-        [elbow,.816,-.229,.055,.053],[elbow,.813,-.263,.053,.051],
-        [fx(.12),.818,-.297,.051,.05],[fx(.23),.821,-.328,.05,.048],
-        [fx(.29),.823,-.346,.053,.051],[fx(.32),.824,-.356,.049,.046],
-        [fx(.39),.825,-.372,.052,.049],[fx(.43),.826,-.385,.044,.04],
-        [fx(.54),.829,-.415,.042,.038],[fx(.66),.828,-.449,.041,.035],
-        [fx(.71),.828,-.464,.039,.032]
-      ],shirt,arm,1)
-      sweep([[fx(.68),.828,-.456,.041,.035],[fx(.7),.828,-.46,.043,.036],
-        [fx(.78),.827,-.48,.041,.034],[fx(.8),.827,-.485,.036,.029],
-        [fx(.81),.827,-.487,.023,.016]],coat,arm,.36)
-      sweep([[fx(.76),.826,-.474,.032,.026],[fx(.83),.826,-.49,.03,.024],
-        [fx(.94),.825,-.517,.029,.021],[w,.826,-.536,.034,.019],
-        [w,.83,-.554,.038,.018],[w,.833,-.573,.036,.017],[w,.829,-.589,.027,.012],
-        [w,.827,-.592,.003,.003]],sk,arm)
+        [shoulder*.79,y+.027,-.077,.027,.027],[shoulder*.95,y+.014,-.093,.055,.059],
+        [shoulder,y-.011,-.092,.07,.076],[shoulder+s*.012,y-.042,-.102,.069,.071],
+        [shoulder+s*.028,y-.073,-.113,.061,.065],[shoulder+s*.032,y-.089,-.122,.062,.063],
+        [shoulder+s*.038,y-.104,-.131,.058,.06],[elbow-s*.011,.871,-.147,.06,.056],
+        [elbow-s*.006,.863,-.152,.055,.053],[elbow,.855,-.16,.061,.057],
+        [elbow,.844,-.176,.057,.054],fore(0,.057,.052),
+        fore(.07,.056,.05),fore(.12,.05,.046),fore(.16,.057,.05),fore(.21,.052,.045),
+        fore(.31,.049,.044),fore(.42,.047,.043),fore(.56,.044,.039),
+        fore(.64,.045,.042),fore(.68,.04,.036),fore(.73,.044,.037),fore(.8,.038,.033)
+      ],shirt,arm,1,24)
+      sweep([fore(.77,.038,.032),fore(.79,.041,.035),fore(.9,.038,.031),
+        fore(.916,.039,.032),fore(.926,.037,.031),fore(.93,.021,.016)],coat,arm,.42)
+      const hand=group(w,.834,wz,arm)
+      hand.rotation.y=-angle+(mouse?.035:s*.18)
+      sweep([[0,0,.029,.027,.023],[0,0,.012,.03,.024],[0,0,0,.029,.02],
+        [0,.002,-.022,.032,.019],[0,.004,-.043,.038,.018],[.002*s,.006,-.06,.04,.016],
+        [.002*s,.006,-.071,.035,.014],[0,.004,-.078,.019,.008],[0,0,-.08,.002,.002]],sk,hand)
       const keys=[]
       for(let k=0;k<4;k++){
-        const x=w+s*(k-1.5)*.016, z=-.632+[.006,0,.008,.016][k]+(s>0?.004:0)
-        const finger=group(x,.832,-.572,arm)
-        const length=z+.572
-        sweep([[0,0,0,.009,.01],[0,.001,length*.25,.0087,.0085],
-          [s*.001,-.002,length*.60,.008,.008],[s*.002,-.008,length*.85,.0074,.007],
-          [s*.002,-.014,length,.005,.005],[s*.002,-.016,length-.002,.001,.001]],sk,finger,0,8)
-        if(s===-1&&k<3)keys.push(finger)
+        const x=s*(k-1.5)*.018, length=-(mouse?.067:.076)+[.006,0,.007,.018][k]
+        const finger=group(x,.005,-.064,hand), spread=(k-1.3)*s*.004
+        const tip=mouse?-.018:-.02, arch=mouse?.001:.009
+        sweep([[0,0,.009,.009,.011],[0,.003,0,.0098,.01],
+          [spread*.35,arch,length*.29,.009,.008],[spread*.52,arch-.001,length*.44,.0088,.009],
+          [spread*.8,.001,length*.67,.0077,.0077],[spread,-.006,length*.82,.008,.0076],
+          [spread,tip+.004,length,.0067,.0065],[spread,tip,length-.001,.003,.003]],sk,finger,0,10)
+        if(!mouse&&k<3)keys.push(finger)
       }
-      sweep([[w-s*.021,.824,-.537,.011,.012],[w-s*.034,.819,-.55,.012,.011],
-        [w-s*.041,.814,-.566,.009,.009],[w-s*.042,.813,-.577,.007,.008],[w-s*.041,.813,-.581,.003,.003]],sk,arm,0,10)
-      if(s===-1||n===3){
-        sweep([[fx(.82),.826,-.489,.032,.026],[fx(.88),.826,-.505,.032,.026]],s===1?jewel:darkTrim,arm)
-        if(s===-1) {
-          cyl(fx(.85),.852,-.497,.016,.006,jewel,arm)
-          cyl(fx(.85),.856,-.497,.013,.002,darkTrim,arm)
-          line([fx(.85)-.004,.858,-.493],[fx(.85)+.001,.858,-.505],.0008,thread,arm)
+      sweep([[-s*.019,-.002,-.022,.014,.014],[-s*.033,-.003,-.04,.013,.013],
+        [-s*.044,-.009,-.052,.011,.011],[-s*.051,-.014,-.067,.01,.009],
+        [-s*.05,-.016,-.08,.008,.008],[-s*.049,-.017,-.083,.003,.003]],sk,hand,0,12)
+      if(!mouse||bob){
+        sweep([[0,0,.002,.031,.025],[0,0,-.013,.031,.024]],mouse?jewel:darkTrim,hand)
+        if(!mouse){
+          cyl(0,.025,-.006,.016,.005,jewel,hand)
+          cyl(0,.028,-.006,.013,.002,darkTrim,hand)
+          line([-.004,.029,-.002],[.001,.029,-.014],.0008,thread,hand)
         }
       }
-      for(const finger of keys)arm.remove(finger)
+      // Sólo quedan articulados los dedos que pulsan teclas.
+      for(const finger of keys){
+        finger.position.applyAxisAngle(up,hand.rotation.y).add(hand.position)
+        finger.rotation.order='YXZ'
+        finger.rotation.y=hand.rotation.y
+        hand.remove(finger)
+      }
       combine(arm)
-      for(const finger of keys)arm.add(finger)
-      personal.push({n,s,arm,head,body,keys})
+      if(keys.length)arm.add(...keys)
+      personal.push({n,s,arm,head,wear,keys,baseY:head.position.y})
     }
   }
   // Nervaduras en la vegetación existente, también en las macetas de escritorio.
@@ -1573,7 +1789,7 @@ G.mejorarInterior = function ({ THREE: T, scene, renderer, camera }) {
   }
   const stoneware=finish(mat(0),0xd9c7ac,surface(256,128,(u,v)=>180+44*Math.sin(54*u*turn)+10*field(u,v,16,8)),.44,.0039)
   for(const o of scene.children)if(o.material===plaster&&o.geometry?.type==='CylinderGeometry')o.material=stoneware
-  for(const [x,z,s] of [[-5.89,-3.05,1.17],[-1.26,-3.63,.92],[3.67,-3.01,.72],[6.35,2.3,1.25],[-4.21,3.24,.98]]){
+  for(const [x,z,s] of macetas){
     const planter=group(x,0,z,details);planter.scale.setScalar(s)
     cyl(0,.024,0,.31,.045,bronze,planter,1.016)
     torus(0,.549,0,.374,.007,brass,planter)
@@ -1618,10 +1834,10 @@ G.mejorarInterior = function ({ THREE: T, scene, renderer, camera }) {
   box(0,.069,0,2.69,.067,.88,bronze,.024,lounge)
   torus(.124,.424,1.33,.59,.006,brass,lounge)
   torus(.124,.097,1.33,.317,.007,bronze,lounge)
-  const leather=finish(mat(0),0x734835,wool,.58,.0016)
+  const leather=finish(mat(0),0x704532,hide,.58,.0019)
   const paper=finish(mat(0),0xefdbbe,satin,.78,.001)
   const glaze=mat(0xa25432,.21,.13,{envMap:room,envMapIntensity:.72})
-  const crema=unlit(0xe7ac68,{map:tex(192,192,(c,w,h)=>{
+  const crema=unlit(0xffdfae,{map:tex(192,192,(c,w,h)=>{
     const g=c.createRadialGradient(96,96,11,96,96,96)
     for(const [t,v] of [[0,'#744939'],[.78,'#482218'],[.96,'#e9a14c'],[1,'#875326']])g.addColorStop(t,v)
     c.fillStyle=g;c.fillRect(0,0,w,h)
@@ -1640,7 +1856,7 @@ G.mejorarInterior = function ({ THREE: T, scene, renderer, camera }) {
   }),transparent:true,opacity:.67,depthWrite:false})
   const haze=unlit(0x6dcabb,{map:gradient([[0,'#fff'],[.5,'#fff5'],[1,'#fff0']]),transparent:true,opacity:.067,depthWrite:false,blending:T.AdditiveBlending})
   // Sombreado local justo debajo de teclado, apoyos, tazas y costuras.
-  const contact=unlit(0x09090d,{transparent:true,depthWrite:false,opacity:.69,map:tex(384,192,(c,w,h)=>{
+  const contact=unlit(0x09090d,{transparent:true,depthWrite:false,opacity:.82,map:tex(384,192,(c,w,h)=>{
     c.fillStyle='#fff'
     for(const blur of [10,3]){
       c.filter='blur('+blur+'px)'
@@ -1657,10 +1873,13 @@ G.mejorarInterior = function ({ THREE: T, scene, renderer, camera }) {
     for(const [v,a] of [[0,0],[.55,.45],[.85,.82],[1,0]])e.addColorStop(v,'rgba(255,255,255,'+a+')')
     c.globalCompositeOperation='destination-in';c.fillStyle=e;c.fillRect(0,0,w,h)
   }),transparent:true,opacity:.17,depthWrite:false,side:T.DoubleSide})
-  const cueros=[0x2b426b,0x8e4522,0x24604f,0x5d666d].map(c=>finish(mat(0),c,wool,.54,.0013))
+  const cueros=[0x2b426b,0x8e4522,0x24604f,0x5d666d].map(c=>finish(mat(0),c,hide,.59,.0019))
+  for(const m of [...cueros,leather,...tapetes]){
+    m.envMap=room;m.envMapIntensity=.54;m.roughnessMap=hide
+  }
   const walnutShell=finish(mat(0),0x6f4431,veneer,.36,.0016)
-  const workstationGlow=unlit(0xffad65,{map:gradient([[0,'#ffffffe0'],[.4,'#ffffff68'],[1,'#ffffff00']]),transparent:true,opacity:.18,blending:T.AdditiveBlending,depthWrite:false})
-  const occlusion=unlit(0x150b0a,{map:gradient([[0,'#ffffffff'],[.6,'#ffffff88'],[1,'#ffffff00']]),transparent:true,opacity:.63,depthWrite:false})
+  const workstationGlow=unlit(0xffad65,{map:gradient([[0,'#ffffffe0'],[.4,'#ffffff68'],[1,'#ffffff00']]),transparent:true,opacity:.102,blending:T.AdditiveBlending,depthWrite:false})
+  const occlusion=unlit(0x150b0a,{map:gradient([[0,'#ffffffff'],[.6,'#ffffff88'],[1,'#ffffff00']]),transparent:true,opacity:.74,depthWrite:false})
   // Luminarias rasantes: reforzar el reflejo difuso de la pared sin sumar luces por píxel.
   for(let k=0;k<5;k++){
     const x=-.6+k*1.1
@@ -1675,7 +1894,8 @@ G.mejorarInterior = function ({ THREE: T, scene, renderer, camera }) {
   box(0,.175,.012,10.98,.011,.024,warm,0,cove)
   // Franja de sombra bajo cada zócalo. La alfombra conserva su relieve.
   panel(3,.0065,-3.51,8.1,.29,ao,details).rotation.x=-pi/2
-  const lampShade=mat(0xc19268,.28,.73,{envMap:room,envMapIntensity:1.7})
+  const lampShade=bronze.clone()
+  lampShade.color.setHex(0xc19268)
   const fanGlow=unlit(0xfac999)
   const stations=[[-3.27,-.812,.19],[-1.18,-.916,-.08],[1.06,.736,.033],[3.22,.73,-.116]]
   stations.forEach(([x,z,a],n)=>{
@@ -1683,9 +1903,27 @@ G.mejorarInterior = function ({ THREE: T, scene, renderer, camera }) {
     p.rotation.y=a
     const q=n%2===1?-.58:.589
     const flat=(cx,y,cz,w,d,m)=>{const s=panel(cx,y,cz,w,d,m,p);s.rotation.x=-pi/2;return s}
-    flat(0,.7825,.18,.868,.429,contact)
-    flat(0,.783,-.185,.326,.219,contact)
-    flat(-.043,.7896,.143,.446,.177,contact)
+    // Huella corta en la base y penumbra al lado opuesto del ventanal.
+    const pad=(cx,cz,w,d,y=.7828,rot=0)=>{
+      flat(cx,y,cz,w*1.2,d*1.54,contact).rotation.z=rot
+      flat(cx+.026,y+.0002,cz+.017,w*1.72,d*2.05,occlusion).rotation.z=rot
+    }
+    pad(0,.18,.76,.31)
+    pad(-q,.105,.237,.296,.7828,-.17)
+    pad(q,-.207,.193,.274,.7828,.16*Math.sign(q))
+    flat(q+.018,.783,.18,.213,.206,occlusion)
+    flat(.238,.7897,.157,.146,.195,occlusion)
+    flat(-.08,.813,.145,.185,.11,occlusion)
+    flat(-.07,.7894,.227,.162,.171,occlusion)
+    flat(.216,.7894,.23,.15,.16,occlusion)
+    const foot=(n===0||n===3)
+    flat(foot?-1.435*q:-q,.783,foot?.14:-.177,foot?.119:.273,foot?.119:.273,occlusion)
+    for(const side of [-1,1]){
+      pad(.809*side,0,.092,.692,.0513)
+      flat(.16*side,.052,.268,.196,.356,occlusion)
+    }
+    pad(0,-.185,.267,.169)
+    pad(-.043,.143,.383,.129,.7896)
     flat(-.048,.8128,.139,.351,.12,decal)
     flat(0,.7835,-.087,.96,.52,haze)
     // Respaldo acolchado con carcasa de nogal curvada y nervio de soporte.
@@ -1703,6 +1941,11 @@ G.mejorarInterior = function ({ THREE: T, scene, renderer, camera }) {
     })
     mesh(cushion,cueros[n],0,0,0,chair)
     for(const s of [-1,1]){
+      // Vivo de la tapicería y pespunte sobre el borde del respaldo.
+      bend(Array.from({length:12},(_,i)=>{
+        const [x,y,z]=profileSeat(.92*s,i/11)
+        return [x*.96,y,z+.017]
+      }),.00125,thread,chair,13)
       bend([0,.1,.32,.65,.93,1].map(t=>profileSeat(s,t)),.009,walnutShell,chair,13)
       bend([[s*.027,.385,0],[s*.073,.356,.217],[s*.109,.49,.257],[s*.173,.606,.263]],.014,alum,chair,15)
       bend([[s*.021,.387,0],[s*.059,.357,.226],[s*.105,.485,.265],[s*.174,.607,.27]],.005,brass,chair,13)
@@ -1715,14 +1958,14 @@ G.mejorarInterior = function ({ THREE: T, scene, renderer, camera }) {
       flat(.276*Math.cos(a),.053,.674+.276*Math.sin(a),.145,.105,occlusion)
     }
     flat(q,.783,.168,.25,.236,occlusion)
-    flat(-q,.783,-.2,.34,.317,occlusion)
+    if(!foot)flat(-q,.783,-.2,.34,.317,occlusion)
     flat(0,.7898,.146,.592,.218,occlusion)
     flat(0,.7831,-.152,.68,.351,occlusion)
     for(const s of [-1,1]){
       flat(s*.807,.055,0,.304,1.031,occlusion)
       box(s*.808,.372,.369,.019,.5,.013,walnutShell,.004,p)
     }
-    flat(n%2===1?-.542:.514,.7831,.04,.785,.746,workstationGlow)
+    flat(n%2===1?-.542:.514,.7822,.04,.61,.714,workstationGlow)
     // Cada puesto tiene una luz de lectura integrada al borde superior del monitor.
     box(0,1.408,-.159,.351,.017,.022,lampShade,.007,p)
     box(0,1.402,-.146,.322,.004,.005,fanGlow,0,p)
@@ -1738,7 +1981,7 @@ G.mejorarInterior = function ({ THREE: T, scene, renderer, camera }) {
     box(0,.0328,.075,.031,.0006,.0019,cream,0,tray)
     box(0,.0328,-.049,.055,.0006,.002,mint,0,tray)
     for(const k of [0,1,2])box(-.011,.0328,-.039+.005*k,.033,.0006,.001,alum,0,tray)
-    flat(q,.7827,-.207,.283,.359,occlusion)
+    panel(0,.0195,0,.127,.245,contact,tray).rotation.x=-pi/2
     // Canto incrustado, tacos y zapatas a juego.
     for(const s of [-1,1]){
       box(0,.753,s*.45,1.909,.005,.002,bronze,0,p)
@@ -1767,7 +2010,7 @@ G.mejorarInterior = function ({ THREE: T, scene, renderer, camera }) {
     torus(q,.79,.17,.074,.0016,brass,p)
     torus(q,.798,.17,.047,.0025,glaze,p)
     torus(q,.897,.17,.051,.0021,cream,p)
-    const milk=mesh(new T.CircleGeometry(.0485,40),crema,q,.8985,.17,p)
+    const milk=mesh(new T.CircleGeometry(.0485,40),crema,q,.899,.17,p)
     milk.castShadow=false;milk.rotation.x=-pi/2;milk.rotation.z=n
     const cup=new T.Mesh(steamGeo,steam)
     cup.position.set(x+Math.cos(a)*q+.17*Math.sin(a),1.013,z-Math.sin(a)*q+.17*Math.cos(a))
@@ -1817,6 +2060,7 @@ G.mejorarInterior = function ({ THREE: T, scene, renderer, camera }) {
   })
   parts.clear()
   }
+  scene.traverse(prepararMaterial)
   renderer.shadowMap.needsUpdate=true
   const attr=steamGeo.attributes.position
   const movement=matchMedia('(prefers-reduced-motion: reduce)')
@@ -1830,28 +2074,32 @@ G.mejorarInterior = function ({ THREE: T, scene, renderer, camera }) {
     attr.needsUpdate=true
     for(const cup of vapor)cup.quaternion.copy(camera.quaternion)
     // Respiración, pequeños giros de atención y digitación en ráfagas.
-    for(const {n,s,arm,head,body,keys} of personal){
+    for(const {n,s,arm,head,wear,keys,baseY} of personal){
       const phase=n*1.87,breath=Math.sin(a*(8+n)+phase)
-      const typing=smooth(Math.max(0,Math.sin(6*a+phase)))
-      const lean=.019*Math.sin(a*(4+n)+phase)
+      const typing=smooth(Math.max(0,Math.sin((6+n)*a+phase)))
       if(s===-1){
-        body.position.z=.685+.005*breath+.19*lean
-        body.position.y=.0018*breath
-        head.rotation.x=-.095+.024*breath+.053*typing
-        head.rotation.z=.027*Math.sin(5*a+phase)
-        head.rotation.y=(n%2?-.144:.122)+.083*Math.sin(6*a+phase)+lean
-        for(let k=0;k<keys.length;k++)keys[k].rotation.x=.025+typing*.087*Math.sin((83+k*11)*a+k*6.5+phase)
+        wear.scale.y=1+.004*breath
+        wear.position.y=-.0018*breath
+        head.position.y=baseY+.0024*breath
+        head.rotation.x=-.087+.016*breath-.063*typing
+        head.rotation.z=.017*Math.sin(5*a+phase)
+        head.rotation.y=(n%2?-.086:.079)+.062*Math.sin(6*a+phase)
+        for(let k=0;k<keys.length;k++){
+          const strike=Math.max(0,Math.cos((109+k*6)*a+k*2.09+phase))
+          keys[k].rotation.x=.052-typing*.103*strike**3
+        }
       }
-      arm.position.y=.0009*breath+.0015*typing*Math.sin(54*a+phase)
-      arm.rotation.x=.0016*typing*Math.cos(49*a+phase)
-      arm.rotation.z=.0024*Math.sin(11*a+phase)
+      // La muñeca queda apoyada mientras el hombro acompaña la respiración.
+      arm.rotation.x=.005*breath
+      arm.position.y=-.0022*breath
     }
     for(let i=1;i<blade.attributes.position.count;i+=5){
       const y=blade.attributes.uv.getY(i),delta=.014*y*y*Math.sin(5*a+y*4)
       for(let k=i-1;k<i+4;k++)blade.attributes.position.setY(k,y-.075*y**5+delta)
     }
     blade.attributes.position.needsUpdate=true
-    backlight.intensity=1.3+.056*Math.sin(8*a)
+    // Respetar el encendido progresivo controlado por aplicarLuz.
+    backlight.intensity*=1+.039*Math.sin(8*a)
   }
   scene.userData.animarInterior=animate
   return animate
@@ -1953,7 +2201,8 @@ G.armarSala=function(animExterior,animInterior){
   // Las chapas que se pisan se escalonan: la del escritorio de atrás sube y estira su hilo.
   function colocar(){
     const cajas=anclas.map((el,i)=>{
-      const q=local(PUESTOS[i],0,i===3?1.5:1.55,-.2);p3.set(...q).project(camera);
+      // La de Automotores va al costado de su monitor: arriba taparía la pantalla de la pared.
+      const q=i===3?local(PUESTOS[i],.8,1.0,-.1):local(PUESTOS[i],0,1.55,-.2);p3.set(...q).project(camera);
       const b=el.firstChild;return {el,b,x:(p3.x*.5+.5)*ancho,y:(-p3.y*.5+.5)*alto,w:b.offsetWidth/2+5,h:b.offsetHeight+7};
     }).sort((a,b)=>b.y-a.y);
     cajas.forEach((c,k)=>{const y0=c.y;
@@ -2022,7 +2271,12 @@ G.armarSala=function(animExterior,animInterior){
   return sala;
 };
 const animExterior=G.mejorarExterior({THREE:T,scene,renderer,camera});
-const animInterior=G.mejorarInterior({THREE:T,scene,renderer,camera});
+function prepararSala(){
+  renderer.setRenderTarget(target)
+  renderer.compile(scene,camera)
+  renderer.setRenderTarget(null)
+}
+const animInterior=G.mejorarInterior({THREE:T,scene,renderer,camera,preparar:prepararSala});
 // Corrección de luz en espacio lineal. El mapa de profundidad usa el frustum de la escena.
 const lente=new T.Vector4(6,1,0,1)
 fx.uniforms.lente={value:lente}
@@ -2039,7 +2293,7 @@ void main(){
  vec3 mid=texture2D(image,p).rgb;
  float nearFocus=max(0.,lente.x/max(.32,d)-1.);
  float farFocus=max(0.,1.-lente.x/max(.32,d));
- float radius=clamp(nearFocus*4.6+farFocus*6.5,0.,8.4)*lente.y;
+ float radius=clamp(nearFocus*3.5+farFocus*4.25,0.,8.4)*lente.y;
  float mask=smoothstep(.16,1.25,radius);
  vec2 unit=px*clamp(1./(900.*px.y),.76,2.4);
  vec3 b=mid, glow=vec3(0.);
@@ -2067,12 +2321,15 @@ void main(){
  float amt=lente.z<.5?.125:.0625;
  vec3 c=mix(mid,b/w,mask*.9);
  c*=1.-min(.43,occ*amt*.9);
- c+=glow*(amt*.23);
+ c+=glow*(amt*.17);
  float l=lum(c);
  // Luz exterior fría, luminarias de tungsteno. Conservar las pantallas y los negros.
  vec3 low=vec3(.82,.923,1.04), high=vec3(1.04,.985,.93);
  c*=mix(low,high,smoothstep(.026,.45,l));
+ // Hombro suave para conservar el color de las altas luces y la veta bajo el sol.
  c*=lente.w;
+ vec3 exceso=max(c-1.05,vec3(0.));
+ c-=exceso*exceso/(exceso+1.35);
  c+=vec3(.0012,.0023,.0045);
  c=c*(2.12*c+.079)/(c*(1.93*c+.59)+.204);
  c=mix(vec3(lum(c)),c,1.045);
@@ -2108,16 +2365,41 @@ function motas(){
  return (s,quality,stop)=>{points.visible=quality>0&&!stop;mat.uniforms.clock.value=s;mat.uniforms.ratio.value=Math.min(2.,target.height/860)}
 }
 const vida=motas()
-skyLight.intensity=1.21;fill.intensity=.55;key.intensity=2.48
+skyLight.intensity=1.18;fill.intensity=.4;key.intensity=1.93
 skyLight.color.setHex(0xd7e5f8)
-key.shadow.normalBias=.012
+key.shadow.normalBias=.006
 function enfocar(){
+ // Mientras el monitor está apagado sólo se ve su superficie oscura.
+ // Vincular la textura al encender, también si el usuario omite la transición.
+ for(let i=0;i<soportes.length;i++){
+   const screen=soportes[i],chart=charts[i]
+   if(screen.material!==chart&&chart.color.r>.05){
+     screen.material.dispose()
+     screen.material=chart
+   }
+ }
  const range=new T.Vector3(pose[4],pose[5],pose[6]).distanceTo(camera.position)
  const close=1.-T.MathUtils.smoothstep(range,2.0,7.3)
  const quality=nivel
- lente.set(range,quality===0?.14:.36+.79*close,quality>=2?1:0,1.04)
+ lente.set(range,quality===0?.14:.28+.71*close,quality>=2?1:0,1.04)
  vida(animTime*tau/42,quality,reduced)
-}G.SALA=G.armarSala(animExterior,animInterior);
+}
+G.SALA=G.armarSala(animExterior,animInterior);
+// Encolar los programas juntos permite al controlador compilarlos en paralelo
+// antes del primer dibujo. La sala se procesa en lineal y la lente en pantalla.
+prepararSala()
+renderer.compile(post,flat)
+charts.push(...G.pantallas({T,tex,unlit}))
+// La puerta ya se puede dibujar. Subir cada lienzo en un intervalo libre
+// evita cargar las cinco texturas a la vez al encender la sala.
+let proximaPantalla=0
+function subirPantalla(){
+  if(proximaPantalla>=charts.length)return
+  const i=proximaPantalla++
+  if(soportes[i].material!==charts[i])renderer.initTexture(charts[i].map)
+  if(proximaPantalla<charts.length)requestAnimationFrame(subirPantalla)
+}
+requestAnimationFrame(()=>requestAnimationFrame(subirPantalla))
 await respiro(3);
 return { sala: G.SALA, Pared: G.Pared, Puesto: G.Puesto, pantallas: charts.map((m) => m.map.image) };
 }
