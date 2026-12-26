@@ -13,7 +13,8 @@ export const DIAS_MISMA_PLANTILLA = 14;
 export const QUE_MISMA_PLANTILLA = "si ya recibió este mensaje por otra campaña";
 
 /** Le llegó: un rechazo de Meta no cuenta. */
-const LE_LLEGO = ["enviado", "entregado", "leido", "respondio"] as const;
+export const LE_LLEGO = ["enviado", "entregado", "leido", "respondio"] as const;
+export const desdeMismaPlantilla = (ahora = Date.now()): string => new Date(ahora - DIAS_MISMA_PLANTILLA * 86_400_000).toISOString();
 
 export function textoMismaPlantilla(campana: string | null, fecha: string): string {
   return `No se envió: el ${fechaAR(fecha)} ya recibió este mismo mensaje${campana ? ` por la campaña «${campana}»` : " por otra campaña"}.`;
@@ -25,8 +26,7 @@ export const esMismaPlantilla = (error: string | null | undefined): boolean => /
 /** El motivo para no escribirle, o null si puede salir. Si no se puede leer, lanza `FallaDeBase`. */
 export async function motivoMismaPlantilla(
   supabase: any,
-  d: { contactoId: string; campanaId: string; plantillaId: string | null },
-  ahora = Date.now()
+  d: { contactoId: string; campanaId: string; plantillaId: string | null }
 ): Promise<string | null> {
   if (!d.plantillaId) return null;
   const otras = exigir<{ sent_at: string; campaigns: { name: string | null; template_id: string | null } | null }[] | null>(
@@ -36,7 +36,7 @@ export async function motivoMismaPlantilla(
       .eq("contact_id", d.contactoId)
       .neq("campaign_id", d.campanaId)
       .in("status", LE_LLEGO)
-      .gte("sent_at", new Date(ahora - DIAS_MISMA_PLANTILLA * 86_400_000).toISOString())
+      .gte("sent_at", desdeMismaPlantilla())
       .order("sent_at", { ascending: false })
       .limit(50),
     QUE_MISMA_PLANTILLA

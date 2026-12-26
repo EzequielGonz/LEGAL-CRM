@@ -6,6 +6,7 @@
  * teléfono, datos de la plantilla y reserva. Después, lo de la campaña entera: pausa, línea, horario y tope del día.
  * La reserva del teléfono no se decide acá: la dice la base, con la misma función que usa el motor.
  */
+import { DIAS_MISMA_PLANTILLA } from "@/lib/campanas/misma-plantilla";
 import { decidirAntesDeEnviar } from "@/lib/campanas/reglas-motor";
 import type { ContactBlock } from "@/lib/detention";
 import { TEXTO_TOPE, TOPE_SIN_RESPUESTA } from "@/lib/contacto/tope";
@@ -28,6 +29,7 @@ export const MOTIVOS_PREVIA = {
   falta_dato: { grupo: "excluidos", titulo: "Falta un dato de la plantilla", explicacion: "El mensaje no sale con un espacio vacío. Completá el dato y volvé a calcular." },
   reserva_incierta: { grupo: "excluidos", titulo: "Teléfono tomado por un envío sin confirmar", explicacion: "No se sabe si el mensaje de ese otro envío salió. Esperan hasta que alguien lo resuelva: en cada persona dice cómo." },
   reserva_activa: { grupo: "excluidos", titulo: "Teléfono tomado por otro envío", explicacion: "Otro envío ya tomó ese número. Esperan y, con la campaña en curso, salen después si todavía corresponde.", vuelveSolo: true },
+  ya_recibio: { grupo: "excluidos", titulo: "Ya recibieron este mensaje", explicacion: `Les llegó por otra campaña con la misma plantilla hace menos de ${DIAS_MISMA_PLANTILLA} días. No se les repite.` },
   diferido: { grupo: "excluidos", titulo: "Esperan un rato por otro envío", explicacion: "Coincidieron con otro envío al mismo número. Con la campaña en curso, salen solos desde la hora indicada, si todavía corresponde.", vuelveSolo: true },
   campana_archivada: { grupo: "excluidos", titulo: "Campaña archivada", explicacion: "Mientras esté archivada no sale nada." },
   pausa_general: { grupo: "excluidos", titulo: "Pausa general activa", explicacion: "No sale ningún envío automático hasta que se levante la pausa." },
@@ -67,6 +69,8 @@ export interface PersonaPrevia {
   fallidos: number;
   /** Otro envío tiene reservado el teléfono: el motivo escrito y si no se sabe si aquel salió. */
   conflicto: { texto: string; incierto: boolean } | null;
+  /** Ya le llegó esta misma plantilla por otra campaña: el motivo que escribe el motor. */
+  yaRecibio: string | null;
   /** Solo si el motor la difirió y la espera no pasó: la hora desde la que la vuelve a mirar, ya escrita. */
   diferidoHasta: string | null;
   faltaDato: string | null;
@@ -142,6 +146,7 @@ function decidirPersona(p: PersonaPrevia, condiciones: CondicionesPrevia, telefo
   }
   if (p.faltaDato) return { motivo: "falta_dato", detalle: `Falta ${p.faltaDato}.` };
   if (p.conflicto) return { motivo: p.conflicto.incierto ? "reserva_incierta" : "reserva_activa", detalle: p.conflicto.texto };
+  if (p.yaRecibio) return { motivo: "ya_recibio", detalle: p.yaRecibio };
   if (condiciones.dependeDelAnalisis) return { motivo: "analisis_pendiente", detalle: null };
   const clave = p.telefonoClave ?? d.telefono;
   if (telefonosQueSalen.has(clave)) return { motivo: "telefono_repetido", detalle: null };
