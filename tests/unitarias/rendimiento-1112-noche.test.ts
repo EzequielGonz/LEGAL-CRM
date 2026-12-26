@@ -20,7 +20,8 @@ test("métricas: el conteo «esperan» reemplaza la cifra de la base solo si se 
 test("métricas: la RPC y el conteo «esperan» salen en paralelo", () => {
   const src = leer("src/lib/metrics.ts");
   const cuerpo = src.slice(src.indexOf("async function leerProfileMetrics"), src.indexOf("async function contarEsperan"));
-  assert.match(cuerpo, /Promise\.all\(\[\s*supabase\.rpc\("profile_metrics"/);
+  // 26/12: la RPC pasa por los turnos de cifras, pero sigue saliendo junto con el conteo.
+  assert.match(cuerpo, /Promise\.all\(\[\s*turnoDeCifras\(\(\) => supabase\.rpc\("profile_metrics", \{ p_rubro: rubroId \}\)\), contarEsperan\(/);
 });
 
 test("campañas: caché de 60 s con etiqueta por campaña (una campaña es de un solo rubro)", () => {

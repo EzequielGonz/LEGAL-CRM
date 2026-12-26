@@ -83,3 +83,40 @@ test("una pantalla con veinte campañas y los cuatro negocios le pide a la base 
   assert.equal(pedidas, 24);
   assert.equal(pico, 2);
 });
+
+const cortada = () => ({ data: null, error: { code: "57014", message: "canceling statement due to statement timeout" } });
+
+test("con la base llena no insiste: 24 campañas que fallan no suman los nueve conteos de cada una", async () => {
+  const conTurno = crearTurnos(2);
+  let calculos = 0;
+  let embudos = 0;
+  await Promise.all(
+    Array.from({ length: 24 }, async () => {
+      const r = await conTurno(async () => { calculos++; await pausa(); return cortada(); }).catch(() => cortada());
+      if (r.error) await conTurno(async () => { embudos++; throw new Error("sin código"); }).catch(() => null);
+    })
+  );
+  assert.ok(calculos <= 4, `pidió ${calculos} cálculos`);
+  assert.equal(embudos, 0);
+});
+
+test("pasado el descanso vuelve a leer, y una sola lenta entre otras sanas no apaga al resto", async () => {
+  let reloj = 1_000;
+  const conTurno = crearTurnos(1, { descansoMs: 10_000, ahora: () => reloj });
+  for (const mala of [true, false, true, false]) await conTurno(async () => (mala ? cortada() : { data: 1, error: null }));
+  assert.equal(await conTurno(async () => "sigue"), "sigue");
+  await conTurno(async () => cortada());
+  await conTurno(async () => cortada());
+  reloj += 9_999;
+  await assert.rejects(conTurno(async () => "no llega"), /la base está ocupada/);
+  reloj += 1;
+  assert.equal(await conTurno(async () => "bien"), "bien");
+});
+
+test("una lectura colgada suelta su lugar y la que espera sigue", async () => {
+  const conTurno = crearTurnos(1, { maximoMs: 15 });
+  const colgada = conTurno(() => new Promise<string>(() => {}));
+  const otra = conTurno(async () => "bien");
+  await assert.rejects(colgada, /no contestó a tiempo/);
+  assert.equal(await otra, "bien");
+});
