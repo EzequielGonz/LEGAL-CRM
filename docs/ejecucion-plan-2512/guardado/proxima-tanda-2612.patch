@@ -1,7 +1,7 @@
-From 61a2701eb50cb26ce4863a430ee02f42035b2a14 Mon Sep 17 00:00:00 2001
+From 21305c6c39e7e84f47a2fd7a98121694015232ec Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:42:13 +0000
-Subject: [PATCH 01/25] =?UTF-8?q?L=C3=ADneas=20por=20QR:=20cuatro=20arregl?=
+Subject: [PATCH 01/42] =?UTF-8?q?L=C3=ADneas=20por=20QR:=20cuatro=20arregl?=
  =?UTF-8?q?os=20antes=20de=20reconectarlas,=20y=20nadie=20cerrado=20queda?=
  =?UTF-8?q?=20sin=20que=20se=20vea?=
 MIME-Version: 1.0
@@ -399,10 +399,10 @@ index e2cf58ca..d4812b97 100644
 2.43.0
 
 
-From e9070d3162d3279683c4848a2492c3f1f3dd4298 Mon Sep 17 00:00:00 2001
+From d05c9eb859fb0f5255f219e0ac49a6869ad2ae88 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:18:08 +0000
-Subject: [PATCH 02/25] =?UTF-8?q?Campa=C3=B1as:=20si=20la=20l=C3=ADnea=20s?=
+Subject: [PATCH 02/42] =?UTF-8?q?Campa=C3=B1as:=20si=20la=20l=C3=ADnea=20s?=
  =?UTF-8?q?e=20apaga=20o=20cambia=20despu=C3=A9s=20de=20reservar,=20no=20s?=
  =?UTF-8?q?ale=20y=20la=20persona=20vuelve=20a=20la=20cola?=
 MIME-Version: 1.0
@@ -570,10 +570,10 @@ index 7f60c0c0..855edfb5 100644
 2.43.0
 
 
-From 882aa2a5d032ad96be6bcb7eaf0f0988cb927396 Mon Sep 17 00:00:00 2001
+From 8c757b1f37e41ee26f478e852b83cfd7f4f3e0be Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:26:33 +0000
-Subject: [PATCH 03/25] =?UTF-8?q?Pruebas=20de=20la=20l=C3=ADnea=20que=20ca?=
+Subject: [PATCH 03/42] =?UTF-8?q?Pruebas=20de=20la=20l=C3=ADnea=20que=20ca?=
  =?UTF-8?q?mbia:=20con=20la=20hora=20de=20prueba?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -625,10 +625,10 @@ index 855edfb5..3b5567e4 100644
 2.43.0
 
 
-From ed04f4521983ff0856a8f746f6a053649e25f311 Mon Sep 17 00:00:00 2001
+From ae3d0dbb401f5a13741c31bcc6058177d1ab4e9f Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:26:33 +0000
-Subject: [PATCH 04/25] =?UTF-8?q?Campa=C3=B1as:=20los=20tel=C3=A9fonos=20q?=
+Subject: [PATCH 04/42] =?UTF-8?q?Campa=C3=B1as:=20los=20tel=C3=A9fonos=20q?=
  =?UTF-8?q?ue=20parecen=20fijos=20van=20al=20final=20de=20la=20cola?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -785,10 +785,10 @@ index 00000000..71714118
 2.43.0
 
 
-From 194a374d7b249bd2c3ea07acae6b623efe9a094d Mon Sep 17 00:00:00 2001
+From f76d5901d40826530964b6ba8137202250b6a423 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:34:59 +0000
-Subject: [PATCH 05/25] =?UTF-8?q?Campa=C3=B1as:=20la=20lista=20dice=20cu?=
+Subject: [PATCH 05/42] =?UTF-8?q?Campa=C3=B1as:=20la=20lista=20dice=20cu?=
  =?UTF-8?q?=C3=A1ndo=20una=20campa=C3=B1a=20en=20curso=20no=20puede=20envi?=
  =?UTF-8?q?ar=20porque=20su=20l=C3=ADnea=20est=C3=A1=20apagada?=
 MIME-Version: 1.0
@@ -969,10 +969,10 @@ index 00000000..e2c3b01a
 2.43.0
 
 
-From 34e1ac4a7383cd39555bcd468b2d21e9613b2b26 Mon Sep 17 00:00:00 2001
+From 6fa4703c5b25a7494407b2e010e8d8dafd684198 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:49:27 +0000
-Subject: [PATCH 06/25] =?UTF-8?q?Antes=20de=20lanzar:=20avisa=20cu=C3=A1nt?=
+Subject: [PATCH 06/42] =?UTF-8?q?Antes=20de=20lanzar:=20avisa=20cu=C3=A1nt?=
  =?UTF-8?q?os=20tel=C3=A9fonos=20parecen=20fijos=20y=20los=20aparta=20con?=
  =?UTF-8?q?=20un=20toque?=
 MIME-Version: 1.0
@@ -1514,10 +1514,10 @@ index c7d5282e..9a3ad32c 100644
 2.43.0
 
 
-From 446303e03d73913afb0ac6c78e43073827a5a30f Mon Sep 17 00:00:00 2001
+From db59ca5ad987617c43d45496b81ccc9743376946 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:01:15 +0000
-Subject: [PATCH 07/25] =?UTF-8?q?L=C3=ADneas=20y=20env=C3=ADos:=20lo=20que?=
+Subject: [PATCH 07/42] =?UTF-8?q?L=C3=ADneas=20y=20env=C3=ADos:=20lo=20que?=
  =?UTF-8?q?=20marc=C3=B3=20la=20revisi=C3=B3n=20aparte?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -2014,10 +2014,10 @@ index d7e2e705..76229b37 100644
 2.43.0
 
 
-From 3336bafcafee312f58b9c5f782bd1b3cb79b9cdc Mon Sep 17 00:00:00 2001
+From a41acc0c8b00d027ba4a662e66c37a41de035ce0 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:12:13 +0000
-Subject: [PATCH 08/25] =?UTF-8?q?Antes=20de=20lanzar:=20enlace=20al=20borr?=
+Subject: [PATCH 08/42] =?UTF-8?q?Antes=20de=20lanzar:=20enlace=20al=20borr?=
  =?UTF-8?q?ador=20de=20los=20fijos,=20y=20bot=C3=B3n=20principal=20legible?=
  =?UTF-8?q?=20en=20oscuro=20fuera=20del=20panel?=
 MIME-Version: 1.0
@@ -2083,10 +2083,10 @@ index 79cd7f17..01bb5e75 100644
 2.43.0
 
 
-From f6692e9188fbcf126ed12979e897f2bb3f4772a9 Mon Sep 17 00:00:00 2001
+From a6918be9bfd061034d1a393067145a7aaf57f482 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:24:12 +0000
-Subject: [PATCH 09/25] =?UTF-8?q?Antes=20de=20lanzar:=20sin=20negocio=20no?=
+Subject: [PATCH 09/42] =?UTF-8?q?Antes=20de=20lanzar:=20sin=20negocio=20no?=
  =?UTF-8?q?=20hay=20enlace=20al=20borrador,=20nunca=20cae=20en=20Jur=C3=AD?=
  =?UTF-8?q?dico?=
 MIME-Version: 1.0
@@ -2125,10 +2125,10 @@ index 01bb5e75..7c2974cf 100644
 2.43.0
 
 
-From a4efbcb9183b5d786a7f9b97ea9c28478992ce59 Mon Sep 17 00:00:00 2001
+From 09ee0d615f3a8f1c8f8aefa8258a846562d365ea Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:24:13 +0000
-Subject: [PATCH 10/25] =?UTF-8?q?Chats:=20en=20una=20notebook=20se=20leen?=
+Subject: [PATCH 10/42] =?UTF-8?q?Chats:=20en=20una=20notebook=20se=20leen?=
  =?UTF-8?q?=20los=20mensajes,=20el=20=C3=BAltimo=20no=20queda=20tapado=20y?=
  =?UTF-8?q?=20leer=20arriba=20no=20se=20interrumpe?=
 MIME-Version: 1.0
@@ -2369,10 +2369,10 @@ index 5d8f131a..1abe85d4 100644
 2.43.0
 
 
-From f9ed1a5b4878fd48535295309da9dcaff521bbee Mon Sep 17 00:00:00 2001
+From da56ab8f1f6524311b0a978487322b2b865d4159 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:38:44 +0000
-Subject: [PATCH 11/25] =?UTF-8?q?Campa=C3=B1as:=20por=20un=20problema=20de?=
+Subject: [PATCH 11/42] =?UTF-8?q?Campa=C3=B1as:=20por=20un=20problema=20de?=
  =?UTF-8?q?=20pago,=20de=20cuenta=20o=20de=20plantilla=20la=20campa=C3=B1a?=
  =?UTF-8?q?=20espera,=20y=20lo=20trabado=20vuelve=20a=20la=20cola=20todo?=
  =?UTF-8?q?=20junto?=
@@ -3322,10 +3322,10 @@ index 00000000..f6bc0d89
 2.43.0
 
 
-From 5d7936e86e6ea805ac1c561e16c25175e6766217 Mon Sep 17 00:00:00 2001
+From 19383d95f5ea6eff231954b29e6e9942049dc456 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:42:51 +0000
-Subject: [PATCH 12/25] =?UTF-8?q?Campa=C3=B1as:=20el=20=C2=ABListo=C2=BB?=
+Subject: [PATCH 12/42] =?UTF-8?q?Campa=C3=B1as:=20el=20=C2=ABListo=C2=BB?=
  =?UTF-8?q?=20del=20rescate=20se=20lee,=20el=20motivo=20dice=20el=20error?=
  =?UTF-8?q?=20real=20y=20la=20ficha=20no=20promete=20env=C3=ADos=20antes?=
  =?UTF-8?q?=20de=20saberlo?=
@@ -3483,10 +3483,10 @@ index f6bc0d89..52bf3841 100644
 2.43.0
 
 
-From 1103af60b32585841a93b24b5d19284fc613b74c Mon Sep 17 00:00:00 2001
+From d6fc5e5e5a30dd86ff91129d13b8d7a94842df68 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:51:17 +0000
-Subject: [PATCH 13/25] =?UTF-8?q?Campa=C3=B1as:=20al=20crearla=20se=20ve?=
+Subject: [PATCH 13/42] =?UTF-8?q?Campa=C3=B1as:=20al=20crearla=20se=20ve?=
  =?UTF-8?q?=20qui=C3=A9nes=20entran,=20nace=20con=20el=20mismo=20tope=20en?=
  =?UTF-8?q?=20las=20tres=20entradas=20y=20avisa=20si=20qued=C3=B3=20a=20me?=
  =?UTF-8?q?dias?=
@@ -3953,10 +3953,10 @@ index 00000000..13521e91
 2.43.0
 
 
-From fa987e04b33bf61168444cc9a9a76e6e64caa9ed Mon Sep 17 00:00:00 2001
+From bf62982974efffa848c898bd42faae18ea7348b7 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:45:18 +0000
-Subject: [PATCH 14/25] =?UTF-8?q?Campa=C3=B1as:=20cada=20respuesta=20y=20c?=
+Subject: [PATCH 14/42] =?UTF-8?q?Campa=C3=B1as:=20cada=20respuesta=20y=20c?=
  =?UTF-8?q?ada=20captado=20se=20le=20cuentan=20a=20la=20=C3=BAltima=20camp?=
  =?UTF-8?q?a=C3=B1a=20que=20le=20escribi=C3=B3=20antes?=
 MIME-Version: 1.0
@@ -4343,10 +4343,10 @@ index 00000000..27a25292
 2.43.0
 
 
-From cc81bf0633cbca01526be6a0aacf3726763b6bd7 Mon Sep 17 00:00:00 2001
+From b0f4832d4b64f1f647e9f29d1cd2ba9147dd9d0c Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:33:35 +0000
-Subject: [PATCH 15/25] =?UTF-8?q?Bases:=20el=20celular=20le=20gana=20al=20?=
+Subject: [PATCH 15/42] =?UTF-8?q?Bases:=20el=20celular=20le=20gana=20al=20?=
  =?UTF-8?q?tel=C3=A9fono=20fijo=20y=20=C2=ABN=C3=BAmero=C2=BB=20queda=20pa?=
  =?UTF-8?q?ra=20el=20final?=
 MIME-Version: 1.0
@@ -4615,10 +4615,10 @@ index 00000000..dbdd82a3
 2.43.0
 
 
-From f07eccd65a16883a814068d738689d61c9129d01 Mon Sep 17 00:00:00 2001
+From dacfaa4f0f37b864b9541943cbea4dfaa9818888 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:34:38 +0000
-Subject: [PATCH 16/25] =?UTF-8?q?Bases:=20un=20tel=C3=A9fono=20imposible?=
+Subject: [PATCH 16/42] =?UTF-8?q?Bases:=20un=20tel=C3=A9fono=20imposible?=
  =?UTF-8?q?=20no=20entra=20como=20bueno=20y=20la=20fila=20dice=20por=20qu?=
  =?UTF-8?q?=C3=A9?=
 MIME-Version: 1.0
@@ -4770,10 +4770,10 @@ index 00000000..4206c0ca
 2.43.0
 
 
-From eee4f2ec64ed2f9d087ef5f7fee1945df720097c Mon Sep 17 00:00:00 2001
+From 358ed85838bdd39c872bc8ac3d07bbb071003e81 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:37:09 +0000
-Subject: [PATCH 17/25] =?UTF-8?q?Bases:=20un=20archivo=20sin=20t=C3=ADtulo?=
+Subject: [PATCH 17/42] =?UTF-8?q?Bases:=20un=20archivo=20sin=20t=C3=ADtulo?=
  =?UTF-8?q?s=20no=20pierde=20a=20la=20primera=20persona,=20y=20los=20t?=
  =?UTF-8?q?=C3=ADtulos=20se=20buscan=20m=C3=A1s=20abajo?=
 MIME-Version: 1.0
@@ -5147,10 +5147,10 @@ index 00000000..ee44c22e
 2.43.0
 
 
-From a37776f9e4c55fdb70a3dc7d1d4d896d9dc57bce Mon Sep 17 00:00:00 2001
+From 2b782bbf604225d3a3c69cdb3f7d9f2b0d2ab7c0 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:40:25 +0000
-Subject: [PATCH 18/25] =?UTF-8?q?Contactos:=20el=20tel=C3=A9fono=20que=20s?=
+Subject: [PATCH 18/42] =?UTF-8?q?Contactos:=20el=20tel=C3=A9fono=20que=20s?=
  =?UTF-8?q?e=20corrigi=C3=B3=20en=20la=20ficha=20ya=20no=20identifica=20a?=
  =?UTF-8?q?=20esa=20persona?=
 MIME-Version: 1.0
@@ -5700,10 +5700,10 @@ index 00000000..b87521f7
 2.43.0
 
 
-From fcdd990066821e1d4c36dd8045082cf8027a97cb Mon Sep 17 00:00:00 2001
+From 09ac5759ab26e8c0d45fac2e4a6b0e011c2c6a60 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:44:05 +0000
-Subject: [PATCH 19/25] =?UTF-8?q?Campa=C3=B1as:=20a=20quien=20no=20le=20ll?=
+Subject: [PATCH 19/42] =?UTF-8?q?Campa=C3=B1as:=20a=20quien=20no=20le=20ll?=
  =?UTF-8?q?eg=C3=B3=20el=20mensaje=20no=20se=20lo=20toma=20como=20contacta?=
  =?UTF-8?q?do?=
 MIME-Version: 1.0
@@ -6410,10 +6410,10 @@ index 00000000..81ba7402
 2.43.0
 
 
-From 122e7a746c1de329130122db1bdea8972dab969c Mon Sep 17 00:00:00 2001
+From 7a8e3b155c6c244415e05919f843282b72ba4f7d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:45:43 +0000
-Subject: [PATCH 20/25] Bases: a quien ya estaba se le completa lo que le
+Subject: [PATCH 20/42] Bases: a quien ya estaba se le completa lo que le
  falta, sin pisar nada
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -6645,10 +6645,10 @@ index 00000000..1701af36
 2.43.0
 
 
-From 86b66bdf169c15d0de73c62b1f7215bdee944167 Mon Sep 17 00:00:00 2001
+From c33ec7343cf770d476f6e44c4b053cab224e0fc8 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:49:41 +0000
-Subject: [PATCH 21/25] =?UTF-8?q?fixup!=20Bases:=20un=20archivo=20sin=20t?=
+Subject: [PATCH 21/42] =?UTF-8?q?fixup!=20Bases:=20un=20archivo=20sin=20t?=
  =?UTF-8?q?=C3=ADtulos=20no=20pierde=20a=20la=20primera=20persona,=20y=20l?=
  =?UTF-8?q?os=20t=C3=ADtulos=20se=20buscan=20m=C3=A1s=20abajo?=
 MIME-Version: 1.0
@@ -6703,10 +6703,10 @@ index ee44c22e..1f22b061 100644
 2.43.0
 
 
-From c8c64d28ce29264180462710d78ff5dad13e93b7 Mon Sep 17 00:00:00 2001
+From 6d5952d1e724890034bc142d94bf5747e7e8acb3 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:13:10 +0000
-Subject: [PATCH 22/25] =?UTF-8?q?Campa=C3=B1as:=20la=20respuesta=20se=20le?=
+Subject: [PATCH 22/42] =?UTF-8?q?Campa=C3=B1as:=20la=20respuesta=20se=20le?=
  =?UTF-8?q?=20anota=20a=20la=20=C3=BAltima=20campa=C3=B1a=20que=20le=20esc?=
  =?UTF-8?q?ribi=C3=B3,=20no=20a=20todas?=
 MIME-Version: 1.0
@@ -6850,10 +6850,10 @@ index 00000000..e2e146db
 2.43.0
 
 
-From c68060794792a894eb565d24218aaec7fded1d94 Mon Sep 17 00:00:00 2001
+From 885cbe45101483c2dcc253241abb93a2f4f24c68 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:19:07 +0000
-Subject: [PATCH 23/25] Prueba de las cifras: el simulador conoce la cuenta de
+Subject: [PATCH 23/42] Prueba de las cifras: el simulador conoce la cuenta de
  agendados y se exige el motivo real del error
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -6891,10 +6891,10 @@ index 33a51b8b..55ac4feb 100644
 2.43.0
 
 
-From e9876070ce5f9bedf69022dfbed835400114c620 Mon Sep 17 00:00:00 2001
+From 34ae133533f1761751319523d58a8f0b81295be1 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:26:01 +0000
-Subject: [PATCH 24/25] =?UTF-8?q?Prueba=20de=20sumar=20una=20base:=20sin?=
+Subject: [PATCH 24/42] =?UTF-8?q?Prueba=20de=20sumar=20una=20base:=20sin?=
  =?UTF-8?q?=20saber=20a=20qui=C3=A9n=20no=20le=20lleg=C3=B3,=20avisa=20en?=
  =?UTF-8?q?=20vez=20de=20dar=20un=20n=C3=BAmero?=
 MIME-Version: 1.0
@@ -6943,10 +6943,10 @@ index 28be8e41..8ae2c9f4 100644
 2.43.0
 
 
-From ac3db682501e93e4772a5d8af94d39203d2addcc Mon Sep 17 00:00:00 2001
+From 47e93c43593d2a35e422154ef5262f315e0b3e40 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 17:26:01 +0000
-Subject: [PATCH 25/25] =?UTF-8?q?Contactos:=20buscar=20encuentra=20a=20la?=
+Subject: [PATCH 25/42] =?UTF-8?q?Contactos:=20buscar=20encuentra=20a=20la?=
  =?UTF-8?q?=20persona=20y=20su=20tel=C3=A9fono=20como=20se=20escriba;=20ca?=
  =?UTF-8?q?mpa=C3=B1as:=20solo=20se=20pausa=20lo=20que=20est=C3=A1=20en=20?=
  =?UTF-8?q?curso;=20Bases=20dice=20si=20no=20pudo=20leer?=
@@ -7320,6 +7320,2952 @@ index e4043ba2..dff792b1 100644
    assert.match(enlaceContactos("/contactos", "juridico", f, { etapa: "captado" }), /vista=todos/);
    assert.match(enlaceContactos("/contactos", "juridico", f, { vista: "todos" }), /vista=todos/);
  });
+-- 
+2.43.0
+
+
+From e65292197f0309d2f0bff865802f0500b9d6f289 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 17:22:56 +0000
+Subject: [PATCH 26/42] Llamada: un canal que no manda nada deja la tarea para
+ una persona, no la da por enviada (captacion-02)
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/citas/index.ts                        |  9 +++-
+ src/lib/citas/llamada.ts                      |  7 ++-
+ src/lib/messaging.ts                          |  3 ++
+ .../captacion-2612-llamada.int.test.ts        | 53 +++++++++++++++++++
+ 4 files changed, 69 insertions(+), 3 deletions(-)
+ create mode 100644 tests/integracion/captacion-2612-llamada.int.test.ts
+
+diff --git a/src/lib/citas/index.ts b/src/lib/citas/index.ts
+index c6e41006..bbad9ed2 100644
+--- a/src/lib/citas/index.ts
++++ b/src/lib/citas/index.ts
+@@ -15,7 +15,7 @@ import { contactBlockReason } from "@/lib/detention";
+ import { loadContactCalendar } from "@/lib/contacto/calendario";
+ import { channelWindow, nextAllowedInstant } from "@/lib/contacto/reglas";
+ import { decidirSalidaEmpresa } from "@/lib/contacto/origen";
+-import { AutomaticSendBlockedError, bloqueoReintentable, sendOutboundMessage } from "@/lib/messaging";
++import { AutomaticSendBlockedError, bloqueoReintentable, sendOutboundMessage, MOTIVO_SIN_CHAT, puedeEnviarElCanal } from "@/lib/messaging";
+ import { ESPERA_SIN_LINEA_MS } from "@/lib/linea-de-envio";
+ import { logOpportunityEvent } from "@/lib/opportunities";
+ import { getProfile, profileIdForArea } from "@/lib/profiles";
+@@ -228,7 +228,7 @@ async function ejecutarTarea(t: any, clock: () => Date): Promise<ResultadoTareaC
+   if (errorCita) return reintentar(t, token, "la cita");
+   const { data: conv, error: errorConv } = await supabase
+     .from("conversations")
+-    .select("id, area, contact_id, ai_enabled")
++    .select("id, area, contact_id, ai_enabled, channels(type)")
+     .eq("id", t.conversation_id)
+     .maybeSingle();
+   if (errorConv) return reintentar(t, token, "la conversación");
+@@ -301,6 +301,11 @@ async function ejecutarTarea(t: any, clock: () => Date): Promise<ResultadoTareaC
+     await cerrar(t.id, token, "cancelada", gate.motivo);
+     return { taskId: t.id, action: "cancelada", detail: gate.motivo };
+   }
++  // 26/12: un canal que no manda nada no cierra la tarea como enviada.
++  if ((conv as any).channels && !puedeEnviarElCanal((conv as any).channels.type)) {
++    await cerrar(t.id, token, "a_revisar", MOTIVO_SIN_CHAT);
++    return { taskId: t.id, action: "a_revisar", detail: "canal_sin_envio" };
++  }
+   if (!channelWindow(lastIn, clock()).open) {
+     // Fuera de la ventana de 24 h solo sale una plantilla aprobada: queda para una persona.
+     await cerrar(t.id, token, "a_revisar", "Ventana del canal cerrada: hace falta una plantilla aprobada de reagendamiento o inicio de cita");
+diff --git a/src/lib/citas/llamada.ts b/src/lib/citas/llamada.ts
+index 21cfd59e..b11b13f4 100644
+--- a/src/lib/citas/llamada.ts
++++ b/src/lib/citas/llamada.ts
+@@ -18,7 +18,7 @@ import { contactBlockReason } from "@/lib/detention";
+ import { getAutomationPause } from "@/lib/automation-pause";
+ import { loadContactCalendar } from "@/lib/contacto/calendario";
+ import { channelWindow, isContactAllowed, nextAllowedInstant } from "@/lib/contacto/reglas";
+-import { AutomaticSendBlockedError, bloqueoReintentable, insertMessageRow, sendOutboundMessage } from "@/lib/messaging";
++import { AutomaticSendBlockedError, bloqueoReintentable, insertMessageRow, MOTIVO_SIN_CHAT, puedeEnviarElCanal, sendOutboundMessage } from "@/lib/messaging";
+ import { logOpportunityEvent } from "@/lib/opportunities";
+ import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
+ import { salidaDeConversacion } from "@/lib/wasender/proveedor";
+@@ -419,6 +419,11 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrarTare
+     await cerrar("cancelada", "Contacto detenido");
+     return { action: "cancelada", detail: "detenido" };
+   }
++  // 26/12: el «chat» de la web no manda nada: antes la tarea se cerraba como enviada y no había salido.
++  if (conv.channels && !puedeEnviarElCanal(conv.channels.type)) {
++    await cerrar("a_revisar", MOTIVO_SIN_CHAT);
++    return { action: "a_revisar", detail: "canal_sin_envio" };
++  }
+   if (confirmaElDia) {
+     // Entre que aceptó y ahora escribió otra cosa («mejor dejalo»): lo ve una persona, no se le confirma encima.
+     const { data: despues, error: errorDespues } = await s.from("messages").select("body").eq("conversation_id", conv.id).eq("direction", "entrante").gt("created_at", cita.created_at).limit(20);
+diff --git a/src/lib/messaging.ts b/src/lib/messaging.ts
+index 517950ec..92694d5c 100644
+--- a/src/lib/messaging.ts
++++ b/src/lib/messaging.ts
+@@ -65,6 +65,9 @@ export function puedeEnviarElCanal(tipo: string | null | undefined): boolean {
+   return tipo === "whatsapp" || tipo === "instagram" || tipo === "facebook";
+ }
+ 
++/** 26/12: lo que dice una tarea automática cuyo chat es el del formulario web (o el de una base): la ve una persona. */
++export const MOTIVO_SIN_CHAT = "No hay un chat por donde mandarle (dejó la consulta por la web): escribile o llamala vos";
++
+ /**
+  * 25/12: motivo propio para cuando falló una lectura de la base (detención, tope, línea). No dice nada de la persona:
+  * quien llama no lo toma como «detenida» ni «tope» y lo deja para reintentar.
+diff --git a/tests/integracion/captacion-2612-llamada.int.test.ts b/tests/integracion/captacion-2612-llamada.int.test.ts
+new file mode 100644
+index 00000000..2cc1ca75
+--- /dev/null
++++ b/tests/integracion/captacion-2612-llamada.int.test.ts
+@@ -0,0 +1,53 @@
++// Errores graves de la auditoría del 26/12 en la llamada al captado. Base de pruebas y Meta simulado; datos inventados.
++import test, { after, before } from "node:test";
++import assert from "node:assert/strict";
++
++import { RedSimulada, SIN_PAUSA, crearContacto, crearConversacion, db, esperarApi, fijarPausa, prepararSesionDePrueba, sql } from "./soporte/entorno";
++import { registrarCaptacion } from "@/lib/captacion";
++import { ensureOpportunity } from "@/lib/opportunities";
++import { ejecutarCitaTareasVencidas } from "@/lib/citas";
++
++const JURIDICO = "11111111-1111-1111-1111-111111111111";
++let red: RedSimulada;
++
++before(async () => {
++  red = new RedSimulada();
++  await esperarApi();
++  await prepararSesionDePrueba();
++  await fijarPausa(SIN_PAUSA);
++});
++after(() => red.restaurar());
++
++async function captada(type = "whatsapp") {
++  const c = await crearContacto({ area: "civil", rubroId: JURIDICO });
++  const conv = await crearConversacion(c.id, { area: "civil", type });
++  const opp = (await ensureOpportunity({ contactId: c.id, conversationId: conv })).id;
++  if (type === "whatsapp") sql(`insert into public.messages (conversation_id, sender_type, direction, body) values ('${conv}', 'prospecto', 'entrante', 'Hola')`);
++  await registrarCaptacion({ opportunityId: opp, actor: "operador", aceptacion: true, evidencia: "Aceptó la llamada por teléfono" });
++  const cita = sql(`select id from public.appointments where opportunity_id = '${opp}' and kind = 'llamada'`);
++  assert.ok(cita, "control: quedó la llamada");
++  return { contactId: c.id, phone: c.phone as string, conv, opp, cita };
++}
++/** Las 12 de Argentina del próximo día hábil: dentro de la franja de envíos. */
++function mediodia(): Date {
++  const t = new Date(Date.now() - 3 * 3600_000);
++  do t.setUTCDate(t.getUTCDate() + 1);
++  while (t.getUTCDay() === 0 || t.getUTCDay() === 6);
++  return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate(), 15));
++}
++/** Corre la cola con una sola tarea vencida y la llamada dos días después, y dice cómo quedó. */
++async function correr(cita: string, kind: string, ahora = mediodia()) {
++  sql(`update public.cita_tareas set scheduled_at = '${new Date(ahora.getTime() + 30 * 86_400_000).toISOString()}' where status = 'programada'`);
++  sql(`update public.appointments set starts_at = '${new Date(ahora.getTime() + 48 * 3600_000).toISOString()}', ends_at = '${new Date(ahora.getTime() + 49 * 3600_000).toISOString()}' where id = '${cita}'`);
++  sql(`update public.cita_tareas set scheduled_at = '${new Date(ahora.getTime() - 60_000).toISOString()}' where appointment_id = '${cita}' and kind = '${kind}'`);
++  await ejecutarCitaTareasVencidas({ clock: () => ahora } as any);
++  return (await db().from("cita_tareas").select("status, status_reason").eq("appointment_id", cita).eq("kind", kind).single()).data as { status: string; status_reason: string | null };
++}
++
++test("captacion-02: si solo tiene la consulta web, la pregunta del día no figura enviada: queda para una persona", async () => {
++  const a = await captada("landing");
++  const t = await correr(a.cita, "llamada_pregunta");
++  assert.equal(t.status, "a_revisar", JSON.stringify(t));
++  assert.match(t.status_reason ?? "", /No hay un chat/);
++  assert.equal(sql(`select count(*) from public.messages where conversation_id = '${a.conv}' and direction = 'saliente'`), "0");
++});
+-- 
+2.43.0
+
+
+From bf8e33f1e2ec9ad1e5ec7f96d8cc0fbe98e8ed85 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 17:23:43 +0000
+Subject: [PATCH 27/42] =?UTF-8?q?Llamada:=20sin=20d=C3=ADa=20confirmado,?=
+ =?UTF-8?q?=20o=20si=20contest=C3=B3=20algo=20que=20ve=20una=20persona,=20?=
+ =?UTF-8?q?no=20se=20le=20recuerda=20el=20d=C3=ADa=20(captacion-07=20y=200?=
+ =?UTF-8?q?8)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/citas/llamada.ts                      | 42 +++++++++++++------
+ src/lib/inbound.ts                            |  8 +++-
+ .../captacion-2612-llamada.int.test.ts        | 35 ++++++++++++++++
+ 3 files changed, 70 insertions(+), 15 deletions(-)
+
+diff --git a/src/lib/citas/llamada.ts b/src/lib/citas/llamada.ts
+index b11b13f4..94b3a183 100644
+--- a/src/lib/citas/llamada.ts
++++ b/src/lib/citas/llamada.ts
+@@ -273,7 +273,7 @@ export async function cambiarLlamada(input: {
+  * atiende acá y devuelve true. Si no se entiende, devuelve false y lo ve una
+  * persona en el chat, como hasta ahora.
+  */
+-export async function atenderRespuestaLlamada(input: { conversationId: string; body: string; now?: Date }): Promise<boolean> {
++export async function atenderRespuestaLlamada(input: { conversationId: string; body: string; ilegible?: boolean; now?: Date }): Promise<boolean> {
+   const s = createAdminClient();
+   const now = input.now ?? new Date();
+   const { data: cita } = await (s.from("appointments") as any)
+@@ -286,11 +286,17 @@ export async function atenderRespuestaLlamada(input: { conversationId: string; b
+     .limit(1)
+     .maybeSingle();
+   if (!cita) return false;
+-  // Solo respuestas cortas: un mensaje largo («el lunes me despidieron…») lo ve una persona.
+   const texto = input.body.trim();
+-  if (texto.length > 40) return false;
++  // Lo ve una persona (26/12): como puede haber cambiado el plan, no se le recuerda el día anterior. Un «ok» o un
++  // «gracias» no cambian nada.
++  const paraUnaPersona = async () => {
++    if (!soloAcusaRecibo(texto) && !repiteLaLlamada(texto, new Date(cita.starts_at))) await cancelarRecordatorios(s, cita.id, "Escribió y lo ve una persona", now);
++    return false;
++  };
++  // Solo respuestas cortas: un mensaje largo («el lunes me despidieron…») lo ve una persona. Igual un audio.
++  if (input.ilegible || !texto || texto.length > 40) return paraUnaPersona();
+   // «3» o «3 a la tarde» valen como respuesta al menú mientras el día está a confirmar.
+-  if (esRespuestaAlMenu(texto) && cita.llamada_estado !== "a_confirmar") return false;
++  if (esRespuestaAlMenu(texto) && cita.llamada_estado !== "a_confirmar") return paraUnaPersona();
+   const p = interpretarPreferencia(texto, now);
+   const area = cita.area as Area;
+   try {
+@@ -309,14 +315,7 @@ export async function atenderRespuestaLlamada(input: { conversationId: string; b
+       );
+       // No puede ese día: no salen los recordatorios del horario viejo hasta que elija otro.
+       // 19/12: si no se pudieron cancelar, lanza y no se pide el día nuevo (lo ve una persona).
+-      exigir(
+-        await (s.from("cita_tareas") as any)
+-          .update({ status: "cancelada", status_reason: conHora ? "La persona pidió un día y una hora: lo coordina alguien del equipo" : "La persona pidió cambiar el día", updated_at: now.toISOString() })
+-          .eq("appointment_id", cita.id)
+-          .in("kind", ["recordatorio_dia_antes", "recordatorio_1h"])
+-          .eq("status", "programada"),
+-        "cancelar los recordatorios de la llamada al pedir cambio de día"
+-      );
++      await cancelarRecordatorios(s, cita.id, conHora ? "La persona pidió un día y una hora: lo coordina alguien del equipo" : "La persona pidió cambiar el día", now);
+       // Ya dijo qué día: preguntárselo de nuevo es no haberlo leído. Lo confirma una persona.
+       if (p.nombraOtro || conHora) return false;
+       await sendOutboundMessage({ conversationId: input.conversationId, senderType: "agente_ia", body: textoPedirDia(), origin: "recordatorio_cita" });
+@@ -328,7 +327,19 @@ export async function atenderRespuestaLlamada(input: { conversationId: string; b
+     if (!(err instanceof AutomaticSendBlockedError)) console.error("[llamada] No se pudo responder:", err);
+     return false;
+   }
+-  return false;
++  return paraUnaPersona();
++}
++
++/** Los dos recordatorios del horario que tenía. El que se está enviando tampoco vuelve a programarse si no sale. */
++async function cancelarRecordatorios(s: Admin, citaId: string, motivo: string, now: Date): Promise<void> {
++  exigir(
++    await (s.from("cita_tareas") as any)
++      .update({ status: "cancelada", status_reason: motivo, updated_at: now.toISOString() })
++      .eq("appointment_id", citaId)
++      .in("kind", ["recordatorio_dia_antes", "recordatorio_1h"])
++      .in("status", ["programada", "enviando"]),
++    "cancelar los recordatorios de la llamada"
++  );
+ }
+ 
+ /**
+@@ -395,6 +406,11 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrarTare
+     await cerrar("cancelada", "El día ya está confirmado");
+     return { action: "cancelada", detail: "confirmado" };
+   }
++  // 26/12: sin el día confirmado no se le recuerda uno que nadie eligió (llegaba junto con «¿qué día te queda mejor?»).
++  if (t.kind !== "llamada_pregunta" && cita.llamada_estado === "a_confirmar") {
++    await cerrar("cancelada", "El día todavía no está confirmado");
++    return { action: "cancelada", detail: "sin_confirmar" };
++  }
+   // 25/12: si ya no está captado (por ejemplo, se cerró como perdido), nadie lo va a llamar.
+   if (cita.opportunity_id) {
+     const { data: opp, error: errorOpp } = await s.from("opportunities").select("capture_state").eq("id", cita.opportunity_id).maybeSingle();
+diff --git a/src/lib/inbound.ts b/src/lib/inbound.ts
+index 9825171b..6647c004 100644
+--- a/src/lib/inbound.ts
++++ b/src/lib/inbound.ts
+@@ -533,6 +533,8 @@ async function afterInboundSaved({
+     } catch (err) {
+       console.error("[oportunidad] No se pudo registrar el reclamo:", err);
+     }
++    // Una queja de un captado también queda para una persona: que no le salga el recordatorio.
++    if (captado) await atenderRespuestaLlamada({ conversationId: conversation.id, body: body ?? "", ilegible: true, now: nowParam ?? new Date() }).catch((err) => console.error("[llamada] No se pudieron frenar los recordatorios:", err));
+     result.respuesta = { responder: false, motivo: "reclamo_serio" };
+     return result;
+   }
+@@ -559,9 +561,11 @@ async function afterInboundSaved({
+     // se corre la cita y se le confirma; no hace falta una persona para eso.
+     // 25/12: «mañana» de un mensaje que llegó otro día no es mañana: lo coordina una persona.
+     const otroDia = !!recibidoAt && fechaAR(recibidoAt) !== fechaAR(nowParam ?? new Date()) && /\b(hoy|ma[nñ]ana)\b/i.test(body ?? "");
+-    if (!desiste && aiReadable && !otroDia && typeof body === "string" && body.trim()) {
++    // 26/12: un audio o un mensaje viejo también pasan por acá: los ve una persona y el recordatorio no sale. Una reacción
++    // o un sticker no.
++    if (!desiste && !sinTurno) {
+       try {
+-        if (await atenderRespuestaLlamada({ conversationId: conversation.id, body, now: nowParam ?? new Date() })) {
++        if (await atenderRespuestaLlamada({ conversationId: conversation.id, body: typeof body === "string" ? body : "", ilegible: !aiReadable || otroDia, now: nowParam ?? new Date() })) {
+           result.respuesta = { responder: false, motivo: "captado_mensaje_posterior" };
+           return result;
+         }
+diff --git a/tests/integracion/captacion-2612-llamada.int.test.ts b/tests/integracion/captacion-2612-llamada.int.test.ts
+index 2cc1ca75..6f5ca702 100644
+--- a/tests/integracion/captacion-2612-llamada.int.test.ts
++++ b/tests/integracion/captacion-2612-llamada.int.test.ts
+@@ -6,6 +6,8 @@ import { RedSimulada, SIN_PAUSA, crearContacto, crearConversacion, db, esperarAp
+ import { registrarCaptacion } from "@/lib/captacion";
+ import { ensureOpportunity } from "@/lib/opportunities";
+ import { ejecutarCitaTareasVencidas } from "@/lib/citas";
++import { handleInboundMessage } from "@/lib/inbound";
++import { programarTareasLlamada } from "@/lib/citas/llamada";
+ 
+ const JURIDICO = "11111111-1111-1111-1111-111111111111";
+ let red: RedSimulada;
+@@ -26,6 +28,10 @@ async function captada(type = "whatsapp") {
+   await registrarCaptacion({ opportunityId: opp, actor: "operador", aceptacion: true, evidencia: "Aceptó la llamada por teléfono" });
+   const cita = sql(`select id from public.appointments where opportunity_id = '${opp}' and kind = 'llamada'`);
+   assert.ok(cita, "control: quedó la llamada");
++  // La llamada a tres días o más: así existen los dos recordatorios, sea cual sea la hora en que corre la prueba.
++  const inicio = new Date(mediodia().getTime() + 72 * 3600_000);
++  sql(`update public.appointments set starts_at = '${inicio.toISOString()}', ends_at = '${new Date(inicio.getTime() + 900_000).toISOString()}' where id = '${cita}'`);
++  await programarTareasLlamada(cita);
+   return { contactId: c.id, phone: c.phone as string, conv, opp, cita };
+ }
+ /** Las 12 de Argentina del próximo día hábil: dentro de la franja de envíos. */
+@@ -51,3 +57,32 @@ test("captacion-02: si solo tiene la consulta web, la pregunta del día no figur
+   assert.match(t.status_reason ?? "", /No hay un chat/);
+   assert.equal(sql(`select count(*) from public.messages where conversation_id = '${a.conv}' and direction = 'saliente'`), "0");
+ });
++
++const escribe = (phone: string, body: string) => handleInboundMessage({ area: "civil", channelType: "whatsapp", externalUserId: phone, phone, body, externalMessageId: `wamid.prueba.${Math.random()}` });
++const confirmar = (cita: string) => sql(`update public.appointments set llamada_estado = 'confirmado', status = 'confirmada' where id = '${cita}'`);
++const recordatorios = (cita: string) => sql(`select string_agg(status, ',' order by kind) from public.cita_tareas where appointment_id = '${cita}' and kind <> 'llamada_pregunta'`);
++
++test("captacion-07 y 08: con el día sin confirmar no sale ningún recordatorio", async () => {
++  const a = await captada();
++  for (const kind of ["recordatorio_dia_antes", "recordatorio_1h"]) {
++    const t = await correr(a.cita, kind);
++    assert.deepEqual([t.status, t.status_reason], ["cancelada", "El día todavía no está confirmado"], kind);
++  }
++});
++
++test("captacion-07: si contesta largo o de un modo que no se entiende, no sale el recordatorio del día que tenía", async () => {
++  for (const frase of ["La verdad se me complicó mucho esta semana con el trabajo, después te aviso", "quizás, ni idea todavía", "3"]) {
++    const a = await captada();
++    confirmar(a.cita);
++    sql(`update public.cita_tareas set status = 'programada' where appointment_id = '${a.cita}'`);
++    await escribe(a.phone, frase);
++    assert.equal(recordatorios(a.cita), "cancelada,cancelada", frase);
++  }
++});
++
++test("captacion-07: un «ok, gracias» no le saca los recordatorios", async () => {
++  const a = await captada();
++  confirmar(a.cita);
++  await escribe(a.phone, "Ok, gracias");
++  assert.equal(recordatorios(a.cita), "programada,programada");
++});
+-- 
+2.43.0
+
+
+From aa116f26d748e64091e9fb4d27f8ed95cb99f56e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 17:24:04 +0000
+Subject: [PATCH 28/42] =?UTF-8?q?Llamada:=20si=20ya=20le=20escribi=C3=B3?=
+ =?UTF-8?q?=20alguien=20del=20equipo=20o=20hay=20un=20resultado=20cargado,?=
+ =?UTF-8?q?=20no=20sale=20nada=20solo=20(captacion-12)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/citas/llamada.ts                      | 17 +++++++++++++-
+ .../captacion-2612-llamada.int.test.ts        | 22 +++++++++++++++++++
+ 2 files changed, 38 insertions(+), 1 deletion(-)
+
+diff --git a/src/lib/citas/llamada.ts b/src/lib/citas/llamada.ts
+index 94b3a183..c275b880 100644
+--- a/src/lib/citas/llamada.ts
++++ b/src/lib/citas/llamada.ts
+@@ -25,6 +25,7 @@ import { salidaDeConversacion } from "@/lib/wasender/proveedor";
+ import { claveDeEnvio, ESPERA_SIN_LINEA_MS } from "@/lib/linea-de-envio";
+ import { sendWhatsAppTemplate } from "@/lib/whatsapp/client";
+ import { primerNombre } from "@/lib/agentes/cierre-captacion";
++import { SIN_PRESUPUESTO_SOLO } from "@/lib/ai-agent/espera";
+ import {
+   LLAMADA_DURACION_MIN,
+   PLANTILLA_RECORDATORIO,
+@@ -55,6 +56,8 @@ import { sinVerificar } from "@/lib/citas/reglas";
+ import type { Area } from "@/lib/supabase/database.types";
+ 
+ const ABIERTAS = ["pendiente", "confirmada"];
++/** Resultados que dicen que alguien ya habló con la persona. «Contacto previsto» o «pendiente» no. */
++const YA_HUBO_CONTACTO = ["contactado_por_profesional", "avanzo", "operacion_concretada", "no_avanzo"];
+ 
+ /** Marca de la tarea que sale en lugar de la pregunta: la persona ya dijo el día al aceptar y solo se le confirma. */
+ const CONFIRMA_EL_DIA = "Confirma el día que dijo al aceptar";
+@@ -413,12 +416,17 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrarTare
+   }
+   // 25/12: si ya no está captado (por ejemplo, se cerró como perdido), nadie lo va a llamar.
+   if (cita.opportunity_id) {
+-    const { data: opp, error: errorOpp } = await s.from("opportunities").select("capture_state").eq("id", cita.opportunity_id).maybeSingle();
++    const { data: opp, error: errorOpp } = await s.from("opportunities").select("capture_state, post_derivation_state").eq("id", cita.opportunity_id).maybeSingle();
+     if (errorOpp) return reintentar("el estado de la persona");
+     if (opp?.capture_state !== "captado") {
+       await cerrar("cancelada", "La persona ya no está captada");
+       return { action: "cancelada", detail: "no_captado" };
+     }
++    // 26/12: con el resultado ya cargado, alguien habló con la persona: no se le recuerda una llamada que no corresponde.
++    if (YA_HUBO_CONTACTO.includes(opp.post_derivation_state ?? "")) {
++      await cerrar("cancelada", "Ya hay un resultado cargado");
++      return { action: "cancelada", detail: "con_resultado" };
++    }
+   }
+   const { data: conv, error: errorConv } = await (s.from("conversations") as any)
+     .select("id, area, contact_id, line_id, contacts(full_name, phone), channels(type), profile_lines(credential_key, active)")
+@@ -440,6 +448,13 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrarTare
+     await cerrar("a_revisar", MOTIVO_SIN_CHAT);
+     return { action: "a_revisar", detail: "canal_sin_envio" };
+   }
++  // 26/12: si alguien del equipo ya le escribió desde que se agendó, lo está coordinando: el sistema no escribe encima.
++  const { data: delEquipo, error: errorEquipo } = await s.from("messages").select("id").eq("conversation_id", conv.id).eq("sender_type", "admin").is(SIN_PRESUPUESTO_SOLO, null).gt("created_at", cita.created_at).limit(1);
++  if (errorEquipo) return reintentar("si el equipo ya le escribió");
++  if (delEquipo?.length) {
++    await cerrar("cancelada", "Ya le escribió alguien del equipo");
++    return { action: "cancelada", detail: "lo_tomo_una_persona" };
++  }
+   if (confirmaElDia) {
+     // Entre que aceptó y ahora escribió otra cosa («mejor dejalo»): lo ve una persona, no se le confirma encima.
+     const { data: despues, error: errorDespues } = await s.from("messages").select("body").eq("conversation_id", conv.id).eq("direction", "entrante").gt("created_at", cita.created_at).limit(20);
+diff --git a/tests/integracion/captacion-2612-llamada.int.test.ts b/tests/integracion/captacion-2612-llamada.int.test.ts
+index 6f5ca702..c0f0b6eb 100644
+--- a/tests/integracion/captacion-2612-llamada.int.test.ts
++++ b/tests/integracion/captacion-2612-llamada.int.test.ts
+@@ -86,3 +86,25 @@ test("captacion-07: un «ok, gracias» no le saca los recordatorios", async () =
+   await escribe(a.phone, "Ok, gracias");
+   assert.equal(recordatorios(a.cita), "programada,programada");
+ });
++
++test("captacion-12: si alguien del equipo ya le escribió, el sistema no le manda la pregunta ni los recordatorios", async () => {
++  const a = await captada();
++  confirmar(a.cita);
++  sql(`insert into public.messages (conversation_id, sender_type, direction, body) values ('${a.conv}', 'admin', 'saliente', 'Te llamo el martes a las 15')`);
++  for (const kind of ["recordatorio_dia_antes", "recordatorio_1h"]) {
++    assert.equal((await correr(a.cita, kind)).status_reason, "Ya le escribió alguien del equipo", kind);
++  }
++  sql(`update public.appointments set llamada_estado = 'a_confirmar' where id = '${a.cita}'`);
++  assert.equal((await correr(a.cita, "llamada_pregunta")).status_reason, "Ya le escribió alguien del equipo");
++  assert.equal(red.enviosA(a.phone).length, 0);
++});
++
++test("captacion-12: con la operación ya cerrada no salen los recordatorios", async () => {
++  const a = await captada();
++  confirmar(a.cita);
++  sql(`update public.opportunities set derivation_state = 'derivado', derived_at = now(), derived_by = 'operador', post_derivation_state = 'operacion_concretada', post_derivation_at = now(), post_derivation_source = 'operador' where id = '${a.opp}'`);
++  for (const kind of ["recordatorio_dia_antes", "recordatorio_1h"]) {
++    assert.equal((await correr(a.cita, kind)).status_reason, "Ya hay un resultado cargado", kind);
++  }
++  assert.equal(red.enviosA(a.phone).length, 0);
++});
+-- 
+2.43.0
+
+
+From 8b0626944840b9df894433bdf65dec76f760f6de Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 17:25:45 +0000
+Subject: [PATCH 29/42] =?UTF-8?q?Bot:=20si=20ya=20se=20cerr=C3=B3=20el=20c?=
+ =?UTF-8?q?hat=20en=20otro=20turno,=20no=20se=20le=20anula=20el=20permiso?=
+ =?UTF-8?q?=20al=20cierre=20que=20est=C3=A1=20por=20salir=20(captacion-09)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/ai-agent/agent.ts                     |  7 ++
+ .../captacion-2612-dos-mensajes.int.test.ts   | 73 +++++++++++++++++++
+ 2 files changed, 80 insertions(+)
+ create mode 100644 tests/integracion/captacion-2612-dos-mensajes.int.test.ts
+
+diff --git a/src/lib/ai-agent/agent.ts b/src/lib/ai-agent/agent.ts
+index 3239cf2c..662b08bb 100644
+--- a/src/lib/ai-agent/agent.ts
++++ b/src/lib/ai-agent/agent.ts
+@@ -1089,6 +1089,13 @@ async function pauseWithFinalAck(
+     if (r.error) console.error(`[agente] No se pudo actualizar el estado del chat ${ctx.conversationId} (el bot ya estaba apagado):`, r.error.message);
+     return;
+   }
++  // 26/12: si otro turno ya cerró el chat (aceptó en dos mensajes seguidos), volver a pedir el permiso le anulaba el
++  // cierre que estaba por salir y la persona se quedaba sin respuesta.
++  const { data: chat } = await supabase.from("conversations").select("ai_enabled").eq("id", ctx.conversationId).maybeSingle();
++  if (chat?.ai_enabled === false) {
++    ctx.finalAckToken = null;
++    return;
++  }
+   const { data, error } = await supabase.rpc("grant_ai_final_ack", {
+     p_conversation: ctx.conversationId,
+     p_status: status,
+diff --git a/tests/integracion/captacion-2612-dos-mensajes.int.test.ts b/tests/integracion/captacion-2612-dos-mensajes.int.test.ts
+new file mode 100644
+index 00000000..14ee4624
+--- /dev/null
++++ b/tests/integracion/captacion-2612-dos-mensajes.int.test.ts
+@@ -0,0 +1,73 @@
++// captacion-09 (26/12): acepta en dos mensajes seguidos mientras el bot piensa. Meta y el modelo, simulados; datos inventados.
++import test, { after, before } from "node:test";
++import assert from "node:assert/strict";
++
++import { RedSimulada, SIN_PAUSA, crearContacto, crearConversacion, esperarApi, fijarPausa, prepararSesionDePrueba, sql } from "./soporte/entorno";
++import { usarModeloAgente } from "@/lib/ai-agent/agent";
++import { handleInboundMessage } from "@/lib/inbound";
++import { ensureOpportunity } from "@/lib/opportunities";
++
++const JURIDICO = "11111111-1111-1111-1111-111111111111";
++let red: RedSimulada;
++
++before(async () => {
++  red = new RedSimulada();
++  await esperarApi();
++  await prepararSesionDePrueba();
++  await fijarPausa(SIN_PAUSA);
++  sql(`insert into public.ai_agents (area, display_name, system_prompt, active) values ('civil', 'Agente de prueba', 'Sos un asistente de prueba.', true) on conflict (area) do update set active = true`);
++  sql(`update public.rubros set brand_name = 'Estudio de Prueba', agent_presentation_name = 'Asistente de Prueba', inbound_24h_enabled = true where id = '${JURIDICO}'`);
++});
++after(() => {
++  usarModeloAgente(null);
++  sql(`update public.ai_agents set active = false where area = 'civil'`);
++  sql(`update public.rubros set inbound_24h_enabled = false where id = '${JURIDICO}'`);
++  red.restaurar();
++});
++
++function compuerta() {
++  let abrir = () => {};
++  const espera = new Promise<void>((ok) => (abrir = ok));
++  return { abrir, espera };
++}
++
++test("captacion-09: acepta en dos mensajes seguidos y le llega un cierre, uno solo", async () => {
++  const c = await crearContacto({ area: "civil", rubroId: JURIDICO });
++  const conv = await crearConversacion(c.id, { area: "civil" });
++  await ensureOpportunity({ contactId: c.id, conversationId: conv });
++  const cierre = "Gracias, te va a llamar un abogado del estudio.";
++  const [empezoUno, empezoDos, sigueDos, dosYaCerro, sigueUno] = [compuerta(), compuerta(), compuerta(), compuerta(), compuerta()];
++  const finalizar = { parts: [{ functionCall: { name: "finalizar_consulta", args: { resultado: "completado", disponibilidad_para_reunion: "a la tarde", cita_textual: "Sí, quiero que me llamen" } } }] };
++  let pedidos = 0;
++  usarModeloAgente(async () => {
++    const n = ++pedidos;
++    if (n === 1) {
++      empezoUno.abrir();
++      await empezoDos.espera;
++      return finalizar;
++    }
++    if (n === 2) {
++      // El segundo turno ya arrancó con el chat activo y piensa mientras el primero cierra.
++      empezoDos.abrir();
++      await sigueDos.espera;
++      return finalizar;
++    }
++    if (n === 3) {
++      sigueDos.abrir();
++      await sigueUno.espera;
++    } else dosYaCerro.abrir();
++    return { parts: [{ text: cierre }] };
++  });
++  const escribe = (body: string) =>
++    handleInboundMessage({ area: "civil", channelType: "whatsapp", externalUserId: c.phone, phone: c.phone, body, externalMessageId: `wamid.prueba.${Math.random()}` });
++
++  const uno = escribe("Sí, quiero que me llamen");
++  await empezoUno.espera;
++  const dos = escribe("a la tarde");
++  await dosYaCerro.espera;
++  sigueUno.abrir();
++  await Promise.all([uno, dos]);
++  assert.equal(sql(`select capture_state from public.opportunities where contact_id = '${c.id}'`), "captado", "control: quedó captada");
++  assert.equal(red.enviosA(c.phone).length, 1, "un cierre, ni cero ni dos");
++  assert.equal(sql(`select count(*) from public.messages where conversation_id = '${conv}' and direction = 'saliente'`), "1");
++});
+-- 
+2.43.0
+
+
+From 372ef7c3b56f0c1eaeee8ce7709fbf8ff7a550d5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 17:27:40 +0000
+Subject: [PATCH 30/42] =?UTF-8?q?Ficha:=20se=20ve=20lo=20que=20la=20person?=
+ =?UTF-8?q?a=20escribi=C3=B3=20en=20la=20web,=20el=20origen=20queda=20aunq?=
+ =?UTF-8?q?ue=20falte=20el=20canal=20y=20=C2=ABQu=C3=A9=20sigue=C2=BB=20no?=
+ =?UTF-8?q?=20habla=20de=20un=20chat=20que=20no=20existe=20(captacion-04)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/app/api/landing/route.ts                  | 53 +++++++++++--------
+ src/components/ficha/ficha-section.tsx        |  7 +++
+ src/components/ficha/lo-que-escribio.tsx      | 24 +++++++++
+ src/lib/inicio.ts                             |  9 ++++
+ src/lib/landing-lead.ts                       | 21 ++++++++
+ .../captacion-2612-web.int.test.ts            | 38 +++++++++++++
+ tests/unitarias/landing-ficha-2612.test.ts    | 35 ++++++++++++
+ 7 files changed, 165 insertions(+), 22 deletions(-)
+ create mode 100644 src/components/ficha/lo-que-escribio.tsx
+ create mode 100644 tests/integracion/captacion-2612-web.int.test.ts
+ create mode 100644 tests/unitarias/landing-ficha-2612.test.ts
+
+diff --git a/src/app/api/landing/route.ts b/src/app/api/landing/route.ts
+index e39539b3..cb646449 100644
+--- a/src/app/api/landing/route.ts
++++ b/src/app/api/landing/route.ts
+@@ -4,7 +4,7 @@ import { findOrCreateContact, findOrCreateConversation } from "@/lib/contacts";
+ import { createAdminClient } from "@/lib/supabase/admin";
+ import { originHash } from "@/lib/acceso/pin";
+ import { dejarFormularioALaVista } from "@/lib/landing-existente";
+-import { normalizarLead, origenPermitido, planFormulario } from "@/lib/landing-lead";
++import { MOTIVO_CONSULTA_WEB, normalizarLead, origenPermitido, planFormulario } from "@/lib/landing-lead";
+ import { ensureOpportunity, logOpportunityEvent } from "@/lib/opportunities";
+ import { telefonoDeFormulario } from "@/lib/phone";
+ import { motivoDiferidoFrenado } from "@/lib/entorno/diferidos";
+@@ -110,38 +110,47 @@ export async function POST(request: Request) {
+   if (plan.notas) {
+     const { error } = await supabase.from("contacts").update({ notes: plan.notas }).eq("id", contact.id);
+     // Lo que escribió como teléfono queda en las notas: si no se guardaron, que pueda reintentar (ahí va al historial).
+-    if (error && telefonoDudoso) return json({ error: NO_SE_PUDO }, 503);
++    // 26/12: sin canal no hay mensaje: las notas son la única copia de la consulta.
++    if (error && (telefonoDudoso || !channel)) return json({ error: NO_SE_PUDO }, 503);
+   }
+ 
+-  if (channel && plan.mensaje) {
+-    const conversation = await findOrCreateConversation({
+-      contactId: contact.id,
+-      channelId: channel.id,
+-      area,
+-    });
+-
+-    await supabase.from("messages").insert({
+-      conversation_id: conversation.id,
+-      sender_type: "prospecto",
+-      direction: "entrante",
+-      body: plan.mensaje.body,
+-      metadata: plan.mensaje.metadata as any,
+-    });
+-
+-    await supabase
+-      .from("conversations")
+-      .update({ last_message_at: new Date().toISOString() })
+-      .eq("id", conversation.id);
++  if (plan.mensaje) {
++    // 26/12: el canal «landing» existe solo en Jurídico. Sin él no hay chat, pero la consulta y el origen se guardan igual.
++    let conversationId: string | undefined;
++    if (channel) {
++      const conversation = await findOrCreateConversation({
++        contactId: contact.id,
++        channelId: channel.id,
++        area,
++      });
++      conversationId = conversation.id;
++
++      await supabase.from("messages").insert({
++        conversation_id: conversation.id,
++        sender_type: "prospecto",
++        direction: "entrante",
++        body: plan.mensaje.body,
++        metadata: plan.mensaje.metadata as any,
++      });
++
++      await supabase
++        .from("conversations")
++        .update({ last_message_at: new Date().toISOString() })
++        .eq("id", conversation.id);
++    } else {
++      console.warn(`[landing] Falta el canal «landing» de ${area}: la consulta queda en la ficha, sin chat.`);
++    }
+ 
+     // Fuente acreditada: el formulario del sitio (nunca pisa una fuente anterior).
+     if (plan.acreditarFuente) {
+       try {
+-        const opp = await ensureOpportunity({ contactId: contact.id, conversationId: conversation.id });
++        const opp = await ensureOpportunity({ contactId: contact.id, conversationId });
+         await supabase
+           .from("opportunities")
+           .update({ first_source: "landing", first_source_detail: [pagina ? `formulario ${pagina}` : "formulario", lead.llegada ? `llegó desde ${lead.llegada}` : null].filter(Boolean).join(" · "), first_source_at: new Date().toISOString() })
+           .eq("id", opp.id)
+           .is("first_source", null);
++        await logOpportunityEvent({ opportunityId: opp.id, actor: "sistema", dimension: "contacto", reason: MOTIVO_CONSULTA_WEB, detail: { ...plan.mensaje.metadata, consulta: plan.mensaje.body } });
+       } catch (err) {
+         console.error("[landing] No se pudo registrar la fuente:", err);
+       }
+diff --git a/src/components/ficha/ficha-section.tsx b/src/components/ficha/ficha-section.tsx
+index 06080695..c6c011e8 100644
+--- a/src/components/ficha/ficha-section.tsx
++++ b/src/components/ficha/ficha-section.tsx
+@@ -10,6 +10,7 @@ import {
+ import { contactBlockReason } from "@/lib/detention";
+ import { findBarrio, optionalShareFields } from "@/lib/ficha";
+ import { FichaActions } from "@/components/ficha/ficha-actions";
++import { LoQueEscribio } from "@/components/ficha/lo-que-escribio";
+ import { ReviewAction } from "@/components/revision/review-action";
+ import { AdjuntosLista } from "@/components/adjuntos/adjuntos-lista";
+ import { ResultadoPosteriorForm } from "@/components/ficha/resultado-posterior-form";
+@@ -149,6 +150,9 @@ export async function FichaSection({
+           : Promise.resolve({ data: null }),
+       ])
+     : [{ data: null }, { data: null }, { data: null }, { data: null }];
++  // 26/12: el «chat» de la web no es un chat. Se mira si tiene alguno por donde de verdad hablarle.
++  const canales = !convId || (conv as any)?.channels?.type === "landing" ? ((await supabase.from("conversations").select("channels(type)").eq("contact_id", contactId)).data ?? []) : null;
++  const sinChat = !!canales && canales.every((c: any) => c.channels?.type === "landing");
+   // 05/12 (plan 27/11, A8): ventana de 24 h de Meta. Cerrada → «Qué sigue» propone reabrir con plantilla, no «respondé».
+   const canalChat = ((conv as any)?.channels?.type as string | undefined) ?? null;
+   const entranteEn = (ultimoEntranteMsj as any)?.created_at ? new Date((ultimoEntranteMsj as any).created_at) : null;
+@@ -187,6 +191,8 @@ export async function FichaSection({
+           followup_state: opp.followup_state,
+           review_required: opp.review_required,
+           detenido: !!(block && block.detentionId),
++          sinChat,
++          sinTelefono: !contact.phone,
+         }
+       : null
+   );
+@@ -229,6 +235,7 @@ export async function FichaSection({
+         <span className="block text-sm font-medium text-[var(--e-texto-2)]">Qué sigue</span>
+         {paso.texto}
+       </p>
++      {opp ? <LoQueEscribio contactId={contact.id} opportunityId={opp.id} /> : null}
+       {/* 19/12: pedido editable para Jarvis (revisar la captación o resumir para derivar); no envía nada solo. */}
+       {opp && chatParaJarvis && esSlugPerfil(slugPerfil) && !block?.detentionId && opp.capture_state !== "perdido" && opp.derivation_state !== "derivado" ? (
+         <AyudaChat perfil={slugPerfil} id={chatParaJarvis} accion={opp.capture_state === "captado" ? "derivar" : "revisar"} />
+diff --git a/src/components/ficha/lo-que-escribio.tsx b/src/components/ficha/lo-que-escribio.tsx
+new file mode 100644
+index 00000000..9ab9c886
+--- /dev/null
++++ b/src/components/ficha/lo-que-escribio.tsx
+@@ -0,0 +1,24 @@
++import { createClient } from "@/lib/supabase/server";
++import { loQueEscribioEnLaWeb } from "@/lib/landing-lead";
++
++/** Lo que la persona escribió en el formulario del sitio, a la vista en su ficha (26/12). */
++export async function LoQueEscribio({ contactId, opportunityId }: { contactId: string; opportunityId: string }) {
++  const supabase = createClient();
++  const [{ data: eventos }, { data: contacto }] = await Promise.all([
++    supabase.from("opportunity_events").select("reason, detail").eq("opportunity_id", opportunityId).eq("detail->>origen", "formulario_web").order("at", { ascending: false }).limit(3),
++    supabase.from("contacts").select("notes").eq("id", contactId).maybeSingle(),
++  ]);
++  const consultas = loQueEscribioEnLaWeb((eventos ?? []) as { reason: string | null; detail: unknown }[], (contacto as { notes: string | null } | null)?.notes);
++  if (!consultas.length) return null;
++  return (
++    <section aria-label="Lo que escribió en la web" className="rounded-xl border border-[var(--e-borde)] p-3 text-sm text-[var(--e-texto)]">
++      <h3 className="text-sm font-medium text-[var(--e-texto-2)]">Lo que escribió en la web</h3>
++      {consultas.map((c, i) => (
++        <p key={i} className="mt-1 whitespace-pre-line [overflow-wrap:anywhere]">
++          {c.texto}
++          {c.sinConfirmar ? <span className="block text-[var(--e-texto-2)]">Llegó con un teléfono que ya estaba cargado: confirmá que sea la misma persona.</span> : null}
++        </p>
++      ))}
++    </section>
++  );
++}
+diff --git a/src/lib/inicio.ts b/src/lib/inicio.ts
+index 5e8f6bc6..68adaae5 100644
+--- a/src/lib/inicio.ts
++++ b/src/lib/inicio.ts
+@@ -65,6 +65,9 @@ export function siguientePasoFicha(o: {
+    * reabrir con una plantilla aprobada, no «respondé».
+    */
+   ventanaCerrada?: boolean;
++  /** 26/12: no hay ningún chat por donde hablarle (consultó por la web o vino en una base). */
++  sinChat?: boolean;
++  sinTelefono?: boolean;
+ } | null): { texto: string; urgente: boolean } {
+   if (!o) return { texto: "Todavía no tiene oportunidad registrada: no hay nada pendiente.", urgente: false };
+   if (o.detenido) return { texto: "Contacto detenido: no sale ningún mensaje automático. Revisá el motivo antes de hacer algo.", urgente: true };
+@@ -92,6 +95,12 @@ export function siguientePasoFicha(o: {
+   if (o.capture_state === "perdido") return { texto: "Marcado como perdido: no hay acciones pendientes.", urgente: false };
+   if (o.followup_state === "activo") return { texto: "En seguimiento automático: no hace falta hacer nada por ahora.", urgente: false };
+   if (o.chatTomado) return { texto: "El chat lo tiene una persona: el bot no responde hasta que se lo devuelvas.", urgente: false };
++  // 26/12: decía que la conversación estaba en curso y no existía ningún chat.
++  if (o.sinChat) {
++    return o.sinTelefono
++      ? { texto: "Todavía no hay ningún chat y falta un teléfono que sirva: corregilo en «Datos del contacto» y escribile o llamala.", urgente: true }
++      : { texto: "Todavía no hay ningún chat con esta persona. Si en un rato no le salió solo el primer mensaje, escribile o llamala.", urgente: false };
++  }
+   return { texto: "La conversación está en curso con el agente: no hace falta hacer nada por ahora.", urgente: false };
+ }
+ 
+diff --git a/src/lib/landing-lead.ts b/src/lib/landing-lead.ts
+index 142648ab..cac2ccab 100644
+--- a/src/lib/landing-lead.ts
++++ b/src/lib/landing-lead.ts
+@@ -125,6 +125,27 @@ export function textoConsultaWeb(consulta: string, pagina: string | null): strin
+   return pagina ? `Consulta desde la web (${pagina}):\n${consulta}` : `Consulta desde la web:\n${consulta}`;
+ }
+ 
++/** Evento que guarda, aparte de las notas, la consulta de quien entra por primera vez: las notas se pueden editar. */
++export const MOTIVO_CONSULTA_WEB = "Consultó por la web";
++
++export interface ConsultaWebVista {
++  texto: string;
++  /** Llegó con el teléfono de alguien que ya estaba: puede no ser la misma persona. */
++  sinConfirmar: boolean;
++}
++
++/**
++ * Lo que escribió en la web, para la ficha (26/12). Sale de los eventos del formulario (del más nuevo al más viejo); las
++ * consultas anteriores a ese registro solo están en las notas, hasta la primera marca que se les haya sumado. Pura.
++ */
++export function loQueEscribioEnLaWeb(eventos: { reason?: string | null; detail?: unknown }[], notas: string | null | undefined): ConsultaWebVista[] {
++  const sinEncabezado = (t: string) => t.replace(/^Consulta desde la web[^\n]*:\n/, "").trim();
++  const deEventos = eventos.map((e) => ({ texto: sinEncabezado(String((e.detail as Record<string, unknown> | null)?.consulta ?? "")), sinConfirmar: e.reason === MOTIVO_FORMULARIO_EXISTENTE }));
++  const primera = eventos.some((e) => e.reason === MOTIVO_CONSULTA_WEB);
++  const enNotas = primera ? null : /\[Landing\] (Consulta desde la web[\s\S]*?)(?=\n\n\[|$)/.exec(notas ?? "")?.[1];
++  return [...deEventos, ...(enNotas ? [{ texto: sinEncabezado(enNotas), sinConfirmar: false }] : [])].filter((c) => c.texto);
++}
++
+ /** `telefonoDudoso`: lo que escribió como teléfono cuando no se entiende; queda a la vista del equipo, nunca como teléfono de la ficha. */
+ export function planFormulario(input: { contactoNuevo: boolean; consulta: string; pagina: string | null; llegada?: string | null; telefonoDudoso?: string | null }): PlanFormulario {
+   const dudoso = input.telefonoDudoso ? `\nTeléfono que escribió (incompleto o mal escrito): ${input.telefonoDudoso}` : "";
+diff --git a/tests/integracion/captacion-2612-web.int.test.ts b/tests/integracion/captacion-2612-web.int.test.ts
+new file mode 100644
+index 00000000..6678fc89
+--- /dev/null
++++ b/tests/integracion/captacion-2612-web.int.test.ts
+@@ -0,0 +1,38 @@
++// captacion-04 y 05 (26/12): formulario web de un negocio sin canal «landing». Base de pruebas; datos inventados.
++import test, { after, before } from "node:test";
++import assert from "node:assert/strict";
++import { randomBytes } from "node:crypto";
++
++import { RedSimulada, SIN_PAUSA, db, esperarApi, fijarPausa, prepararSesionDePrueba, sql, telefonoFicticio } from "./soporte/entorno";
++import { loQueEscribioEnLaWeb } from "@/lib/landing-lead";
++import { POST as formulario } from "@/app/api/landing/route";
++
++let red: RedSimulada;
++before(async () => {
++  red = new RedSimulada();
++  await esperarApi();
++  await prepararSesionDePrueba();
++  await fijarPausa(SIN_PAUSA);
++});
++after(() => red.restaurar());
++
++async function enviar(telefono: string, descripcion: string) {
++  const r = await formulario(
++    new Request("http://local/api/landing?perfil=coberturas_medicas", {
++      method: "POST",
++      headers: { "x-forwarded-for": `10.8.${randomBytes(1)[0]}.${randomBytes(1)[0]}` },
++      body: JSON.stringify({ nombre: "Persona", apellido: descripcion, telefono, tipo: "Plan familiar", descripcion }),
++    })
++  );
++  assert.equal(r.status, 200);
++  return sql(`select id from public.contacts where full_name = 'Persona ${descripcion}' and area = 'coberturas_medicas'`);
++}
++
++test("captacion-04: sin canal «landing» igual quedan el origen y la consulta a la vista", async () => {
++  assert.equal(sql(`select count(*) from public.channels where area = 'coberturas_medicas' and type = 'landing'`), "0", "control: no hay canal");
++  const id = await enviar(telefonoFicticio(), `Consulta-${randomBytes(4).toString("hex")}`);
++  assert.equal(sql(`select first_source from public.opportunities where contact_id = '${id}'`), "landing");
++  const eventos = (await db().from("opportunity_events").select("reason, detail, opportunities!inner(contact_id)").eq("opportunities.contact_id", id).eq("detail->>origen", "formulario_web")).data as any[];
++  const [c] = loQueEscribioEnLaWeb(eventos, null);
++  assert.match(c.texto, /Plan familiar\nConsulta-/);
++});
+diff --git a/tests/unitarias/landing-ficha-2612.test.ts b/tests/unitarias/landing-ficha-2612.test.ts
+new file mode 100644
+index 00000000..f65ab409
+--- /dev/null
++++ b/tests/unitarias/landing-ficha-2612.test.ts
+@@ -0,0 +1,35 @@
++// Lo que la persona escribió en la web, a la vista en su ficha (26/12). Datos inventados.
++import test from "node:test";
++import assert from "node:assert/strict";
++import { siguientePasoFicha } from "@/lib/inicio";
++import { MOTIVO_CONSULTA_WEB, MOTIVO_FORMULARIO_EXISTENTE, loQueEscribioEnLaWeb, planFormulario } from "@/lib/landing-lead";
++
++const nueva = planFormulario({ contactoNuevo: true, consulta: "Tipo: Plan familiar\nSomos cuatro", pagina: "pagina.test", telefonoDudoso: "15 0000-00" });
++
++test("captacion-04: la consulta se lee del registro del formulario, sin encabezado y sin las notas del equipo", () => {
++  const eventos = [{ reason: MOTIVO_CONSULTA_WEB, detail: { consulta: nueva.mensaje!.body } }];
++  assert.deepEqual(loQueEscribioEnLaWeb(eventos, `${nueva.notas}\nAnotación del equipo`), [
++    { texto: "Tipo: Plan familiar\nSomos cuatro\nTeléfono que escribió (incompleto o mal escrito): 15 0000-00", sinConfirmar: false },
++  ]);
++});
++
++test("captacion-04: las consultas viejas salen de las notas, sin lo que sumó el bot", () => {
++  const [c, ...resto] = loQueEscribioEnLaWeb([], `${nueva.notas}\n\n[Evaluación] Cumple`);
++  assert.equal(resto.length, 0);
++  assert.match(c.texto, /^Tipo: Plan familiar/);
++  assert.doesNotMatch(c.texto, /Cumple|Consulta desde la web/);
++  assert.deepEqual(loQueEscribioEnLaWeb([], "Anotación del equipo"), []);
++});
++
++test("captacion-04: lo que llegó con un teléfono ya cargado se avisa que no está confirmado", () => {
++  const [c] = loQueEscribioEnLaWeb([{ reason: MOTIVO_FORMULARIO_EXISTENTE, detail: { consulta: "Quiero retomar" } }], null);
++  assert.deepEqual(c, { texto: "Quiero retomar", sinConfirmar: true });
++});
++
++test("captacion-04: sin ningún chat, «Qué sigue» no dice que la conversación está en curso", () => {
++  assert.match(siguientePasoFicha({ sinChat: true }).texto, /Todavía no hay ningún chat/);
++  const sinTelefono = siguientePasoFicha({ sinChat: true, sinTelefono: true });
++  assert.match(sinTelefono.texto, /corregilo/);
++  assert.equal(sinTelefono.urgente, true);
++  assert.match(siguientePasoFicha({ sinChat: false }).texto, /en curso con el agente/);
++});
+-- 
+2.43.0
+
+
+From ec38fc03c6ae172c66be080278544dbeb433485d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 17:28:26 +0000
+Subject: [PATCH 31/42] =?UTF-8?q?Ficha=20de=20todos=20los=20negocios:=20co?=
+ =?UTF-8?q?rregir=20nombre,=20tel=C3=A9fono=20y=20notas;=20=C2=ABHoy=C2=BB?=
+ =?UTF-8?q?=20muestra=20el=20tel=C3=A9fono=20mal=20escrito=20(captacion-05?=
+ =?UTF-8?q?)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/app/ficha/[id]/page.tsx                   |  13 ++-
+ src/components/inicio/tablero-hoy.tsx         |   2 +-
+ .../prospectos/contact-edit-form.tsx          | 108 +++++++++---------
+ src/lib/landing-lead.ts                       |   5 +
+ src/lib/recordatorios/servidor.ts             |  10 +-
+ .../captacion-2612-web.int.test.ts            |  13 ++-
+ tests/unitarias/landing-ficha-2612.test.ts    |  10 +-
+ .../unitarias/pantallas-guardan-2512.test.ts  |   8 ++
+ 8 files changed, 109 insertions(+), 60 deletions(-)
+
+diff --git a/src/app/ficha/[id]/page.tsx b/src/app/ficha/[id]/page.tsx
+index 117a9985..cf9fb4b4 100644
+--- a/src/app/ficha/[id]/page.tsx
++++ b/src/app/ficha/[id]/page.tsx
+@@ -2,6 +2,7 @@ import { temaDe } from "@/lib/marca";
+ import { notFound } from "next/navigation";
+ import { createClient } from "@/lib/supabase/server";
+ import { FichaSection } from "@/components/ficha/ficha-section";
++import { ContactEditForm } from "@/components/prospectos/contact-edit-form";
+ import { requirePageSession } from "@/lib/acceso/pagina";
+ import { EnlaceVolver } from "@/components/ui/enlaces-navegacion";
+ import { inicioDePerfil, volverSeguro } from "@/lib/navegacion";
+@@ -25,7 +26,7 @@ export default async function FichaPage(
+   const supabase = createClient();
+   const { data: contact } = await supabase
+     .from("contacts")
+-    .select("id, full_name, phone, email, dni_cuil, source, area, qualification_data, rubros(name, emoji, slug), conversations(id)")
++    .select("id, full_name, phone, email, dni_cuil, source, area, qualification_data, notes, status, assigned_studio_id, rubros(name, emoji, slug), conversations(id)")
+     .eq("id", params.id)
+     .maybeSingle();
+   if (!contact) notFound();
+@@ -50,6 +51,16 @@ export default async function FichaPage(
+         <div className="rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] p-4 [box-shadow:var(--e-sombra)] sm:p-6">
+           <FichaSection contactId={contact.id} />
+         </div>
++        {/* 26/12: el aviso de un teléfono mal escrito manda a corregirlo acá. */}
++        <section aria-label="Datos del contacto" className="rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] p-4 sm:p-6">
++          <h2 className="mb-3 text-sm font-semibold text-[var(--e-texto)]">Datos del contacto</h2>
++          <ContactEditForm
++            key={contact.id}
++            soloBasicos
++            studios={[]}
++            contact={{ id: contact.id, full_name: contact.full_name, phone: contact.phone, email: contact.email, dni_cuil: contact.dni_cuil, notes: (contact as any).notes, status: (contact as any).status, assigned_studio_id: (contact as any).assigned_studio_id }}
++          />
++        </section>
+       </div>
+     </MarcoPerfil>
+   );
+diff --git a/src/components/inicio/tablero-hoy.tsx b/src/components/inicio/tablero-hoy.tsx
+index 12b74710..2cce0cc7 100644
+--- a/src/components/inicio/tablero-hoy.tsx
++++ b/src/components/inicio/tablero-hoy.tsx
+@@ -381,7 +381,7 @@ export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false,
+     : recordatorios
+     ? recordatorios.map((r) => ({
+         id: r.id,
+-        texto: r.texto,
++        texto: r.telefonoEscrito ? `Escribió «${r.telefonoEscrito}» como teléfono. ${r.texto}` : r.texto,
+         cuando: cuandoEnPalabras(new Date(r.vence_at), ahora),
+         vencido: estaVencido(r, ahora),
+         nombre: r.nombre ?? "Sin nombre",
+diff --git a/src/components/prospectos/contact-edit-form.tsx b/src/components/prospectos/contact-edit-form.tsx
+index f8d17c8e..1055760e 100644
+--- a/src/components/prospectos/contact-edit-form.tsx
++++ b/src/components/prospectos/contact-edit-form.tsx
+@@ -27,11 +27,14 @@ export function ContactEditForm({
+   contact,
+   studios,
+   hideStatus = false,
++  soloBasicos = false,
+ }: {
+   contact: EditableContact;
+   studios: { id: string; name: string }[];
+   /** Etapa 1: el estado vive en la oportunidad (ficha); el estado anterior queda como histórico. */
+   hideStatus?: boolean;
++  /** 26/12: en la ficha de cualquier negocio, solo nombre, teléfono y notas. Lo demás ni se muestra ni se manda. */
++  soloBasicos?: boolean;
+ }) {
+   const router = useRouter();
+   // 15/11: cada etiqueta queda asociada a su campo.
+@@ -58,11 +61,8 @@ export function ContactEditForm({
+         body: JSON.stringify({
+           full_name: fullName,
+           phone,
+-          email,
+-          dni_cuil: dniCuil,
+           notes,
+-          ...(hideStatus ? {} : { status }),
+-          assigned_studio_id: studioId,
++          ...(soloBasicos ? {} : { email, dni_cuil: dniCuil, ...(hideStatus ? {} : { status }), assigned_studio_id: studioId }),
+         }),
+       });
+       const data = await res.json().catch(() => ({}));
+@@ -100,55 +100,59 @@ export function ContactEditForm({
+             className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+           />
+         </div>
+-        <div>
+-          <label htmlFor={`${idCampos}-3`} className="mb-1 block text-xs font-medium text-slate-600">Email</label>
+-          <input id={`${idCampos}-3`}
+-            value={email}
+-            onChange={(e) => setEmail(e.target.value)}
+-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+-          />
+-        </div>
+-        <div>
+-          <label htmlFor={`${idCampos}-4`} className="mb-1 block text-xs font-medium text-slate-600">DNI/CUIL</label>
+-          <input id={`${idCampos}-4`}
+-            value={dniCuil}
+-            onChange={(e) => setDniCuil(e.target.value)}
+-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+-          />
+-        </div>
+-        {!hideStatus && (
+-        <div>
+-          <label htmlFor={`${idCampos}-5`} className="mb-1 block text-xs font-medium text-slate-600">Estado</label>
+-          <select id={`${idCampos}-5`}
+-            value={status}
+-            onChange={(e) => setStatus(e.target.value as ConversationStatus)}
+-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+-          >
+-            {Object.entries(STATUS_LABEL).map(([value, label]) => (
+-              <option key={value} value={value}>
+-                {label}
+-              </option>
+-            ))}
+-          </select>
+-        </div>
++        {!soloBasicos && (
++        <>
++          <div>
++            <label htmlFor={`${idCampos}-3`} className="mb-1 block text-xs font-medium text-slate-600">Email</label>
++            <input id={`${idCampos}-3`}
++              value={email}
++              onChange={(e) => setEmail(e.target.value)}
++              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
++            />
++          </div>
++          <div>
++            <label htmlFor={`${idCampos}-4`} className="mb-1 block text-xs font-medium text-slate-600">DNI/CUIL</label>
++            <input id={`${idCampos}-4`}
++              value={dniCuil}
++              onChange={(e) => setDniCuil(e.target.value)}
++              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
++            />
++          </div>
++          {!hideStatus && (
++          <div>
++            <label htmlFor={`${idCampos}-5`} className="mb-1 block text-xs font-medium text-slate-600">Estado</label>
++            <select id={`${idCampos}-5`}
++              value={status}
++              onChange={(e) => setStatus(e.target.value as ConversationStatus)}
++              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
++            >
++              {Object.entries(STATUS_LABEL).map(([value, label]) => (
++                <option key={value} value={value}>
++                  {label}
++                </option>
++              ))}
++            </select>
++          </div>
++          )}
++          <div>
++            <label htmlFor={`${idCampos}-6`} className="mb-1 block text-xs font-medium text-slate-600">
++              Derivar a estudio jurídico
++            </label>
++            <select id={`${idCampos}-6`}
++              value={studioId}
++              onChange={(e) => setStudioId(e.target.value)}
++              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
++            >
++              <option value="">Sin asignar</option>
++              {studios.map((s) => (
++                <option key={s.id} value={s.id}>
++                  {s.name}
++                </option>
++              ))}
++            </select>
++          </div>
++        </>
+         )}
+-        <div>
+-          <label htmlFor={`${idCampos}-6`} className="mb-1 block text-xs font-medium text-slate-600">
+-            Derivar a estudio jurídico
+-          </label>
+-          <select id={`${idCampos}-6`}
+-            value={studioId}
+-            onChange={(e) => setStudioId(e.target.value)}
+-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+-          >
+-            <option value="">Sin asignar</option>
+-            {studios.map((s) => (
+-              <option key={s.id} value={s.id}>
+-                {s.name}
+-              </option>
+-            ))}
+-          </select>
+-        </div>
+       </div>
+ 
+       <div>
+diff --git a/src/lib/landing-lead.ts b/src/lib/landing-lead.ts
+index cac2ccab..36fe5068 100644
+--- a/src/lib/landing-lead.ts
++++ b/src/lib/landing-lead.ts
+@@ -146,6 +146,11 @@ export function loQueEscribioEnLaWeb(eventos: { reason?: string | null; detail?:
+   return [...deEventos, ...(enNotas ? [{ texto: sinEncabezado(enNotas), sinConfirmar: false }] : [])].filter((c) => c.texto);
+ }
+ 
++/** El teléfono que escribió cuando no se entendía, tal como quedó en las notas. Pura. */
++export function telefonoEscrito(notas: string | null | undefined): string | null {
++  return /Teléfono que escribió \(incompleto o mal escrito\): ([^\n]+)/.exec(notas ?? "")?.[1].trim() || null;
++}
++
+ /** `telefonoDudoso`: lo que escribió como teléfono cuando no se entiende; queda a la vista del equipo, nunca como teléfono de la ficha. */
+ export function planFormulario(input: { contactoNuevo: boolean; consulta: string; pagina: string | null; llegada?: string | null; telefonoDudoso?: string | null }): PlanFormulario {
+   const dudoso = input.telefonoDudoso ? `\nTeléfono que escribió (incompleto o mal escrito): ${input.telefonoDudoso}` : "";
+diff --git a/src/lib/recordatorios/servidor.ts b/src/lib/recordatorios/servidor.ts
+index 169d97bd..ce8e0bb8 100644
+--- a/src/lib/recordatorios/servidor.ts
++++ b/src/lib/recordatorios/servidor.ts
+@@ -2,7 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
+ import { esTablaFaltante } from "@/lib/base/falta-tabla";
+ import { esPenal } from "@/lib/chats/servidor-tipos";
+ import { leerTodasLasPaginas } from "@/lib/cifras/paginar";
+-import { RECORDATORIOS_DEL_FORMULARIO } from "@/lib/landing-lead";
++import { RECORDATORIOS_DEL_FORMULARIO, TEXTO_RECORDATORIO_TELEFONO, telefonoEscrito } from "@/lib/landing-lead";
+ import { AREA_TO_RUBRO_ID, RUBRO_IDS } from "@/lib/rubros";
+ import type { SlugPerfil } from "@/lib/marca";
+ import { MENSAJE_MOTIVO, finDelDiaAR, motivoDeArchivo, posponer, proximoPorContacto, type OpcionPosponer, type OrigenRecordatorio } from "@/lib/recordatorios/reglas";
+@@ -26,6 +26,8 @@ export interface Recordatorio {
+ }
+ 
+ export type RecordatorioConNombre = Recordatorio & { nombre: string | null };
++/** `telefonoEscrito`: solo en el aviso de un teléfono mal escrito, para verlo sin abrir la ficha (26/12). */
++export type RecordatorioDelDia = RecordatorioConNombre & { telefonoEscrito?: string | null };
+ 
+ const tabla = () => (createAdminClient() as any).from("recordatorios");
+ const CAMPOS = "id, rubro_id, contact_id, conversation_id, texto, vence_at, estado, pospuesto_veces, origen";
+@@ -90,8 +92,8 @@ export async function tablaRecordatoriosLista(): Promise<boolean> {
+  * 25/12: son los 50 más viejos y, aparte, los del formulario web (los más nuevos primero, hasta 200), para que
+  * los atrasados no los dejen afuera: a esa persona ya se le dijo que su consulta llegó.
+  */
+-export async function recordatoriosDeHoyDelPerfil(rubroId: string, ahora: Date = new Date()): Promise<RecordatorioConNombre[] | null | typeof SIN_TABLA> {
+-  const pendientes = () => tabla().select(`${CAMPOS}, contacts(full_name)`).eq("rubro_id", rubroId).eq("estado", "pendiente").lt("vence_at", finDelDiaAR(ahora).toISOString());
++export async function recordatoriosDeHoyDelPerfil(rubroId: string, ahora: Date = new Date()): Promise<RecordatorioDelDia[] | null | typeof SIN_TABLA> {
++  const pendientes = () => tabla().select(`${CAMPOS}, contacts(full_name, notes)`).eq("rubro_id", rubroId).eq("estado", "pendiente").lt("vence_at", finDelDiaAR(ahora).toISOString());
+   const [viejos, delFormulario] = await Promise.all([
+     pendientes().order("vence_at", { ascending: true }).limit(50),
+     pendientes().in("texto", RECORDATORIOS_DEL_FORMULARIO).order("vence_at", { ascending: false }).limit(200),
+@@ -101,7 +103,7 @@ export async function recordatoriosDeHoyDelPerfil(rubroId: string, ahora: Date =
+   const unicos = new Map<string, any>([...(viejos.data ?? []), ...(delFormulario.data ?? [])].map((r: any) => [r.id, r]));
+   return [...unicos.values()]
+     .sort((a, b) => Date.parse(a.vence_at) - Date.parse(b.vence_at))
+-    .map((r) => ({ ...r, nombre: r.contacts?.full_name ?? null, contacts: undefined }));
++    .map((r) => ({ ...r, nombre: r.contacts?.full_name ?? null, telefonoEscrito: r.texto === TEXTO_RECORDATORIO_TELEFONO ? telefonoEscrito(r.contacts?.notes) : null, contacts: undefined }));
+ }
+ 
+ export type RecordatorioPendiente = RecordatorioConNombre & { area: string | null; penal: boolean; ia: boolean | null };
+diff --git a/tests/integracion/captacion-2612-web.int.test.ts b/tests/integracion/captacion-2612-web.int.test.ts
+index 6678fc89..729b19f1 100644
+--- a/tests/integracion/captacion-2612-web.int.test.ts
++++ b/tests/integracion/captacion-2612-web.int.test.ts
+@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
+ import { randomBytes } from "node:crypto";
+ 
+ import { RedSimulada, SIN_PAUSA, db, esperarApi, fijarPausa, prepararSesionDePrueba, sql, telefonoFicticio } from "./soporte/entorno";
+-import { loQueEscribioEnLaWeb } from "@/lib/landing-lead";
++import { TEXTO_RECORDATORIO_TELEFONO, loQueEscribioEnLaWeb } from "@/lib/landing-lead";
++import { recordatoriosDeHoyDelPerfil } from "@/lib/recordatorios/servidor";
++import { RUBRO_IDS } from "@/lib/rubros";
+ import { POST as formulario } from "@/app/api/landing/route";
+ 
+ let red: RedSimulada;
+@@ -36,3 +38,12 @@ test("captacion-04: sin canal «landing» igual quedan el origen y la consulta a
+   const [c] = loQueEscribioEnLaWeb(eventos, null);
+   assert.match(c.texto, /Plan familiar\nConsulta-/);
+ });
++
++test("captacion-05: el recordatorio de «Hoy» trae el teléfono que escribió", async () => {
++  const marca = `Mal-${randomBytes(4).toString("hex")}`;
++  const id = await enviar("15 4477-22", marca);
++  const hoy = (await recordatoriosDeHoyDelPerfil(RUBRO_IDS.coberturas_medicas)) as any[];
++  const r = hoy.find((x) => x.contact_id === id);
++  assert.equal(r.texto, TEXTO_RECORDATORIO_TELEFONO);
++  assert.equal(r.telefonoEscrito, "15 4477-22");
++});
+diff --git a/tests/unitarias/landing-ficha-2612.test.ts b/tests/unitarias/landing-ficha-2612.test.ts
+index f65ab409..ff37d880 100644
+--- a/tests/unitarias/landing-ficha-2612.test.ts
++++ b/tests/unitarias/landing-ficha-2612.test.ts
+@@ -1,8 +1,9 @@
+ // Lo que la persona escribió en la web, a la vista en su ficha (26/12). Datos inventados.
+ import test from "node:test";
+ import assert from "node:assert/strict";
++import { readFileSync } from "node:fs";
+ import { siguientePasoFicha } from "@/lib/inicio";
+-import { MOTIVO_CONSULTA_WEB, MOTIVO_FORMULARIO_EXISTENTE, loQueEscribioEnLaWeb, planFormulario } from "@/lib/landing-lead";
++import { MOTIVO_CONSULTA_WEB, MOTIVO_FORMULARIO_EXISTENTE, loQueEscribioEnLaWeb, planFormulario, telefonoEscrito } from "@/lib/landing-lead";
+ 
+ const nueva = planFormulario({ contactoNuevo: true, consulta: "Tipo: Plan familiar\nSomos cuatro", pagina: "pagina.test", telefonoDudoso: "15 0000-00" });
+ 
+@@ -33,3 +34,10 @@ test("captacion-04: sin ningún chat, «Qué sigue» no dice que la conversació
+   assert.equal(sinTelefono.urgente, true);
+   assert.match(siguientePasoFicha({ sinChat: false }).texto, /en curso con el agente/);
+ });
++
++test("captacion-05: la ficha de cualquier negocio deja corregir nombre, teléfono y notas, sin tocar lo demás", () => {
++  const pagina = readFileSync("src/app/ficha/[id]/page.tsx", "utf8");
++  assert.match(pagina, /<ContactEditForm[\s\S]*?soloBasicos/);
++  assert.equal(telefonoEscrito(nueva.notas), "15 0000-00");
++  assert.equal(telefonoEscrito("Anotación"), null);
++});
+diff --git a/tests/unitarias/pantallas-guardan-2512.test.ts b/tests/unitarias/pantallas-guardan-2512.test.ts
+index 2269f33a..0117f41d 100644
+--- a/tests/unitarias/pantallas-guardan-2512.test.ts
++++ b/tests/unitarias/pantallas-guardan-2512.test.ts
+@@ -71,6 +71,14 @@ test("ficha: «Guardado» solo si se guardó; el rechazo se dice y el teléfono
+   assert.equal(h.todos("input")[1].value, "5491123456789");
+ });
+ 
++test("ficha (captacion-05): la versión corta muestra nombre, teléfono y notas, y no pisa lo demás", async (t) => {
++  const h = await abrir(t, cargar("prospectos/contact-edit-form").ContactEditForm, { contact: contacto, studios: [], soloBasicos: true }, () => ({ cuerpo: { ok: true } }));
++  assert.equal(h.todos("input").length, 2);
++  assert.equal(h.todos("select").length, 0);
++  await h.clic("Guardar cambios");
++  assert.deepEqual(Object.keys(h.pedidos[0].cuerpo ?? h.pedidos[0]).sort(), ["full_name", "notes", "phone"]);
++});
++
+ test("estudio: si no se guardó, el formulario queda abierto con lo escrito y el motivo", async (t) => {
+   let respuesta: Respuesta = { estado: 401, cuerpo: { error: "Tu sesión venció." } };
+   const h = await abrir(t, cargar("configuracion/studio-form").StudioForm, {}, () => respuesta);
+-- 
+2.43.0
+
+
+From 460689b15715ca8a0da24b6e964b92a854fe571f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 17:31:21 +0000
+Subject: [PATCH 32/42] =?UTF-8?q?Llamada:=20con=20el=20d=C3=ADa=20sin=20co?=
+ =?UTF-8?q?nfirmar=20no=20se=20cancela=20nada=20al=20contestar,=20ya=20no?=
+ =?UTF-8?q?=20salen=20(captacion-07)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/citas/llamada.ts | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/src/lib/citas/llamada.ts b/src/lib/citas/llamada.ts
+index c275b880..bf2ae46d 100644
+--- a/src/lib/citas/llamada.ts
++++ b/src/lib/citas/llamada.ts
+@@ -293,7 +293,8 @@ export async function atenderRespuestaLlamada(input: { conversationId: string; b
+   // Lo ve una persona (26/12): como puede haber cambiado el plan, no se le recuerda el día anterior. Un «ok» o un
+   // «gracias» no cambian nada.
+   const paraUnaPersona = async () => {
+-    if (!soloAcusaRecibo(texto) && !repiteLaLlamada(texto, new Date(cita.starts_at))) await cancelarRecordatorios(s, cita.id, "Escribió y lo ve una persona", now);
++    // Con el día sin confirmar no hace falta tocarlos: ya no salen.
++    if (cita.llamada_estado !== "a_confirmar" && !soloAcusaRecibo(texto) && !repiteLaLlamada(texto, new Date(cita.starts_at))) await cancelarRecordatorios(s, cita.id, "Escribió y lo ve una persona", now);
+     return false;
+   };
+   // Solo respuestas cortas: un mensaje largo («el lunes me despidieron…») lo ve una persona. Igual un audio.
+-- 
+2.43.0
+
+
+From fb3737d4fe040d9180d81f8eefa161867a726c85 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 17:23:12 +0000
+Subject: [PATCH 33/42] =?UTF-8?q?L=C3=ADneas=20por=20QR:=20lo=20retenido?=
+ =?UTF-8?q?=20se=20lee=20en=20Incidencias=20y=20una=20persona=20puede=20pa?=
+ =?UTF-8?q?sarlo=20a=20un=20chat?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Lo que no valida la clave se muestra marcado «sin verificar», no se procesa solo y el chat queda sin el bot.
+Con tope de tamaño (4 KB) y de cantidad por hora, como antes.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/app/api/wasender/retenidos/[id]/route.ts  |  37 +++++
+ src/app/incidencias/page.tsx                  |   8 +-
+ src/components/revision/retenidos-qr.tsx      |  54 +++++++
+ src/lib/salud/fallas.ts                       |   4 +-
+ src/lib/wasender/entrada.ts                   |   8 +-
+ src/lib/wasender/retenidos-servidor.ts        | 144 ++++++++++++++++++
+ src/lib/wasender/retenidos.ts                 |  44 ++++++
+ .../integracion/retenidos-qr-2612.int.test.ts |  66 ++++++++
+ tests/unitarias/retenidos-qr-2612.test.ts     |  24 +++
+ 9 files changed, 381 insertions(+), 8 deletions(-)
+ create mode 100644 src/app/api/wasender/retenidos/[id]/route.ts
+ create mode 100644 src/components/revision/retenidos-qr.tsx
+ create mode 100644 src/lib/wasender/retenidos-servidor.ts
+ create mode 100644 tests/integracion/retenidos-qr-2612.int.test.ts
+ create mode 100644 tests/unitarias/retenidos-qr-2612.test.ts
+
+diff --git a/src/app/api/wasender/retenidos/[id]/route.ts b/src/app/api/wasender/retenidos/[id]/route.ts
+new file mode 100644
+index 00000000..bbb2391e
+--- /dev/null
++++ b/src/app/api/wasender/retenidos/[id]/route.ts
+@@ -0,0 +1,37 @@
++import { NextResponse } from "next/server";
++import { requireSession } from "@/lib/acceso/autorizacion";
++import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
++import { respuestaErrorInterno } from "@/lib/error-publico";
++import { perfilDe } from "@/lib/wasender/rutas";
++import { decidirRetenidoQr } from "@/lib/wasender/retenidos-servidor";
++import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
++
++export const dynamic = "force-dynamic";
++
++/** Una persona decide qué hacer con un mensaje retenido de una línea por QR: pasarlo a un chat o descartarlo. */
++export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
++  const { id } = await props.params;
++  const auth = await requireSession(request);
++  if (!auth.ok) return auth.response;
++  const body = await request.json().catch(() => null);
++  const perfil = perfilDe(body?.perfil);
++  if (!perfil) return NextResponse.json({ error: "Perfil inválido." }, { status: 400 });
++  const rechazo = rechazoDeOtroPerfil(request, { rubroId: perfil.rubroId }, body);
++  if (rechazo) return rechazo;
++  const accion = body.accion;
++  if (accion !== "pasar" && accion !== "descartar") return NextResponse.json({ error: "Acción inválida" }, { status: 400 });
++  if (accion === "pasar") {
++    const freno = respuestaDiferidoFrenado("pasar un mensaje real a un chat");
++    if (freno) return freno;
++  }
++  try {
++    const r = await decidirRetenidoQr(id, perfil.rubroId, {
++      accion,
++      telefono: typeof body.telefono === "string" ? body.telefono : undefined,
++      nota: typeof body.nota === "string" ? body.nota.trim() : undefined,
++    });
++    return "error" in r ? NextResponse.json({ error: r.error }, { status: r.status }) : NextResponse.json(r);
++  } catch (err) {
++    return respuestaErrorInterno(err, "wasender/retenidos/[id]");
++  }
++}
+diff --git a/src/app/incidencias/page.tsx b/src/app/incidencias/page.tsx
+index 61b777b8..5c4a8166 100644
+--- a/src/app/incidencias/page.tsx
++++ b/src/app/incidencias/page.tsx
+@@ -9,6 +9,8 @@ import { chatGuardado, idDeEntrada, type EntradaGuardada } from "@/lib/webhooks/
+ import { enlaceConversacion } from "@/lib/cartera";
+ import { conVolver } from "@/lib/navegacion";
+ import { ReviewAction } from "@/components/revision/review-action";
++import { RetenidosQr } from "@/components/revision/retenidos-qr";
++import { contarRetenidosQr } from "@/lib/wasender/retenidos-servidor";
+ import { AVISO_SIN_FIRMA, CONFIRMAR_SIN_FIRMA, esSinFirma } from "@/lib/webhooks/reprocesar";
+ import { Pager, pageFromParam } from "@/components/ui/pager";
+ import { AdjuntosLista } from "@/components/adjuntos/adjuntos-lista";
+@@ -370,8 +372,9 @@ function filtrarRetenidos<T extends { eq: (c: string, v: string) => T; or: (f: s
+ async function conteoRetenidos(supabase: ReturnType<typeof createClient>, slug: SlugPerfil) {
+   // Solo lo que puede ser una persona: los avisos técnicos siguen en la lista, pero no suman.
+   const q: any = filtrarRetenidos((supabase.from("webhook_quarantine") as any).select("id", { count: "exact", head: true }).is("reviewed_at", null).or(FILTRO_POSIBLE_CLIENTE), slug);
+-  const { count, error } = await q;
+-  return { count: error ? null : (count ?? 0) };
++  // 26/12: se suman los de las líneas por QR, que se guardan aparte.
++  const [{ count, error }, porQr] = await Promise.all([q, contarRetenidosQr(RUBRO_IDS[slug])]);
++  return { count: error || porQr === null ? null : (count ?? 0) + porQr };
+ }
+ 
+ async function Retenidos({ searchParams, page, slug }: { searchParams: { estado?: string }; page: number; slug: SlugPerfil }) {
+@@ -405,6 +408,7 @@ async function Retenidos({ searchParams, page, slug }: { searchParams: { estado?
+ 
+   return (
+     <div>
++      {pendientes && page === 1 && <RetenidosQr slug={slug} />}
+       <div className="mb-3 flex flex-wrap gap-3 text-sm">
+         <Link prefetch={false} href={`/incidencias?perfil=${slug}&vista=retenidos`} className={clsx(pendientes ? "font-semibold text-slate-900" : "text-slate-500 hover:underline")}>
+           Pendientes
+diff --git a/src/components/revision/retenidos-qr.tsx b/src/components/revision/retenidos-qr.tsx
+new file mode 100644
+index 00000000..c0cac5e2
+--- /dev/null
++++ b/src/components/revision/retenidos-qr.tsx
+@@ -0,0 +1,54 @@
++import { ReviewAction } from "@/components/revision/review-action";
++import { listarRetenidosQr } from "@/lib/wasender/retenidos-servidor";
++import { RUBRO_IDS } from "@/lib/rubros";
++import type { SlugPerfil } from "@/lib/marca";
++
++/** 26/12: lo que retuvieron las líneas por QR, con lo que escribió la persona. */
++export async function RetenidosQr({ slug }: { slug: SlugPerfil }) {
++  const filas = await listarRetenidosQr(RUBRO_IDS[slug]).catch(() => null);
++  if (!filas) return <p role="alert" className="mb-4">No se pudo leer lo retenido de las líneas por QR. Volvé a intentar.</p>;
++  if (!filas.length) return null;
++  return (
++    <section aria-labelledby="retenidos-qr" className="mb-4 overflow-hidden rounded-xl border border-slate-200 bg-white">
++      <h2 id="retenidos-qr" className="border-b border-slate-200 bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-900">
++        De las líneas por QR
++      </h2>
++      <ul className="divide-y divide-slate-100">
++        {filas.map((f) => {
++          const sinNumero = f.mensajes.some((m) => !m.telefono);
++          const extra = { perfil: slug };
++          return (
++            <li key={f.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
++              <div className="min-w-0">
++                <p className="text-sm font-semibold text-slate-900">
++                  Línea «{f.linea}»
++                  {f.sinVerificar && <span className="ml-2 rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">Sin verificar</span>}
++                </p>
++                {f.mensajes.map((m, i) => (
++                  <p key={i} className="mt-0.5 whitespace-pre-wrap text-sm text-slate-700 [overflow-wrap:anywhere]">
++                    <span className="font-medium">{[m.nombre, m.telefono ?? "sin número"].filter(Boolean).join(" · ")}:</span> {m.cuerpo || "(sin texto)"}
++                  </p>
++                ))}
++                {!f.mensajes.length && <p className="mt-0.5 text-sm text-slate-700">No trae ningún mensaje de una persona que se pueda leer.</p>}
++                {f.sinVerificar && <p className="mt-1 text-xs font-medium text-red-700">La clave de seguridad no coincide: puede no ser de tu línea. Revisalo antes de contestar.</p>}
++                <p className="mt-1 text-xs text-slate-500">{new Date(f.fecha).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23", dateStyle: "short", timeStyle: "short" })}</p>
++              </div>
++              <div className="flex shrink-0 flex-wrap gap-2 sm:max-w-xs">
++                {f.mensajes.length > 0 && (
++                  <ReviewAction
++                    endpoint={`/api/wasender/retenidos/${f.id}`}
++                    extra={{ ...extra, accion: "pasar" }}
++                    label="Pasar a un chat"
++                    noteRequired={false}
++                    {...(sinNumero ? { noteField: "telefono", notePlaceholder: "Número de quien escribió, con código de área" } : { notePlaceholder: "Nota (opcional)" })}
++                  />
++                )}
++                <ReviewAction endpoint={`/api/wasender/retenidos/${f.id}`} extra={{ ...extra, accion: "descartar" }} label="Descartar" tone="plain" noteRequired={false} notePlaceholder="Motivo (opcional)" />
++              </div>
++            </li>
++          );
++        })}
++      </ul>
++    </section>
++  );
++}
+diff --git a/src/lib/salud/fallas.ts b/src/lib/salud/fallas.ts
+index 9d38a249..0923ae74 100644
+--- a/src/lib/salud/fallas.ts
++++ b/src/lib/salud/fallas.ts
+@@ -50,11 +50,11 @@ export function armarFallas(slug: SlugPerfil, c: { fallidos24h: number; seguimie
+   if (wasender > 0) lista.push({ clave: "wasender_entrantes", titulo: n(wasender, "1 mensaje de una línea por QR no se pudo procesar en las últimas 24 horas", "{n} mensajes de líneas por QR no se pudieron procesar en las últimas 24 horas"), cantidad: wasender, accion: "Ver las líneas por QR", href: `/wasender?perfil=${slug}`, alcance: "perfil" });
+   // 26/12: lo que las líneas por QR retienen. Con firma inválida no se muestra contenido: solo cuántos y en qué línea.
+   const sinNumero = c.sinNumero?.cantidad ?? 0;
+-  if (sinNumero > 0) lista.push({ clave: "wasender_sin_numero", titulo: n(sinNumero, "1 mensaje de una línea por QR llegó sin número y quedó retenido", "{n} mensajes de líneas por QR llegaron sin número y quedaron retenidos"), cantidad: sinNumero, detalle: c.sinNumero!.detalle, accion: "Ver las líneas por QR", href: `/wasender?perfil=${slug}`, alcance: "perfil" });
++  if (sinNumero > 0) lista.push({ clave: "wasender_sin_numero", titulo: n(sinNumero, "1 mensaje de una línea por QR llegó sin número y quedó retenido", "{n} mensajes de líneas por QR llegaron sin número y quedaron retenidos"), cantidad: sinNumero, detalle: c.sinNumero!.detalle, accion: "Revisarlos", href: `/incidencias?perfil=${slug}&vista=retenidos`, alcance: "perfil" });
+   const firma = c.firma?.cantidad ?? 0;
+   if (firma > 0) {
+     const cuales = c.firma!.lineas.map((l) => `«${l}»`).join(", ");
+-    lista.push({ clave: "wasender_firma", titulo: `${c.firma!.lineas.length > 1 ? "Las líneas por QR" : "La línea por QR"} ${cuales} ${c.firma!.lineas.length > 1 ? "están" : "está"} recibiendo avisos que no validan (${n(firma, "1 aviso", "{n} avisos")}): lo que traen no se procesa`, cantidad: firma, accion: "Ver las líneas por QR", href: `/wasender?perfil=${slug}`, alcance: "perfil" });
++    lista.push({ clave: "wasender_firma", titulo: `${c.firma!.lineas.length > 1 ? "Las líneas por QR" : "La línea por QR"} ${cuales} ${c.firma!.lineas.length > 1 ? "están" : "está"} recibiendo avisos que no validan (${n(firma, "1 aviso", "{n} avisos")}): lo que traen no se procesa`, cantidad: firma, accion: "Revisarlos", href: `/incidencias?perfil=${slug}&vista=retenidos`, alcance: "perfil" });
+   }
+   return lista;
+ }
+diff --git a/src/lib/wasender/entrada.ts b/src/lib/wasender/entrada.ts
+index 0a9fb8c2..7e1a3a8c 100644
+--- a/src/lib/wasender/entrada.ts
++++ b/src/lib/wasender/entrada.ts
+@@ -20,7 +20,7 @@ import type { Area } from "@/lib/supabase/database.types";
+ import { esCorteTemporal, EVENTO_CORTE, puedeRetomarTrasCorte, sigueTomadoPorElCorte, tomaEnVuelo, loPuedeContestarElBot } from "@/lib/wasender/corte";
+ import { COLUMNAS_DE_ESPERA, salioSoloElPresupuesto, sinContenido, type MensajeDelChat } from "@/lib/ai-agent/espera";
+ import { compuertaDelRescate } from "@/lib/ai-agent/rescate";
+-import { DETALLE_SIN_NUMERO, DETALLE_SIN_SECRETO, DETALLE_FIRMA_DISTINTA, retenidoSinNumero } from "@/lib/wasender/retenidos";
++import { DETALLE_SIN_NUMERO, DETALLE_SIN_SECRETO, DETALLE_FIRMA_DISTINTA, compactarSinVerificar, retenidoSinNumero } from "@/lib/wasender/retenidos";
+ import { DEVUELTO_AL_ASISTENTE } from "@/lib/atencion/chat";
+ import { geminiFrenadoPorCredito } from "@/lib/ia/credito-servidor";
+ import { cuandoSePerdio } from "@/lib/opportunities";
+@@ -98,7 +98,7 @@ async function canalWhatsApp(supabase: Db, area: Area): Promise<string | null> {
+ }
+ 
+ /** Contacto y conversación de ese número en el área (los mismos que usaría Meta). */
+-async function conversacionDe(supabase: Db, area: Area, telefono: string, nombre: string | null) {
++export async function conversacionDe(supabase: Db, area: Area, telefono: string, nombre: string | null) {
+   const channelId = await canalWhatsApp(supabase, area);
+   if (!channelId) throw new Error(`No existe el canal de WhatsApp del área ${area}.`);
+   const { contact } = await findOrCreateContact({ area, channelType: "whatsapp", externalUserId: telefono, phone: telefono, fullName: nombre, source: "organico_whatsapp", channelId });
+@@ -106,7 +106,7 @@ async function conversacionDe(supabase: Db, area: Area, telefono: string, nombre
+   return { contact, conversation };
+ }
+ 
+-async function yaGuardado(supabase: Db, claveId: string): Promise<boolean> {
++export async function yaGuardado(supabase: Db, claveId: string): Promise<boolean> {
+   // 19/12 (tanda T3): si la lectura falla, se lanza; no se toma una entrega repetida (o un eco) como mensaje nuevo.
+   const data = exigir(await supabase.from("messages").select("id").eq("external_message_id", claveId).is("duplicate_of", null).limit(1).maybeSingle(), "buscar si el mensaje ya estaba guardado");
+   return !!data;
+@@ -724,7 +724,7 @@ export async function procesarWebhook(
+       linea_id: linea.id,
+       evento,
+       detalle: secreto ? DETALLE_FIRMA_DISTINTA : DETALLE_SIN_SECRETO,
+-      payload: entrada.payload,
++      payload: compactarSinVerificar(entrada.payload),
+     });
+     return { ok: false, motivo: "firma_invalida", resultados: [] };
+   }
+diff --git a/src/lib/wasender/retenidos-servidor.ts b/src/lib/wasender/retenidos-servidor.ts
+new file mode 100644
+index 00000000..eeb07357
+--- /dev/null
++++ b/src/lib/wasender/retenidos-servidor.ts
+@@ -0,0 +1,144 @@
++/**
++ * Lo que las líneas por QR retienen, para verlo y decidir (26/12). Nada de esto se procesa solo: pasarlo a un chat lo
++ * hace una persona, el chat queda para ella (sin el bot) y no sale ningún mensaje.
++ */
++import { createAdminClient } from "@/lib/supabase/admin";
++import { exigir } from "@/lib/base/resultado";
++import { insertMessageRow } from "@/lib/messaging";
++import { telefonoEscrito, TEXTO_TELEFONO_INVALIDO } from "@/lib/phone";
++import { conversacionDe, yaGuardado } from "@/lib/wasender/entrada";
++import { DETALLE_FIRMA_DISTINTA, DETALLE_SIN_NUMERO, DETALLE_SIN_SECRETO, mensajesRetenidos, type MensajeRetenido } from "@/lib/wasender/retenidos";
++import type { Area } from "@/lib/supabase/database.types";
++
++const DETALLES = [DETALLE_SIN_NUMERO, DETALLE_FIRMA_DISTINTA, DETALLE_SIN_SECRETO];
++const eventos = () => createAdminClient().from("wasender_eventos" as any) as any;
++
++export interface RetenidoQr {
++  id: string;
++  fecha: string;
++  linea: string;
++  /** La clave de seguridad no coincidió: puede no ser de Wasender. */
++  sinVerificar: boolean;
++  mensajes: MensajeRetenido[];
++}
++
++/** Los últimos retenidos de las líneas de ese negocio, una vez cada mensaje. */
++export async function listarRetenidosQr(rubroId: string): Promise<RetenidoQr[]> {
++  const filas = (exigir(
++    await eventos()
++      .select("id, created_at, detalle, payload, wasender_lineas!inner(id, rubro_id, nombre)")
++      .eq("resultado", "retenido")
++      .in("detalle", DETALLES)
++      .eq("wasender_lineas.rubro_id", rubroId)
++      .order("created_at", { ascending: false })
++      .limit(100),
++    "leer lo retenido de las líneas por QR"
++  ) ?? []) as any[];
++  const vistos = new Set<string>();
++  return filas.flatMap((f) => {
++    const mensajes = mensajesRetenidos(f.payload);
++    const clave = `${f.wasender_lineas.id}:${mensajes[0]?.claveId ?? f.id}`;
++    if (vistos.has(clave)) return [];
++    vistos.add(clave);
++    return [{ id: f.id, fecha: f.created_at, linea: f.wasender_lineas.nombre ?? "sin nombre", sinVerificar: f.detalle !== DETALLE_SIN_NUMERO, mensajes }];
++  });
++}
++
++/** Cuántos esperan una decisión en ese negocio, hasta los que entran en la lista (null = no se pudo leer). */
++export const contarRetenidosQr = (rubroId: string): Promise<number | null> => listarRetenidosQr(rubroId).then((l) => l.length, () => null);
++
++export type Decision = { ok: true; conversationId?: string } | { error: string; status: number };
++
++/** Pasa un retenido a un chat o lo descarta. `rubroId` es el del negocio desde el que se pide. */
++export async function decidirRetenidoQr(
++  id: string,
++  rubroId: string,
++  { accion, telefono, nota }: { accion: "pasar" | "descartar"; telefono?: string; nota?: string }
++): Promise<Decision> {
++  const noEsta: Decision = { error: "No encontrado", status: 404 };
++  if (!/^[0-9a-f-]{36}$/i.test(id)) return noEsta;
++  const fila = exigir(
++    await eventos().select("id, resultado, detalle, payload, wasender_lineas!inner(id, rubro_id, area)").eq("id", id).maybeSingle(),
++    "leer el retenido"
++  ) as any;
++  const linea = fila?.wasender_lineas;
++  if (!fila || linea.rubro_id !== rubroId || !DETALLES.includes(fila.detalle)) return noEsta;
++  const yaRevisado: Decision = { error: "Ya fue revisado", status: 409 };
++  if (fila.resultado !== "retenido") return yaRevisado;
++
++  const mensajes = mensajesRetenidos(fila.payload);
++  let destinos: (MensajeRetenido & { telefono: string })[] = [];
++  if (accion === "pasar") {
++    if (!mensajes.length) return { error: "No quedó guardado ningún mensaje para pasar a un chat.", status: 422 };
++    const escrito = telefonoEscrito(telefono).phone;
++    destinos = mensajes.flatMap((m) => {
++      const numero = m.telefono ?? escrito;
++      return numero ? [{ ...m, telefono: numero }] : [];
++    });
++    if (destinos.length < mensajes.length) return { error: TEXTO_TELEFONO_INVALIDO, status: 400 };
++  }
++
++  // Primero se reserva: dos toques seguidos no lo pasan dos veces.
++  const reservado = exigir(
++    await eventos()
++      .update({ resultado: accion === "pasar" ? "procesado" : "ignorado", payload: { ...fila.payload, revision: { accion, nota: nota?.slice(0, 500) || null, at: new Date().toISOString() } } })
++      .eq("id", id)
++      .eq("resultado", "retenido")
++      .select("id"),
++    "marcar el retenido como revisado"
++  ) as unknown[] | null;
++  if (!reservado?.length) return yaRevisado;
++
++  let conversationId: string | undefined;
++  try {
++    for (const [i, m] of destinos.entries()) conversationId = await guardarEnChat(fila, m, i);
++    // Wasender entrega cada mensaje dos veces: la copia se cierra junto con la que se decidió.
++    const clave = mensajes[0]?.claveId;
++    if (clave) {
++      const copias = (exigir(await eventos().select("id, payload").eq("linea_id", linea.id).eq("resultado", "retenido").eq("detalle", fila.detalle).limit(500), "buscar las copias") ?? []) as any[];
++      const ids = copias.filter((c) => mensajesRetenidos(c.payload)[0]?.claveId === clave).map((c) => c.id);
++      if (ids.length) exigir(await eventos().update({ resultado: "ignorado" }).in("id", ids), "cerrar las copias");
++    }
++  } catch (err) {
++    await eventos().update({ resultado: "retenido" }).eq("id", id);
++    throw err;
++  }
++  return { ok: true, ...(conversationId ? { conversationId } : {}) };
++}
++
++async function guardarEnChat(fila: any, m: MensajeRetenido & { telefono: string }, i: number): Promise<string> {
++  const supabase = createAdminClient();
++  const linea = fila.wasender_lineas;
++  const sinVerificar = fila.detalle !== DETALLE_SIN_NUMERO;
++  const { conversation } = await conversacionDe(supabase, linea.area as Area, m.telefono, m.nombre);
++  // Sin verificar no usa el identificador que trae: uno inventado podría tapar después un mensaje de verdad.
++  const externo = sinVerificar ? `retenido:${fila.id}:${i}` : m.claveId;
++  if (await yaGuardado(supabase, externo)) return conversation.id;
++  const ahora = new Date().toISOString();
++  // Primero se apaga el bot: este mensaje lo mira una persona.
++  exigir(
++    await (supabase.from("conversations") as any)
++      .update({
++        ai_enabled: false,
++        status: "requiere_atencion_humana",
++        ai_ack_token: null,
++        ai_ack_expires_at: null,
++        human_takeover_at: ahora,
++        wasender_toma_automatica_at: null,
++        wasender_line_id: linea.id,
++        last_message_at: ahora,
++      })
++      .eq("id", conversation.id),
++    "pasar el chat al equipo"
++  );
++  const guardado = await insertMessageRow(supabase, {
++    conversation_id: conversation.id,
++    sender_type: "prospecto",
++    direction: "entrante",
++    body: sinVerificar ? `[Sin verificar] ${m.cuerpo}` : m.cuerpo,
++    external_message_id: externo,
++    metadata: { proveedor: "wasender", wasender_line_id: linea.id, desde_retenido: true, ...(sinVerificar ? { sin_verificar: true } : {}) },
++  });
++  if (guardado.error?.code !== "23505") exigir(guardado, "guardar el mensaje retenido en el chat");
++  return conversation.id;
++}
+diff --git a/src/lib/wasender/retenidos.ts b/src/lib/wasender/retenidos.ts
+index 1544c2cb..c007010b 100644
+--- a/src/lib/wasender/retenidos.ts
++++ b/src/lib/wasender/retenidos.ts
+@@ -1,3 +1,6 @@
++import { bytesDelCuerpo, cortarABytes, LIMITE_CUERPO_SIN_FIRMA_BYTES } from "@/lib/webhooks/cuerpo-limitado";
++import { traducirEvento } from "@/lib/wasender/eventos";
++
+ /**
+  * Lo que una línea por QR retiene (26/12). Antes quedaba en `wasender_eventos` sin verse en ninguna pantalla.
+  * El motivo se reconoce por estos textos, que solo escribe el servidor (el nombre del evento lo manda quien llama).
+@@ -30,6 +33,47 @@ export function retenidoSinNumero(ev: {
+   };
+ }
+ 
++/** Un mensaje de una persona dentro de una fila retenida. */
++export interface MensajeRetenido {
++  claveId: string;
++  telefono: string | null;
++  nombre: string | null;
++  cuerpo: string;
++}
++
++/** Lee los mensajes de personas de lo guardado: el aviso como llegó, el resumen sin verificar o el sin número. Pura. */
++export function mensajesRetenidos(payload: any): MensajeRetenido[] {
++  if (Array.isArray(payload?.sinVerificar)) return payload.sinVerificar;
++  if (typeof payload?.event === "string") {
++    try {
++      return traducirEvento(payload).flatMap((e) => (e.tipo === "mensaje" && !e.deMi ? [{ claveId: e.claveId, telefono: e.telefono, nombre: e.nombre, cuerpo: e.cuerpo }] : []));
++    } catch {
++      // Lo mandó cualquiera: si no tiene forma de mensaje, no hay nada para mostrar.
++      return [];
++    }
++  }
++  return typeof payload?.claveId === "string" ? [{ claveId: payload.claveId, telefono: null, nombre: payload.nombre ?? null, cuerpo: String(payload.cuerpo ?? "") }] : [];
++}
++
++/**
++ * Lo que no validó y es más grande que el tope: en vez de un recorte que no se puede leer, se guarda quién escribió y
++ * qué dijo, con pocos mensajes y textos cortados (entra en el mismo tope). Pura.
++ */
++export function compactarSinVerificar(payload: unknown): unknown {
++  if (bytesDelCuerpo(payload) <= LIMITE_CUERPO_SIN_FIRMA_BYTES) return payload;
++  const mensajes = mensajesRetenidos(payload).slice(0, 3);
++  if (!mensajes.length) return payload;
++  return {
++    sinVerificar: mensajes.map((m) => ({
++      claveId: cortarABytes(m.claveId, 80),
++      telefono: m.telefono?.slice(0, 20) ?? null,
++      nombre: m.nombre ? cortarABytes(m.nombre, 80) : null,
++      // Las comillas y los saltos ocupan el doble al guardarse: 500 bytes por mensaje dejan margen.
++      cuerpo: cortarABytes(m.cuerpo, 500),
++    })),
++  };
++}
++
+ export interface FilaSinNumero {
+   payload: { claveId?: string; nombre?: string | null; cuerpo?: string } | null;
+   wasender_lineas: { nombre: string } | null;
+diff --git a/tests/integracion/retenidos-qr-2612.int.test.ts b/tests/integracion/retenidos-qr-2612.int.test.ts
+new file mode 100644
+index 00000000..5a0b50eb
+--- /dev/null
++++ b/tests/integracion/retenidos-qr-2612.int.test.ts
+@@ -0,0 +1,66 @@
++// 26/12 (lineas-03): una persona ve lo retenido de una línea por QR y lo pasa a un chat. Base de pruebas. Datos inventados.
++import test, { after, before } from "node:test";
++import assert from "node:assert/strict";
++import { randomUUID } from "node:crypto";
++
++import { RedSimulada, SIN_PAUSA, esperarApi, fijarPausa, prepararSesionDePrueba, sql, telefonoFicticio } from "./soporte/entorno";
++import { procesarWebhook } from "@/lib/wasender/entrada";
++import { cifrar } from "@/lib/wasender/cifrado";
++import { contarRetenidosQr, decidirRetenidoQr, listarRetenidosQr } from "@/lib/wasender/retenidos-servidor";
++
++const JURIDICO = "11111111-1111-1111-1111-111111111111";
++const OTRO = "22222222-2222-2222-2222-222222222222";
++let red: RedSimulada;
++
++before(async () => {
++  red = new RedSimulada();
++  await esperarApi();
++  await prepararSesionDePrueba();
++  await fijarPausa(SIN_PAUSA);
++  process.env.WASENDER_HABILITADO = "true";
++  process.env.WASENDER_CLAVE_CIFRADO = "clave-de-cifrado-solo-de-prueba";
++});
++after(() => red.restaurar());
++
++const nuevaLinea = () =>
++  sql(
++    `insert into public.wasender_lineas (rubro_id, area, nombre, telefono, estado, habilitada, responde_con_bot, api_key_cifrada, webhook_secret_cifrado) values ('${JURIDICO}', 'civil', 'PRUEBA ${randomUUID().slice(0, 8)}', '+${telefonoFicticio()}', 'connected', true, true, '${cifrar("llave-de-prueba")}', '${cifrar("secreto-de-prueba")}') returning id`
++  ).split("\n")[0];
++const aviso = (jid: string, texto: string, id = `PRUEBA${randomUUID()}`) => ({ event: "messages.upsert", data: { messages: [{ key: { id, fromMe: false, remoteJid: jid }, message: { conversation: texto } }] } });
++const enviar = (lineaId: string, payload: unknown, firma: string) => procesarWebhook({ lineaId, firma, payload }, { esperar: async () => {} });
++const mensajesDe = (texto: string) =>
++  sql(`select c.ai_enabled || '|' || c.status || '|' || m.direction || '|' || m.body from public.messages m join public.conversations c on c.id = m.conversation_id where m.body like '%${texto}'`);
++
++test("con la clave que no coincide se ve marcado, no entra solo, y solo el mismo negocio lo pasa a un chat", async () => {
++  const linea = nuevaLinea();
++  const texto = `consulta ${randomUUID()}`;
++  const payload = aviso(`${telefonoFicticio()}@s.whatsapp.net`, texto);
++  const antes = (await contarRetenidosQr(JURIDICO))!;
++  await enviar(linea, payload, "otra-clave");
++  await enviar(linea, payload, "otra-clave");
++  assert.equal(mensajesDe(texto), "", "nunca se procesa solo");
++  const filas = (await listarRetenidosQr(JURIDICO)).filter((f) => f.mensajes[0]?.cuerpo === texto);
++  assert.equal(filas.length, 1, "las dos entregas se muestran una vez");
++  assert.equal(filas[0].sinVerificar, true);
++  assert.equal((await listarRetenidosQr(OTRO)).length, 0);
++  assert.deepEqual(await decidirRetenidoQr(filas[0].id, OTRO, { accion: "pasar" }), { error: "No encontrado", status: 404 });
++
++  const r = await decidirRetenidoQr(filas[0].id, JURIDICO, { accion: "pasar" });
++  assert.ok("ok" in r && r.conversationId);
++  assert.equal(mensajesDe(texto), `false|requiere_atencion_humana|entrante|[Sin verificar] ${texto}`);
++  assert.equal(await contarRetenidosQr(JURIDICO), antes, "la copia también se cierra");
++  assert.equal("error" in (await decidirRetenidoQr(filas[0].id, JURIDICO, { accion: "pasar" })), true);
++  assert.equal(red.envios.length, 0);
++});
++
++test("el que llegó sin número pide el número y queda en el chat", async () => {
++  const linea = nuevaLinea();
++  const texto = `sin numero ${randomUUID()}`;
++  await enviar(linea, aviso("123456789012345@lid", texto), "secreto-de-prueba");
++  const fila = (await listarRetenidosQr(JURIDICO)).find((f) => f.mensajes[0]?.cuerpo === texto)!;
++  assert.equal(fila.sinVerificar, false);
++  const sin = await decidirRetenidoQr(fila.id, JURIDICO, { accion: "pasar", telefono: "hola" });
++  assert.equal("error" in sin && sin.status, 400);
++  await decidirRetenidoQr(fila.id, JURIDICO, { accion: "pasar", telefono: telefonoFicticio() });
++  assert.equal(mensajesDe(texto), `false|requiere_atencion_humana|entrante|${texto}`);
++});
+diff --git a/tests/unitarias/retenidos-qr-2612.test.ts b/tests/unitarias/retenidos-qr-2612.test.ts
+new file mode 100644
+index 00000000..8ff8837e
+--- /dev/null
++++ b/tests/unitarias/retenidos-qr-2612.test.ts
+@@ -0,0 +1,24 @@
++// 26/12 (lineas-03): lo retenido por una línea por QR se puede leer, y lo que no valida queda acotado. Datos inventados.
++import test from "node:test";
++import assert from "node:assert/strict";
++import { compactarSinVerificar, mensajesRetenidos } from "@/lib/wasender/retenidos";
++import { bytesDelCuerpo, LIMITE_CUERPO_SIN_FIRMA_BYTES } from "@/lib/webhooks/cuerpo-limitado";
++
++const aviso = (textos: string[], relleno = "") => ({
++  event: "messages.upsert",
++  relleno,
++  data: { messages: textos.map((t, i) => ({ key: { id: `PRUEBA${i}`, fromMe: false, remoteJid: "5491100000000@s.whatsapp.net" }, message: { conversation: t } })) },
++});
++
++test("se lee quién escribió y qué, del aviso como llegó", () => {
++  assert.deepEqual(mensajesRetenidos(aviso(["Hola"])), [{ claveId: "PRUEBA0", telefono: "5491100000000", nombre: null, cuerpo: "Hola" }]);
++  assert.deepEqual(mensajesRetenidos({ cualquier: "cosa" }), []);
++  assert.deepEqual(mensajesRetenidos(null), []);
++});
++
++test("uno grande que no valida se guarda legible y dentro del tope", () => {
++  const guardado = compactarSinVerificar(aviso(Array(20).fill('"\n'.repeat(3000)), "x".repeat(10_000)));
++  assert.ok(bytesDelCuerpo(guardado) <= LIMITE_CUERPO_SIN_FIRMA_BYTES, String(bytesDelCuerpo(guardado)));
++  assert.equal(mensajesRetenidos(guardado).length, 3);
++  assert.equal(mensajesRetenidos(guardado)[0].telefono, "5491100000000");
++});
+-- 
+2.43.0
+
+
+From d7b925f918ad28a5fef4776bf8089daf7a64034f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 17:25:53 +0000
+Subject: [PATCH 34/42] =?UTF-8?q?Pausa=20de=20env=C3=ADos:=20la=20tarea=20?=
+ =?UTF-8?q?programada=20sigue=20vigilando=20las=20l=C3=ADneas=20y=20contes?=
+ =?UTF-8?q?tando?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Cada envío ya revisa la pausa por su cuenta; la publicación programada ahora también. Al reanudar solo el bot,
+lo que entró en la pausa se contesta con el rescate, que vuelve a correr.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/app/api/acceso/pausa/route.ts             |  7 ++-
+ src/lib/contenido/cola.ts                     |  3 ++
+ tests/integracion/contenido.int.test.ts       |  4 +-
+ .../integracion/pausa-envios-2612.int.test.ts | 47 +++++++++++++++++++
+ 4 files changed, 56 insertions(+), 5 deletions(-)
+ create mode 100644 tests/integracion/pausa-envios-2612.int.test.ts
+
+diff --git a/src/app/api/acceso/pausa/route.ts b/src/app/api/acceso/pausa/route.ts
+index 4fd02f2f..d4445509 100644
+--- a/src/app/api/acceso/pausa/route.ts
++++ b/src/app/api/acceso/pausa/route.ts
+@@ -79,10 +79,9 @@ export async function POST(request: Request) {
+     .upsert({ key: "automation_pause", value, updated_at: new Date().toISOString(), updated_by: "panel" }, { onConflict: "key" });
+   if (error) return respuestaErrorInterno(error, "acceso/pausa");
+ 
+-  // La tarea programada de campañas acompaña al interruptor de envíos.
+-  const { error: cronErr } = await supabase.rpc("set_campaign_tick_active", {
+-    p_active: !after.outbound_automations_paused,
+-  });
++  // 26/12 (lineas-09): la tarea programada no se apaga más con la pausa de envíos: también vigila las líneas y contesta
++  // lo pendiente, y cada envío revisa la pausa por su cuenta. Se prende por si una pausa anterior la dejó apagada.
++  const { error: cronErr } = await supabase.rpc("set_campaign_tick_active", { p_active: true });
+ 
+   await anotar(
+     supabase.from("ops_change_log").insert({
+diff --git a/src/lib/contenido/cola.ts b/src/lib/contenido/cola.ts
+index 4af1d7b9..02a0e0d2 100644
+--- a/src/lib/contenido/cola.ts
++++ b/src/lib/contenido/cola.ts
+@@ -14,6 +14,7 @@
+ 
+ import { createHash, randomUUID } from "node:crypto";
+ import { createAdminClient } from "@/lib/supabase/admin";
++import { getAutomationPause } from "@/lib/automation-pause";
+ import { exigir } from "@/lib/base/resultado";
+ import {
+   MOTIVO_RETENCION_TEXTO,
+@@ -126,6 +127,8 @@ async function cerrar(id: string, token: string, cambios: Record<string, unknown
+ export async function publicarVencidas(opts: { publicador?: Publicador; now?: Date; limit?: number } = {}) {
+   const publicador = opts.publicador ?? PUBLICADOR_NO_CONECTADO;
+   const now = opts.now ?? new Date();
++  // 26/12 (lineas-09): publicar también es una salida que inicia la empresa. Antes la frenaba que la pausa apagaba la tarea.
++  if ((await getAutomationPause()).outboundPaused) return [];
+   const supabase = createAdminClient();
+   const piezas = exigir(
+     await supabase
+diff --git a/tests/integracion/contenido.int.test.ts b/tests/integracion/contenido.int.test.ts
+index 57e8fbce..b262fcae 100644
+--- a/tests/integracion/contenido.int.test.ts
++++ b/tests/integracion/contenido.int.test.ts
+@@ -2,7 +2,7 @@
+ // duplicados, reconciliación de inciertas, token vencido y pausa. Nada sale.
+ import test, { after, before } from "node:test";
+ import assert from "node:assert/strict";
+-import { RedSimulada, esperarApi, prepararSesionDePrueba, pedido, sql } from "./soporte/entorno";
++import { RedSimulada, SIN_PAUSA, esperarApi, fijarPausa, prepararSesionDePrueba, pedido, sql } from "./soporte/entorno";
+ import { crearPieza, publicarVencidas, reconciliarIncierta, type Publicador } from "@/lib/contenido/cola";
+ import { PATCH as politica } from "@/app/api/contenido/politica/route";
+ import { POST as pedir } from "@/app/api/contenido/route";
+@@ -16,6 +16,8 @@ before(async () => {
+   red = new RedSimulada();
+   await esperarApi();
+   await prepararSesionDePrueba();
++  // 26/12: con los envíos en pausa (como nace la base) no se publica.
++  await fijarPausa(SIN_PAUSA);
+ });
+ after(() => {
+   sql(`update public.content_policies set habilitada = false, calendario_pausado = true, destino_ref = null, ctas = '[]' where rubro_id = '${MARKETING}'`);
+diff --git a/tests/integracion/pausa-envios-2612.int.test.ts b/tests/integracion/pausa-envios-2612.int.test.ts
+new file mode 100644
+index 00000000..060ace7c
+--- /dev/null
++++ b/tests/integracion/pausa-envios-2612.int.test.ts
+@@ -0,0 +1,47 @@
++// 26/12 (lineas-09): pausar los envíos no apaga los controles automáticos, y no sale nada que inicie la empresa.
++import test, { after, before } from "node:test";
++import assert from "node:assert/strict";
++import { randomUUID } from "node:crypto";
++
++import { RedSimulada, SIN_PAUSA, esperarApi, fijarPausa, pedido, prepararSesionDePrueba, sql } from "./soporte/entorno";
++import { POST as pausa } from "@/app/api/acceso/pausa/route";
++import { publicarVencidas } from "@/lib/contenido/cola";
++
++const PIN = () => (/^[0-9]{6}$/.test(process.env.ACCESS_PIN ?? "") ? process.env.ACCESS_PIN! : "482915");
++let red: RedSimulada;
++
++before(async () => {
++  red = new RedSimulada();
++  await esperarApi();
++  await prepararSesionDePrueba();
++  await fijarPausa(SIN_PAUSA);
++});
++after(async () => {
++  await fijarPausa(SIN_PAUSA);
++  red.restaurar();
++});
++
++test("con los envíos en pausa la tarea programada sigue prendida", async () => {
++  const real = globalThis.fetch;
++  const pedidos: string[] = [];
++  globalThis.fetch = (async (url: any, init?: any) => {
++    if (String(url?.url ?? url).includes("/rpc/set_campaign_tick_active")) pedidos.push(String(init?.body));
++    return real(url, init);
++  }) as typeof fetch;
++  try {
++    const r = await pausa(pedido("http://panel.pruebas.invalid/api/acceso/pausa", { method: "POST", body: JSON.stringify({ pin: PIN(), outbound_automations_paused: true }) }) as any);
++    assert.equal(r.status, 200, await r.clone().text());
++  } finally {
++    globalThis.fetch = real;
++  }
++  assert.deepEqual(pedidos.map((p) => JSON.parse(p)), [{ p_active: true }]);
++});
++
++test("con los envíos en pausa no se publica lo programado", async () => {
++  await fijarPausa({ ai_replies_paused: false, outbound_automations_paused: true });
++  const id = sql(
++    `insert into public.content_pieces (rubro_id, canal, formato, texto, estado, programada_para, zona_horaria, dedupe_key) values ('11111111-1111-1111-1111-111111111111', 'instagram', 'post', 'Prueba', 'programada', now() - interval '1 hour', 'America/Argentina/Buenos_Aires', '${randomUUID()}') returning id`
++  ).split("\n")[0];
++  assert.deepEqual(await publicarVencidas(), []);
++  assert.equal(sql(`select estado from public.content_pieces where id = '${id}'`), "programada");
++});
+-- 
+2.43.0
+
+
+From 477bc2fde2f4ec2307397af1ac7b68a962a1ee85 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 17:27:30 +0000
+Subject: [PATCH 35/42] Retenidos: si al reprocesar vuelve a fallar, se avisa y
+ queda el mismo, con su negocio
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Antes quedaba como «reprocesado» y se creaba otro sin negocio. Vale de a uno y en lote.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/app/api/admin/reprocesar-retenidos/route.ts | 12 ++++++++----
+ src/app/api/revision/retenidos/[id]/route.ts    | 10 +++++++---
+ src/lib/webhooks/process.ts                     |  6 ++++++
+ tests/unitarias/etapa1a-ruta-retenidos.test.ts  | 14 ++++++++++++++
+ 4 files changed, 35 insertions(+), 7 deletions(-)
+
+diff --git a/src/app/api/admin/reprocesar-retenidos/route.ts b/src/app/api/admin/reprocesar-retenidos/route.ts
+index 856899f8..472ed4ca 100644
+--- a/src/app/api/admin/reprocesar-retenidos/route.ts
++++ b/src/app/api/admin/reprocesar-retenidos/route.ts
+@@ -102,7 +102,13 @@ export async function POST(request: Request) {
+         });
+         if (errorConstancia) throw errorConstancia;
+         const lote = { recibidoAt: item.received_at, decidirDespues: (t: TurnoPendiente) => void turnos.push(t) };
+-        const resumen = await (item.source === "whatsapp" ? processWhatsAppPayload(item.payload, { lote }) : processMetaPayload(item.payload, { lote }));
++        const opciones = { lote, yaRetenido: () => {} };
++        const resumen = await (item.source === "whatsapp" ? processWhatsAppPayload(item.payload, opciones) : processMetaPayload(item.payload, opciones));
++        // 26/12 (lineas-14): sigue sin revisar, en su lugar y con su negocio.
++        if (resumen.retenidos) {
++          otraVezRetenidos++;
++          continue;
++        }
+ 
+         // Marcar como reprocesado
+         const { error: errorUpdate } = await supabase
+@@ -110,14 +116,12 @@ export async function POST(request: Request) {
+           .update({
+             reviewed_at: new Date().toISOString(),
+             reviewed_action: "reprocesado",
+-            note: notaReprocesoSinFirma(`Reprocesamiento en lote después de cambiar el secreto de Meta.${resumen.retenidos ? " Volvió a quedar retenido, con otro motivo." : ""}`),
++            note: notaReprocesoSinFirma("Reprocesamiento en lote después de cambiar el secreto de Meta."),
+           })
+           .eq("id", item.id);
+ 
+         if (errorUpdate) {
+           errores.push({ id: item.id, error: errorUpdate.message });
+-        } else if (resumen.retenidos) {
+-          otraVezRetenidos++;
+         } else {
+           procesados.push(item.id);
+         }
+diff --git a/src/app/api/revision/retenidos/[id]/route.ts b/src/app/api/revision/retenidos/[id]/route.ts
+index 3620a83b..2a31afe7 100644
+--- a/src/app/api/revision/retenidos/[id]/route.ts
++++ b/src/app/api/revision/retenidos/[id]/route.ts
+@@ -1,6 +1,7 @@
+ import { NextResponse } from "next/server";
+ import { createAdminClient } from "@/lib/supabase/admin";
+-import { processMetaPayload, processWhatsAppPayload } from "@/lib/webhooks/process";
++import { processMetaPayload, processWhatsAppPayload, type ProcessSummary } from "@/lib/webhooks/process";
++import { QUARANTINE_REASON_LABEL } from "@/lib/revision";
+ import { requireSession } from "@/lib/acceso/autorizacion";
+ import { mensajeVisible, respuestaErrorInterno } from "@/lib/error-publico";
+ import { decidirReprocesar, frenoPorChatGuardado, notaReprocesoSinFirma } from "@/lib/webhooks/reprocesar";
+@@ -43,7 +44,8 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
+   if (rechazo) return rechazo;
+   if (item.reviewed_at) return NextResponse.json({ error: "Ya fue revisado" }, { status: 409 });
+ 
+-  let resumen: unknown = null;
++  let resumen: ProcessSummary | null = null;
++  let motivo = "";
+   let sinFirma = false;
+   if (accion === "reprocesar") {
+     const frenoEntorno = respuestaDiferidoFrenado("reprocesar un mensaje real");
+@@ -67,11 +69,13 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
+       if (errorConstancia) return respuestaErrorInterno(errorConstancia, "revision/retenidos/[id] constancia");
+     }
+     try {
++      const opciones = { yaRetenido: (reason: string) => void (motivo = QUARANTINE_REASON_LABEL[reason] ?? reason) };
+       resumen =
+-        item.source === "whatsapp" ? await processWhatsAppPayload(item.payload) : await processMetaPayload(item.payload);
++        item.source === "whatsapp" ? await processWhatsAppPayload(item.payload, opciones) : await processMetaPayload(item.payload, opciones);
+     } catch (err: any) {
+       return NextResponse.json({ error: `No se pudo reprocesar: ${mensajeVisible(err, "revision/retenidos/[id] reprocesar")}` }, { status: 500 });
+     }
++    if (resumen.retenidos) return NextResponse.json({ error: `Volvió a quedar retenido (${motivo}). Sigue en la lista.` }, { status: 409 });
+   }
+ 
+   const { error } = await supabase
+diff --git a/src/lib/webhooks/process.ts b/src/lib/webhooks/process.ts
+index 4c499b9c..4df0cfa0 100644
+--- a/src/lib/webhooks/process.ts
++++ b/src/lib/webhooks/process.ts
+@@ -33,6 +33,8 @@ export interface OpcionesDeProceso {
+   desdeMeta?: boolean;
+   /** Reprocesar en lote (25/12): cuándo llegó y a dónde va lo que falta decidir. Ver `lote-retenidos.ts`. */
+   lote?: { recibidoAt: string; decidirDespues: (t: TurnoPendiente) => void };
++  /** 26/12 (lineas-14): al reprocesar, lo que vuelve a fallar ya está retenido: se avisa acá y no se crea otro (saldría sin negocio). */
++  yaRetenido?: (motivo: Parameters<typeof quarantineWebhook>[0]["reason"]) => void;
+ }
+ 
+ /** Lo que quedó sin guardar en un lote. Un evento que falla no deja afuera a los que vienen atrás. */
+@@ -41,6 +43,10 @@ function loteEnCurso(summary: ProcessSummary, opciones: OpcionesDeProceso) {
+   return {
+     pendiente: (err: unknown) => void pendientes.push(err),
+     async retener(evento: Parameters<typeof quarantineWebhook>[0]) {
++      if (opciones.yaRetenido) {
++        summary.retenidos++;
++        return opciones.yaRetenido(evento.reason);
++      }
+       try {
+         await quarantineWebhook({ ...evento, sinRepetir: opciones.desdeMeta === true });
+         summary.retenidos++;
+diff --git a/tests/unitarias/etapa1a-ruta-retenidos.test.ts b/tests/unitarias/etapa1a-ruta-retenidos.test.ts
+index cd21d34f..16ce8fbb 100644
+--- a/tests/unitarias/etapa1a-ruta-retenidos.test.ts
++++ b/tests/unitarias/etapa1a-ruta-retenidos.test.ts
+@@ -57,6 +57,12 @@ test("BAND-7: una lectura fallida del retenido no se informa como «No encontrad
+ test("BAND-7: si no está guardado, se reprocesa", async (t) => {
+   const r = await reprocesar(t, []);
+   assert.ok(r.pedidos.some((p) => p.tabla === "profile_lines"), "siguió con el circuito normal");
++});
++
++test("lineas-14: lo que se reprocesa sin volver a fallar queda revisado", async (t) => {
++  const aviso = { ...retenido, payload: { entry: [{ changes: [{ field: "account_update", value: { event: "X" } }] }] }, account_id: null };
++  const r = await reprocesar(t, [{ tabla: "webhook_quarantine", metodo: "GET", filas: aviso }]);
++  assert.equal(r.status, 200);
+   assert.ok(r.pedidos.some((p) => p.tabla === "webhook_quarantine" && p.metodo === "PATCH"));
+ });
+ 
+@@ -94,3 +100,11 @@ test("EST-1: guardar un saliente repasa los avisos que llegaron antes, y solo en
+   assert.deepEqual(await guardar({ direction: "saliente", external_message_id: null }), []);
+   assert.deepEqual(await guardar({ ...saliente, external_message_id: "wasender:1" }), []);
+ });
++
++test("lineas-14: si vuelve a quedar retenido, lo dice, no lo marca revisado y no crea otro", async (t) => {
++  // La línea sigue sin asignar.
++  const r = await reprocesar(t, [{ tabla: "messages", metodo: "GET", filas: [] }, { tabla: "profile_lines", metodo: "GET", filas: [] }]);
++  assert.equal(r.status, 409);
++  assert.match(r.cuerpo.error, /Volvió a quedar retenido/);
++  assert.equal(r.pedidos.some((p) => p.tabla === "webhook_quarantine" && p.metodo !== "GET"), false);
++});
+-- 
+2.43.0
+
+
+From d7b34095204743674bbf1dfbf63bfbdafd60f7e6 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 17:27:50 +0000
+Subject: [PATCH 36/42] =?UTF-8?q?fixup!=20L=C3=ADneas=20por=20QR:=20lo=20r?=
+ =?UTF-8?q?etenido=20se=20lee=20en=20Incidencias=20y=20una=20persona=20pue?=
+ =?UTF-8?q?de=20pasarlo=20a=20un=20chat?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/asistente/catalogo.ts                | 1 +
+ tests/unitarias/etapa0-entorno-rutas.test.ts | 1 +
+ tests/unitarias/soporte/rubros-todas.ts      | 1 +
+ 3 files changed, 3 insertions(+)
+
+diff --git a/src/lib/asistente/catalogo.ts b/src/lib/asistente/catalogo.ts
+index 240a4a8e..dc3399e2 100644
+--- a/src/lib/asistente/catalogo.ts
++++ b/src/lib/asistente/catalogo.ts
+@@ -1355,5 +1355,6 @@ export const FUERA_DEL_CATALOGO: Record<string, string> = {
+   "redes/whatsapp": "Escribe directo en el perfil de WhatsApp y pisa lo que no se manda: se hace desde Redes, viendo los datos actuales.",
+   "revision/ahora-no": "Fue una corrección puntual de octubre; reactivaría el bot para muchas personas a la vez.",
+   "revision/retenidos/[id]": "Decidir sobre un mensaje retenido por seguridad pide verlo en Salud.",
++  "wasender/retenidos/[id]": "Pasar a un chat un mensaje retenido de una línea por QR pide leerlo en Incidencias.",
+   "wasender/plantillas#copiar_meta": "Copia plantillas en los cuatro perfiles a la vez: se hace desde Plantillas de Wasender.",
+ };
+diff --git a/tests/unitarias/etapa0-entorno-rutas.test.ts b/tests/unitarias/etapa0-entorno-rutas.test.ts
+index dc52b6a9..49ff29bd 100644
+--- a/tests/unitarias/etapa0-entorno-rutas.test.ts
++++ b/tests/unitarias/etapa0-entorno-rutas.test.ts
+@@ -52,6 +52,7 @@ const FRENA: Record<string, string> = {
+   "oportunidades/[id]": "solo captar y devolver al bot",
+   "revision/retenidos/[id]": "solo reprocesar",
+   "admin/reprocesar-retenidos": "los marca revisados y la respuesta no sale",
++  "wasender/retenidos/[id]": "solo pasar a un chat",
+   "webhooks/whatsapp": "POST: se guardaría un mensaje real sin que nadie conteste",
+   "webhooks/meta": "POST: igual que WhatsApp",
+   "webhooks/wasender": "igual que WhatsApp",
+diff --git a/tests/unitarias/soporte/rubros-todas.ts b/tests/unitarias/soporte/rubros-todas.ts
+index 9a3ad32c..6da126e2 100644
+--- a/tests/unitarias/soporte/rubros-todas.ts
++++ b/tests/unitarias/soporte/rubros-todas.ts
+@@ -204,6 +204,7 @@ export const RUTAS_CONOCIDAS: string[] = [
+   "wasender/lineas/[id]",
+   "wasender/lineas/[id]/conectar",
+   "wasender/lineas/[id]/estado",
++  "wasender/retenidos/[id]",
+   "wasender/plantillas",
+   "wasender/plantillas/[id]",
+   "webhooks/meta",
+-- 
+2.43.0
+
+
+From 6e8bdfaa7d8525f56427d1e4e2d44999d431773c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 17:28:31 +0000
+Subject: [PATCH 37/42] =?UTF-8?q?L=C3=ADneas=20por=20QR:=20el=20motivo=20d?=
+ =?UTF-8?q?e=20un=20alta=20que=20falla=20queda=20a=20la=20vista?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/components/wasender/lineas-wasender.tsx    |  3 ++-
+ tests/unitarias/lineas-alta-error-2612.test.ts | 12 ++++++++++++
+ 2 files changed, 14 insertions(+), 1 deletion(-)
+ create mode 100644 tests/unitarias/lineas-alta-error-2612.test.ts
+
+diff --git a/src/components/wasender/lineas-wasender.tsx b/src/components/wasender/lineas-wasender.tsx
+index d76013f4..778d013d 100644
+--- a/src/components/wasender/lineas-wasender.tsx
++++ b/src/components/wasender/lineas-wasender.tsx
+@@ -181,8 +181,9 @@ export function LineasWasender({ slug, marca }: { slug: SlugPerfil; marca: strin
+       setTelefono("");
+       setAviso("Línea creada en Wasender. Tocá «Conectar con QR» y escanealo desde el celular del chip.");
+     } catch (e: any) {
++      // 26/12 (lineas-10): primero se vuelve a leer la lista, que limpia el cartel; si no, el motivo desaparecía al instante.
++      await cargar();
+       setError(e.message);
+-      void cargar();
+     } finally {
+       setCargando(false);
+     }
+diff --git a/tests/unitarias/lineas-alta-error-2612.test.ts b/tests/unitarias/lineas-alta-error-2612.test.ts
+new file mode 100644
+index 00000000..6ccb4f5a
+--- /dev/null
++++ b/tests/unitarias/lineas-alta-error-2612.test.ts
+@@ -0,0 +1,12 @@
++// 26/12 (lineas-10): el motivo de un alta que falla queda a la vista.
++import test from "node:test";
++import assert from "node:assert/strict";
++import { readFileSync } from "node:fs";
++import { join } from "node:path";
++
++test("al fallar el alta, el cartel se pone después de volver a leer la lista (que lo limpia)", () => {
++  const codigo = readFileSync(join(process.cwd(), "src/components/wasender/lineas-wasender.tsx"), "utf8");
++  const agregar = codigo.slice(codigo.indexOf("async function agregar"), codigo.indexOf("async function conectar"));
++  assert.match(agregar, /await cargar\(\);\s*setError\(e\.message\);/);
++  assert.doesNotMatch(agregar, /void cargar\(\)/);
++});
+-- 
+2.43.0
+
+
+From 9a0bd0b5fd61d221f3dffc551e90f69263f1b6cb Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 17:30:05 +0000
+Subject: [PATCH 38/42] =?UTF-8?q?L=C3=ADneas=20por=20QR:=20al=20volver=20a?=
+ =?UTF-8?q?=20vincular=20empieza=20de=20nuevo=20el=20calentamiento,=20pase?=
+ =?UTF-8?q?=20o=20no=20por=20=C2=ABconectando=C2=BB?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/wasender/entrada.ts                   |  6 ++---
+ src/lib/wasender/lineas.ts                    | 23 +++++++++++++++++++
+ .../integracion/retenidos-qr-2612.int.test.ts | 14 +++++++++++
+ 3 files changed, 39 insertions(+), 4 deletions(-)
+
+diff --git a/src/lib/wasender/entrada.ts b/src/lib/wasender/entrada.ts
+index 7e1a3a8c..d47eba63 100644
+--- a/src/lib/wasender/entrada.ts
++++ b/src/lib/wasender/entrada.ts
+@@ -13,7 +13,7 @@ import { anotarArchivoPendiente, ArchivoMuyPesado, bajarArchivo, TOPE_REINTENTO_
+ import { elegirEco, type PendienteEco, VENTANA_ECO_MS } from "@/lib/wasender/eco";
+ import { estadoComoMeta, firmaValida, traducirEvento, type ArchivoWasender, type EventoWasender } from "@/lib/wasender/eventos";
+ import { requiereRevincular } from "@/lib/wasender/reglas";
+-import { lineaInterna } from "@/lib/wasender/lineas";
++import { anotarCalentamiento, lineaInterna } from "@/lib/wasender/lineas";
+ import { wasenderHabilitado } from "@/lib/wasender/envio";
+ import { antesDeProcesar, cambiosDevolver, cambiosTomar, despuesDeProcesar } from "@/lib/wasender/prueba";
+ import type { Area } from "@/lib/supabase/database.types";
+@@ -736,8 +736,6 @@ export async function procesarWebhook(
+       if (ev.tipo === "sesion") {
+         const sinSesion = requiereRevincular(ev.estado);
+         const caida = sinSesion || ev.estado === "disconnected";
+-        // 12/11: si se vuelve a vincular después de quedar sin sesión, el calentamiento empieza de nuevo.
+-        const revinculada = ev.estado === "connected" && requiereRevincular(linea.estado);
+         // 19/12 (tanda T3): si no se pudo guardar (y deshabilitar la línea sin sesión), el aviso de la caída sale igual
+         // (nadie más se enteraría) y después se lanza para que el evento quede con error.
+         const guardado = await (supabase.from("wasender_lineas" as any) as any)
+@@ -745,7 +743,6 @@ export async function procesarWebhook(
+               estado: ev.estado,
+               estado_at: new Date().toISOString(),
+               ...(sinSesion ? { habilitada: false } : {}),
+-              ...(revinculada ? { calentamiento_desde: new Date().toISOString() } : {}),
+             })
+             .eq("id", linea.id);
+         // 15/11: aviso al teléfono cuando una línea que andaba se cae (sin datos de personas).
+@@ -770,6 +767,7 @@ export async function procesarWebhook(
+           }
+         }
+         exigir(guardado, "actualizar el estado de la línea");
++        await anotarCalentamiento(supabase, linea.id, linea.estado, ev.estado);
+         // Los mensajes que vengan en este mismo aviso ya ven el estado nuevo.
+         linea = { ...linea, estado: ev.estado, ...(sinSesion ? { habilitada: false } : {}) };
+         await retomarTrasCorte(supabase, linea);
+diff --git a/src/lib/wasender/lineas.ts b/src/lib/wasender/lineas.ts
+index c0650629..b224bf1b 100644
+--- a/src/lib/wasender/lineas.ts
++++ b/src/lib/wasender/lineas.ts
+@@ -232,6 +232,27 @@ export async function crearLinea(
+   return aVista(await cargar(id, supabase));
+ }
+ 
++/** Anotación en `wasender_eventos`: a esta línea le falta empezar de nuevo el calentamiento. */
++const EVENTO_RECALENTAR = "recalentar";
++
++/**
++ * 26/12 (lineas-11): al volver a vincular un número, el calentamiento empieza de nuevo (12/11), pase o no por
++ * «conectando». Se anota al quedar sin sesión y se aplica cuando llega a conectada. Va en cada cambio de estado.
++ */
++export async function anotarCalentamiento(supabase: Db, lineaId: string, anterior: string | null | undefined, nuevo: string): Promise<void> {
++  const eventos = () => supabase.from("wasender_eventos" as any) as any;
++  const pendientes = async () =>
++    (exigir(await eventos().select("id").eq("linea_id", lineaId).eq("evento", EVENTO_RECALENTAR).eq("resultado", "recibido"), "leer si la línea tiene que recalentar") ?? []) as { id: string }[];
++  if ((requiereRevincular(nuevo) || requiereRevincular(anterior)) && !(await pendientes()).length) {
++    exigir(await eventos().insert({ linea_id: lineaId, evento: EVENTO_RECALENTAR, resultado: "recibido", payload: null, detalle: "La línea quedó sin sesión: al volver a conectarse empieza de nuevo el calentamiento." }), "anotar que la línea tiene que recalentar");
++  }
++  if (nuevo !== "connected") return;
++  const ids = (await pendientes()).map((p) => p.id);
++  if (!ids.length) return;
++  exigir(await (supabase.from("wasender_lineas" as any) as any).update({ calentamiento_desde: new Date().toISOString() }).eq("id", lineaId), "empezar de nuevo el calentamiento");
++  exigir(await eventos().update({ resultado: "procesado" }).in("id", ids), "cerrar la anotación del calentamiento");
++}
++
+ /** Guarda la clave y el secreto si Wasender los devuelve más tarde (al conectar). */
+ async function completarClaves(supabase: Db, fila: any, det: { apiKey: string | null; webhookSecret: string | null }, env: Record<string, string | undefined>) {
+   const cambios: Record<string, unknown> = {};
+@@ -257,6 +278,7 @@ export async function estadoYQr(lineaId: string, deps: ClienteDeps & { supabase?
+   const det = await verLinea(fila.sesion_id, deps);
+   await completarClaves(supabase, fila, det, env);
+   if (det.estado !== fila.estado) {
++    await anotarCalentamiento(supabase, lineaId, fila.estado, det.estado);
+     exigir(
+       await (supabase.from("wasender_lineas" as any) as any)
+         .update({ estado: det.estado, estado_at: new Date().toISOString(), ...(requiereRevincular(det.estado) ? { habilitada: false } : {}) })
+@@ -311,6 +333,7 @@ export async function conectar(lineaId: string, deps: ClienteDeps & { supabase?:
+   if (fila.archivada_at) throw new ErrorLinea("La línea está archivada.");
+   if (!fila.sesion_id) throw new ErrorLinea("La línea no se llegó a crear en Wasender.");
+   const r = await conectarLinea(fila.sesion_id, deps);
++  await anotarCalentamiento(supabase, lineaId, fila.estado, r.estado);
+   exigir(
+     await (supabase.from("wasender_lineas" as any) as any).update({ estado: r.estado, estado_at: new Date().toISOString(), ultimo_error: null }).eq("id", lineaId),
+     "guardar el estado de la línea de Wasender al conectar"
+diff --git a/tests/integracion/retenidos-qr-2612.int.test.ts b/tests/integracion/retenidos-qr-2612.int.test.ts
+index 5a0b50eb..b58d42e0 100644
+--- a/tests/integracion/retenidos-qr-2612.int.test.ts
++++ b/tests/integracion/retenidos-qr-2612.int.test.ts
+@@ -64,3 +64,17 @@ test("el que llegó sin número pide el número y queda en el chat", async () =>
+   await decidirRetenidoQr(fila.id, JURIDICO, { accion: "pasar", telefono: telefonoFicticio() });
+   assert.equal(mensajesDe(texto), `false|requiere_atencion_humana|entrante|${texto}`);
+ });
++
++test("lineas-11: al volver a vincular, pase o no por «conectando», el calentamiento empieza de nuevo", async () => {
++  for (const pasos of [["logged_out", "connecting", "connected"], ["need_scan", "connected"]]) {
++    const linea = nuevaLinea();
++    sql(`update public.wasender_lineas set calentamiento_desde = now() - interval '40 days' where id = '${linea}'`);
++    for (const status of pasos) await enviar(linea, { event: "session.status", data: { status } }, "secreto-de-prueba");
++    assert.equal(sql(`select calentamiento_desde > now() - interval '1 hour' from public.wasender_lineas where id = '${linea}'`), "t", pasos.join(" → "));
++  }
++  // Un corte sin perder la sesión no lo reinicia.
++  const linea = nuevaLinea();
++  sql(`update public.wasender_lineas set calentamiento_desde = now() - interval '40 days' where id = '${linea}'`);
++  for (const status of ["connecting", "connected"]) await enviar(linea, { event: "session.status", data: { status } }, "secreto-de-prueba");
++  assert.equal(sql(`select calentamiento_desde < now() - interval '39 days' from public.wasender_lineas where id = '${linea}'`), "t");
++});
+-- 
+2.43.0
+
+
+From 6ae3a2d572a24b194765a3b8213bb72b045a3ffe Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 17:31:10 +0000
+Subject: [PATCH 39/42] =?UTF-8?q?Tel=C3=A9fonos=20de=20l=C3=ADneas=20y=20d?=
+ =?UTF-8?q?e=20avisos:=20se=20guardan=20con=20c=C3=B3digo=20de=20pa=C3=ADs?=
+ =?UTF-8?q?=20y=20sin=200=20ni=2015,=20o=20no=20entran?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Se muestra cómo va a quedar antes de guardar y no se repite un número en la lista de avisos.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/app/api/notification-phones/route.ts      | 13 +++++++++-
+ .../configuracion/admin-phone-form.tsx        |  5 +++-
+ .../notification-phones-form.tsx              |  9 ++++---
+ src/components/wasender/lineas-wasender.tsx   |  2 ++
+ src/lib/phone.ts                              |  7 ++++++
+ src/lib/rutas/comprobar.ts                    |  6 +++--
+ src/lib/wasender/lineas.ts                    |  3 ++-
+ src/lib/wasender/reglas.ts                    |  7 +++---
+ tests/unitarias/rutas-comprobar.test.ts       |  2 +-
+ tests/unitarias/telefono-lineas-2612.test.ts  | 24 +++++++++++++++++++
+ 10 files changed, 66 insertions(+), 12 deletions(-)
+ create mode 100644 tests/unitarias/telefono-lineas-2612.test.ts
+
+diff --git a/src/app/api/notification-phones/route.ts b/src/app/api/notification-phones/route.ts
+index 0ca25aec..6749d854 100644
+--- a/src/app/api/notification-phones/route.ts
++++ b/src/app/api/notification-phones/route.ts
+@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
+ import { requireSession } from "@/lib/acceso/autorizacion";
+ import { respuestaErrorInterno } from "@/lib/error-publico";
+ import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
++import { telefonoDeFormulario, telefonoEscrito } from "@/lib/phone";
+ 
+ /**
+  * Teléfonos adicionales que reciben notificaciones de WhatsApp (caso
+@@ -37,10 +38,20 @@ export async function POST(request: Request) {
+     return NextResponse.json({ error: "Falta el teléfono" }, { status: 400 });
+   }
+ 
++  // 26/12 (lineas-12): se guarda como se le puede mandar; ni textos sueltos ni el mismo número dos veces.
++  const leido = telefonoDeFormulario(phone);
++  if ("error" in leido) return NextResponse.json({ error: leido.error }, { status: 400 });
++
+   const supabase = createAdminClient();
++  const cargados = await supabase.from("notification_phones").select("phone").is("archived_at", null);
++  if (cargados.error) return respuestaErrorInterno(cargados.error, "notification-phones leer");
++  if ((cargados.data ?? []).some((c) => (telefonoEscrito(c.phone).phone ?? c.phone) === leido.phone)) {
++    return NextResponse.json({ error: "Ese número ya está en la lista." }, { status: 409 });
++  }
++
+   const { data, error } = await supabase
+     .from("notification_phones")
+-    .insert({ phone: phone.trim(), label: label?.trim() || null })
++    .insert({ phone: leido.phone, label: label?.trim() || null })
+     .select()
+     .single();
+ 
+diff --git a/src/components/configuracion/admin-phone-form.tsx b/src/components/configuracion/admin-phone-form.tsx
+index d47e63da..0451d02d 100644
+--- a/src/components/configuracion/admin-phone-form.tsx
++++ b/src/components/configuracion/admin-phone-form.tsx
+@@ -2,6 +2,7 @@
+ 
+ import { clasesBoton } from "@/components/premium/boton";
+ import { useState } from "react";
++import { comoQuedaElTelefono } from "@/lib/phone";
+ 
+ export function AdminPhoneForm({ initialPhone }: { initialPhone: string | null }) {
+   const [phone, setPhone] = useState(initialPhone ?? "");
+@@ -17,7 +18,8 @@ export function AdminPhoneForm({ initialPhone }: { initialPhone: string | null }
+         headers: { "Content-Type": "application/json" },
+         body: JSON.stringify({ phone }),
+       });
+-      setResultado(res.ok ? { ok: true, texto: "Teléfono del administrador guardado." } : { ok: false, texto: "No se pudo guardar el teléfono. Reintentá." });
++      const data = res.ok ? null : await res.json().catch(() => null);
++      setResultado(res.ok ? { ok: true, texto: "Teléfono del administrador guardado." } : { ok: false, texto: data?.error ?? "No se pudo guardar el teléfono. Reintentá." });
+     } catch {
+       setResultado({ ok: false, texto: "Sin conexión: no se guardó el teléfono." });
+     } finally {
+@@ -43,6 +45,7 @@ export function AdminPhoneForm({ initialPhone }: { initialPhone: string | null }
+           {saving ? "Guardando…" : "Guardar teléfono"}
+         </button>
+       </div>
++      <p className="mt-1 text-sm text-[var(--e-texto-3)]">{comoQuedaElTelefono(phone)}</p>
+       <p role="status" className={`mt-1 text-sm ${resultado?.ok === false ? "font-medium text-[var(--e-error)]" : "text-green-700"}`}>
+         {resultado?.texto ?? ""}
+       </p>
+diff --git a/src/components/configuracion/notification-phones-form.tsx b/src/components/configuracion/notification-phones-form.tsx
+index e6e954ac..85062a2a 100644
+--- a/src/components/configuracion/notification-phones-form.tsx
++++ b/src/components/configuracion/notification-phones-form.tsx
+@@ -3,6 +3,7 @@
+ import { clasesBoton } from "@/components/premium/boton";
+ import { useState } from "react";
+ import { useRouter } from "next/navigation";
++import { comoQuedaElTelefono } from "@/lib/phone";
+ 
+ export interface NotificationPhone {
+   id: string;
+@@ -32,7 +33,8 @@ export function NotificationPhonesForm({ phones }: { phones: NotificationPhone[]
+         body: JSON.stringify({ phone, label }),
+       });
+       if (!res.ok) {
+-        setError("No se pudo guardar el número. Revisá que tenga el código de país y reintentá.");
++        const data = await res.json().catch(() => ({}));
++        setError(data.error ?? "No se pudo guardar el número. Reintentá.");
+         return;
+       }
+       setPhone("");
+@@ -108,16 +110,17 @@ export function NotificationPhonesForm({ phones }: { phones: NotificationPhone[]
+       ) : (
+         <form onSubmit={handleAdd} className="mt-2 space-y-2 rounded-lg border border-[var(--e-borde)] p-3">
+           <label className="block text-sm font-medium text-[var(--e-texto-2)]">
+-            Teléfono, con código de país
++            Teléfono, con código de área
+             <input
+               required
+               inputMode="tel"
+-              placeholder="5491139435473"
++              placeholder="11 2345-6789"
+               value={phone}
+               onChange={(e) => setPhone(e.target.value)}
+               className="mt-1 w-full rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm focus-gold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
+             />
+           </label>
++          <p role="status" className="text-sm text-[var(--e-texto-3)]">{comoQuedaElTelefono(phone)}</p>
+           <label className="block text-sm font-medium text-[var(--e-texto-2)]">
+             Etiqueta (opcional)
+             <input
+diff --git a/src/components/wasender/lineas-wasender.tsx b/src/components/wasender/lineas-wasender.tsx
+index 778d013d..5e8a2589 100644
+--- a/src/components/wasender/lineas-wasender.tsx
++++ b/src/components/wasender/lineas-wasender.tsx
+@@ -1,5 +1,6 @@
+ "use client";
+ 
++import { comoQuedaElTelefono } from "@/lib/phone";
+ import { textoRitmoDeLinea } from "@/lib/definiciones/ritmo";
+ import { useCallback, useEffect, useRef, useState } from "react";
+ import clsx from "clsx";
+@@ -531,6 +532,7 @@ export function LineasWasender({ slug, marca }: { slug: SlugPerfil; marca: strin
+               placeholder="+54 9 11 …"
+               className="tactil mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 text-sm tabular-nums text-slate-900 placeholder:text-slate-400"
+             />
++            <span className="mt-1 block text-slate-600">{comoQuedaElTelefono(telefono)}</span>
+           </label>
+           {areas.length > 1 && (
+             <label className="block text-sm">
+diff --git a/src/lib/phone.ts b/src/lib/phone.ts
+index ebba402d..86ed5664 100644
+--- a/src/lib/phone.ts
++++ b/src/lib/phone.ts
+@@ -174,6 +174,13 @@ export function telefonoDeFormulario(escrito: string): { phone: string } | { err
+   return r.phone && estaCompleto(r) ? { phone: r.phone } : { error: TEXTO_TELEFONO_INVALIDO };
+ }
+ 
++/** Debajo del campo, mientras se escribe: cómo va a quedar guardado, o qué corregir. Pura. */
++export function comoQuedaElTelefono(escrito: string): string {
++  if (!escrito.trim()) return "";
++  const r = telefonoDeFormulario(escrito);
++  return "phone" in r ? `Se va a guardar como +${r.phone}.` : r.error;
++}
++
+ /** Qué hacer con el teléfono que alguien escribió a mano en la ficha (25/12). `phone` null = lo dejó vacío. */
+ export type TelefonoEditado = { phone: string | null } | { error: string };
+ 
+diff --git a/src/lib/rutas/comprobar.ts b/src/lib/rutas/comprobar.ts
+index 48e378ab..ac0d37e6 100644
+--- a/src/lib/rutas/comprobar.ts
++++ b/src/lib/rutas/comprobar.ts
+@@ -2,6 +2,7 @@
+  * Comprobaciones compartidas por rutas que cambian algo (13/11, hallazgos del
+  * inventario de rutas). Funciones puras: se prueban sin base ni red.
+  */
++import { telefonoDeFormulario } from "@/lib/phone";
+ 
+ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+ 
+@@ -52,8 +53,9 @@ export function leerTelefonoPrincipal(body: unknown): { ok: true; telefono: stri
+   if (typeof phone !== "string") return { ok: false, error: "Teléfono inválido." };
+   const limpio = phone.trim();
+   if (!limpio) return { ok: true, telefono: null };
+-  if (!/^\+?[\d\s()-]{8,20}$/.test(limpio)) return { ok: false, error: "Ese teléfono no parece válido." };
+-  return { ok: true, telefono: limpio };
++  // 26/12 (lineas-12): se guarda como se le puede mandar; lo que no es un número no entra.
++  const r = telefonoDeFormulario(limpio);
++  return "phone" in r ? { ok: true, telefono: r.phone } : { ok: false, error: r.error };
+ }
+ 
+ /**
+diff --git a/src/lib/wasender/lineas.ts b/src/lib/wasender/lineas.ts
+index b224bf1b..73fb9085 100644
+--- a/src/lib/wasender/lineas.ts
++++ b/src/lib/wasender/lineas.ts
+@@ -7,6 +7,7 @@ import { frenarSalida } from "@/lib/entorno/salidas";
+ import { actualizarWebhook, conectarLinea, crearLinea as crearEnWasender, desconectarLinea, obtenerQr, verLinea, WasenderError, type ClienteDeps } from "@/lib/wasender/cliente";
+ import { qrComoImagen } from "@/lib/wasender/qr";
+ import { esNumeroDeMeta, motivoNoPuedeReemplazar, pideQr, puedeHabilitar, requiereRevincular, telefonoValido, ultimosDigitos } from "@/lib/wasender/reglas";
++import { TEXTO_TELEFONO_INVALIDO } from "@/lib/phone";
+ import { direccionWebhook, recibeEnEsteEntorno } from "@/lib/wasender/webhook-url";
+ import { limiteDiarioEfectivo } from "@/lib/wasender/ritmo";
+ import { anotar, exigir, type ErrorBase } from "@/lib/base/resultado";
+@@ -146,7 +147,7 @@ export async function crearLinea(
+   const nombre = (datos.nombre ?? "").trim().slice(0, 80);
+   if (!nombre) throw new ErrorLinea("Poné un nombre para la línea.");
+   const telefono = telefonoValido(datos.telefono);
+-  if (!telefono) throw new ErrorLinea("El número tiene que tener entre 8 y 15 dígitos, con el código de país (por ejemplo +54 9 11 …).");
++  if (!telefono) throw new ErrorLinea(TEXTO_TELEFONO_INVALIDO);
+   if (!(env.WASENDER_PAT ?? "").trim()) throw new ErrorLinea("Falta cargar el token de la cuenta de Wasender (WASENDER_PAT) en Vercel.");
+   if (!claveCifradoLista(env)) throw new ErrorLinea("Falta cargar la clave de cifrado (WASENDER_CLAVE_CIFRADO) en Vercel.");
+   // Un número que figura en Meta solo se conecta si la responsable confirma que ya lo sacó de Meta
+diff --git a/src/lib/wasender/reglas.ts b/src/lib/wasender/reglas.ts
+index b5b06bd0..ca5d795b 100644
+--- a/src/lib/wasender/reglas.ts
++++ b/src/lib/wasender/reglas.ts
+@@ -1,6 +1,7 @@
+ /**
+  * Reglas de las líneas de Wasender (10/11). Puras: se prueban solas.
+  */
++import { telefonoDeFormulario } from "@/lib/phone";
+ 
+ /** Una desconexión temporal conserva la decisión del operador de habilitar la línea. */
+ export function requiereRevincular(estado: string | null | undefined): boolean {
+@@ -30,10 +31,10 @@ export function pideQr(estado: string | null | undefined): boolean {
+   return e === "need_scan" || e === "connecting" || e === "expired" || e === "logged_out" || e === "disconnected";
+ }
+ 
+-/** Número en formato internacional («+» y dígitos) o null si no es válido. */
++/** Número en formato internacional («+» y dígitos) o null si no es válido. 26/12: al argentino se le pone el 54 9 y se le saca el 0 y el 15. */
+ export function telefonoValido(texto: string | null | undefined): string | null {
+-  const d = String(texto ?? "").replace(/\D/g, "");
+-  return d.length >= 8 && d.length <= 15 ? `+${d}` : null;
++  const r = telefonoDeFormulario(String(texto ?? ""));
++  return "phone" in r ? `+${r.phone}` : null;
+ }
+ 
+ /**
+diff --git a/tests/unitarias/rutas-comprobar.test.ts b/tests/unitarias/rutas-comprobar.test.ts
+index c04ac583..1fb550b8 100644
+--- a/tests/unitarias/rutas-comprobar.test.ts
++++ b/tests/unitarias/rutas-comprobar.test.ts
+@@ -25,7 +25,7 @@ test("teléfono principal: un pedido mal formado no lo borra; solo se quita a pr
+   assert.equal(leerTelefonoPrincipal({ phone: "hola" }).ok, false);
+   assert.deepEqual(leerTelefonoPrincipal({ phone: null }), { ok: true, telefono: null });
+   assert.deepEqual(leerTelefonoPrincipal({ phone: "  " }), { ok: true, telefono: null });
+-  assert.deepEqual(leerTelefonoPrincipal({ phone: " +54 9 11 5555-0000 " }), { ok: true, telefono: "+54 9 11 5555-0000" });
++  assert.deepEqual(leerTelefonoPrincipal({ phone: " +54 9 11 5555-0000 " }), { ok: true, telefono: "5491155550000" });
+ });
+ 
+ test("wasender: desde una vista previa no se cambia a dónde llegan los mensajes", () => {
+diff --git a/tests/unitarias/telefono-lineas-2612.test.ts b/tests/unitarias/telefono-lineas-2612.test.ts
+new file mode 100644
+index 00000000..ab770e9a
+--- /dev/null
++++ b/tests/unitarias/telefono-lineas-2612.test.ts
+@@ -0,0 +1,24 @@
++// 26/12 (lineas-12): los números de las líneas y de los avisos quedan con código de país, o no entran.
++import test from "node:test";
++import assert from "node:assert/strict";
++import { telefonoValido } from "@/lib/wasender/reglas";
++import { leerTelefonoPrincipal } from "@/lib/rutas/comprobar";
++import { comoQuedaElTelefono } from "@/lib/phone";
++
++test("sin código de país se completa, con 0 y 15 incluidos", () => {
++  for (const escrito of ["11 5555 5555", "011 15 5555-5555", "+54 9 11 5555-5555"]) assert.equal(telefonoValido(escrito), "+5491155555555", escrito);
++  assert.equal(telefonoValido("0351 155 123456"), "+5493515123456");
++});
++
++test("lo que no es un teléfono no entra, ni como línea ni como aviso", () => {
++  for (const malo of ["hola", "11", "12345678"]) {
++    assert.equal(telefonoValido(malo), null, malo);
++    assert.equal(leerTelefonoPrincipal({ phone: malo }).ok, false, malo);
++  }
++});
++
++test("antes de guardar se muestra cómo va a quedar", () => {
++  assert.equal(comoQuedaElTelefono("011 15 5555-5555"), "Se va a guardar como +5491155555555.");
++  assert.match(comoQuedaElTelefono("11"), /no parece válido/);
++  assert.equal(comoQuedaElTelefono(""), "");
++});
+-- 
+2.43.0
+
+
+From e0771e8f711a42677e03721f263db2166e3f17f3 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 17:32:53 +0000
+Subject: [PATCH 40/42] =?UTF-8?q?Retenidos=20sin=20verificar:=20un=20aviso?=
+ =?UTF-8?q?=20armado=20a=20prop=C3=B3sito=20no=20puede=20romper=20la=20pan?=
+ =?UTF-8?q?talla=20de=20Incidencias?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/wasender/retenidos.ts             | 13 ++++++++++++-
+ tests/unitarias/retenidos-qr-2612.test.ts | 11 +++++++++++
+ 2 files changed, 23 insertions(+), 1 deletion(-)
+
+diff --git a/src/lib/wasender/retenidos.ts b/src/lib/wasender/retenidos.ts
+index c007010b..829bf7e8 100644
+--- a/src/lib/wasender/retenidos.ts
++++ b/src/lib/wasender/retenidos.ts
+@@ -41,8 +41,19 @@ export interface MensajeRetenido {
+   cuerpo: string;
+ }
+ 
+-/** Lee los mensajes de personas de lo guardado: el aviso como llegó, el resumen sin verificar o el sin número. Pura. */
++const texto = (v: unknown): string => (typeof v === "string" ? v : "");
++
++/**
++ * Lee los mensajes de personas de lo guardado: el aviso como llegó, el resumen sin verificar o el sin número. Lo que no
++ * validó lo pudo escribir cualquiera: acá sale siempre con la forma esperada, o la pantalla que lo muestra se rompe. Pura.
++ */
+ export function mensajesRetenidos(payload: any): MensajeRetenido[] {
++  return leerRetenidos(payload)
++    .filter((m) => m && typeof m === "object" && texto(m.claveId))
++    .map((m) => ({ claveId: m.claveId, telefono: /^\d{8,15}$/.test(texto(m.telefono)) ? m.telefono : null, nombre: texto(m.nombre) || null, cuerpo: texto(m.cuerpo) }));
++}
++
++function leerRetenidos(payload: any): MensajeRetenido[] {
+   if (Array.isArray(payload?.sinVerificar)) return payload.sinVerificar;
+   if (typeof payload?.event === "string") {
+     try {
+diff --git a/tests/unitarias/retenidos-qr-2612.test.ts b/tests/unitarias/retenidos-qr-2612.test.ts
+index 8ff8837e..655a7a28 100644
+--- a/tests/unitarias/retenidos-qr-2612.test.ts
++++ b/tests/unitarias/retenidos-qr-2612.test.ts
+@@ -22,3 +22,14 @@ test("uno grande que no valida se guarda legible y dentro del tope", () => {
+   assert.equal(mensajesRetenidos(guardado).length, 3);
+   assert.equal(mensajesRetenidos(guardado)[0].telefono, "5491100000000");
+ });
++
++test("un aviso armado a propósito no rompe la pantalla: sale con la forma esperada o no sale", () => {
++  const raro = { a: 1 };
++  const leidos = mensajesRetenidos({ sinVerificar: [null, "texto", { cuerpo: "sin clave" }, { claveId: "X", telefono: raro, nombre: raro, cuerpo: raro }, { claveId: "Y", telefono: "no es un número", nombre: "Prueba", cuerpo: "Hola" }] });
++  assert.deepEqual(leidos, [
++    { claveId: "X", telefono: null, nombre: null, cuerpo: "" },
++    { claveId: "Y", telefono: null, nombre: "Prueba", cuerpo: "Hola" },
++  ]);
++  assert.deepEqual(mensajesRetenidos({ claveId: "Z", nombre: raro, cuerpo: "Hola" }), [{ claveId: "Z", telefono: null, nombre: null, cuerpo: "Hola" }]);
++  assert.doesNotThrow(() => compactarSinVerificar({ relleno: "x".repeat(20_000), sinVerificar: [{ claveId: raro, nombre: raro }, { claveId: "X".repeat(5000), nombre: "n".repeat(5000), cuerpo: "c".repeat(5000) }] }));
++});
+-- 
+2.43.0
+
+
+From 5f652244aef43a8d932d1e96df90028bf6c4e0ad Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 17:36:45 +0000
+Subject: [PATCH 41/42] =?UTF-8?q?Pausa=20de=20env=C3=ADos:=20lo=20que=20ga?=
+ =?UTF-8?q?sta=20sin=20contestarle=20a=20nadie=20tambi=C3=A9n=20espera,=20?=
+ =?UTF-8?q?como=20antes?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/app/api/campaigns/tick/route.ts           | 14 +++++++----
+ .../integracion/pausa-envios-2612.int.test.ts | 23 +++++++++++++++++++
+ 2 files changed, 32 insertions(+), 5 deletions(-)
+
+diff --git a/src/app/api/campaigns/tick/route.ts b/src/app/api/campaigns/tick/route.ts
+index eae4f750..3d206fa3 100644
+--- a/src/app/api/campaigns/tick/route.ts
++++ b/src/app/api/campaigns/tick/route.ts
+@@ -1,4 +1,5 @@
+ import { reintentarAdjuntos } from "@/lib/adjuntos/reintentos";
++import { getAutomationPause } from "@/lib/automation-pause";
+ import { NextResponse, after } from "next/server";
+ import { timingSafeEqual } from "node:crypto";
+ import { tickAllActiveCampaigns } from "@/lib/campaigns";
+@@ -65,10 +66,13 @@ export async function POST(request: Request) {
+   if (freno) return freno;
+ 
+   const inicio = Date.now();
++  // 26/12 (lineas-09): con los envíos en pausa el latido sigue, para vigilar las líneas y contestar. Lo que gasta sin
++  // contestarle a nadie (agentes de la empresa, extraer negocios y entrenamiento) espera, como cuando la pausa lo apagaba.
++  const enPausa = (await getAutomationPause()).outboundPaused;
+   // 12/12 (dueño: «que trabajen 24/7»): en punto y a la media, el latido despierta a la empresa de agentes.
+   // Va aparte (su propia función, hasta 300 s) y con el mismo secreto del servidor; la empresa decide sola si
+   // está encendida y si hay cupo. Si falla, no frena el latido de campañas.
+-  if (new Date(inicio).getUTCMinutes() % 30 === 0) {
++  if (!enPausa && new Date(inicio).getUTCMinutes() % 30 === 0) {
+     const base = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
+     after(() =>
+       fetch(`${base}/api/oficina/empresa/latido`, {
+@@ -257,14 +261,14 @@ export async function POST(request: Request) {
+     marca("tareas_servidor");
+ 
+     // 5) Extraer negocios (Marketing): una zona por latido. No contacta a
+-    //    nadie, así que corre aunque la pausa general esté puesta. Si este
++    //    nadie, pero gasta: con la pausa general puesta espera. Si este
+     //    latido ya usó mucho tiempo, queda para el próximo (la búsqueda puede
+     //    tardar hasta ~45 s y la función tiene 60 s).
+     //    24/10: hasta 3 zonas por latido mientras sobre tiempo (antes una sola:
+     //    una extracción de 40 zonas tardaba horas).
+-    let extraccion: unknown = "sin tiempo en este latido";
++    let extraccion: unknown = enPausa ? "en pausa" : "sin tiempo en este latido";
+     const pasos: unknown[] = [];
+-    for (let z = 0; z < 3 && Date.now() - inicio < 12_000; z++) {
++    for (let z = 0; !enPausa && z < 3 && Date.now() - inicio < 12_000; z++) {
+       try {
+         const paso = await avanzarExtraccion();
+         pasos.push(paso);
+@@ -363,7 +367,7 @@ export async function POST(request: Request) {
+     //    se dispara aparte (con su propio tiempo) la revisión de un rubro pendiente. Deja una propuesta para
+     //    aprobar; nunca cambia el bot ni le escribe a nadie.
+     let entrenamiento: unknown = null;
+-    if (tocaCorrer(new Date(), 1) && Date.now() - inicio < 50_000) {
++    if (!enPausa && tocaCorrer(new Date(), 1) && Date.now() - inicio < 50_000) {
+       try {
+         entrenamiento = dispararEntrenamiento(request);
+       } catch (err: any) {
+diff --git a/tests/integracion/pausa-envios-2612.int.test.ts b/tests/integracion/pausa-envios-2612.int.test.ts
+index 060ace7c..41b20eae 100644
+--- a/tests/integracion/pausa-envios-2612.int.test.ts
++++ b/tests/integracion/pausa-envios-2612.int.test.ts
+@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
+ import { RedSimulada, SIN_PAUSA, esperarApi, fijarPausa, pedido, prepararSesionDePrueba, sql } from "./soporte/entorno";
+ import { POST as pausa } from "@/app/api/acceso/pausa/route";
+ import { publicarVencidas } from "@/lib/contenido/cola";
++import { POST as latido } from "@/app/api/campaigns/tick/route";
+ 
+ const PIN = () => (/^[0-9]{6}$/.test(process.env.ACCESS_PIN ?? "") ? process.env.ACCESS_PIN! : "482915");
+ let red: RedSimulada;
+@@ -45,3 +46,25 @@ test("con los envíos en pausa no se publica lo programado", async () => {
+   assert.deepEqual(await publicarVencidas(), []);
+   assert.equal(sql(`select estado from public.content_pieces where id = '${id}'`), "programada");
+ });
++
++test("con los envíos en pausa el latido corre, pero lo que gasta sin contestarle a nadie espera", async () => {
++  const secreto = process.env.CRON_SECRET;
++  process.env.CRON_SECRET = "secreto-del-latido-de-prueba";
++  const correr = async () => {
++    const r = await latido(pedido("http://panel.pruebas.invalid/api/campaigns/tick", { method: "POST", headers: { authorization: "Bearer secreto-del-latido-de-prueba" } }));
++    assert.equal(r.status, 200);
++    return r.json();
++  };
++  try {
++    await fijarPausa({ ai_replies_paused: false, outbound_automations_paused: true });
++    const enPausa = await correr();
++    assert.equal(enPausa.ok, true);
++    assert.equal(enPausa.extraccion, "en pausa");
++    assert.notEqual(enPausa.calidad, undefined, "las líneas se siguen vigilando");
++    await fijarPausa(SIN_PAUSA);
++    assert.notEqual((await correr()).extraccion, "en pausa");
++  } finally {
++    if (secreto === undefined) delete process.env.CRON_SECRET;
++    else process.env.CRON_SECRET = secreto;
++  }
++});
+-- 
+2.43.0
+
+
+From 495610685a9b5edbc63d00d47a644038d6dd83a5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 17:41:11 +0000
+Subject: [PATCH 42/42] =?UTF-8?q?Llamada=20confirmada:=20el=20recordatorio?=
+ =?UTF-8?q?=20se=20frena=20solo=20si=20lo=20que=20dice=20puede=20cambiar?=
+ =?UTF-8?q?=20el=20d=C3=ADa?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/citas/llamada-reglas.ts               | 20 +++++++++++++++++++
+ src/lib/citas/llamada.ts                      |  7 ++++---
+ .../captacion-2612-llamada.int.test.ts        | 12 ++++++-----
+ tests/unitarias/dia-al-aceptar-2612.test.ts   | 15 +++++++++++++-
+ 4 files changed, 45 insertions(+), 9 deletions(-)
+
+diff --git a/src/lib/citas/llamada-reglas.ts b/src/lib/citas/llamada-reglas.ts
+index 1d31e65c..1f588d6d 100644
+--- a/src/lib/citas/llamada-reglas.ts
++++ b/src/lib/citas/llamada-reglas.ts
+@@ -322,6 +322,26 @@ export function repiteLaLlamada(texto: string, inicio: Date): boolean {
+   return dia === diaDe(inicio) && !/\d[:.](?!00)\d{2}/.test(t) && (hora === ar || hora + 12 === ar);
+ }
+ 
++/** Dichas con la llamada ya confirmada, pueden querer decir que ese día no va. */
++const PUEDE_SER_OTRO_PLAN =
++  /\b(?:complic|cambi|otr[oa]|mejor|despues|antes|luego|quiza|capaz|tal vez|avis|trabaj|viaj|ocupad|turno|reprogram|posterg|mover|pasar|dej[ae]l|cancel|suspend|arrepent|resolv|resuelt|consegui|contrat|sabado|domingo|semana|hoy|manana|noche|mediodia|temprano)/;
++
++/**
++ * Lo que escribió, ¿puede cambiar la llamada que ya está confirmada? (26/12) Nombra otro día, una hora u otra franja, dice que
++ * no o insinúa otro plan. «Dale, nos vemos el lunes» (si es el lunes) o «¿quién me llama?» no la cambian: el recordatorio
++ * sigue. Ante la duda, sí: es peor recordarle un día que ya no va. Pura.
++ */
++export function puedeCambiarLaLlamada(texto: string, inicio: Date): boolean {
++  if (soloAcusaRecibo(texto) || repiteLaLlamada(texto, inicio)) return false;
++  const deManana = new Date(inicio.getTime() - 3 * 3600 * 1000).getUTCHours() < 12;
++  const t = normalizar(texto);
++  const sinFranja = t.replace(LA_MANANA, " ");
++  if (!/[a-zñ]/.test(t) || DESCARTA.test(t) || PUEDE_SER_OTRO_PLAN.test(sinFranja) || sinFranja.search(CON_HORA) >= 0) return true;
++  if (sinFranja !== t && !deManana) return true;
++  if (/\btarde\b/.test(t) && deManana) return true;
++  return DIA_PALABRA.some(([re, dia]) => dia !== diaDe(inicio) && re.test(t));
++}
++
+ /** El día y la franja que elige una frase que no descarta nada. Los dos en null si dice algo más que eso. */
+ function elegido(t: string, now: Date): { dia: DiaHabil | null; franja: Franja | null } {
+   const nada = { dia: null, franja: null };
+diff --git a/src/lib/citas/llamada.ts b/src/lib/citas/llamada.ts
+index bf2ae46d..6be91b63 100644
+--- a/src/lib/citas/llamada.ts
++++ b/src/lib/citas/llamada.ts
+@@ -39,6 +39,7 @@ import {
+   interpretarPreferencia,
+   diaAcordado,
+   nombraDiaYHora,
++  puedeCambiarLaLlamada,
+   repiteLaLlamada,
+   soloAcusaRecibo,
+   quienLlama,
+@@ -290,11 +291,11 @@ export async function atenderRespuestaLlamada(input: { conversationId: string; b
+     .maybeSingle();
+   if (!cita) return false;
+   const texto = input.body.trim();
+-  // Lo ve una persona (26/12): como puede haber cambiado el plan, no se le recuerda el día anterior. Un «ok» o un
+-  // «gracias» no cambian nada.
++  // Lo ve una persona (26/12). Si lo que dice puede cambiar el plan, no se le recuerda el día anterior; una pregunta
++  // o un «dale, nos vemos el lunes» no lo cambian.
+   const paraUnaPersona = async () => {
+     // Con el día sin confirmar no hace falta tocarlos: ya no salen.
+-    if (cita.llamada_estado !== "a_confirmar" && !soloAcusaRecibo(texto) && !repiteLaLlamada(texto, new Date(cita.starts_at))) await cancelarRecordatorios(s, cita.id, "Escribió y lo ve una persona", now);
++    if (cita.llamada_estado !== "a_confirmar" && (input.ilegible || puedeCambiarLaLlamada(texto, new Date(cita.starts_at)))) await cancelarRecordatorios(s, cita.id, "Escribió y lo ve una persona", now);
+     return false;
+   };
+   // Solo respuestas cortas: un mensaje largo («el lunes me despidieron…») lo ve una persona. Igual un audio.
+diff --git a/tests/integracion/captacion-2612-llamada.int.test.ts b/tests/integracion/captacion-2612-llamada.int.test.ts
+index c0f0b6eb..965a9428 100644
+--- a/tests/integracion/captacion-2612-llamada.int.test.ts
++++ b/tests/integracion/captacion-2612-llamada.int.test.ts
+@@ -80,11 +80,13 @@ test("captacion-07: si contesta largo o de un modo que no se entiende, no sale e
+   }
+ });
+ 
+-test("captacion-07: un «ok, gracias» no le saca los recordatorios", async () => {
+-  const a = await captada();
+-  confirmar(a.cita);
+-  await escribe(a.phone, "Ok, gracias");
+-  assert.equal(recordatorios(a.cita), "programada,programada");
++test("captacion-07: un «ok, gracias» o una pregunta no le sacan los recordatorios", async () => {
++  for (const frase of ["Ok, gracias", "¿Quién me va a llamar?"]) {
++    const a = await captada();
++    confirmar(a.cita);
++    await escribe(a.phone, frase);
++    assert.equal(recordatorios(a.cita), "programada,programada", frase);
++  }
+ });
+ 
+ test("captacion-12: si alguien del equipo ya le escribió, el sistema no le manda la pregunta ni los recordatorios", async () => {
+diff --git a/tests/unitarias/dia-al-aceptar-2612.test.ts b/tests/unitarias/dia-al-aceptar-2612.test.ts
+index 395f6d8d..f7cc0d74 100644
+--- a/tests/unitarias/dia-al-aceptar-2612.test.ts
++++ b/tests/unitarias/dia-al-aceptar-2612.test.ts
+@@ -1,6 +1,6 @@
+ import test from "node:test";
+ import assert from "node:assert/strict";
+-import { diaAcordado, nombraDiaYHora, preferenciaAlAceptar, repiteLaLlamada, soloAcusaRecibo } from "@/lib/citas/llamada-reglas";
++import { diaAcordado, nombraDiaYHora, preferenciaAlAceptar, puedeCambiarLaLlamada, repiteLaLlamada, soloAcusaRecibo } from "@/lib/citas/llamada-reglas";
+ 
+ // Sábado 26/12/2026, 11:00 de Argentina.
+ const SAB = new Date("2026-12-26T14:00:00Z");
+@@ -108,3 +108,16 @@ test("día y hora: lo reconoce para que lo coordine una persona, sin confundir u
+   for (const t of ["Jueves a las 17hs", "el martes a las 9", "lunes 10:30 hs", "Miércoles tipo las 4", "viernes después de las 18", "jueves 17:30", "mañana a las 10"]) assert.equal(nombraDiaYHora(t), true, t);
+   for (const t of ["Jueves a la tarde", "el lunes me despidieron", "a las 17", "el martes 3", "trabajo 8 horas", "El lunes entro a las 9", "el lunes me operan a las 8", "el lunes a las 9 no puedo"]) assert.equal(nombraDiaYHora(t), false, t);
+ });
++
++test("con la llamada confirmada, solo se frena el recordatorio si lo que dice puede cambiar el día", () => {
++  const lunes10 = new Date("2026-12-28T13:00:00Z");
++  for (const t of ["ok, gracias", "Dale, nos vemos el lunes", "dale, el lunes a la mañana", "¿Quién me va a llamar?", "Buenas tardes, ¿me llaman ustedes?", "Mi nombre completo es Prueba Ejemplo", "ok, el lunes a las 10"]) {
++    assert.equal(puedeCambiarLaLlamada(t, lunes10), false, t);
++  }
++  for (const t of ["mejor el martes", "el lunes a la tarde", "el lunes no", "a las 17hs", "mañana", "3", "se me complicó", "ya lo resolví", "después te aviso", "estoy trabajando", "quizás", "conseguí otro abogado", "hoy", "👎", ""]) {
++    assert.equal(puedeCambiarLaLlamada(t, lunes10), true, t);
++  }
++  const lunes16 = new Date("2026-12-28T19:00:00Z");
++  assert.equal(puedeCambiarLaLlamada("dale, el lunes a la tarde", lunes16), false);
++  assert.equal(puedeCambiarLaLlamada("el lunes a la mañana", lunes16), true);
++});
 -- 
 2.43.0
 

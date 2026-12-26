@@ -1,8 +1,8 @@
 # Próxima tanda: líneas por QR y envíos (26/12)
 
-No va en la publicación de esta noche. `proxima-tanda-2612.patch`: 25 commits. Se aplica con `git am` sobre el corte de esta noche: `cee64d30` más, en este orden, `graves-de-lineas`, `turno-cedido`, `freno-automatico` y `freno-y-rescate`. Entra sin choques. Los dos archivos que tocan las dos tandas (`campaigns.ts` y `ai-agent/rescate.ts`) se cambian en tramos distintos.
+No va en la publicación de esta noche. `proxima-tanda-2612.patch`: 42 commits. Se aplica con `git am` sobre el corte de esta noche: `cee64d30` más, en este orden, `graves-de-lineas`, `turno-cedido`, `freno-automatico` y `freno-y-rescate`. Entra sin choques. Los dos archivos que tocan las dos tandas (`campaigns.ts` y `ai-agent/rescate.ts`) se cambian en tramos distintos.
 
-**Estado (26/12, 14:45):** implementado y probado sobre el corte de esta noche; nada publicado. Tipos, estilo y compilación sin fallas. Unitarias: 5.332 bien y una falla. Integración: 597 de 598. Las dos fallas eran de las pruebas, no del panel, y están corregidas; pasan solas y con sus vecinas. Falta repetir los controles completos con los tres últimos commits, y se van a sumar los graves de captación y de líneas que se están terminando.
+**Estado (26/12, 15:00):** implementado y probado encima del corte de esta noche (`c1dfc91b`); nada publicado. 5.351 unitarias y 616 de integración sin fallas, con tipos, estilo y compilación bien. El último commit entró después: se repitieron tipos, compilación, sus unitarias y las 303 de citas y llamadas, sin fallas.
 
 **Base de datos:** trae una migración, `0741_cifras_por_campana.sql`, solo como archivo. Sin aplicarla el panel anda igual y las cifras viejas siguen como hoy. Aplicarla necesita el OK del dueño.
 
@@ -88,6 +88,33 @@ Lo publica Velocidad con `freno-automatico-2612.patch`. `freno-por-spam-taller-2
 | Pausar una campaña terminada, un borrador o una ya pausada | No la cambia y dice por qué. Antes se perdía el motivo del freno por spam |
 | Pausar justo cuando está terminando | Gana la pausa |
 | La base no contesta al abrir Bases | Lo dice y ofrece volver a intentar. Antes decía «Todavía no importaste ninguna base» |
+
+## Captación, citas y ficha
+
+| Qué | Cómo queda |
+| --- | --- |
+| Ficha de Coberturas, Autos y Marketing | Muestra lo que la persona escribió en la web, de dónde vino y qué falta. Se corrigen ahí nombre, teléfono y notas |
+| Teléfono mal escrito en la web | Hoy dice qué escribió y la ficha deja corregirlo |
+| Pregunta o recordatorio por un canal que no manda nada | Queda para una persona con el motivo. Antes figuraba «enviada» |
+| Recordatorio de la llamada | No sale con el día sin confirmar, ni si lo que contestó puede cambiar el día, ni si alguien del equipo ya le escribió o cargó un resultado. Una pregunta o «dale, nos vemos el lunes» no lo frenan |
+| Acepta en dos mensajes seguidos | Recibe la respuesta |
+
+Quedan sin corregir las preguntas viejas que ya figuran enviadas sin haber salido.
+
+## Líneas y retenidos
+
+| Qué | Cómo queda |
+| --- | --- |
+| Lo que retiene una línea por QR | Se lee en Incidencias y una persona lo pasa a un chat o lo descarta. Si la clave no coincide sale marcado «Sin verificar», nunca entra solo, y el bot no contesta |
+| Pausa de envíos | Se siguen vigilando las líneas y contestando. No sale nada que inicie la empresa y tampoco corre lo que gasta: extraer negocios, agentes y entrenamiento |
+| Reprocesar un retenido que vuelve a fallar | Avisa y queda el mismo, con su negocio |
+| Alta por QR que falla | El motivo queda a la vista |
+| Volver a vincular un número | Empieza de nuevo el calentamiento |
+| Números de líneas y de avisos | Se guardan con código de país, sin 0 ni 15, y no se repiten |
+
+La revisión del Taller encontró tres cosas y las corrigió: un aviso sin verificar armado a propósito rompía la pantalla de Incidencias, la pausa dejaba correr tareas que gastan, y cualquier comentario le sacaba el recordatorio a una llamada confirmada.
+
+Ficha, Hoy e Incidencias se vieron en el laboratorio, en PC y en celular, sin errores ni desborde.
 
 ## Qué no se comprobó
 
