@@ -40,7 +40,7 @@ function armar(o: Partial<DepsGenerar> = {}, medir: Partial<DepsReserva> = {}) {
   return { g, anotados, conciliados };
 }
 
-const pedir = (o: Partial<PedidoElegir> = {}): PedidoElegir => ({ uso: "conversacion", dificultad: "liviana", origen: "jarvis", rubroId: null, caracteres: 1_000, elegidoAMano: null, leePersonas: false, excluidos: [], restanteMs: 50_000, ...o });
+const pedir = (o: Partial<PedidoElegir> = {}): PedidoElegir => ({ uso: "conversacion", dificultad: "liviana", origen: "jarvis", rubroId: null, caracteres: 1_000, elegidoAMano: null, otrosProveedores: true, leePersonas: false, excluidos: [], restanteMs: 50_000, ...o });
 const elegido = (r: any): string => (r.ok ? r.opcion.id : `${r.codigo}: ${r.motivo}`);
 
 test("los límites por turno salen del registro y Gemini y Claude conservan los suyos", () => {

@@ -223,7 +223,7 @@ export async function FichaSection({
         {paso.texto}
       </p>
       {/* 26/12: Jarvis lee la charla desde la ficha. Al lado del chat no se repite: ya está en el hilo. */}
-      {!chatAbierto && convId && esSlugPerfil(slugPerfil) ? <AyudaChat perfil={slugPerfil} id={convId} accion="revisar" /> : null}
+      {!chatAbierto && convId && esSlugPerfil(slugPerfil) ? <AyudaChat perfil={slugPerfil} id={convId} nombre={contact.full_name} accion="revisar" /> : null}
       {block && block.detentionId && (
         <div className={`rounded-xl p-3 text-sm ${block.hardBlock ? "border border-[var(--e-error)]" : "border border-[var(--e-aviso)]"} bg-[var(--e-superficie-2)] text-[var(--e-texto)]`}>
           <p className="font-semibold">{block.motive === "motivo_no_confirmado" ? "Retenido para revisión" : "Contacto detenido"}: {block.label}</p>

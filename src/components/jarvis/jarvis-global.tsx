@@ -21,7 +21,7 @@ const cargarHoja = () => import("@/components/jarvis/jarvis-hoja").then((m) => m
 const JarvisHoja = dynamic(cargarHoja, {
   ssr: false,
   loading: () => (
-    <div className="jv-modo jv-modo-cargando" aria-label="Jarvis">
+    <div className="jv-modo jv-aparato jv-modo-cargando" aria-label="Jarvis">
       <p role="status" className="jv-modo-estado">
         Abriendo Jarvis…
       </p>

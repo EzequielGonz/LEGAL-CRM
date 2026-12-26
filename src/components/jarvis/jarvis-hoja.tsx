@@ -13,7 +13,8 @@ import { Icono } from "@/components/ui/icono-seccion";
 import { guardarCacheSesion, guardarCharla, guardarHechos, guardarParteCerrado, leerCacheSesion, leerCharla, leerHechos, type MensajeJarvis } from "@/components/jarvis/almacen";
 import { JvConfirmar } from "@/components/jarvis/jv-confirmar";
 import { JvBento } from "@/components/jarvis/jv-bento";
-import { OrbeVivo, type EstadoOrbe } from "@/components/jarvis/jv-orbe-vivo";
+import { Lente } from "@/components/jarvis/lente";
+import type { EstadoOrbe } from "@/components/jarvis/jv-orbe-vivo";
 import { Cartel } from "@/components/jarvis/jv-cartel";
 import { TarjetaResultado, TextoVivo } from "@/components/jarvis/jv-resultado";
 import { callar, guardarVozActiva, hablar, leerVozActiva, OndaVoz, vozDisponible } from "@/components/jarvis/jv-voz";
@@ -378,7 +379,7 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
         aria-labelledby="jv-modo-titulo"
         tabIndex={-1}
         data-asistente=""
-        className="jv-modo"
+        className="jv-modo jv-aparato"
         // Como diálogo, Esc lo maneja useDialogo; al costado, solo con el foco adentro.
         onKeyDown={(e) => {
           if (!modal && e.key === "Escape" && !e.defaultPrevented) alCerrar();
@@ -389,10 +390,8 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
             <span aria-hidden="true">←</span> {pantalla === "otra" ? "Volver" : `Volver a ${NOMBRE_PANTALLA[pantalla]}`}
           </button>
         )}
-        <header className="jv-modo-cabeza">
-          <span className="jv-modo-orbe">
-            <OrbeVivo tamano={64} estado={estadoOrbe} />
-          </span>
+        <header className="jv-modo-cabeza ja-nogal">
+          <Lente piensa={estadoOrbe !== "reposo"} className="jv-modo-orbe" />
           <div className="jv-modo-id">
             <Cartel como="h2" id="jv-modo-titulo" texto="*Jarvis*" className="jv-modo-nombre" />
             <p className="jv-modo-estado" role="status" aria-live="polite">

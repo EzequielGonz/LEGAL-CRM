@@ -2,12 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
+import { InterruptorRelevo } from "@/components/ia/interruptor-relevo";
+import { Lente } from "@/components/jarvis/lente";
 import { Boton, clasesBoton } from "@/components/premium/boton";
 import { AnotarRecordatorio } from "@/components/recordatorios/anotar-recordatorio";
+import { Icono } from "@/components/ui/icono-seccion";
 import { abrirAsistente } from "@/lib/asistente/eventos";
 import { listaDeChats } from "@/lib/hoy/piden-persona";
 import { pedidoParaPreguntar } from "@/lib/inbox/atencion";
-import { NOMBRE_PASO, type Paso } from "@/lib/jarvis/lectura-chat";
+import { NOMBRE_PASO, momentosParaRecordar, type Paso } from "@/lib/jarvis/lectura-chat";
 import type { LecturaDeChat, TareaLectura } from "@/lib/jarvis/lectura-chat-servidor";
 import type { SlugPerfil } from "@/lib/marca";
 import { fichaDe } from "@/lib/navegacion";
@@ -17,6 +20,7 @@ export interface PropsTarjetaJarvis {
   oculta: boolean;
   perfil: SlugPerfil;
   conversationId: string;
+  nombre: string | null;
   lectura: LecturaDeChat | null;
   /** Entró o salió un mensaje después de pedir la lectura. */
   novedad: boolean;
@@ -28,6 +32,8 @@ export interface PropsTarjetaJarvis {
   ventanaCerrada: boolean;
   alPedir: (tarea: TareaLectura) => void;
   alCerrar: () => void;
+  /** Se va a otra parte de la pantalla: cierra sin traer el foco. */
+  alSalir: () => void;
   alUsarTexto?: (texto: string) => void;
   alIrAlMensaje?: (mensajeId: string) => void;
   alVerSaludo?: () => void;
@@ -61,43 +67,53 @@ export function TarjetaJarvis(props: PropsTarjetaJarvis) {
         e.stopPropagation();
         props.alCerrar();
       }}
-      className="w-full basis-full space-y-3 rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] p-3 pt-0 text-sm text-[var(--e-texto)] [box-shadow:var(--e-sombra)] [overflow-wrap:anywhere]"
+      data-lugar={props.enHilo ? "chat" : "ficha"}
+      className="jv-aparato ja-tarjeta"
     >
-      {/* El alto lo pone el lugar donde está; al desplazarse, «Releer» y «Cerrar» quedan a mano. */}
-      <header data-parte="encabezado" className="sticky top-0 z-10 -mx-3 rounded-t-xl bg-[var(--e-superficie)] px-3 pt-2 flex flex-wrap items-center justify-between gap-2">
-        <h3 id={idTitulo} ref={titulo} tabIndex={-1} className={`rounded text-sm font-semibold ${FOCO}`}>
-          Jarvis{lectura ? ` · leyó hasta las ${hora(lectura.leidoA)}` : ""}
-        </h3>
-        <span className="flex gap-2">
-          {lectura ? (
-            <Boton variante="fantasma" cargando={cargando === "leer"} onClick={() => alPedir("leer")}>
-              Releer
-            </Boton>
-          ) : null}
-          <Boton variante="fantasma" onClick={props.alCerrar}>
-            Cerrar
-          </Boton>
+      <header data-parte="encabezado" className="ja-cabeza ja-nogal">
+        <Lente piensa={cargando !== null} />
+        <div className="min-w-0 flex-1">
+          <h3 id={idTitulo} ref={titulo} tabIndex={-1} className={`rounded ${FOCO}`}>
+            Jarvis
+          </h3>
+          <p>
+            {props.nombre ? `Mirando la charla con ${props.nombre}` : "Mirando esta charla"}
+            {lectura ? `, hasta las ${hora(lectura.leidoA)}` : ""}
+          </p>
+        </div>
+        <span className="flex shrink-0">
+          {lectura ? <Boton variante="icono" etiqueta="Releer" title="Releer la charla" icono={<Releer />} cargando={cargando === "leer"} onClick={() => alPedir("leer")} /> : null}
+          <Boton variante="icono" etiqueta="Cerrar" title="Cerrar" icono={<Icono nombre="cerrar" />} onClick={props.alCerrar} />
         </span>
       </header>
 
-      <p role="status" aria-live="polite" className={cargando || novedad ? "font-medium" : "sr-only"}>
+      <div className="ja-cuerpo">
+      <p role="status" aria-live="polite" className={cargando || novedad ? "pt-3 font-medium" : "sr-only"}>
         {cargando === "leer" ? "Leyendo la charla…" : cargando === "derivar" ? "Armando el resumen…" : novedad ? "Llegó algo nuevo. Tocá «Releer»." : lectura ? "Lectura lista." : ""}
       </p>
       {error ? (
-        <div role="alert" className="flex flex-wrap items-center gap-2">
+        <div role="alert" className="space-y-2 pt-3">
           <p className="font-medium text-[var(--e-error)]">{error.texto}</p>
           <Boton onClick={() => alPedir(error.tarea)}>Reintentar</Boton>
         </div>
       ) : null}
       {/* La `key` es la hora: al releer, el texto editado y el recordatorio abierto son los de la lectura nueva. */}
       {lectura ? <Lectura key={lectura.leidoA} {...props} alPedir={alPedir} lectura={lectura} /> : null}
+      </div>
     </section>
   );
 }
 
-function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enHilo, ventanaCerrada, alPedir, alUsarTexto, alIrAlMensaje, alVerSaludo }: PropsTarjetaJarvis & { lectura: LecturaDeChat }) {
+const Releer = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" focusable="false">
+    <path d="M20 11a8 8 0 1 0-2.3 6.2M20 5v6h-6" />
+  </svg>
+);
+
+function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enHilo, ventanaCerrada, nombre, alPedir, alSalir, alUsarTexto, alIrAlMensaje, alVerSaludo }: PropsTarjetaJarvis & { lectura: LecturaDeChat }) {
   const [respuesta, setRespuesta] = useState(lectura.respuesta ?? "");
-  const [recordando, setRecordando] = useState(false);
+  /** La frase con la que se abre el recordatorio; null: cerrado. */
+  const [recordando, setRecordando] = useState<string | null>(null);
   const [aviso, setAviso] = useState("");
   const [pasando, setPasando] = useState(false);
   const idRespuesta = useId();
@@ -107,7 +123,9 @@ function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enH
   const variante = (p: Paso) => (lectura.paso === p ? "primario" : "secundario");
   const preguntar = () => {
     const pedido = pedidoParaPreguntar(perfil, conversationId);
-    if (pedido) abrirAsistente(pedido, { objeto: { tipo: "chat", id: conversationId }, perfil });
+    if (!pedido) return;
+    if (enHilo) alSalir();
+    abrirAsistente(pedido, { objeto: { tipo: "chat", id: conversationId }, perfil });
   };
 
   async function copiar(texto: string) {
@@ -147,9 +165,9 @@ function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enH
   const boton = (p: Paso) => {
     switch (p) {
       case "derivar":
-        // No deriva: abre la ficha del chat, que es donde se anota.
+        // No deriva: abre la ficha del chat, donde está «Marcar como derivado».
         return (
-          <Link key={p} href={`${chat}?panel=derivar`} scroll={false} className={clasesBoton(variante(p))} onClick={() => setAviso("En la ficha, tocá «Marcar como derivado».")}>
+          <Link key={p} href={`${chat}?panel=derivar`} scroll={false} className={clasesBoton(variante(p))} onClick={alSalir}>
             {NOMBRE_PASO.derivar}
           </Link>
         );
@@ -176,30 +194,27 @@ function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enH
             {NOMBRE_PASO.plantilla}
           </Link>
         );
-      case "recordar":
-        return (
-          <Boton key={p} variante={variante(p)} aria-expanded={recordando} onClick={() => setRecordando(!recordando)}>
-            {NOMBRE_PASO.recordar}
-          </Boton>
-        );
       default:
         return null;
     }
   };
 
+  const acciones = lectura.pasos.map(boton).filter(Boolean);
+
   return (
     <>
-      <div data-parte="lectura" className="space-y-2">
-        {lectura.detenido ? <p className="rounded-lg border border-[var(--e-aviso)] p-2 font-medium">No escribirle: {lectura.detenido}.</p> : null}
+      <section data-parte="lectura">
+        {lectura.detenido ? <p className="ja-frena">No escribirle: {lectura.detenido}.</p> : null}
+        <h4>Qué pasó</h4>
         {lectura.aviso ? <p className="font-medium text-[var(--e-aviso)]">{lectura.aviso}</p> : null}
         {lectura.resumen ? <p>{lectura.resumen}</p> : null}
         {lectura.senales.length ? (
-          <ul className="space-y-1">
+          <ul>
             {lectura.senales.map((s, i) => (
               <li key={i}>
                 {s.que}:{" "}
                 {alIrAlMensaje ? (
-                  <button type="button" title="Ir al mensaje" onClick={() => alIrAlMensaje(s.cita.mensajeId)} className={`tactil rounded text-left underline ${FOCO}`}>
+                  <button type="button" title="Ir al mensaje" onClick={() => alIrAlMensaje(s.cita.mensajeId)} className={`tactil rounded text-left underline underline-offset-2 ${FOCO}`}>
                     «{s.cita.texto}»
                   </button>
                 ) : (
@@ -209,68 +224,81 @@ function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enH
             ))}
           </ul>
         ) : null}
-        {lectura.falta.length ? <p>Falta: {lectura.falta.join(" · ")}</p> : null}
-      </div>
+        {lectura.falta.length ? (
+          <p className="ja-motivo">
+            <strong className="font-semibold">Falta:</strong> {lectura.falta.join(" · ")}
+          </p>
+        ) : null}
+      </section>
 
-      <p data-parte="proximo-paso">
-        <strong className="font-semibold">Próximo paso: {NOMBRE_PASO[lectura.paso]}.</strong> {lectura.porQue}
-      </p>
+      <section data-parte="proximo-paso">
+        <h4>Próximo paso</h4>
+        <p className="ja-paso">{NOMBRE_PASO[lectura.paso]}</p>
+        <p className="ja-motivo">{lectura.porQue}</p>
+        {acciones.length || lectura.paso === "pasar_a_persona" ? (
+          <div data-parte="acciones" className="mt-2 flex flex-wrap gap-2">
+            {acciones}
+            {lectura.paso === "pasar_a_persona" ? pasarPersona : null}
+          </div>
+        ) : null}
+      </section>
 
       {conRespuesta ? (
-        <div data-parte="respuesta">
-          <label htmlFor={idRespuesta} className="block font-medium">
-            Respuesta sugerida{novedad ? " (es de antes del último mensaje)" : ""}
+        <section data-parte="respuesta">
+          <label htmlFor={idRespuesta} className="ja-rotulo">
+            Respuesta lista para editar{novedad ? " (es de antes del último mensaje)" : ""}
           </label>
-          <textarea
-            id={idRespuesta}
-            rows={3}
-            value={respuesta}
-            readOnly={novedad}
-            onChange={(e) => setRespuesta(e.target.value)}
-            className={`mt-1 w-full rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie-2)] p-2 text-base text-[var(--e-texto)] ${FOCO}`}
-          />
-        </div>
+          <textarea id={idRespuesta} rows={4} value={respuesta} readOnly={novedad} onChange={(e) => setRespuesta(e.target.value)} className={`ja-papel w-full px-3 py-2 text-base ${FOCO}`} />
+          {novedad ? null : alUsarTexto ? (
+            <Boton className="ja-ancho mt-2" variante={lectura.paso === "responder" || lectura.paso === "esperar" ? "primario" : "secundario"} deshabilitado={!respuesta.trim()} onClick={() => alUsarTexto(respuesta.trim())}>
+              Pasar al mensaje
+            </Boton>
+          ) : (
+            <Boton className="ja-ancho mt-2" deshabilitado={!respuesta.trim()} onClick={() => void copiar(respuesta.trim())}>
+              Copiar
+            </Boton>
+          )}
+        </section>
       ) : null}
 
-      <div data-parte="acciones" className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          {conRespuesta && !novedad ? (
-            alUsarTexto ? (
-              <Boton variante={lectura.paso === "responder" || lectura.paso === "esperar" ? "primario" : "secundario"} deshabilitado={!respuesta.trim()} onClick={() => alUsarTexto(respuesta.trim())}>
-                Pasarla al cuadro
+      {lectura.pasos.includes("recordar") ? (
+        <section data-parte="recordar" aria-label={NOMBRE_PASO.recordar}>
+          <h4>{NOMBRE_PASO.recordar}</h4>
+          <div className="ja-teclas">
+            {[...momentosParaRecordar(new Date()), { rotulo: "Otro momento", frase: lectura.fraseRecordatorio ?? "" }].map((m) => (
+              <Boton key={m.rotulo} presionado={recordando === m.frase} onClick={() => setRecordando(recordando === m.frase ? null : m.frase)}>
+                {m.rotulo}
               </Boton>
-            ) : (
-              <Boton deshabilitado={!respuesta.trim()} onClick={() => void copiar(respuesta.trim())}>
-                Copiar
-              </Boton>
-            )
-          ) : null}
-          {lectura.pasos.map(boton)}
-          {lectura.paso === "pasar_a_persona" ? pasarPersona : null}
-        </div>
-
-        <details>
-          <summary className={`tactil inline-flex cursor-pointer items-center rounded font-medium ${FOCO}`}>Más</summary>
-          <div className="mt-1 flex flex-wrap gap-2">
-            {lectura.paso !== "pasar_a_persona" && lectura.pasos.includes("pasar_a_persona") ? pasarPersona : null}
-            <Boton cargando={cargando === "derivar"} onClick={() => alPedir("derivar")}>
-              Resumen para derivar
-            </Boton>
-            <Boton onClick={preguntar}>Preguntarle más</Boton>
+            ))}
           </div>
-        </details>
+          {/* La tecla lo deja escrito; se guarda recién con «Guardar». */}
+          {recordando !== null ? (
+            <div className="mt-3">
+              <AnotarRecordatorio key={recordando} perfil={perfil} contactId={lectura.contactId} conversationId={conversationId} origen={enHilo ? "chat" : "ficha"} fraseInicial={recordando} />
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
+      <section data-parte="mas" className="space-y-2">
+        <div className="flex flex-wrap gap-2">
+          {lectura.paso !== "pasar_a_persona" && lectura.pasos.includes("pasar_a_persona") ? pasarPersona : null}
+          <Boton cargando={cargando === "derivar"} onClick={() => alPedir("derivar")}>
+            Resumen para derivar
+          </Boton>
+          <Boton onClick={preguntar}>Preguntarle más{nombre ? ` sobre ${nombre.split(" ")[0]}` : ""}</Boton>
+        </div>
         {nota ? (
-          <div className="rounded-lg bg-[var(--e-superficie-2)] p-2">
-            <p className="whitespace-pre-wrap">{nota}</p>
+          <div className="space-y-2">
+            <p className="ja-papel whitespace-pre-wrap px-3 py-2">{nota}</p>
             <Boton onClick={() => void copiar(nota)}>Copiar resumen</Boton>
           </div>
         ) : null}
         <p role="status" aria-live="polite" className={aviso ? "font-medium" : "sr-only"}>
           {aviso}
         </p>
-        {recordando ? <AnotarRecordatorio perfil={perfil} contactId={lectura.contactId} conversationId={conversationId} origen={enHilo ? "chat" : "ficha"} fraseInicial={lectura.fraseRecordatorio ?? ""} /> : null}
-      </div>
+        <InterruptorRelevo />
+      </section>
     </>
   );
 }

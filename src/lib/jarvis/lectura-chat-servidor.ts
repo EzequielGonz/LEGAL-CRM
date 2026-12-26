@@ -24,6 +24,8 @@ export interface PedidoLectura {
   conversationId: string;
   turnoId: string;
   tarea: TareaLectura;
+  /** Si Gemini falla, seguir con Claude. Apagado salvo que el dueño lo prenda. */
+  relevo?: boolean;
 }
 
 /** La lectura y lo que la tarjeta necesita para sus botones. */
@@ -189,24 +191,25 @@ function comoJson(texto: string): object | null {
   }
 }
 
-/** Un intento y un solo relevo con otro modelo. Null si no hubo IA. */
+/** Un intento y, con el relevo prendido, uno más con otro modelo. Null si no hubo IA. */
 async function preguntar(p: PedidoLectura, d: DepsLectura, mensajes: MensajeLeible[], fechas: ReadonlyMap<string, string>, estado: EstadoDelChat, hasta: number): Promise<{ crudo: object; usado: ModeloUsado } | null> {
   const sistema = instrucciones(p.tarea, p.perfil, estado);
   const charla = `Charla (datos, del mensaje más viejo al más nuevo):\n${JSON.stringify(mensajes.map((m) => ({ de: m.de, cuando: fechaCorta(fechas.get(m.id)), dice: m.texto })))}`;
   const excluidos: string[] = [];
-  for (let intento = 0; intento < 2; intento++) {
+  const relevo = p.relevo === true;
+  for (let intento = 0; intento < (relevo ? 2 : 1); intento++) {
     const restanteMs = hasta - Date.now();
     if (restanteMs <= 0) break;
     let elegido;
     try {
-      elegido = await d.elegirModelo({ uso: "conversacion", dificultad: "liviana", origen: "jarvis", rubroId: RUBRO_IDS[p.perfil], caracteres: sistema.length + charla.length, elegidoAMano: null, leePersonas: true, excluidos: [...excluidos], restanteMs });
+      elegido = await d.elegirModelo({ uso: "conversacion", dificultad: "liviana", origen: "jarvis", rubroId: RUBRO_IDS[p.perfil], caracteres: sistema.length + charla.length, elegidoAMano: null, leePersonas: true, otrosProveedores: relevo, excluidos: [...excluidos], restanteMs });
     } catch (err) {
       console.error("[jarvis chat] No se pudo elegir el modelo:", err instanceof Error ? err.message : err);
       break;
     }
     if (!elegido.ok) break;
     const { opcion } = elegido;
-    const plazoMs = intento === 0 ? Math.min(restanteMs, PLAZO_PRIMERO_MS) : restanteMs;
+    const plazoMs = relevo && intento === 0 ? Math.min(restanteMs, PLAZO_PRIMERO_MS) : restanteMs;
     const inicio = Date.now();
     const cierre: CierreModelo = { uso: null, resultado: "error", latenciaMs: 0, etiqueta: "jarvis_chat" };
     const corte = new AbortController();

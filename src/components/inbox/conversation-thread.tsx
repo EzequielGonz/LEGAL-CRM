@@ -619,8 +619,7 @@ export function ConversationThread({
           <div ref={bottomRef} />
         </div>
 
-        {/* 26/12: con la tarjeta de Jarvis abierta, el bloque no pasa del 62 % del chat: se desplaza por dentro y «Enviar» no se va de la pantalla. */}
-        <div className="chat-compositor cc-compositor flex flex-col [@media(min-height:481px)]:has-[[data-parte=tarjeta-jarvis]:not([hidden])]:!max-h-[62%] [.marco-inbox_&.cc-compositor]:shrink border-t border-[var(--e-borde)] bg-[var(--e-superficie)] p-3">
+        <div className="chat-compositor cc-compositor flex flex-col [.marco-inbox_&.cc-compositor]:shrink border-t border-[var(--e-borde)] bg-[var(--e-superficie)] p-3">
           {/* 25/12: con poco alto (teclado del celular) se desplaza esto; el campo y «Enviar» quedan siempre a la vista. */}
           <div className="-mx-1 min-h-0 overflow-y-auto px-1">
             {cortado && (
@@ -675,6 +674,7 @@ export function ConversationThread({
                   key={conversationId}
                   perfil={perfil}
                   id={conversationId}
+                  nombre={contact.full_name}
                   accion="responder"
                   estado={{ ventanaCerrada: ventana.cerrada, ultimoMensajeId: visibles.at(-1)?.id ?? null }}
                   alUsarTexto={ventana.cerrada ? undefined : usarTextoDeJarvis}

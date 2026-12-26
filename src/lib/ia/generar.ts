@@ -38,6 +38,8 @@ export interface PedidoElegir {
   elegidoAMano: string | null;
   /** Va a recibir datos de personas. */
   leePersonas: boolean;
+  /** «Automático» puede salir de Gemini. Falta o false: no, porque gasta de otro crédito y eso lo prende el dueño. */
+  otrosProveedores?: boolean;
   /** Identificadores de modelo que ya fallaron en este turno. */
   excluidos: string[];
   restanteMs: number;
@@ -170,7 +172,7 @@ export function crearGenerador(deps: DepsGenerar = DEPS) {
 
     // Si un proveedor ya falló en este turno, no se prueba otro modelo suyo.
     const caidos = new Set(o.excluidos.map((id) => id.split(":")[0]));
-    let candidatos = modelos.filter((m) => m.automatico && !caidos.has(m.proveedorId));
+    let candidatos = modelos.filter((m) => m.automatico && !caidos.has(m.proveedorId) && (o.otrosProveedores === true || m.proveedorId === "gemini"));
     for (const m of candidatos) {
       const motivo = motivoDe(m, ahora, base);
       if (motivo) motivos.set(m.ejecutor.id, motivo);
@@ -178,7 +180,7 @@ export function crearGenerador(deps: DepsGenerar = DEPS) {
     candidatos = candidatos.filter((m) => !motivos.has(m.ejecutor.id));
     for (const nivelMinimo of NIVELES[o.dificultad]) {
       for (;;) {
-        // Lo sencillo lo contesta Gemini, como hasta ahora. Los demás entran si él no puede: así nadie gasta de otro crédito sin haberlo elegido.
+        // Lo sencillo lo contesta Gemini, como hasta ahora. Los demás, si están permitidos, entran solo cuando él no puede.
         const deGemini = o.dificultad === "dificil" ? [] : candidatos.filter((m) => m.proveedorId === "gemini");
         const turno = deGemini.length > 0 ? deGemini : candidatos;
         const e = elegirEjecutor(necesidad({ ...base, nivelMinimo, excluir: [] }), turno.map((m) => m.ejecutor), turno.map((m) => m.estado), ahora);

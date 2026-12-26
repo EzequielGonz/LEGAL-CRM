@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { leerRelevo } from "@/components/ia/interruptor-relevo";
 import { Boton } from "@/components/premium/boton";
+import { Lente } from "@/components/jarvis/lente";
 import { TarjetaJarvis } from "@/components/inbox/tarjeta-jarvis";
 import type { TareaChat } from "@/lib/inbox/atencion";
 import type { LecturaDeChat, TareaLectura } from "@/lib/jarvis/lectura-chat-servidor";
@@ -14,6 +17,8 @@ import type { SlugPerfil } from "@/lib/marca";
 export interface PropsAyudaChat {
   perfil: SlugPerfil;
   id: string;
+  /** De quién es la charla, para decirlo en la cabecera. */
+  nombre?: string | null;
   accion: TareaChat;
   /** Lo del hilo abierto. En la ficha no hay hilo y no viene. */
   estado?: { ventanaCerrada: boolean; ultimoMensajeId: string | null };
@@ -34,7 +39,7 @@ async function pedirLectura(perfil: SlugPerfil, id: string, tarea: TareaLectura,
   const res = await fetch(`/api/jarvis/chat/${id}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ perfil, turnoId: crypto.randomUUID(), tarea }),
+    body: JSON.stringify({ perfil, turnoId: crypto.randomUUID(), tarea, relevo: leerRelevo() }),
     signal,
   });
   const data = await res.json().catch(() => ({}));
@@ -42,7 +47,10 @@ async function pedirLectura(perfil: SlugPerfil, id: string, tarea: TareaLectura,
   return data.lectura as LecturaDeChat;
 }
 
-function AyudaDeUnChat({ perfil, id, estado, alUsarTexto, alIrAlMensaje, alVerSaludo }: PropsAyudaChat) {
+/** En celular y tableta, o con Jarvis abierto al costado, la tarjeta ocupa el lugar de la charla (jarvis-aparato.css). */
+const tapaLaCharla = () => !window.matchMedia("(min-width: 1280px)").matches || document.documentElement.dataset.jarvis === "ficha";
+
+function AyudaDeUnChat({ perfil, id, nombre, estado, alUsarTexto, alIrAlMensaje, alVerSaludo }: PropsAyudaChat) {
   const [abierta, setAbierta] = useState(false);
   const [cargando, setCargando] = useState<TareaLectura | null>(null);
   const [error, setError] = useState<{ tarea: TareaLectura; texto: string } | null>(null);
@@ -84,6 +92,14 @@ function AyudaDeUnChat({ perfil, id, estado, alUsarTexto, alIrAlMensaje, alVerSa
     document.getElementById(idBoton)?.focus();
   };
 
+  /** Lo que se hace en la charla se tiene que ver: si la tarjeta la tapa, primero se corre. En el mismo toque, para que el celular abra el teclado. */
+  const enLaCharla = <A extends unknown[]>(hacer?: (...a: A) => void) =>
+    hacer &&
+    ((...a: A) => {
+      if (tapaLaCharla()) flushSync(() => setAbierta(false));
+      hacer(...a);
+    });
+
   return (
     <>
       <span className="inline-flex">
@@ -92,6 +108,8 @@ function AyudaDeUnChat({ perfil, id, estado, alUsarTexto, alIrAlMensaje, alVerSa
           variante="secundario"
           tamano="sm"
           className="tactil"
+          data-tutorial="jarvis"
+          icono={<Lente className="ja-lente--chica" />}
           aria-expanded={abierta}
           aria-controls={abierta ? idTarjeta : undefined}
           title="Jarvis lee la charla y te dice qué sigue. Nada se le envía a la persona."
@@ -110,6 +128,7 @@ function AyudaDeUnChat({ perfil, id, estado, alUsarTexto, alIrAlMensaje, alVerSa
           idTarjeta={idTarjeta}
           perfil={perfil}
           conversationId={id}
+          nombre={nombre?.trim() || null}
           lectura={leido?.lectura ?? null}
           novedad={!!leido && !!estado && estado.ultimoMensajeId !== leido.visto}
           cargando={cargando}
@@ -119,9 +138,10 @@ function AyudaDeUnChat({ perfil, id, estado, alUsarTexto, alIrAlMensaje, alVerSa
           ventanaCerrada={!!estado?.ventanaCerrada}
           alPedir={pedir}
           alCerrar={cerrar}
-          alUsarTexto={alUsarTexto}
-          alIrAlMensaje={alIrAlMensaje}
-          alVerSaludo={alVerSaludo}
+          alSalir={() => setAbierta(false)}
+          alUsarTexto={enLaCharla(alUsarTexto)}
+          alIrAlMensaje={enLaCharla(alIrAlMensaje)}
+          alVerSaludo={enLaCharla(alVerSaludo)}
         />
       ) : null}
     </>

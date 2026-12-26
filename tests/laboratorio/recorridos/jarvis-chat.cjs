@@ -76,7 +76,7 @@ const mensajesDe = (id) => sql(`select count(*) from messages where conversation
       ok(`${v}: sin desborde a lo ancho`, await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 
       await campo.fill("Buenas.");
-      await tarjeta.getByRole("button", { name: "Pasarla al cuadro" }).click();
+      await tarjeta.getByRole("button", { name: "Pasar al mensaje" }).click();
       ok(`${v}: la respuesta se suma a lo escrito`, (await campo.inputValue()) === "Buenas. Hola, ¿te sirve que hablemos mañana a las 16?", await campo.inputValue());
       await tarjeta.getByRole("button", { name: `«${cita}»` }).click();
       ok(`${v}: la cita lleva a su mensaje`, await p.locator(`[data-mensaje="${ultimo}"]`).evaluate((e) => document.activeElement === e));
@@ -94,7 +94,7 @@ const mensajesDe = (id) => sql(`select count(*) from messages where conversation
         await p.waitForTimeout(1200);
         await p.getByRole("button", { name: "Jarvis", exact: true }).click();
         await tarjeta.getByText("Próximo paso").waitFor();
-        ok(`${v}: ventana cerrada, sin texto libre`, (await tarjeta.getByRole("button", { name: "Pasarla al cuadro" }).count()) === 0);
+        ok(`${v}: ventana cerrada, sin texto libre`, (await tarjeta.getByRole("button", { name: "Pasar al mensaje" }).count()) === 0);
         await p.screenshot({ path: path.join(CARPETA, `${nombre}-${area}-cerrada.png`) });
       }
 

@@ -4,6 +4,9 @@ import { readFileSync } from "node:fs";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AyudaChat } from "@/components/inbox/ayuda-chat";
+import { momentosParaRecordar } from "@/lib/jarvis/lectura-chat";
+import { interpretarRecordatorio } from "@/lib/recordatorios/reglas";
+import { PASOS } from "@/lib/tutorial/pasos";
 import { TarjetaJarvis, type PropsTarjetaJarvis } from "@/components/inbox/tarjeta-jarvis";
 import { AVISO_SIN_LECTURA, leerChatConJarvis, type DepsLectura, type LecturaDeChat, type PedidoLectura } from "@/lib/jarvis/lectura-chat-servidor";
 import { ErrorConversar } from "@/lib/ia/conectores/tipos";
@@ -85,9 +88,9 @@ function dobles(o: Opciones = {}) {
   return { deps, visto };
 }
 
-async function leer(o: Opciones = {}) {
+async function leer(o: Opciones = {}, relevo = false) {
   const d = dobles(o);
-  const r = await leerChatConJarvis(pedido(), d.deps);
+  const r = await leerChatConJarvis({ ...pedido(), relevo }, d.deps);
   assert.ok(r.ok);
   return { l: r.lectura, ...d };
 }
@@ -168,13 +171,24 @@ test("doble toque con el mismo turno: una sola llamada", async () => {
   assert.equal(d.visto.pedidos.length, 1);
 });
 
-test("si falla, un solo relevo con otro modelo, y la reserva se cierra siempre", async () => {
-  const bien = await leer({ modelo: [new Error("caído"), JSON.stringify({ resumen: "Ok" })] });
+test("si Gemini falla no se pasa a Claude: el relevo viene apagado y está a la vista", async () => {
+  const { l, visto } = await leer({ modelo: [new Error("caído"), JSON.stringify({ resumen: "Ok" })] });
+  assert.equal(visto.pedidos.length, 1);
+  assert.equal(visto.elecciones[0].otrosProveedores, false);
+  assert.equal(l.modelo, null);
+  assert.equal(l.aviso, AVISO_SIN_LECTURA);
+  assert.match(readFileSync("src/app/api/jarvis/chat/[id]/route.ts", "utf8"), /relevo: relevo === true/);
+  assert.match(tarjeta(), /role="switch" aria-checked="false"[^>]*>.*Si Gemini falla, seguir con Claude/);
+});
+
+test("con el relevo prendido: un solo intento más con otro modelo, y la reserva se cierra siempre", async () => {
+  const bien = await leer({ modelo: [new Error("caído"), JSON.stringify({ resumen: "Ok" })] }, true);
+  assert.equal(bien.visto.elecciones[1].otrosProveedores, true);
   assert.equal(bien.l.modelo?.id, "familia:modelo-2");
   assert.deepEqual(bien.visto.elecciones[1].excluidos, ["familia:modelo-1"]);
   assert.deepEqual(bien.visto.cierres.map((c) => [c.id, c.resultado]), [["r1", "error"], ["r2", "ok"]]);
 
-  const mal = await leer({ modelo: ["esto no es JSON", new Error("caído")] });
+  const mal = await leer({ modelo: ["esto no es JSON", new Error("caído")] }, true);
   assert.equal(mal.visto.pedidos.length, 2);
   assert.deepEqual(mal.visto.cierres.map((c) => c.resultado), ["error", "error"]);
   assert.equal(mal.visto.cierres[0].uso.entrada, 10, "lo gastado se anota aunque la respuesta no sirva");
@@ -225,21 +239,21 @@ const LECTURA: LecturaDeChat = {
 const tarjeta = (p: Partial<PropsTarjetaJarvis> = {}) =>
   renderToStaticMarkup(
     React.createElement(TarjetaJarvis, {
-      idTarjeta: "t", oculta: false, perfil: "juridico", conversationId: CHAT, lectura: LECTURA, novedad: false, cargando: null, error: null, nota: null,
-      enHilo: true, ventanaCerrada: false, alPedir: () => {}, alCerrar: () => {}, alUsarTexto: () => {}, ...p,
+      idTarjeta: "t", oculta: false, perfil: "juridico", conversationId: CHAT, nombre: "Persona Demo", lectura: LECTURA, novedad: false, cargando: null, error: null, nota: null,
+      enHilo: true, ventanaCerrada: false, alPedir: () => {}, alCerrar: () => {}, alSalir: () => {}, alUsarTexto: () => {}, ...p,
     }),
   );
 
 test("la tarjeta: partes con nombre, pasa la respuesta, en la ficha la copia y con algo nuevo no la deja usar", () => {
   const html = tarjeta();
   for (const parte of ["encabezado", "lectura", "proximo-paso", "respuesta", "acciones"]) assert.match(html, new RegExp(`data-parte="${parte}"`));
-  assert.match(html, /leyó hasta las 14:32/);
-  assert.match(html, /Pasarla al cuadro/);
+  assert.match(html, /Mirando la charla con Persona Demo, hasta las 14:32/);
+  assert.match(html, /Pasar al mensaje/);
   assert.match(tarjeta({ enHilo: false, alUsarTexto: undefined }), />Copiar</);
   const vieja = tarjeta({ novedad: true });
   assert.match(vieja, /Llegó algo nuevo/);
   assert.match(vieja, />Releer</);
-  assert.doesNotMatch(vieja, /Pasarla al cuadro|>Copiar</);
+  assert.doesNotMatch(vieja, /Pasar al mensaje|>Copiar</);
   assert.doesNotMatch(tarjeta({ ventanaCerrada: true }), /<textarea/);
 });
 
@@ -278,4 +292,24 @@ test("en una oportunidad perdida, una aceptación vieja no propone captarla", as
 test("una llamada cortada se cierra como cortada, para que el gasto se anote estimado", async () => {
   const { visto } = await leer({ modelo: [new ErrorConversar("tiempo", "tardó"), new ErrorConversar("sin_saldo", "sin saldo")] });
   assert.deepEqual(visto.cierres.map((c) => c.resultado), ["cortado", "error"]);
+});
+
+test("«Recordarme»: cada tecla deja una frase que se entiende, y «Hoy» no aparece cuando ya pasó", () => {
+  const manana = new Date("2026-12-26T13:00:00Z");
+  for (const ahora of [manana, new Date("2026-12-26T21:30:00Z"), new Date("2026-12-28T12:30:00Z")]) {
+    for (const m of momentosParaRecordar(ahora)) {
+      const r = interpretarRecordatorio(m.frase, ahora);
+      assert.equal(r.error, null, m.frase);
+      assert.ok(r.vence && new Date(r.vence) > ahora, m.frase);
+    }
+  }
+  assert.equal(momentosParaRecordar(manana)[0].rotulo, "Hoy 18:00");
+  assert.equal(momentosParaRecordar(new Date("2026-12-26T21:30:00Z"))[0].rotulo, "Mañana 9:00");
+});
+
+test("el tutorial señala el botón de Jarvis del chat y de la ficha", () => {
+  assert.equal(readFileSync("src/components/inbox/ayuda-chat.tsx", "utf8").match(/data-tutorial="jarvis"/g)?.length, 1);
+  const deJarvis = Object.values(PASOS).flat().filter((p) => p.donde[0] === '[data-tutorial="jarvis"]');
+  assert.ok(deJarvis.length >= 2);
+  for (const p of deJarvis) assert.match(p.texto, /Tocá «Jarvis».*No le manda nada/);
 });

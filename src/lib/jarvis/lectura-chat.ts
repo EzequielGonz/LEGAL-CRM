@@ -190,3 +190,14 @@ export function validarLectura(crudo: unknown, mensajes: readonly MensajeLeible[
     fraseRecordatorio: texto(c.fraseRecordatorio, 160),
   };
 }
+
+/** Las teclas de «Recordarme», con la frase que entiende `interpretarRecordatorio`. «Hoy» deja de estar cuando ya pasó. */
+export function momentosParaRecordar(ahora: Date): { rotulo: string; frase: string }[] {
+  const hora = Number(ahora.toLocaleString("en-US", { timeZone: "America/Argentina/Buenos_Aires", hour: "2-digit", hourCycle: "h23" }));
+  const m = [
+    { rotulo: "Hoy 18:00", frase: "Retomar la charla hoy 18 h" },
+    { rotulo: "Mañana 9:00", frase: "Retomar la charla mañana 9 h" },
+    { rotulo: "Lunes 9:00", frase: "Retomar la charla el lunes 9 h" },
+  ];
+  return hora < 17 ? m : m.slice(1);
+}
