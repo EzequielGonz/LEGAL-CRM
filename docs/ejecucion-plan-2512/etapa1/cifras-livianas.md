@@ -7,7 +7,7 @@
 | Implementado | código de pantallas y migración `0724_cifras_livianas.sql` |
 | Probado | en el laboratorio |
 | Publicado | los cambios de pantallas de esta rama, no |
-| Migración 0724 en la base real | la aplica Dirección (orden 50 del dueño); acá no se comprobó |
+| Migración 0724 en la base real | aplicada por Dirección (orden 50) y comprobada: funciones iguales al archivo e índices sanos |
 
 ## 1. Las dos consultas pesadas (migración 0724)
 
@@ -26,6 +26,17 @@ Mismo resultado, menos trabajo. Mediana en milisegundos y páginas de la base qu
 Con 12 pedidos a la vez: la mitad tarda 96 → 47 ms, el 95 % menos de 286 → 169 ms, el peor caso 612 → 220 ms.
 
 **Son las mismas cifras.** 75 campañas y 4 negocios: ninguna distinta. Con los datos deformados al azar seis veces: ninguna distinta. La vuelta atrás deja las funciones originales idénticas.
+
+### En la base real (26/12, 06:27 a 06:35, solo lectura, PostgreSQL 17)
+
+| Comprobación | Resultado |
+|---|---|
+| Cálculo nuevo contra el viejo, con los datos reales | 73 campañas y 4 negocios: todos iguales |
+| Las seis campañas más grandes (1.261 a 2.178 personas) | entre 23 y 93 ms; una pasada aislada tardó 2 s con la base ocupada |
+| Uso real del panel, negocio | 1.053 ms de media en 3.511 pedidos → 325 ms en los 12 primeros |
+| Uso real del panel, campaña | 600 ms de media en 4.671 pedidos → 178 ms en los 61 primeros |
+
+El «después» son pocos pedidos y sin campañas enviando. El «antes» incluye días enteros con envíos.
 
 ## 2. Las pantallas (solo código, sin la migración)
 
@@ -84,9 +95,9 @@ En estas pruebas ninguna pantalla cayó entera, ni antes ni después. Pero con l
 
 | Control | Resultado |
 |---|---|
-| Unitarias | 5.487: 5.465 pasan, 0 fallan, 21 salteadas, 1 pendiente de antes |
-| De punta a punta, con la 0724 aplicada | 358, 0 fallan (antes del último ajuste de memoria) |
-| Recorridos en computadora y celular | 217 pasos en verde; cifras, perfiles y salidas se repitieron con el último ajuste |
+| Unitarias (`8b721b8`) | 4.957: 4.935 pasan, 0 fallan |
+| De punta a punta, versión final, con la 0724 | 361, 0 fallan |
+| Recorridos en computadora y celular, versión final | 217 pasos en verde |
 | Salidas a internet del panel de prueba | ninguna |
 
 ## 7. Aplicar y volver atrás

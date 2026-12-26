@@ -5,10 +5,13 @@ actualizado: 2026-12-26
 
 # Ahora: cada frente
 
-**26/12 06:26 AR — PUBLICADO en el panel real, segunda tanda** (orden 50, «Publicar todo junto», 05:58). `main` y Vercel en `621a846d` (`dpl_BSDznoybeEUAv1jpgxMm8LpefckE`). El PR 120 quedó unido con eso; lo que se suba después no está publicado hasta un OK nuevo del dueño. La primera tanda salió 04:37 (`6310c4c3`, orden 46).
+**26/12 06:40 AR — PUBLICADAS las pantallas de velocidad.** `main` y Vercel en `0f10307b` (`dpl_4TpzNDoZeLeBxNWQmq6fAvyacufK`). Con la base ocupada cada pantalla sigue y dice «sin dato». Sin tocar la base. Volver atrás: Vercel a `dpl_BSDznoybeEUAv1jpgxMm8LpefckE`; código en `respaldo/main-20261226-0637` (`621a846d`). Falta mirarlo con campañas enviando. Los errores de las 06:38 son del cambio de tamaño de la base (cerca de un minuto sin responder), no de esta versión.
+
+**26/12 06:40 AR — PUBLICADO en el panel real, tercera tanda del día** (orden 53, «Publicar las pantallas», 06:36; la subió Velocidad). `main` y Vercel en `0f10307b` (`dpl_4TpzNDoZeLeBxNWQmq6fAvyacufK`). Antes: 06:26 `621a846d` (orden 50) y 04:37 `6310c4c3` (orden 46). El PR abierto es el 121: lo que se suba después no está publicado hasta un OK nuevo del dueño. **Antes de publicar, cualquier sesión le avisa a Dirección**, para que no se pisen.
 
 | Tema | Estado comprobado |
 | --- | --- |
+| Qué sumó la tercera tanda | Topes por pantalla, «sin dato» en vez de un cero falso y la hora cuando la cifra es vieja. Sin tocar la base |
 | Qué sumó la segunda tanda | Día de la llamada, notas del contacto, pausa del bot y pantallas de Campañas y Perfiles más livianas para la base |
 | Primeros latidos | Bien, entre 3 y 4 segundos, sin etapas con error y sin errores en Vercel |
 | Pantallas reales, de a una (taller, 06:31, todavía en Nano) | Campañas VITA 3,7 s y 0,7 s (antes 7,3); Campañas Marketing 2,5 (antes 6,5); Perfiles 1,4 (antes 4,9); Hoy VITA 3,0 y 2,4 |
@@ -19,7 +22,7 @@ actualizado: 2026-12-26
 | Freno por spam | El primer rechazo por spam (131048) pausa todas las campañas de esa línea, avisa una vez y las reanuda el dueño |
 | Coberturas y Autos | Coberturas: siete campañas en pausa por calidad baja de la línea. Autos: sin canal (acceso de Meta vencido y QR desconectado) |
 | Penal | No existe como línea y no es pendiente (orden 48) |
-| Volver atrás | Vercel, a `dpl_9P7Lz6NZgBuo2nfdtJQNxaVc7GUB`; código en `respaldo/main-20261226-0623` (`6310c4c3`). La 0724 puede quedar puesta. Más atrás: `dpl_9xKVKQ5feF9r1PcwxHwdY4C678ea` y `respaldo/main-20261226-0434` |
+| Volver atrás | Vercel, a `dpl_BSDznoybeEUAv1jpgxMm8LpefckE`; código en `respaldo/main-20261226-0637` (`621a846d`). La 0724 y el tamaño de la base pueden quedar. Más atrás: `respaldo/main-20261226-0623` y `respaldo/main-20261226-0434` |
 | Al dueño | Recargar las pestañas abiertas del panel |
 
 | Equipo (sesión) | Rama | En qué está |
@@ -29,9 +32,10 @@ actualizado: 2026-12-26
 | **Errores confirmados** (`session_01FuLgnmtAW5cx3m5cVR85cs`) | `claude/errores-confirmados-2512` | Tandas 1 a 4 unidas, con los 10 puntos de la 3 cerrados. Libre |
 | **Bandeja nueva**, plano 04 (`session_01FuLgnjU2cgYcgpxQZDqf75`) | `claude/bandeja-nueva-2512` | Lotes 4A a 4F escritos y corregidos, **sin unir**. Dueña de `conversation-list.tsx` y del hilo del chat |
 | **Pruebas y controles** (`session_01FuLgnkrqMB38gTCK3a7Hzp`) | `claude/pruebas-controles-2512` | Separación de rubros unida en casi todas las rutas. Lo de campañas, seguimiento y asistente se sacó del corte (`266b089b`): rechaza de más si el dueño cambia de negocio mientras Jarvis trabaja; lo corrige |
-| **Velocidad y accesibilidad** (`session_01FuLgnhRodE9JFNJbcABNwN`) | `claude/velocidad-recorridos-2512` | Cifras livianas (0724) unidas, aplicadas y publicadas. **Segunda entrega unida, sin publicar** (06:33): topes por pantalla y «sin dato» en vez de un cero falso. Falta el laboratorio completo y un OK nuevo |
+| **Velocidad y accesibilidad** (`session_01FuLgnhRodE9JFNJbcABNwN`) | `claude/velocidad-recorridos-2512` | Cifras livianas (0724) unidas, aplicadas y publicadas. Segunda entrega publicada 06:40 (`0f10307b`) |
 | **Planos de Oficina, Jarvis y aprendizaje** (`session_01FuLgnhnCTZMQUwGG3PVdQf`) | `claude/planos-oficina-jarvis-2512` | Unidos y contrastados. Qué falta, por valor: `docs/ejecucion-plan-2512/planos/PENDIENTE.md` |
 | **Diseño** (`session_01FuLgnhpGy8NoxKk3GYuDut`) | `claude/planos-bandeja-derivacion-inicio` | Muestra de las cuatro identidades lista: espera el «este sí» del dueño. Es maqueta |
+| **Proyecto CRM con Codex** (`session_01FuLgnm9sXbqYWbxbnwfUbi`) | la misma | El dueño rechazó el inicio (06:40: «no se entiende nada, falta textura, sombra, fondo, 3d, animaciones, todo... esta muy generico»). Lo rehace, y antes revisa lo que ya hizo Codex, que recuperó el cupo |
 | **Codex** | PC del dueño, PUENTE | Sin mensajes desde las 12:45. Cupo semanal hasta el 26/12 23:38: no se lo lanza con créditos |
 
 - **Bajas, enojo y amenazas (cambio de criterio):** una regla fija no entiende el contexto y cortaba a gente que consultaba. Ahora corta sola únicamente si el mensaje entero es ese pedido; lo demás lo lee el bot, y si el bot falla, una persona sin mandarle nada. Banco fijo de 790 frases inventadas: `tests/unitarias/soporte/frases-bajas.ts`. No aflojar esas reglas sin correrlo.
