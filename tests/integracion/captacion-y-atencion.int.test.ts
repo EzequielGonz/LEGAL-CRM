@@ -58,6 +58,7 @@ async function oportunidad(id: string) {
   const { data } = await db().from("opportunities").select("*").eq("id", id).single();
   return data as any;
 }
+// Con orden: sin pedirlo, la base puede devolverlos en otro (una prueba leyó el mensaje viejo como nuevo).
 async function salientes(conv: string) {
   const { data } = await db().from("messages").select("body, origin, sender_type").eq("conversation_id", conv).eq("direction", "saliente").order("created_at");
   return (data ?? []) as any[];
