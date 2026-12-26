@@ -12,6 +12,7 @@
  * Nada de esto envía mensajes ni cambia datos de contactos. Sin datos de
  * prospectos en los registros del servidor.
  */
+import { previaParaJarvis, type ObjetoMirado } from "@/lib/jarvis/contexto-servidor";
 import { GoogleGenAI } from "@google/genai";
 import { conTiempoMaximo } from "@/lib/presupuesto/tiempo";
 import { TIEMPO_MAXIMO_IA_MS } from "@/lib/presupuesto/reglas";
@@ -336,6 +337,8 @@ export interface CtxJarvis {
   nombresDelTurno?: () => string[];
   /** 05/12: guarda una propuesta (reabrir con plantilla). */
   guardar?: (tipo: string, titulo: string, resumen: string, payload: unknown) => Promise<{ id: string }>;
+  /** 26/12: lo que tiene abierto, ya comprobado. */
+  mirado?: ObjetoMirado | null;
 }
 
 /**
@@ -435,6 +438,8 @@ export async function ejecutarHerramientaJarvis(nombre: string, args: Record<str
     case "proponer_reabrir_con_plantilla":
       if (!ctx.guardar) return { error: "No puedo proponer eso desde acá." };
       return proponerReabrirConPlantilla(args, { slug: ctx.slug, rubroId: ctx.rubroId, guardar: ctx.guardar });
+    case "previa_campana":
+      return previaParaJarvis(args.campana, ctx.slug, ctx.mirado ?? null);
     case "explicar_cifra":
       return { definiciones: buscarEnGlosario(args.cifra).map((e) => ({ cifra: e.clave, explicacion: e.explicacion })), nota: "Para el valor actual consultá resumen_perfil." };
     default:

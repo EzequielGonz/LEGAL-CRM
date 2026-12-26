@@ -11,6 +11,7 @@ import { parcialesDelError } from "@/lib/asistente/motor";
 import { marcarSinCreditoIA } from "@/lib/ia/credito-servidor";
 import type { MotorResuelto } from "@/lib/ia/motor";
 import { rubroDelAlcance, type AlcanceJarvis } from "@/lib/jarvis/alcance";
+import type { ObjetoJarvis } from "@/lib/jarvis/contexto";
 import { cerrarFicha, leerSeguir } from "@/lib/jarvis/ficha";
 import { abrirFicha, cargarLoHecho, guardarCierre } from "@/lib/jarvis/ficha-servidor";
 import { abrirTurnoGuardado, cerrarTurnoGuardado, leerCharlaJarvis, NoEsDeEsteNegocio, type TurnoGuardado } from "@/lib/jarvis/historial-servidor";
@@ -52,14 +53,14 @@ export async function charlaGuardada(o: { charlaId: string; turnoId: string; alc
  * Abre el pedido: calcula permiso y restricciones con la charla ENTERA (antes de recortarla para el modelo) y, si se
  * sigue uno anterior, trae lo que ya quedó guardado. Lanza si no se puede saber qué había: seguir a ciegas duplicaría.
  */
-export async function abrirTurno(o: { body: any; alcance: AlcanceJarvis; charla: MensajeAsistente[]; prepararPorDefecto?: boolean; turnoId?: string | null; charlaId?: string | null }): Promise<TurnoAbierto> {
+export async function abrirTurno(o: { body: any; alcance: AlcanceJarvis; charla: MensajeAsistente[]; prepararPorDefecto?: boolean; turnoId?: string | null; charlaId?: string | null; /** Ya comprobado. */ objeto?: ObjetoJarvis | null }): Promise<TurnoAbierto> {
   const rubroId = rubroDelAlcance(o.alcance);
   const seguir = leerSeguir(o.body?.seguir);
   const hecho = seguir ? await cargarLoHecho<GuardadoJarvis["borradores"][number]>(seguir, rubroId) : null;
   const permiso = armarPermiso(o.charla, { previas: [...leerRestricciones(o.body?.restricciones), ...(hecho?.restricciones ?? [])], prepararPorDefecto: o.prepararPorDefecto });
   const id = seguir?.id ?? o.turnoId ?? randomUUID();
   const objetivo = o.charla[o.charla.length - 1]?.texto ?? "";
-  const guardado = o.turnoId ? await abrirTurnoGuardado({ turnoId: id, charlaId: o.charlaId ?? null, alcance: o.alcance, objeto: null, mensaje: objetivo, objetivo, restricciones: permiso.restricciones.map((r) => r.texto), seguir: !!seguir }) : null;
+  const guardado = o.turnoId ? await abrirTurnoGuardado({ turnoId: id, charlaId: o.charlaId ?? null, alcance: o.alcance, objeto: o.objeto ?? null, mensaje: objetivo, objetivo, restricciones: permiso.restricciones.map((r) => r.texto), seguir: !!seguir }) : null;
   // Con la 0746 la ficha la abre y la cierra la base, junto con la charla.
   const conFicha = !guardado || (guardado.modo === "sin_base" && guardado.nuevo);
   const ficha = conFicha ? abrirFicha({ id, rubroId, objetivo, restricciones: permiso.restricciones, sigue: !!seguir }).catch(() => false) : Promise.resolve(false);

@@ -32,7 +32,7 @@ import { motorParaEnviar } from "@/components/ia/preferencia-claude";
 import { InterruptorBarato } from "@/components/ia/interruptor-barato";
 import { objetoDeRuta, type ObjetoJarvis } from "@/lib/jarvis/contexto";
 import type { LugarJarvis } from "@/lib/jarvis/lugar";
-import { NOMBRE_OBJETO, esModal, rutaSinObjeto } from "@/lib/jarvis/visibilidad";
+import { NOMBRE_OBJETO, NOMBRE_TIPO, esModal, rutaSinObjeto } from "@/lib/jarvis/visibilidad";
 import { baratoParaEnviar } from "@/components/ia/preferencia-barato";
 
 type Alcance = "perfil" | "todos";
@@ -73,6 +73,23 @@ interface PropsHoja {
 /** Lo que viaja a Jarvis. La charla guardada lleva solo los nombres de los adjuntos, nunca su contenido. */
 function mensajeCompleto(escrito: string, adjuntos: AdjuntoListo[]): string {
   return [escrito.trim() || "Mirá lo que te adjunto.", adjuntos.length > 0 ? `(Adjuntos: ${adjuntos.map((a) => a.nombre).join(", ")})` : ""].filter(Boolean).join("\n");
+}
+
+/**
+ * Cuánto falta bajar para ver el final de un mensaje. Angosto, lo que se desplaza es el cuerpo entero y la caja de
+ * escribir queda pegada abajo, encima de la charla: cuenta hasta donde empieza la caja, no hasta el borde.
+ */
+function loQueFalta(e: HTMLElement): { zona: Element; falta: number } | null {
+  const pie = e.closest(".jv-modo-principal")?.querySelector(".jv-modo-pie");
+  const zona = [e.closest(".jv-modo-scroll"), e.closest(".jv-modo-cuerpo")].find((z) => z && z.scrollHeight > z.clientHeight + 1);
+  if (!zona) return null;
+  const hasta = Math.min(zona.getBoundingClientRect().bottom, pie?.getBoundingClientRect().top ?? Infinity);
+  return { zona, falta: e.getBoundingClientRect().bottom + 12 - hasta };
+}
+
+function verFinal(e: HTMLElement | null, behavior: ScrollBehavior) {
+  const r = e && loQueFalta(e);
+  if (r && r.falta > 0) r.zona.scrollBy({ top: r.falta, behavior });
 }
 
 /** Web Speech API (sin servicios pagos): solo si el navegador la trae. */
@@ -139,6 +156,21 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
   const objeto = abierto && abierto.id !== sinObjeto ? abierto : null;
   /** Lo que se le manda al servidor: con el objeto sacado, tampoco va adentro de la dirección. */
   const rutaEnviada = abierto && !objeto ? rutaSinObjeto(ruta, abierto.id) : ruta;
+
+  // El nombre de lo abierto lo lee el servidor. Mientras llega, o si no se pudo, dice «esta campaña».
+  const [nombreObjeto, setNombreObjeto] = useState<{ id: string; nombre: string } | null>(null);
+  const [tipoObjeto, idObjeto] = [objeto?.tipo, objeto?.id];
+  useEffect(() => {
+    if (!activa || !tipoObjeto || !idObjeto) return;
+    const corte = new AbortController();
+    const q = new URLSearchParams({ tipo: tipoObjeto, id: idObjeto, ...(slug ? { perfil: slug } : {}) });
+    fetch(`/api/jarvis/mirando?${q}`, { cache: "no-store", signal: corte.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => typeof d?.nombre === "string" && setNombreObjeto({ id: idObjeto, nombre: d.nombre }))
+      .catch(() => {});
+    return () => corte.abort();
+  }, [activa, tipoObjeto, idObjeto, slug]);
+  const mirando = objeto ? (nombreObjeto?.id === objeto.id ? `${NOMBRE_TIPO[objeto.tipo]} ${nombreObjeto.nombre}` : NOMBRE_OBJETO[objeto.tipo]) : null;
 
   const sinRed = useSinRed();
   const { pantalla } = pantallaDeRuta(ruta);
@@ -218,21 +250,21 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
     if (pedido?.texto && texto === pedido.texto) alRecibirPedido(texto);
   }, [pedido, texto, alRecibirPedido]);
 
-  useEffect(() => {
-    if (mensajes.length === 0 && !pensando) return;
-    ultimo.current?.scrollIntoView({ block: "end", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  }, [mensajes, pensando]);
-  // Acompaña lo que se escribe. Si la persona sube a leer, no se la baja hasta que vuelva al final.
+  // Acompaña lo que se escribe y la respuesta. Si la persona sube a leer, no se la baja hasta que vuelva al final.
   const acompanar = useRef(true);
+  useEffect(() => {
+    if ((mensajes.length === 0 && !pensando) || !acompanar.current) return;
+    verFinal(ultimo.current, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+  }, [mensajes, pensando]);
   const altura = useRef(0);
   const alDesplazar = (e: React.UIEvent<HTMLDivElement>) => {
-    const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
-    if (scrollHeight - scrollTop - clientHeight < 80) acompanar.current = true;
+    const { scrollTop } = e.currentTarget;
+    if ((ultimo.current ? loQueFalta(ultimo.current)?.falta ?? 0 : 0) < 80) acompanar.current = true;
     else if (scrollTop < altura.current) acompanar.current = false;
     altura.current = scrollTop;
   };
   useEffect(() => {
-    if (enVivo && acompanar.current) ultimo.current?.scrollIntoView({ block: "end" });
+    if (enVivo && acompanar.current) verFinal(ultimo.current, "auto");
   }, [enVivo]);
 
   const anotar = useCallback(
@@ -289,7 +321,7 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
         });
         const { ok, status, data, vivo } = await leerRespuesta(res, setEnVivo);
         quedoEn = vivo?.charlaId;
-        if (status === 404 && ids.charlaId) {
+        if (status === 404 && ids.charlaId && data?.code !== "objeto") {
           // Se archivó en otra pestaña: el próximo envío empieza una charla nueva, con lo que ya se ve acá.
           setMensajes((m) => m.map((x) => ({ ...x, charlaId: undefined })));
           throw new Error("Esa charla ya no está disponible. Mandalo de nuevo y sigo en una nueva.");
@@ -476,7 +508,7 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
         </fieldset>
         )}
 
-        <div className="jv-modo-cuerpo">
+        <div className="jv-modo-cuerpo" onScroll={alDesplazar}>
           <div className="jv-modo-principal">
             <div className="jv-modo-scroll" onScroll={alDesplazar}>
               {alcance === "perfil" && slug ? (
@@ -608,10 +640,10 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
               <p className="jv-mirando">
                 <span>
                   Mirando: {alcance === "todos" ? ETIQUETA_ALCANCE.todos : nombrePerfil}
-                  {objeto ? ` · ${NOMBRE_OBJETO[objeto.tipo]}` : ""}
+                  {mirando ? ` · ${mirando}` : ""}
                 </span>
                 {objeto && (
-                  <button type="button" className="jv-mirando-quitar" onClick={() => setSinObjeto(objeto.id)} aria-label={`Dejar de mirar ${NOMBRE_OBJETO[objeto.tipo]}`}>
+                  <button type="button" className="jv-mirando-quitar" onClick={() => setSinObjeto(objeto.id)} aria-label={`Dejar de mirar ${mirando}`}>
                     <Icono nombre="cerrar" className="h-3.5 w-3.5" />
                   </button>
                 )}

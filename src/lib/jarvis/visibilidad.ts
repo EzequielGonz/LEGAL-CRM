@@ -40,6 +40,9 @@ export const anchoReservado = (lugar: LugarJarvis) => (lugar === "columna" ? ANC
 
 export const NOMBRE_OBJETO: Record<(typeof TIPOS_OBJETO)[number], string> = { chat: "este chat", ficha: "esta ficha", campana: "esta campaña", plan: "este plan" };
 
+/** Delante del nombre: «campaña Dentistas zona norte». */
+export const NOMBRE_TIPO: typeof NOMBRE_OBJETO = { chat: "chat de", ficha: "ficha de", campana: "campaña", plan: "plan" };
+
 /** La dirección sin el objeto que la persona sacó de «Mirando»: así tampoco viaja adentro de la ruta. */
 export function rutaSinObjeto(ruta: string, id: string | null): string {
   if (!id) return ruta;

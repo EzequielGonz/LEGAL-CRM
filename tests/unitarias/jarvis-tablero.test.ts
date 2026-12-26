@@ -177,10 +177,10 @@ test("pedirle una tarea a la Oficina y enseñarle al cerebro son propuestas con 
   assert.ok("oficina/[id]" in FUERA_DEL_CATALOGO);
 });
 
-test("el prompt v1.3 enseña las funciones nuevas y sigue pidiendo la tarjeta", () => {
-  assert.equal(VERSION_PROMPT_JARVIS, "1.3");
+test("el prompt v1.4 enseña las funciones nuevas y sigue pidiendo la tarjeta", () => {
+  assert.equal(VERSION_PROMPT_JARVIS, "1.4");
   const b = bloqueJarvis({ pantalla: "hoy", ruta: "/hoy", perfilNombre: "Autos 0 km" });
-  for (const clave of ["oficina_pedir_tarea", "cerebro_ensenar", "cita_agendar", "proponer_marcar_derivado", "proponer_campana", "proponer_respuesta_chat", "consultar_cerebro"]) assert.ok(b.includes(clave), clave);
+  for (const clave of ["oficina_pedir_tarea", "cerebro_ensenar", "cita_agendar", "proponer_marcar_derivado", "proponer_campana", "proponer_respuesta_chat", "consultar_cerebro", "previa_campana"]) assert.ok(b.includes(clave), clave);
   assert.match(b, /siempre como propuesta con tarjeta/);
   assert.match(b, /Nunca lo hagas sin la tarjeta/);
 });

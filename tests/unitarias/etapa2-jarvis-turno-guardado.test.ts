@@ -9,6 +9,7 @@ import { after, before, test, type TestContext } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 
 import { POST } from "@/app/api/jarvis/mensaje/route";
+import { GET as MIRANDO } from "@/app/api/jarvis/mirando/route";
 import { GET } from "@/app/api/jarvis/modelos/route";
 import { invalidateSessionVersionCache, SESSION_COOKIE, signSession } from "@/lib/acceso/session";
 import { olvidarSinBase } from "@/lib/jarvis/historial-servidor";
@@ -44,7 +45,7 @@ const fijo = ((a: RequestInfo | URL, b?: RequestInit) => {
   return deLaPrueba(a, b);
 }) as typeof fetch;
 
-function red(t: TestContext, o: { sinMigracion?: boolean; gemini?: () => Response | Promise<Response>; fallaAlCerrar?: boolean } = {}) {
+function red(t: TestContext, o: { sinMigracion?: boolean; gemini?: () => Response | Promise<Response>; fallaAlCerrar?: boolean; filas?: Record<string, unknown> } = {}) {
   const antes = { fetch: globalThis.fetch, env: { ...process.env } };
   Object.assign(process.env, { NEXT_PUBLIC_SUPABASE_URL: "http://base.prueba", SUPABASE_SERVICE_ROLE_KEY: "x", GEMINI_API_KEY: "x", SESSION_SECRET: "secreto-de-prueba-de-treinta-y-dos-caracteres" });
   delete process.env.ANTHROPIC_API_KEY;
@@ -87,6 +88,7 @@ function red(t: TestContext, o: { sinMigracion?: boolean; gemini?: () => Respons
       return json(new Headers(init?.headers ?? pide?.headers).get("accept")?.includes("pgrst.object") ? fila : [fila]);
     }
     if (tabla === "jarvis_pedidos" && o.sinMigracion) return json({ code: "PGRST205", message: "Could not find it in the schema cache" }, 404);
+    if (o.filas?.[tabla]) return json([o.filas[tabla]]);
     if (tabla.startsWith("rpc/")) return json(tabla === "rpc/gasto_claude_resumen" ? 0 : tabla === "rpc/gasto_gemini_resumen" ? [] : true);
     return json([], 200, { "content-range": "*/0" });
   }) as typeof fetch;
@@ -352,4 +354,45 @@ test("Gemini elegido a mano y caído: no pasa solo a Claude, que gasta más; lo 
   const r = await pedir({ modelo: gemini.id, mensajes: digo("Hola") });
   assert.equal(r.cuerpo.sinIA, true);
   assert.match(r.cuerpo.texto, /No pasé a Claude solo porque gasta más/);
+});
+
+// ---------------------------------------------------------------- lo que tiene abierto (plano 02 · 3.2)
+
+const CAMPANA = { campaigns: { name: "Dentistas zona norte", area: "marketing", status: "pausada", archived_at: null } };
+const deMarketing = (o: Record<string, unknown> = {}) => ({ perfil: "marketing", ruta: "/hoy?perfil=marketing", turnoId: randomUUID(), objeto: { tipo: "campana", id: randomUUID() }, mensajes: digo("¿Por qué no salen?"), ...o });
+
+test("la campaña abierta llega al modelo como dato del pedido, no como instrucción, y queda en la charla", async (t) => {
+  const { alModelo } = red(t, { filas: CAMPANA });
+  const pedido = deMarketing();
+  const r = await pedir(pedido);
+  assert.equal(r.status, 200);
+  assert.match(JSON.stringify(alModelo[0].contents), /la campaña «Dentistas zona norte», pausada/);
+  assert.doesNotMatch(JSON.stringify(alModelo[0].systemInstruction ?? alModelo[0].config ?? ""), /Dentistas/);
+  const { rows } = await db.query("select objeto_tipo, objeto_id from asistente_charlas where id = $1", [r.cuerpo.charlaId]);
+  assert.deepEqual(rows, [{ objeto_tipo: "campana", objeto_id: pedido.objeto.id }]);
+});
+
+test("una campaña de otro negocio o un identificador roto: no se abre charla ni se llama al modelo", async (t) => {
+  const { alModelo } = red(t, { filas: CAMPANA });
+  const antes = (await db.query("select id from asistente_charlas")).rows.length;
+  const ajena = await pedir(deMarketing({ perfil: "juridico", ruta: "/hoy?perfil=juridico" }));
+  assert.deepEqual([ajena.status, ajena.cuerpo.code], [404, "objeto"]);
+  assert.doesNotMatch(JSON.stringify(ajena.cuerpo), /Dentistas/);
+  assert.equal((await pedir(deMarketing({ objeto: { tipo: "campana", id: "1 or 1=1" } }))).status, 400);
+  assert.equal(alModelo.length, 0);
+  assert.equal((await db.query("select id from asistente_charlas")).rows.length, antes);
+});
+
+test("el nombre para «Mirando» pide sesión y respeta el negocio", async (t) => {
+  red(t, { filas: CAMPANA });
+  const id = randomUUID();
+  const cookie = `${SESSION_COOKIE}=${await signSession({ v: 1, iat: Math.floor(Date.now() / 1000), sid: "prueba" })}`;
+  const ver = async (q: string, headers: Record<string, string> = { cookie }) => {
+    const r = await MIRANDO(new Request(`http://panel.prueba/api/jarvis/mirando?${q}`, { headers }));
+    return [r.status, (await r.json()).nombre];
+  };
+  assert.deepEqual(await ver(`tipo=campana&id=${id}&perfil=marketing`), [200, "Dentistas zona norte"]);
+  assert.deepEqual(await ver(`tipo=campana&id=${id}&perfil=juridico`), [404, undefined]);
+  assert.deepEqual(await ver(`tipo=campana&id=${id}&perfil=otro`), [400, undefined]);
+  assert.equal((await ver(`tipo=campana&id=${id}&perfil=marketing`, {}))[0], 401);
 });

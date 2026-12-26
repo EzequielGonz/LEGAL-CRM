@@ -4,9 +4,11 @@
  */
 const fs = require("node:fs");
 const path = require("node:path");
-const { BASE, contexto, cerrarNavegador } = require("./lib.cjs");
+const { BASE, sql, contexto, cerrarNavegador } = require("./lib.cjs");
 const CARPETA = process.argv[2] ?? "/tmp/jarvis-en-vivo";
 fs.mkdirSync(CARPETA, { recursive: true });
+const [id, nombre] = sql(`select c.id, c.name from campaigns c join campaign_contacts x on x.campaign_id = c.id and x.status = 'pendiente' where c.area = 'civil' and c.archived_at is null and c.status <> 'finalizada' group by c.id order by count(*) desc limit 1`).split("|");
+const CAMPANA = { id, nombre };
 let fallas = 0;
 const ok = (que, vale, detalle = "") => {
   if (!vale) fallas++;
@@ -29,6 +31,12 @@ const ok = (que, vale, detalle = "") => {
     const respuestas = panel.locator(".jv-charla-lista .jv-burbuja-jarvis:not([data-parte] *)");
     /** Todo lo que se fue viendo, sin repetir. */
     let tapado = 0;
+    /** Cuántos píxeles del final quedan debajo de la caja de escribir, que en angosto está pegada encima de la charla. */
+    const abajo = (sel) =>
+      panel.evaluate((e, sel) => {
+        const v = [...e.querySelectorAll(sel)].at(-1)?.getBoundingClientRect();
+        return v ? Math.round(v.bottom - e.querySelector(".jv-modo-pie").getBoundingClientRect().top) : 0;
+      }, sel);
     const mirar = async (pregunta, mientras) => {
       tapado = 0;
       const antes = await respuestas.count();
@@ -38,11 +46,7 @@ const ok = (que, vale, detalle = "") => {
       for (let i = 0; i < 300; i++) {
         const t = await panel.evaluate((e) => e.querySelector('[data-parte="en-vivo"]')?.textContent ?? e.querySelector(".jv-pensando2")?.textContent?.trim() ?? null);
         if (t !== null && visto.at(-1) !== t) visto.push(t);
-        const pie = await panel.evaluate((e) => {
-          const v = e.querySelector('[data-parte="en-vivo"]')?.getBoundingClientRect();
-          return v ? v.bottom - e.querySelector(".jv-modo-scroll").getBoundingClientRect().bottom : 0;
-        });
-        if (pie > 40) tapado++;
+        if ((await abajo('[data-parte="en-vivo"]')) > 4) tapado++;
         if (i === 25) await mientras?.();
         if (i === 25) await p.screenshot({ path: path.join(CARPETA, `${vista}-${pregunta.replace(/\W+/g, "_")}.png`) });
         if (t === null && visto.length > 0) break;
@@ -58,7 +62,7 @@ const ok = (que, vale, detalle = "") => {
     // Un cuadro suelto puede medirse entre que crece y que baja.
     ok(`${vista}: lo que escribe se ve todo el tiempo`, tapado <= 2, `${tapado} veces abajo de la vista`);
     ok(`${vista}: al terminar queda una sola respuesta entera`, (await respuestas.count()) === 1 && /por qué frenaron\.$/.test((await respuestas.last().locator(".sr-only").textContent()) ?? "") && (await vivo.count()) === 0);
-    ok(`${vista}: la respuesta queda a la vista`, await respuestas.last().evaluate((e) => e.getBoundingClientRect().bottom <= innerHeight));
+    ok(`${vista}: la respuesta queda a la vista`, (await abajo(".jv-charla-lista .jv-burbuja-jarvis")) <= 4);
 
     visto = await mirar("¿Cómo están las líneas?");
     const pre = visto.findIndex((t) => t.startsWith("Dame un"));
@@ -69,7 +73,8 @@ const ok = (que, vale, detalle = "") => {
 
     let subio = null;
     await mirar("Contame otra vez", async () => {
-      const zona = panel.locator(".jv-modo-scroll");
+      const zona = await panel.evaluateHandle((e) => [...e.querySelectorAll(".jv-modo-scroll, .jv-modo-cuerpo")].find((z) => z.scrollTop > 0));
+      if (!(await zona.evaluate((e) => !!e))) return;
       await zona.evaluate((e) => e.scrollTo(0, 0));
       await p.waitForTimeout(700);
       subio = await zona.evaluate((e) => e.scrollTop);
@@ -79,6 +84,37 @@ const ok = (que, vale, detalle = "") => {
     visto = await mirar("Mirá qué pasa si se cae");
     ok(`${vista}: si el modelo se cae, contesta con las cifras del panel`, visto.some((t) => t.startsWith("Dame un")) && !(await respuestas.last().textContent()).includes("Dame un"), JSON.stringify(visto).slice(0, 300));
     ok(`${vista}: se puede seguir escribiendo`, await caja.isEnabled());
+
+    // La campaña abierta: su nombre a la vista, la previa con sus cifras y el enlace a la lista exacta.
+    await p.goto(`${BASE}/campanas/${CAMPANA.id}`, { waitUntil: "load" });
+    await p.waitForTimeout(900);
+    await p.keyboard.press("Control+j");
+    await caja.waitFor();
+    await panel.locator(".jv-mirando").getByText(`campaña ${CAMPANA.nombre}`).waitFor();
+    ok(`${vista}: dice qué campaña mira`, true);
+    visto = await mirar("¿Por qué no salen?");
+    ok(`${vista}: avisa que está calculando`, visto.includes("Calculando a quién le llegaría"), JSON.stringify(visto).slice(0, 300));
+    const tarjeta = respuestas.last().locator(".jv-res");
+    ok(`${vista}: la previa sale en una tarjeta de esa campaña`, (await tarjeta.count()) === 1 && (await tarjeta.textContent()).includes("Pueden salir ahora"), await respuestas.last().textContent());
+    await p.waitForTimeout(300);
+    ok(`${vista}: la tarjeta se ve entera, con su enlace`, (await abajo(".jv-res")) <= 4, String(await abajo(".jv-res")));
+    await p.screenshot({ path: path.join(CARPETA, `${vista}-previa.png`) });
+    const enlace = tarjeta.locator("a");
+    if ((await enlace.getAttribute("href"))?.includes("?previa=excluidos")) {
+      const cuantos = (await enlace.textContent()).match(/\d+/)?.[0];
+      const destino = await enlace.getAttribute("href");
+      await enlace.click();
+      // El panel a veces no cambia de dirección en la misma pantalla (`filtros-navegan.cjs`, también sin Jarvis).
+      if (!(await p.waitForURL(/previa=excluidos/, { timeout: 4000 }).then(() => true, () => false))) {
+        console.log(`  ${vista}: el toque no navegó (falla conocida del panel); sigo entrando por la dirección`);
+        await p.goto(BASE + destino, { waitUntil: "load" });
+      }
+      const grupo = p.locator("#previa-excluidos");
+      await grupo.waitFor();
+      await p.waitForTimeout(600);
+      ok(`${vista}: el enlace lleva a la misma cantidad`, !cuantos || (await grupo.textContent()).includes(cuantos), await grupo.textContent());
+      ok(`${vista}: ese grupo queda a la vista`, await p.locator("#previa-excluidos").evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= -2 && r.top < innerHeight; }));
+    } else ok(`${vista}: hay a quién no le llega, para probar el enlace`, false, String(await enlace.getAttribute("href")));
     ok(`${vista}: sin errores en la página`, errores.length === 0, errores.join(" | ").slice(0, 300));
     await ctx.close();
   }

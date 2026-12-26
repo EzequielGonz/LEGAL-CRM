@@ -64,6 +64,7 @@ const PASOS: Record<string, string> = {
   opciones_campana: "Leyendo las campañas",
   analizar_base: "Mirando la base",
   analizar_archivo: "Mirando la planilla",
+  previa_campana: "Calculando a quién le llegaría",
   buscar_chat: "Buscando la charla",
   estado_bots: "Mirando cómo está el bot",
   versiones_bot: "Mirando cómo está el bot",

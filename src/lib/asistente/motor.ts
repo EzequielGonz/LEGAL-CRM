@@ -26,6 +26,7 @@ import { taparDatosPersonales } from "@/lib/bandeja-claude";
 import { DECLARACIONES_GENERALES, NOMBRE_PERFIL, NOMBRES_GENERALES, declaracionesConPerfil, resolverPerfil, sinPerfil, textoArchivosParaModelo, type ResumenArchivo } from "@/lib/asistente/general";
 import { ejecutarHerramientaGeneral, type CtxGeneral } from "@/lib/asistente/general-servidor";
 import { bloqueJarvis } from "@/lib/jarvis/prompt";
+import { textoDeObjeto, type ObjetoMirado } from "@/lib/jarvis/contexto-servidor";
 import { DECLARACIONES_JARVIS, JARVIS_SIN_PERFIL, NOMBRES_JARVIS } from "@/lib/jarvis/herramientas";
 import { HERRAMIENTAS_VEDADAS, sinVedadas } from "@/lib/jarvis/seguridad";
 import { ejecutarHerramientaJarvis, registrarGastoJarvis, type BorradorJarvis, type CtxJarvis, type UsoModelo } from "@/lib/jarvis/servidor";
@@ -653,6 +654,8 @@ export interface OpcionesJarvis {
   permiso?: PermisoTurno;
   /** 26/12: para mostrar la respuesta mientras se escribe. */
   avance?: AvanceBucle;
+  /** 26/12: el chat, la ficha o la campaña que tiene abierta, ya comprobada. */
+  mirado?: ObjetoMirado | null;
 }
 
 /** Arreglos 06/12: en «Los cuatro perfiles», el pedido de código también puede ser de todo el panel («todos»). */
@@ -711,6 +714,7 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
     busquedas,
     rubroGasto,
     nombresDelTurno: () => leidos.flatMap((l) => nombresDeResultados(l.resultado)),
+    mirado: opciones.mirado,
     guardar: async (tipo, titulo, resumen, payload) => {
       const prop = await guardarPropuesta(RUBRO_IDS[slug], tipo, titulo, resumen, payload, retomadas);
       propuestas.push(prop);
@@ -801,7 +805,7 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
   const guardadoAhora = (visibles: PropuestaVista[]): GuardadoJarvis => ({ propuestas: visibles, enlaces: [...enlaces], borradores: [...borradores], pedidos, pedidosIds: [...pedidosIds], hechas: [...hechas], inciertas: [...new Set([...inciertas, ...enCurso.keys()])] });
   const sinRepetir = (lista: PropuestaVista[]) => [...new Map(lista.map((p) => [p.id, p])).values()];
   // Las restricciones y lo ya guardado van con el pedido, como datos del dueño: nunca adentro de las instrucciones.
-  extra = [extra, bloqueRestricciones(permiso.restricciones), bloqueRetomar(retomar)].filter(Boolean).join("\n\n") || undefined;
+  extra = [extra, textoDeObjeto(opciones.mirado ?? null), bloqueRestricciones(permiso.restricciones), bloqueRetomar(retomar)].filter(Boolean).join("\n\n") || undefined;
   const contents = armarContenidos(mensajes, imagenes, opciones.textos ?? [], extra);
   let gasto: GastoDeTurno | null = null;
   let usoConocido = !opciones.claude;

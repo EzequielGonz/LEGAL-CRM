@@ -18,6 +18,8 @@ import { quierePartes, type ModeloUsado, type RespuestaTurno } from "@/lib/jarvi
 import { responderPorPartes, textoDePaso, type Emitir } from "@/lib/jarvis/por-partes";
 import type { MotorTurno } from "@/lib/jarvis/relevo";
 import { esTareaSencilla, leerPedidoBarato, type CausaRespaldo } from "@/lib/jarvis/respaldo";
+import { leerObjeto } from "@/lib/jarvis/contexto";
+import { resolverObjeto } from "@/lib/jarvis/contexto-servidor";
 import { leerModeloPedido } from "@/lib/jarvis/modelos-servidor";
 import { avisoInciertas } from "@/lib/jarvis/ficha";
 import { esIdCharla } from "@/lib/asistente/charlas";
@@ -41,6 +43,7 @@ const modeloDe = (m: MotorTurno): ModeloUsado => (m.claude ? { id: m.claude.mode
  * con la migración 0746, la charla se lee y se guarda en la base. Sin ellos, o sin la migración, todo sigue como antes.
  * Adjuntos: imágenes y PDF en base64 y planillas ya convertidas a texto
  * enmascarado en el navegador. No se guardan en ningún lado.
+ * `objeto` (26/12, opcional): { tipo, id } de lo que tiene abierto; el nombre lo lee el servidor.
  * `modelo` (26/12, opcional): el identificador que da GET /api/jarvis/modelos. `esfuerzo`, si ese modelo lo admite.
  * Con `Accept: application/x-ndjson` (26/12) contesta una línea por evento mientras se escribe; sin él, como siempre.
  * El texto de la persona va al modelo como mensaje de usuario (dato). Nada se
@@ -72,6 +75,11 @@ async function atender(request: Request, emitir: Emitir): Promise<Response> {
         .map((m: any) => ({ rol: m.rol, texto: String(m.texto).slice(0, MAX_MENSAJE_JARVIS) }))
         .slice(-200)
     : [];
+  // 26/12 (plano 02 · 3.2): lo abierto se comprueba antes que nada. De otro negocio, 404 y no se lee más.
+  const objeto = leerObjeto(body?.objeto);
+  if (body?.objeto && !objeto) return NextResponse.json({ error: "Pedido no válido. Recargá la página." }, { status: 400 });
+  const abierto = await resolverObjeto(alcance, objeto);
+  if (!abierto.ok) return NextResponse.json({ error: abierto.error, code: "objeto" }, { status: abierto.status });
   const noEsta = () => NextResponse.json({ error: new NoEsDeEsteNegocio().message }, { status: 404 });
   if (charlaId && charla.at(-1)?.rol === "usuario") {
     try {
@@ -127,7 +135,7 @@ async function atender(request: Request, emitir: Emitir): Promise<Response> {
   const barato = !aMano && leerPedidoBarato(body, request.headers.get("cookie")) && esTareaSencilla(mensajes[mensajes.length - 1].texto, { adjuntos: cuantosAdjuntos });
   let turno: TurnoAbierto;
   try {
-    turno = await abrirTurno({ body, alcance, charla, prepararPorDefecto: alcance.tipo === "todos" && sanearResumenes(body?.archivos).length > 0, turnoId, charlaId });
+    turno = await abrirTurno({ body, alcance, charla, prepararPorDefecto: alcance.tipo === "todos" && sanearResumenes(body?.archivos).length > 0, turnoId, charlaId, objeto });
   } catch (err) {
     if (err instanceof NoEsDeEsteNegocio) return noEsta();
     return NextResponse.json({ error: (err as Error).message }, { status: 503 });
@@ -175,6 +183,7 @@ async function atender(request: Request, emitir: Emitir): Promise<Response> {
           venceEn,
           retomar,
           permiso: turno.permiso,
+          mirado: abierto.mirado,
           avance: {
             alTexto: (agrega) => emitir({ tipo: "texto", agrega }),
             alDescartar: () => emitir({ tipo: "descartar" }),
