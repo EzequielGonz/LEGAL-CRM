@@ -17,7 +17,7 @@ type DatosMotivo = { grupo: GrupoPrevia; titulo: string; explicacion: string; vu
 /** En el orden en que se muestran. `vuelveSolo`: no sale ahora, pero sale sin que nadie haga nada. */
 export const MOTIVOS_PREVIA = {
   sale: { grupo: "elegibles", titulo: "Sin nada que revisar", explicacion: "Les sale el mensaje según el ritmo de la campaña." },
-  tambien_campana: { grupo: "elegibles", titulo: "También están en otra campaña", explicacion: "El motor igual les escribe: podrían recibir un mensaje de cada campaña." },
+  tambien_campana: { grupo: "elegibles", titulo: "También están en otra campaña", explicacion: "Si la otra campaña de Meta usa la misma plantilla, el mensaje les llega una sola vez. Con otra plantilla, podrían recibir los dos." },
   tambien_recontacto: { grupo: "elegibles", titulo: "También tienen un recontacto en marcha", explicacion: "El motor igual les escribe: podrían recibir los dos mensajes." },
   tambien_seguimiento: { grupo: "elegibles", titulo: "También tienen un seguimiento en marcha", explicacion: "El motor igual les escribe: podrían recibir los dos mensajes." },
   detenido: { grupo: "excluidos", titulo: "Baja o bloqueo", explicacion: "Pidieron la baja o están detenidos. No se les escribe." },

@@ -155,10 +155,10 @@ test("2.1: dos campañas y un seguimiento a la vez sobre la misma persona: sale 
     for (const d of diferidos) assert.match(d.motivo, /^Diferido: este teléfono ya lo tomó/);
     ganaron.add(t.status === "enviada" ? "seguimiento" : "campaña");
 
-    // Pasado el rato, los que perdieron siguen vivos y salen (de a uno).
+    // Pasado el rato, los que perdieron siguen vivos. Las dos campañas usan la misma plantilla: le llega una sola vez (26/12).
     pasaronOnceMinutos(p.id);
     await Promise.all(campanas.map((c) => tick(c.id)));
-    assert.equal(p.salieron(), 2, "de los dos diferidos sale uno por vez");
+    assert.equal(p.salieron(), t.status === "enviada" ? 2 : 1, "ganó el seguimiento: sale una campaña; ganó una campaña: la otra no repite el mensaje");
     sql(`update followup_tasks set status = 'cancelada' where contact_id = '${p.id}' and status <> 'enviada'`);
   }
   assert.ok(ganaron.size >= 1);

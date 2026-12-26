@@ -103,12 +103,13 @@ test("sumar a una campaña o cargar el mismo archivo desde ella: no entra nadie"
   await db().from("campaigns").update({ status: "pausada" }).eq("id", campaignId);
   for (const estado of MALAS) await rechaza(await sumarA(campaignId, (await baseCon(estado)).id), MOTIVO[estado]);
 
-  // El mismo archivo que otro pedido todavía está importando: la carga vieja reutiliza esa base.
+  // El mismo archivo que otro pedido todavía está importando: avisa y no usa esa base a medias.
   const rows = [{ nombre: `Fila ${randomUUID()}`, telefono: "1150000001" }, { nombre: "Otra fila", telefono: "1150000002" }];
   await baseCon("importando", { extra: { file_fingerprint: rowsFingerprint(rows) } });
   await rechaza(
     await importar(pedido("http://local/api/campaigns/import", cuerpo({ campaign_id: campaignId, rows }))),
-    MOTIVO.importando
+    /se está cargando ahora en la base «PRUEBA importando/,
+    409
   );
   assert.equal(await destinatarios(campaignId), 1);
 });

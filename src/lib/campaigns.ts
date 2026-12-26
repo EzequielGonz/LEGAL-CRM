@@ -25,6 +25,7 @@ import { enviarPorWasender } from "@/lib/wasender/envio";
 import { automaticosSinRespuesta } from "@/lib/contacto/tope";
 import { notaSinVerificar } from "@/lib/envios/sin-verificar";
 import { decidirAntesDeEnviar, QUE_ANALISIS, QUE_DETENCION, QUE_RESERVA } from "@/lib/campanas/reglas-motor";
+import { motivoMismaPlantilla, QUE_MISMA_PLANTILLA } from "@/lib/campanas/misma-plantilla";
 import { PREFIJO_DIFERIDO, reservarEnvio, textoConflicto } from "@/lib/campanas/reserva-telefono";
 import { taparTelefono, taparTelefonosEnObjeto } from "@/lib/privacidad/registros";
 import { pausarPorCalidadMeta } from "@/lib/whatsapp/calidad-servidor";
@@ -588,6 +589,19 @@ async function tickLocked(
     const motivo = textoConflicto(reserva);
     await finishClaim(supabase, claim.id, token, "pendiente", { error: motivo });
     return { campaignId, action: "waiting_interval", detail: motivo };
+  }
+
+  // 26/12: está en dos campañas con esta misma plantilla y por la otra ya le llegó: no se la manda de nuevo.
+  if (!wa) {
+    const repetida = await motivoMismaPlantilla(supabase, { contactoId: claim.contact_id, campanaId: campaignId, plantillaId: campaign.template_id }).catch((e) => {
+      if (!esFallaDeBase(e)) throw e;
+      return undefined;
+    });
+    if (repetida === undefined) return cerrarSinVerificar(supabase, campaignId, claim.id, token, QUE_MISMA_PLANTILLA);
+    if (repetida) {
+      await finishClaim(supabase, claim.id, token, "fallo", { error: repetida });
+      return { campaignId, action: "failed_send", detail: repetida };
+    }
   }
 
   // Revalidación inmediatamente antes de llamar a Meta: pausa general,
