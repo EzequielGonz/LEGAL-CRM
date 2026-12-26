@@ -7,7 +7,11 @@ import { POST as accionDeOportunidad } from "@/app/api/oportunidades/[id]/route"
 import { usarModeloAgente, type ModeloAgente } from "@/lib/ai-agent/agent";
 import { rescatarConversacion } from "@/lib/ai-agent/rescate";
 import { handleInboundMessage } from "@/lib/inbound";
+import { olvidarCifras } from "@/lib/cifras/memoria";
+import { leerQuienesEsperan } from "@/lib/cifras/servidor";
+import { dejarFormularioALaVista } from "@/lib/landing-existente";
 import { ensureOpportunity } from "@/lib/opportunities";
+import { decidirPorPersona, type TurnoPendiente } from "@/lib/webhooks/lote-retenidos";
 import { RUBRO_IDS } from "@/lib/rubros";
 
 process.env.WHATSAPP_MARKETING_PHONE_NUMBER_ID = "100000000000003";
@@ -17,6 +21,7 @@ const PREGUNTA = "¿Me explicás cómo sigue y cuánto tarda?";
 const RESPUESTA = "Tarda dos semanas desde que lo aprobás.";
 let red: RedSimulada;
 let como24h = "false";
+let sinRecordatorios = false;
 /** Lo que se le mandó al modelo en cada turno: [quién, texto]. */
 let turnos: [string, string][][] = [];
 const contesta: ModeloAgente = async (pedido) => {
@@ -28,6 +33,7 @@ before(async () => {
   red = new RedSimulada();
   const base = globalThis.fetch;
   globalThis.fetch = (async (i: any, o: any) => {
+    if (sinRecordatorios && String(i?.url ?? i).includes("/rest/v1/recordatorios")) return Response.json({ message: "falla simulada" }, { status: 500 });
     if (String(i?.url ?? i).includes("/storage/v1/object/sign/")) return Response.json({ signedURL: "/object/sign/x?token=prueba" });
     return base(i, o);
   }) as typeof fetch;
@@ -222,5 +228,55 @@ test("pregunta por Instagram: se le contesta ahí; el documento sale por WhatsAp
     assert.ok(ig, `es la misma persona (${r instanceof Error ? r.message : r.status})`);
     assert.deepEqual([salio(k.phone), await enviado(k.budget), turnos.length], horas > 24 ? [[], false, 1] : [["document"], true, 1]);
     assert.ok(turnos[0].at(-1)![1].includes(PREGUNTA));
+  }
+});
+
+/* ───────────── El presupuesto que salió solo no es una respuesta del equipo ───────────── */
+
+const PIDE_PERSONA = () => ({ ai_enabled: false, status: "requiere_atencion_humana", human_takeover_at: null });
+const pidioPersona = (contacto: string) => sql(`update public.opportunities set attention_state = 'requiere_humano', attention_reason = 'pide_persona' where contact_id = '${contacto}'`);
+const contestaElEquipo = async (conv: string) => assert.equal((await db().from("messages").insert({ conversation_id: conv, sender_type: "admin", direction: "saliente", body: "Hola, soy del equipo.", origin: "atencion_humana" } as never)).error, null);
+const espera = async (contacto: string) => {
+  olvidarCifras();
+  const { lista } = await leerQuienesEsperan(MARKETING, ["marketing"]);
+  assert.ok(lista, "la lista se pudo leer");
+  return lista.some((p) => p.contactId === contacto);
+};
+
+test("pidió una persona y le salió el presupuesto: sigue en «Esperan respuesta» hasta que le contesta el equipo", async () => {
+  const k = await conPresupuestoListo(PIDE_PERSONA());
+  pidioPersona(k.id);
+  await escribe(k.phone);
+  assert.deepEqual(salio(k.phone), ["document"]);
+  assert.equal(await espera(k.id), true);
+  await contestaElEquipo(k.conv);
+  assert.equal(await espera(k.id), false);
+});
+test("vuelve a consultar por la web sin que se pueda dejar el recordatorio: el presupuesto no la da por contestada; el equipo, sí", async () => {
+  const k = await conPresupuestoListo(PIDE_PERSONA());
+  pidioPersona(k.id);
+  await escribe(k.phone);
+  const oportunidad = (await db().from("opportunities").select("id, attention_state, capture_state, attention_category, conversation_id, last_inbound_at, updated_at").eq("contact_id", k.id).single()).data as any;
+  sinRecordatorios = true;
+  try {
+    assert.equal(await dejarFormularioALaVista({ contactId: k.id, oportunidad, area: "marketing" }), true);
+    await contestaElEquipo(k.conv);
+    assert.equal(await dejarFormularioALaVista({ contactId: k.id, oportunidad, area: "marketing" }), false);
+  } finally {
+    sinRecordatorios = false;
+  }
+});
+test("un mensaje retenido con un presupuesto que salió después: se contesta; si ya le escribió el equipo, solo se guarda", async () => {
+  for (const [equipo, esperado] of [[false, { decididas: 1, soloGuardadas: 0 }], [true, { decididas: 0, soloGuardadas: 1 }]] as const) {
+    const k = await conPresupuestoListo();
+    await db().from("marketing_budgets").update({ estado: "enviado", enviado_at: new Date().toISOString() } as never).eq("id", k.budget);
+    const turnosRetenidos: TurnoPendiente[] = [];
+    await handleInboundMessage({ area: "marketing", channelType: "whatsapp", externalUserId: k.phone, phone: k.phone, body: PREGUNTA, externalMessageId: `wamid.${Math.random()}`, recibidoAt: new Date(Date.now() - 60 * 60_000).toISOString(), decidirDespues: (t) => turnosRetenidos.push(t) });
+    assert.equal(turnosRetenidos.length, 1);
+    assert.equal((await db().from("messages").insert({ conversation_id: k.conv, sender_type: "admin", direction: "saliente", body: "Presupuesto", message_type: "document", origin: "atencion_humana", metadata: { presupuesto_al_escribir: true } } as never)).error, null);
+    if (equipo) await contestaElEquipo(k.conv);
+    const r = await decidirPorPersona(turnosRetenidos);
+    assert.deepEqual({ decididas: r.decididas, soloGuardadas: r.soloGuardadas }, esperado);
+    assert.deepEqual(salio(k.phone), equipo ? [] : ["text"]);
   }
 });
