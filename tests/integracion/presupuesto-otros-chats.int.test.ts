@@ -127,6 +127,17 @@ test("pidió una persona en Instagram: el hilo de WhatsApp nace apagado, y uno q
     assert.deepEqual(await chats(k.id), [["instagram", false, false], ["whatsapp", false, false]]);
   }
 });
+test("una toma vieja de Instagram no saca al asistente de WhatsApp si ahí escribió después", async () => {
+  const k = await porInstagram({ ...TOMADO(), human_takeover_at: hace(24 * 60) }, { horas: 3 });
+  assert.equal((await reprogramarPresupuesto(k.budget, "ahora")).sigueElAsistente, true);
+  assert.deepEqual(await chats(k.id), [["instagram", false, true], ["whatsapp", true, false]]);
+});
+test("había pedido una persona y el chat ya se devolvió al asistente: el hilo de WhatsApp nace encendido", async () => {
+  const k = await porInstagram({ ai_enabled: true });
+  sql(`update public.opportunities set attention_state = 'requiere_humano', attention_reason = 'pide_persona' where contact_id = '${k.id}'`);
+  await reprogramarPresupuesto(k.budget, "ahora");
+  assert.deepEqual(await chats(k.id), [["instagram", true, false], ["whatsapp", true, false]]);
+});
 test("lo que escribió recién por Instagram también cuenta: una crisis sin anotar no enciende WhatsApp", async () => {
   const k = await porInstagram({ ai_enabled: true }, { estado: PAUSADO(), horas: 3 });
   await escribio(k.ig, "me quiero matar", 0);

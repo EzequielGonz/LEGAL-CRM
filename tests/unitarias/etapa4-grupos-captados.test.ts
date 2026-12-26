@@ -105,8 +105,8 @@ test("quién frenó qué: manda lo último que pasó", () => {
   assert.equal(freno([aviso(5, "avisos_frenados", PIDIO), aviso(3, "avisos_frenados", NO_QUIERE)]), "llamada", "lo dijo después de la baja que levantaste");
   for (const nueva of ["llamada_agendada", "jueves a la tarde", "cita del 28/12 15:00", "cita confirmada", "captado"]) {
     assert.equal(freno([aviso(5, "avisos_frenados", NO_QUIERE), aviso(2, nueva)]), null, nueva);
-    assert.equal(freno([aviso(5, "avisos_frenados", PIDIO), aviso(2, nueva)], 5), null, nueva);
-    assert.equal(freno([aviso(5, "avisos_frenados", PIDIO), aviso(2, nueva), aviso(1, "avisos_frenados", PIDIO)], 5), "baja", `${nueva}, y la vuelve a pedir`);
+    assert.equal(freno([aviso(5, "avisos_frenados", PIDIO), aviso(2, nueva)], 5), "baja", `${nueva}: la baja vigente vale siempre`);
+    assert.equal(freno([aviso(5, "avisos_frenados", PIDIO), aviso(2, nueva)]), null, `${nueva}, con la baja levantada`);
   }
   for (const cancelada of ["llamada_cancelada", "cita cancelada"]) assert.equal(freno([aviso(5, "avisos_frenados", PIDIO), aviso(2, cancelada)], 5), "baja", cancelada);
 });

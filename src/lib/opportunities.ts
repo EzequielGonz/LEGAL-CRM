@@ -114,9 +114,11 @@ async function seguirALaPersona(
     const [entro, salio] = await Promise.all([ultimo("entrante"), ultimo("saliente")]);
     if (!entro || (opp.last_inbound_at && Date.parse(entro) <= Date.parse(opp.last_inbound_at))) return { cambios: {}, asistenteApagado };
 
-    if (ATENCION_DE_UNA_PERSONA.includes(opp.attention_state ?? "")) {
+    // Con el asistente encendido en el chat anterior no hay a quién esperar: se lo devolvieron.
+    const anterior = chats.find((c) => c.id === opp.conversation_id)!;
+    if (ATENCION_DE_UNA_PERSONA.includes(opp.attention_state ?? "") && !anterior.ai_enabled) {
       asistenteApagado = true;
-      await apagarAsistente(chatId, chats.find((c) => c.id === opp.conversation_id)!);
+      await apagarAsistente(chatId, anterior);
     }
 
     const hablaLaPersona = !salio || Date.parse(salio) <= Date.parse(entro);

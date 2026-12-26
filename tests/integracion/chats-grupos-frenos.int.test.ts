@@ -159,11 +159,14 @@ test("pidió una persona por Instagram y escribe por WhatsApp: el chat nuevo que
     assert.equal(estadoDelChat(conversationId!), `false|requiere_atencion_humana|${hora ? Date.parse(hora) : ""}`, atencion);
     assert.deepEqual([turnosDelBot, red.enviosA(p.telefono).length], [0, 0], atencion);
   }
-  // Control: a quien no espera a nadie el asistente le contesta.
-  const libre = await esperaPorInstagram("ia", null);
-  const { conversationId } = await escribe(libre.telefono, "¿Hay alguien?");
-  assert.match(estadoDelChat(conversationId!), /^true\|/);
-  assert.equal(red.enviosA(libre.telefono).length, 1);
+  // Control: a quien no espera a nadie, o cuyo chat ya se devolvió al asistente, el asistente le contesta.
+  for (const atencion of ["ia", "requiere_humano"] as const) {
+    const libre = await esperaPorInstagram(atencion, null);
+    sql(`update public.conversations set ai_enabled = true where id = '${libre.instagram}'`);
+    const { conversationId } = await escribe(libre.telefono, "¿Hay alguien?");
+    assert.match(estadoDelChat(conversationId!), /^true\|/, atencion);
+    assert.equal(red.enviosA(libre.telefono).length, 1, atencion);
+  }
 });
 
 test("quien recibe el mensaje se entera de que el asistente quedó apagado, también si no se pudo guardar la pausa", async () => {

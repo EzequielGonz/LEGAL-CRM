@@ -32,15 +32,17 @@ export const soloFrenos = (consulta: any, oportunidad = "") =>
     .eq("contacts.bajas.motive", "no_contacto")
     .or('dimension.eq.cita,to_value.eq.captado,to_value.like."cita *"', { referencedTable: `${oportunidad}avisos` });
 
-/** Qué frenó y sigue en pie: una baja levantada, o una cita o una captación posterior, lo dejan sin efecto. Pura. */
+/**
+ * Qué frenó y sigue en pie. La baja vigente vale siempre; a «no quiero la llamada» lo deja sin efecto una cita o una
+ * captación posterior. Pura.
+ */
 export function frenoDe(o: ConFreno): Freno | null {
+  if (o.contacts?.bajas?.length) return "baja";
   // Cancelar la llamada no es una cita nueva.
   const ultimo = (o.avisos ?? [])
     .filter((e) => !e.to_value?.endsWith("cancelada"))
     .reduce<Aviso | null>((u, e) => (!u || Date.parse(e.at) > Date.parse(u.at) ? e : u), null);
-  const frenados = ultimo?.to_value === "avisos_frenados";
-  if (o.contacts?.bajas?.some((b) => !ultimo || frenados || Date.parse(b.created_at) > Date.parse(ultimo.at))) return "baja";
-  if (!frenados) return null;
+  if (ultimo?.to_value !== "avisos_frenados") return null;
   // Pidió la baja y no hay ninguna vigente: se levantó, salvo que la nota diga que no se pudo registrar.
   if (ultimo.reason?.startsWith("Pidió que no le escriban")) return ultimo.reason.includes("registrar la baja") ? "baja" : null;
   return "llamada";

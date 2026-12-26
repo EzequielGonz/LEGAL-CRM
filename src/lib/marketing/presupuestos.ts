@@ -479,7 +479,11 @@ interface Mirada {
   conAsistente: string[];
   /** Alguno lo tomó una persona, o ella espera a alguien y alguno está pausado: el asistente no sigue en ninguno. */
   conPersona: boolean;
+  /** La toma vigente más nueva (ms), o null. */
+  tomadoDesde: number | null;
   esperaPersona: boolean;
+  /** Lo mismo sin contar la atención anotada, que queda aunque el chat se haya devuelto al asistente. */
+  loPideAhora: boolean;
   /** Último mensaje de la persona en los minutos recién pasados (ms), o null. */
   escribio: number | null;
 }
@@ -506,16 +510,19 @@ async function mirarChats(s: Db, contactId: string): Promise<Mirada | null> {
     const chats = (exigir(convs, "leer quién tiene sus chats") ?? []) as { id: string; ai_enabled: boolean; human_takeover_at: string | null }[];
     const oportunidades = (exigir(opps, "leer la atención") ?? []) as { attention_state: string | null; capture_state: string | null }[];
     const escritos = (exigir(mensajes, "leer lo que escribió") ?? []) as { body: string | null; created_at: string }[];
-    const esperaPersona = esperaAUnaPersona({
-      atenciones: oportunidades.map((o) => o.attention_state),
+    const situacion = {
       captado: oportunidades.some((o) => o.capture_state === "captado"),
       incidenciaAbierta: ((exigir(incidencias, "leer las incidencias") ?? []) as unknown[]).length > 0,
       escribio: escritos.map((m) => m.body),
-    });
+    };
+    const esperaPersona = esperaAUnaPersona({ ...situacion, atenciones: oportunidades.map((o) => o.attention_state) });
+    const tomas = chats.filter(loTieneUnaPersona).map((c) => Date.parse(c.human_takeover_at as string));
     return {
       conAsistente: chats.filter((c) => c.ai_enabled).map((c) => c.id),
-      conPersona: chats.some(loTieneUnaPersona) || (esperaPersona && chats.some((c) => !c.ai_enabled)),
+      conPersona: tomas.length > 0 || (esperaPersona && chats.some((c) => !c.ai_enabled)),
+      tomadoDesde: tomas.length ? Math.max(...tomas) : null,
       esperaPersona,
+      loPideAhora: esperaAUnaPersona({ ...situacion, atenciones: [] }),
       escribio: escritos.length ? Date.parse(escritos[0].created_at) : null,
     };
   } catch (err) {
@@ -529,9 +536,9 @@ const quedaConUnaPersona = (antes: Mirada, luego: Mirada) => luego.conPersona ||
 
 /**
  * Con el presupuesto enviado, el asistente retoma la venta. No, si este u otro chat suyo de Marketing lo tiene una persona
- * (`loTieneUnaPersona`; 26/12: si este seguía encendido, se apaga), si la persona la está esperando (`esperaAUnaPersona`:
- * esas pausas no cargan la hora) o si lo pausaron mientras salía el documento. Queda la pausa simple de la captación, que
- * sí se levanta.
+ * (`loTieneUnaPersona`; 26/12: si este seguía encendido se apaga, salvo que haya escrito acá después de esa toma), si la
+ * persona la está esperando (`esperaAUnaPersona`: esas pausas no cargan la hora) o si lo pausaron mientras salía el
+ * documento. Queda la pausa simple de la captación, que sí se levanta.
  *
  * `antes`: cómo estaban sus chats al empezar. La toma se comprueba en la propia actualización; lo demás está en otras
  * tablas, así que se vuelve a mirar después de encender y, si cambió, se apaga sin pisar una toma. Nunca lanza.
@@ -559,8 +566,16 @@ async function retomarSalvoPersona(s: Db, chat: ChatDeVenta, antes: Mirada | nul
     return ((await intento()) ?? (await intento())) === null ? null : false;
   };
 
+  /** Una toma vieja en otro chat no saca al asistente de este, si la persona escribió acá después. Si no se puede leer, manda la toma. */
+  const siguioAca = async (mirada: Mirada): Promise<boolean> => {
+    if (mirada.esperaPersona || mirada.tomadoDesde === null || !mirada.conAsistente.includes(chat.id)) return false;
+    const { data, error } = await s.from("messages").select("id").eq("conversation_id", chat.id).eq("direction", "entrante").gt("created_at", new Date(mirada.tomadoDesde).toISOString()).limit(1);
+    if (error) console.error(`[presupuesto] No se pudo leer lo último del chat ${chat.id}; queda con la persona:`, error.message);
+    return !!data?.length;
+  };
+
   const hoy = await mirarChats(s, chat.contact_id);
-  if (hoy?.conPersona) return apagar();
+  if (hoy?.conPersona && !(await siguioAca(hoy))) return apagar();
   if (antes && hoy && !antes.conAsistente.includes(chat.id) && !hoy.conAsistente.includes(chat.id) && !quedaConUnaPersona(antes, hoy)) {
     const encendido = await cambiar({ ai_enabled: true, status: "en_conversacion" }, (q) => q.eq("ai_enabled", false).is("human_takeover_at", null));
     if (encendido === null) return null;
@@ -796,7 +811,7 @@ async function abrirHiloWhatsApp(contactId: string): Promise<string | null> {
   if (!canal.ok) throw new PresupuestoError("No se pudo comprobar el canal de WhatsApp de Marketing. Probá de nuevo en un momento.", 503);
   // Nace encendido (así lo crea la base), salvo que la charla ya la tenga o la espere una persona en otro chat.
   const mirada = await mirarChats(s, contactId);
-  if (!mirada || mirada.conPersona || mirada.esperaPersona) {
+  if (!mirada || mirada.conPersona || mirada.loPideAhora) {
     const creado = await s.from("conversations").insert({ contact_id: contactId, channel_id: canal.id, area: "marketing", ai_enabled: false, status: "requiere_atencion_humana" });
     if (creado.error?.code !== "23505") exigir(creado, "abrir el hilo de WhatsApp del presupuesto"); // 23505: lo abrió otro recién
   }
