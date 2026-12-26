@@ -59,6 +59,12 @@ type ThreadMessage = Message & {
  * privado y se abre desde acá (con sesión, por un enlace que vence a los
  * pocos minutos). "file" es el documento de Instagram/Facebook.
  */
+/** Qué es lo que no es un texto. Lo que no está acá no lleva rótulo: el nombre interno no dice nada. */
+const NOMBRE_TIPO: Record<string, string> = {
+  audio: "Audio", image: "Foto", video: "Video", document: "Documento", file: "Documento", sticker: "Sticker",
+  location: "Ubicación", contacts: "Contacto", reaction: "Reacción", template: "Plantilla", interactive: "Opción elegida",
+};
+
 const MEDIA_ACTION: Record<string, string> = {
   audio: "Escuchar audio",
   image: "Ver foto",
@@ -525,9 +531,9 @@ export function ConversationThread({
                     : "cc-burbuja--ent"
                 }`}
               >
-                {m.message_type && m.message_type !== "text" && m.message_type !== "button" && (
+                {m.message_type && NOMBRE_TIPO[m.message_type] && (
                   <p className="mb-1 text-xs font-semibold text-[var(--e-texto-2)]">
-                    {m.message_type}
+                    {NOMBRE_TIPO[m.message_type]}
                   </p>
                 )}
                 <p className="whitespace-pre-wrap">{m.body}</p>
