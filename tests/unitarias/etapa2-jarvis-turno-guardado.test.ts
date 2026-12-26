@@ -13,6 +13,7 @@ import { invalidateSessionVersionCache, SESSION_COOKIE, signSession } from "@/li
 import { olvidarSinBase } from "@/lib/jarvis/historial-servidor";
 import { charlaDe, idsDelEnvio } from "@/lib/jarvis/pedido-cliente";
 import { RUBRO_IDS } from "@/lib/rubros";
+import { porPartesGemini } from "./soporte/por-partes";
 
 const json = (v: unknown, status = 200, extra: Record<string, string> = {}) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json", ...extra } });
 
@@ -54,7 +55,7 @@ function red(t: TestContext, o: { sinMigracion?: boolean; gemini?: () => Respons
     const cuerpo = typeof crudo === "string" && crudo ? JSON.parse(crudo) : null;
     if (url.hostname === "generativelanguage.googleapis.com") {
       alModelo.push(cuerpo);
-      return (await o.gemini?.()) ?? json({ candidates: [{ content: { role: "model", parts: [{ text: `Respuesta ${alModelo.length}` }] } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 } });
+      return porPartesGemini((await o.gemini?.()) ?? json({ candidates: [{ content: { role: "model", parts: [{ text: `Respuesta ${alModelo.length}` }] } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 } }));
     }
     assert.equal(url.hostname, "base.prueba", `salió a la red: ${url}`);
     const tabla = url.pathname.replace("/rest/v1/", "");

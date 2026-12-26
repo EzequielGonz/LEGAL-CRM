@@ -31,7 +31,7 @@ test("lo que de verdad recibe el modelo en «Este perfil» y en «Los cuatro per
     externo: (p) => {
       const cuerpo = p.cuerpo as { tools?: { functionDeclarations?: { name: string }[] }[] };
       enviadas.push((cuerpo.tools ?? []).flatMap((x) => x.functionDeclarations ?? []).map((d) => d.name));
-      return Response.json({ candidates: [{ content: { role: "model", parts: [{ text: "listo" }] }, finishReason: "STOP" }] });
+      return new Response(`data: ${JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: "listo" }] }, finishReason: "STOP" }] })}\n\n`, { headers: { "content-type": "text/event-stream" } });
     },
   });
   const delPanel = (DECLARACIONES as any[]).map((d) => d.name as string);

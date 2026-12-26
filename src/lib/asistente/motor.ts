@@ -35,12 +35,13 @@ import { tarjetasDeResultados, type TarjetaJarvis } from "@/lib/jarvis/tablero";
 import { leerQuienesEsperan } from "@/lib/cifras/servidor";
 import { cifrasDeEspera } from "@/lib/cifras";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
-import { conLimite, historialLiviano, motivoDePausaLegible, JarvisSinTiempoError, PLAZOS_JARVIS, planDeHerramientas, plazoDeIntento, plazoParaHerramienta, plazoParaLlamada, SALIDA_HERRAMIENTA_VENCIDA, salidaLiviana, textoSinRespuesta, type ParcialesJarvis } from "@/lib/jarvis/sin-ia";
+import { historialLiviano, motivoDePausaLegible, PLAZOS_JARVIS, plazoDeIntento, textoSinRespuesta, type ParcialesJarvis } from "@/lib/jarvis/sin-ia";
+import { aConversacion, aHerramientas, correrBucle } from "@/lib/asistente/bucle";
+import { conectorGemini } from "@/lib/ia/conectores/gemini";
 import { bucleConHerramientasClaude } from "@/lib/claude/bucle";
 import { contextoDelCerebro } from "@/lib/cerebro/nucleo/contexto-servidor";
 import type { MotorClaude } from "@/lib/ia/motor";
 import { abrirGastoDeTurno, type GastoDeTurno } from "@/lib/ia/reserva-servidor";
-import { costoClaudeUsd, type UsoClaude } from "@/lib/claude/precios";
 import { cortoSinRespuesta } from "@/lib/asistente/conciliar";
 import { COSTO_BUSQUEDA_GOOGLE_USD } from "@/lib/presupuesto/reglas";
 import { bloqueRetomar, claveDeHecho, leerConRepeticion, yaGuardada, yaHecha, type LoGuardado } from "@/lib/jarvis/relevo";
@@ -484,90 +485,30 @@ function ctxPanel(ctx: Contexto): CtxPanel {
   };
 }
 
-/**
- * Conversación con Gemini y sus herramientas (hasta 8 vueltas). La usan el
- * asistente de cada perfil y el general: cambia solo qué herramientas tiene
- * y cómo se ejecutan.
- */
+/** El bucle común (`bucle.ts`) con Gemini. Lo usan el asistente de cada perfil y Jarvis: cambia solo qué herramientas tienen. */
 async function bucleConHerramientas(
   contents: any[],
-  systemInstruction: string,
+  sistema: string,
   declaraciones: unknown[],
-  ejecutarUna: (nombre: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>,
-  /** 22/11 (Jarvis): recibe los tokens de cada vuelta para dejar el gasto registrado. */
-  alUso?: (u: { entrada: number; salida: number; razonamiento: number }) => void,
+  ejecutar: (nombre: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>,
+  /** 22/11 (Jarvis): los tokens de cada vuelta, para dejar el gasto registrado. */
+  alUso?: (u: { entrada: number; salida: number }) => void,
   /** 25/12 (REL-9): antes de cada vuelta nueva, ¿el gasto de este turno todavía entra? */
   frenar?: () => Error | null,
   /** 25/12: con el relevo, cada intento tiene solo el tiempo que queda de la ruta. */
-  totalMs: number = PLAZOS_JARVIS.totalMs
+  totalMs?: number
 ): Promise<string> {
-  // 11/12: límite claro por llamada (15 s, con corte real) y presupuesto total (40 s) por debajo del máximo de la
-  // ruta: antes una llamada colgada dejaba a Jarvis esperando hasta que Vercel cortaba («tiempo agotado»).
-  // 25/12: si queda menos que eso, el reloj arranca corrido y todos los límites de abajo ya lo descuentan.
-  const inicio = Date.now() - (PLAZOS_JARVIS.totalMs - Math.min(PLAZOS_JARVIS.totalMs, totalMs));
-  for (let i = 0; i < 8; i++) {
-    const plazo = plazoParaLlamada(inicio, Date.now());
-    // Sin tiempo para otra vuelta: se avisa como tiempo agotado (lo que ya quedó guardado se informa aparte).
-    if (plazo === 0) throw new JarvisSinTiempoError("total", totalMs);
-    const sinPlata = i > 0 ? frenar?.() : null;
-    if (sinPlata) throw sinPlata;
-    const corte = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let r: any;
-    try {
-      r = await Promise.race([
-        gemini().models.generateContent({
-          model: identificadorModelo(),
-          contents,
-          config: { systemInstruction, tools: [{ functionDeclarations: declaraciones as any }], abortSignal: corte.signal },
-        }),
-        new Promise<never>((_, rej) => {
-          timer = setTimeout(() => {
-            corte.abort();
-            rej(new JarvisSinTiempoError("llamada", plazo));
-          }, plazo);
-        }),
-      ]);
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-    if (alUso) {
-      const u: any = (r as any).usageMetadata ?? {};
-      alUso({ entrada: u.promptTokenCount ?? 0, salida: u.candidatesTokenCount ?? 0, razonamiento: u.thoughtsTokenCount ?? 0 });
-    }
-    const partes: any[] = r.candidates?.[0]?.content?.parts ?? [];
-    const llamadas = partes.filter((p) => p.functionCall);
-    // 11/12 (revisión): el texto de una vuelta con herramientas es un preámbulo («dame un segundo…»), no la
-    // respuesta: solo vale el texto de la vuelta final, la que no pide herramientas.
-    if (llamadas.length === 0) return partes.filter((p) => typeof p.text === "string").map((p) => p.text).join("\n").trim();
-    contents.push({ role: "model", parts: partes });
-    // Cada herramienta tiene como límite lo que queda del total; si vence, el modelo recibe «tardó demasiado».
-    const correr = async (p: any): Promise<Record<string, unknown>> => {
-      const ms = plazoParaHerramienta(inicio, Date.now());
-      if (ms === 0) return { ...SALIDA_HERRAMIENTA_VENCIDA };
-      const VENCIDA = Symbol("vencida");
-      try {
-        const salida = await conLimite<Record<string, unknown> | typeof VENCIDA>(ejecutarUna(p.functionCall.name ?? "", (p.functionCall.args ?? {}) as Record<string, unknown>), ms, VENCIDA);
-        return salida === VENCIDA ? { ...SALIDA_HERRAMIENTA_VENCIDA } : salidaLiviana(salida);
-      } catch (err) {
-        return { error: String((err as Error)?.message ?? err).slice(0, 200) };
-      }
-    };
-    // Herramientas de una misma vuelta en paralelo, salvo que haya una delicada (la búsqueda en internet, que usa
-    // los nombres que leyeron las demás): entonces van en serie y ella al final.
-    const plan = planDeHerramientas(llamadas.map((p) => String(p.functionCall.name ?? "")));
-    const salidas: Record<string, unknown>[] = new Array(llamadas.length);
-    if (plan.enSerie) {
-      for (const k of plan.orden) salidas[k] = await correr(llamadas[k]);
-    } else {
-      const todas = await Promise.all(llamadas.map(correr));
-      todas.forEach((x, k) => (salidas[k] = x));
-    }
-    const respuestas = llamadas.map((p, k) => ({ functionResponse: { ...(p.functionCall.id ? { id: p.functionCall.id } : {}), name: p.functionCall.name, response: salidas[k] } }));
-    contents.push({ role: "user", parts: respuestas });
-  }
-  // Ocho vueltas de herramientas sin respuesta final: no se devuelve un preámbulo.
-  return "";
+  const r = await correrBucle({
+    conversar: conectorGemini({ cliente: gemini(), modelo: identificadorModelo(), precio: null }),
+    sistema,
+    mensajes: aConversacion(contents),
+    herramientas: aHerramientas(declaraciones),
+    ejecutar,
+    totalMs,
+    alUso,
+    frenar,
+  });
+  return r.texto;
 }
 
 /** Historial para Gemini, con las imágenes y los textos adjuntos en el último mensaje. */
@@ -624,8 +565,7 @@ export async function conversarConAsistente(
       (u) => {
         tokens.entrada += u.entrada;
         tokens.salida += u.salida;
-        tokens.razonamiento += u.razonamiento;
-        gasto.contador.sumar({ entrada: u.entrada, salida: u.salida + u.razonamiento });
+        gasto.contador.sumar(u);
       },
       gasto.contador.frenar
     );
@@ -915,15 +855,14 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
     // REL-9: el gasto se reserva antes de llamar, se suma en cada vuelta y se concilia al final.
     gasto = await abrirGastoDeTurno({ proveedor: opciones.claude ? "claude" : "gemini", origen: opciones.claude ? opciones.origenClaude ?? "jarvis" : "jarvis", rubroId: rubroGasto, caracteres: largoDeContexto(contents, sistemaJarvis, declaraciones), precio: opciones.claude?.modelo.precio });
     const { contador } = gasto;
-    const precioClaude = opciones.claude?.modelo.precio;
     // Recién acá: lo que se tardó en preparar el pedido ya se descontó.
     const totalMs = plazoDeIntento(opciones.venceEn, Date.now());
     const opcionesClaude = {
       plazoTotalMs: totalMs,
       etiqueta: opciones.etiquetaClaude,
-      alUso: (u: UsoClaude) => {
+      alCosto: (usd: number) => {
         usoConocido = true;
-        if (precioClaude) contador.sumarUsd(costoClaudeUsd(u, precioClaude));
+        contador.sumarUsd(usd);
       },
       frenar: contador.frenar,
     };
@@ -938,9 +877,8 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
       (u) => {
         uso.entrada += u.entrada;
         uso.salida += u.salida;
-        uso.razonamiento += u.razonamiento;
         uso.llamadas += 1;
-        contador.sumar({ entrada: u.entrada, salida: u.salida + u.razonamiento });
+        contador.sumar({ entrada: u.entrada, salida: u.salida });
       },
       contador.frenar,
       totalMs

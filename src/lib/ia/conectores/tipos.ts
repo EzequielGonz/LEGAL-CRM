@@ -57,6 +57,10 @@ export type Conversador = (p: PedidoConversar) => Promise<RespuestaConversar>;
 export type CodigoErrorConversar = "sin_saldo" | "limite" | "caido" | "tiempo" | "vacio" | "cortado" | "no_admite";
 
 export class ErrorConversar extends Error {
+  /** El código HTTP del proveedor. Lo leen el relevo y el aviso de crédito, como con el error crudo. */
+  status?: number;
+  /** Lo que se cobró igual, cuando contestó vacío. */
+  uso?: RespuestaConversar["uso"];
   constructor(
     public codigo: CodigoErrorConversar,
     mensaje: string,

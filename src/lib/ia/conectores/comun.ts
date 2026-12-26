@@ -24,10 +24,11 @@ export function traducirError(e: unknown, quien: string, senal: AbortSignal): Er
   const x = e as { status?: unknown; name?: string; constructor?: { name?: string } };
   if (e instanceof TiempoAgotadoIAError || /timeout/i.test(`${x?.name} ${x?.constructor?.name}`)) return errorDe("tiempo", quien);
   const estado = Number(x?.status);
-  if (esFaltaDeCreditoGemini(e)) return errorDe("sin_saldo", quien);
-  if (estado === 429) return errorDe("limite", quien);
+  const conEstado = (codigo: CodigoErrorConversar, status = estado) => Object.assign(errorDe(codigo, quien), { status });
+  if (esFaltaDeCreditoGemini(e)) return conEstado("sin_saldo", 402);
+  if (estado === 429) return conEstado("limite");
   // Sin código es la red; 401 y 403 (clave mala) también dejan al proveedor afuera.
-  return errorDe(estado === 400 || estado === 413 || estado === 422 ? "no_admite" : "caido", quien);
+  return conEstado(estado === 400 || estado === 413 || estado === 422 ? "no_admite" : "caido", Number.isFinite(estado) ? estado : 503);
 }
 
 /** Antes de llamar: una imagen o un PDF que el modelo no lee corta sin gastar. */
@@ -66,7 +67,7 @@ export async function conCorte(
       p.plazoMs,
       p.senal,
     );
-    if (!r.texto.trim() && r.pedidas.length === 0 && r.corte !== "rechazo") throw errorDe("vacio", quien);
+    if (!r.texto.trim() && r.pedidas.length === 0 && r.corte !== "rechazo") throw Object.assign(errorDe("vacio", quien), { uso: r.uso });
     return r;
   } catch (e) {
     throw traducir(e);
