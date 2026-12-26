@@ -1,8 +1,10 @@
 # Próxima tanda: líneas por QR y envíos (26/12)
 
-No va en la publicación de esta noche. `proxima-tanda-2612.patch`: ocho commits, sin migración. Se aplica con `git am` sobre `cee64d30` más `graves-de-lineas-2612.patch` y `turno-cedido-2612.patch`. Cuando esté `freno-automatico-2612.patch` hay que probarla encima.
+No va en la publicación de esta noche. `proxima-tanda-2612.patch`: diez commits, sin migración. Se aplica con `git am` sobre `cee64d30` más `graves-de-lineas-2612.patch` y `turno-cedido-2612.patch`. Cuando esté `freno-automatico-2612.patch` hay que probarla encima.
 
 **Estado (26/12, 10:20):** implementado y probado; nada publicado. 5.310 unitarias, 560 de integración, tipos, estilo y compilación sin fallas. Entra limpio sobre `7749bd93` con los dos parches de esta noche. Falta probarla con el freno automático y con líneas de verdad: no se tocó ni Meta ni Wasender.
+
+**10:30, después de eso:** se sumaron dos commits. El noveno corrige el octavo: sin negocio, el enlace al borrador caía en Jurídico; lo frenó la guarda de separación. El décimo es de Chats. Con los dos: 5.311 unitarias, tipos y estilo sin fallas; la integración y la compilación se cortaron por un reinicio de la máquina y hay que repetirlas antes de publicar.
 
 **Revisión aparte:** encontró cuatro fallas, corregidas en el séptimo commit. Sus pruebas fallan con el código anterior.
 
@@ -39,6 +41,10 @@ Además, quien estaba cerrado y escribe durante una pausa recibe respuesta o que
 ## Pantallas
 
 Vistas en el laboratorio, en PC y en celular: la lista con «Sin línea activa», el aviso de fijos, la lista de quiénes son y el pase al borrador, con un enlace para abrirlo. Sin errores ni desborde. De paso se corrigió el botón principal de «No encontramos esta página» y de la pantalla de error: en oscuro tenía letras blancas sobre crema.
+
+## Chats
+
+En una notebook (1366 de ancho y unos 650 de alto con la barra del navegador), con la plantilla al pie quedaban 52 a 76 puntos para los mensajes y el último quedaba tapado. Ahora quedan 154, o 257 con el cuadro para escribir. Si leés más arriba, un mensaje nuevo no te mueve: aparece «Hay mensajes nuevos». Medido en el laboratorio en los cuatro negocios, con una plantilla simulada.
 
 ## El freno por spam
 

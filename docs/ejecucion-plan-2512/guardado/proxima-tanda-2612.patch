@@ -1,9 +1,9 @@
 From c70a5bb0be8ca68eb4f4294f6a7c279f98115a06 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:42:13 +0000
-Subject: [PATCH 1/8] =?UTF-8?q?L=C3=ADneas=20por=20QR:=20cuatro=20arreglos?=
- =?UTF-8?q?=20antes=20de=20reconectarlas,=20y=20nadie=20cerrado=20queda=20?=
- =?UTF-8?q?sin=20que=20se=20vea?=
+Subject: [PATCH 01/10] =?UTF-8?q?L=C3=ADneas=20por=20QR:=20cuatro=20arregl?=
+ =?UTF-8?q?os=20antes=20de=20reconectarlas,=20y=20nadie=20cerrado=20queda?=
+ =?UTF-8?q?=20sin=20que=20se=20vea?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -402,9 +402,9 @@ index e2cf58ca..d4812b97 100644
 From 07e2b7331ba32a7a8aa16160e9221683d0d72d28 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:18:08 +0000
-Subject: [PATCH 2/8] =?UTF-8?q?Campa=C3=B1as:=20si=20la=20l=C3=ADnea=20se?=
- =?UTF-8?q?=20apaga=20o=20cambia=20despu=C3=A9s=20de=20reservar,=20no=20sa?=
- =?UTF-8?q?le=20y=20la=20persona=20vuelve=20a=20la=20cola?=
+Subject: [PATCH 02/10] =?UTF-8?q?Campa=C3=B1as:=20si=20la=20l=C3=ADnea=20s?=
+ =?UTF-8?q?e=20apaga=20o=20cambia=20despu=C3=A9s=20de=20reservar,=20no=20s?=
+ =?UTF-8?q?ale=20y=20la=20persona=20vuelve=20a=20la=20cola?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -573,8 +573,8 @@ index 7f60c0c0..855edfb5 100644
 From 78a79acd234c01f053d3aedb14479e80260c2473 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:26:33 +0000
-Subject: [PATCH 3/8] =?UTF-8?q?Pruebas=20de=20la=20l=C3=ADnea=20que=20camb?=
- =?UTF-8?q?ia:=20con=20la=20hora=20de=20prueba?=
+Subject: [PATCH 03/10] =?UTF-8?q?Pruebas=20de=20la=20l=C3=ADnea=20que=20ca?=
+ =?UTF-8?q?mbia:=20con=20la=20hora=20de=20prueba?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -628,8 +628,8 @@ index 855edfb5..3b5567e4 100644
 From 79a43398be2538a00bf66026b4341f83c2366f8f Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:26:33 +0000
-Subject: [PATCH 4/8] =?UTF-8?q?Campa=C3=B1as:=20los=20tel=C3=A9fonos=20que?=
- =?UTF-8?q?=20parecen=20fijos=20van=20al=20final=20de=20la=20cola?=
+Subject: [PATCH 04/10] =?UTF-8?q?Campa=C3=B1as:=20los=20tel=C3=A9fonos=20q?=
+ =?UTF-8?q?ue=20parecen=20fijos=20van=20al=20final=20de=20la=20cola?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -788,7 +788,7 @@ index 00000000..71714118
 From 4c1f866a6a3468a9ba351b42ec0068043ed28950 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:34:59 +0000
-Subject: [PATCH 5/8] =?UTF-8?q?Campa=C3=B1as:=20la=20lista=20dice=20cu?=
+Subject: [PATCH 05/10] =?UTF-8?q?Campa=C3=B1as:=20la=20lista=20dice=20cu?=
  =?UTF-8?q?=C3=A1ndo=20una=20campa=C3=B1a=20en=20curso=20no=20puede=20envi?=
  =?UTF-8?q?ar=20porque=20su=20l=C3=ADnea=20est=C3=A1=20apagada?=
 MIME-Version: 1.0
@@ -972,9 +972,9 @@ index 00000000..e2c3b01a
 From 8372de6f2d44b8ea9252cd8de2cba3aeab8b69c3 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:49:27 +0000
-Subject: [PATCH 6/8] =?UTF-8?q?Antes=20de=20lanzar:=20avisa=20cu=C3=A1ntos?=
- =?UTF-8?q?=20tel=C3=A9fonos=20parecen=20fijos=20y=20los=20aparta=20con=20?=
- =?UTF-8?q?un=20toque?=
+Subject: [PATCH 06/10] =?UTF-8?q?Antes=20de=20lanzar:=20avisa=20cu=C3=A1nt?=
+ =?UTF-8?q?os=20tel=C3=A9fonos=20parecen=20fijos=20y=20los=20aparta=20con?=
+ =?UTF-8?q?=20un=20toque?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -1517,7 +1517,7 @@ index c7d5282e..9a3ad32c 100644
 From 11e7c00bc4fe5ae4dcbf2960b49dd2febe3df68c Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:01:15 +0000
-Subject: [PATCH 7/8] =?UTF-8?q?L=C3=ADneas=20y=20env=C3=ADos:=20lo=20que?=
+Subject: [PATCH 07/10] =?UTF-8?q?L=C3=ADneas=20y=20env=C3=ADos:=20lo=20que?=
  =?UTF-8?q?=20marc=C3=B3=20la=20revisi=C3=B3n=20aparte?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -2017,8 +2017,8 @@ index d7e2e705..76229b37 100644
 From f48736c3a0b78de9dd0f87ddb4820db750925c96 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:12:13 +0000
-Subject: [PATCH 8/8] =?UTF-8?q?Antes=20de=20lanzar:=20enlace=20al=20borrad?=
- =?UTF-8?q?or=20de=20los=20fijos,=20y=20bot=C3=B3n=20principal=20legible?=
+Subject: [PATCH 08/10] =?UTF-8?q?Antes=20de=20lanzar:=20enlace=20al=20borr?=
+ =?UTF-8?q?ador=20de=20los=20fijos,=20y=20bot=C3=B3n=20principal=20legible?=
  =?UTF-8?q?=20en=20oscuro=20fuera=20del=20panel?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -2079,6 +2079,292 @@ index 79cd7f17..01bb5e75 100644
          </p>
        )}
        {previa.estado === "cargando" && (
+-- 
+2.43.0
+
+
+From 40b324938a5a81f489aaf9125b81bd60536a666f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 13:24:12 +0000
+Subject: [PATCH 09/10] =?UTF-8?q?Antes=20de=20lanzar:=20sin=20negocio=20no?=
+ =?UTF-8?q?=20hay=20enlace=20al=20borrador,=20nunca=20cae=20en=20Jur=C3=AD?=
+ =?UTF-8?q?dico?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/components/campanas/antes-de-lanzar.tsx | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/components/campanas/antes-de-lanzar.tsx b/src/components/campanas/antes-de-lanzar.tsx
+index 01bb5e75..7c2974cf 100644
+--- a/src/components/campanas/antes-de-lanzar.tsx
++++ b/src/components/campanas/antes-de-lanzar.tsx
+@@ -6,7 +6,7 @@ import { Cargando, Esqueleto, Vacio } from "@/components/ui/diseno";
+ import { fraseDePrevia, listaDesactualizada, seguirPrevia, type ListaPrevia, type ResumenPrevia } from "@/lib/campanas/previa-respuesta";
+ import { avisoDeFijos, LISTA_DE_FIJOS } from "@/lib/campanas/previa-fijos";
+ import { mensajeDeError } from "@/lib/errores-ui";
+-import type { SlugPerfil } from "@/lib/marca";
++import { esSlugPerfil } from "@/lib/marca";
+ import { enlaceCampana } from "@/lib/paleta-busqueda";
+ 
+ /**
+@@ -294,7 +294,7 @@ export function VistaPrevia({ previa, campaignId, perfil, enCurso = false }: { p
+       {apartados && (
+         <p role="status" className="mt-3 rounded-lg border border-[var(--e-borde)] p-3 text-sm text-[var(--e-texto)] [overflow-wrap:anywhere]">
+           {apartados.cantidad === 1 ? "Salió 1 persona de esta campaña. Está" : `Salieron ${n(apartados.cantidad)} personas de esta campaña. Están`} en el borrador{" "}
+-          <Link prefetch={false} href={enlaceCampana((perfil ?? "juridico") as SlugPerfil, apartados.campana.id)} className="underline">«{apartados.campana.nombre}»</Link>, por si querés {apartados.cantidad === 1 ? "escribirle" : "escribirles"} después.
++          {perfil && esSlugPerfil(perfil) ? <Link prefetch={false} href={enlaceCampana(perfil, apartados.campana.id)} className="underline">«{apartados.campana.nombre}»</Link> : `«${apartados.campana.nombre}»`}, por si querés {apartados.cantidad === 1 ? "escribirle" : "escribirles"} después.
+         </p>
+       )}
+       {previa.estado === "cargando" && (
+-- 
+2.43.0
+
+
+From 54885f5f4b2669c2bfa81d17fd37c4986b2e24ac Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 13:24:13 +0000
+Subject: [PATCH 10/10] =?UTF-8?q?Chats:=20en=20una=20notebook=20se=20leen?=
+ =?UTF-8?q?=20los=20mensajes,=20el=20=C3=BAltimo=20no=20queda=20tapado=20y?=
+ =?UTF-8?q?=20leer=20arriba=20no=20se=20interrumpe?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Con una plantilla al pie, a 1366x650 quedaban 52 a 76 puntos para la charla; ahora 154, y 257 con el cuadro de escribir. El desplazamiento del chat era animado hasta para el salto directo: si el pie crecía en ese momento, el último mensaje quedaba abajo. Un mensaje nuevo ya no saca a quien lee más arriba: aparece «Hay mensajes nuevos».
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/app/chats-campanas.css                    |  3 +-
+ src/app/panel-base.css                        | 10 +++
+ src/components/chat/reabrir.css               |  6 ++
+ src/components/inbox/conversation-thread.tsx  | 78 +++++++++++++------
+ .../hilo-comportamiento-2512.test.ts          | 31 ++++++++
+ 5 files changed, 103 insertions(+), 25 deletions(-)
+
+diff --git a/src/app/chats-campanas.css b/src/app/chats-campanas.css
+index 549f6191..27a1534a 100644
+--- a/src/app/chats-campanas.css
++++ b/src/app/chats-campanas.css
+@@ -387,7 +387,7 @@ a.cc-metricas__item:focus-visible { outline: 2px solid var(--e-aro-fuerte, var(-
+ .cc .cc-hilo.space-y-3 > .cc-tanda { margin-top: 16px; }
+ .cc .cc-hilo.space-y-3 > .cc-dia { margin-top: 18px; margin-bottom: 8px; }
+ .cc .cc-hilo.space-y-3 > .cc-dia + div { margin-top: 0; }
+-.cc-hilo { scroll-behavior: smooth; overscroll-behavior: contain; }
++.cc-hilo { overscroll-behavior: contain; }
+ 
+ /* Separador de día */
+ .cc-dia { display: flex; align-items: center; gap: 12px; color: var(--e-texto-2, var(--d-texto-2)); }
+@@ -494,7 +494,6 @@ a.cc-metricas__item:focus-visible { outline: 2px solid var(--e-aro-fuerte, var(-
+   font-weight: 500;
+ }
+ @media (prefers-reduced-motion: reduce) {
+-  .cc-hilo { scroll-behavior: auto; }
+   .cc-escribiendo i { animation: none; opacity: 0.7; }
+   .cc-adjuntar { transition: none; }
+ }
+diff --git a/src/app/panel-base.css b/src/app/panel-base.css
+index 7e7c848f..8f935c46 100644
+--- a/src/app/panel-base.css
++++ b/src/app/panel-base.css
+@@ -6593,6 +6593,16 @@ html .marco-inbox .cc-redactar .cc-campo { min-width: min(160px, 100%); }
+   html .marco-inbox:has(.cc-marco-chat) { min-height: 0; }
+   .marco-inbox .cc-compositor { max-height: 55%; overflow-y: auto; }
+ }
++/* 26/12: en una notebook quedan unos 650 puntos de alto y a los mensajes les tocaban 52. «Más opciones» comparte el renglón
++   de las pestañas y, con poco alto, la cabecera deja las insignias a la ficha, que está abierta al lado. */
++@media (min-width: 1024px) {
++  .lienzo-contenido:has(.marco-inbox) > .mas-opciones { position: relative; z-index: 1; align-self: flex-end; width: auto; margin-bottom: -2.25rem; }
++  .lienzo-contenido:has(.marco-inbox):has(> .mas-opciones) > .pestanas-riel { max-width: calc(100% - 10rem); }
++  .lienzo-contenido:has(.marco-inbox):has(> .mas-opciones button[aria-expanded="true"]) > .pestanas-riel { max-width: calc(100% - 17rem); }
++}
++@media (min-width: 1280px) and (max-height: 820px) {
++  .cc-cabecera-chat .cc-insignias { display: none; }
++}
+ /* 26/12: con el teclado abierto o mucho zoom queda poco alto: en Chats se corren el botón flotante y, con un chat abierto,
+    la barra de abajo (se vuelve con «Volver a la lista»). Si no, el campo y «Enviar» quedaban tapados. */
+ @media (max-width: 1023.98px) and (max-height: 480px) {
+diff --git a/src/components/chat/reabrir.css b/src/components/chat/reabrir.css
+index cdd6d9d4..deb02d8d 100644
+--- a/src/components/chat/reabrir.css
++++ b/src/components/chat/reabrir.css
+@@ -132,6 +132,12 @@
+   /* El botón flotante de Jarvis sube arriba del pie: si no, tapa el de enviar. */
+   body:has(.chat-compositor .rp-quien) .jv-orbe2 { bottom: calc(66dvh - 3rem) !important; }
+ }
++/* 26/12: en una notebook, con el 66 % al pie, a los mensajes les quedaban 76 puntos. Con poco alto: algo más de la mitad es
++   para la charla y al pie va primero lo que le llega, como en el celular. */
++@media (min-width: 1024px) and (max-height: 820px) {
++  .chat-compositor:has(.rp-saludo) { max-height: 50%; }
++  .chat-compositor .rp-saludo > :is(.rp-duda, .rp-previa, .rp-campo) { order: -1; }
++}
+ .rp-quien [aria-disabled="true"] { opacity: 0.6; }
+ .rp-nota { grid-column: 1 / -1; }
+ 
+diff --git a/src/components/inbox/conversation-thread.tsx b/src/components/inbox/conversation-thread.tsx
+index 9de2293d..9e40632e 100644
+--- a/src/components/inbox/conversation-thread.tsx
++++ b/src/components/inbox/conversation-thread.tsx
+@@ -237,7 +237,6 @@ export function ConversationThread({
+   }
+   const campoRef = useRef<HTMLInputElement>(null);
+   const fileRef = useRef<HTMLInputElement>(null);
+-  const bottomRef = useRef<HTMLDivElement>(null);
+   const lastAtRef = useRef<string | null>(
+     initialMessages.length ? initialMessages[initialMessages.length - 1].created_at : null
+   );
+@@ -299,27 +298,52 @@ export function ConversationThread({
+   // Con la pestaña oculta no consulta; al volver, se pone al día una vez (useSondeo).
+   const despertarSondeo = useSondeo(traerNuevos, RITMO_HILO, { clave: conversationId, activo: !cortado });
+ 
+-  // 22/11 (lista del 20/11, punto c): antes `scrollIntoView` corría también la página y el
+-  // encabezado del chat quedaba cortado al abrir. Ahora se baja solo dentro del chat: en la
+-  // computadora, la lista de mensajes; en el celular, la columna del chat.
++  // Lo único que se desplaza es la lista de mensajes: nunca la página (22/11).
+   const raizRef = useRef<HTMLDivElement>(null);
+-  const primeraVez = useRef(true);
++  const hiloRef = useRef<HTMLDivElement>(null);
++  const alFinal = useRef(true);
++  const lugarVisto = useRef(0);
++  const [mensajesAbajo, setMensajesAbajo] = useState(false);
++  const irAlFinal = useCallback((suave: boolean) => {
++    const el = hiloRef.current;
++    if (!el) return;
++    alFinal.current = true;
++    setMensajesAbajo(false);
++    el.scrollTo({ top: el.scrollHeight, behavior: suave && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "instant" });
++  }, []);
++  const ultimo = messages[messages.length - 1];
++  const loMandeYo = ultimo?.sender_type === "admin";
++  const cuantosHabia = useRef(0);
+   useEffect(() => {
+-    const fin = bottomRef.current;
+-    const raiz = raizRef.current;
+-    if (!fin || !raiz) return;
+-    let el: HTMLElement | null = fin.parentElement;
+-    while (el && el !== raiz.parentElement) {
+-      const oy = getComputedStyle(el).overflowY;
+-      if ((oy === "auto" || oy === "scroll") && el.scrollHeight > el.clientHeight + 1) break;
+-      el = el.parentElement;
+-    }
+-    if (!el || el === raiz.parentElement) return;
+-    const quieto = primeraVez.current || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+-    primeraVez.current = false;
+-    const destino = el.scrollHeight;
+-    el.scrollTo({ top: destino, behavior: quieto ? "auto" : "smooth" });
+-  }, [messages.length]);
++    const habia = cuantosHabia.current;
++    cuantosHabia.current = messages.length;
++    if (messages.length <= habia) return;
++    // 26/12: si estás leyendo más arriba, lo que llega no te mueve: se avisa.
++    if (!habia || alFinal.current || loMandeYo) irAlFinal(!!habia);
++    else setMensajesAbajo(true);
++  }, [messages.length, loMandeYo, irAlFinal]);
++  // 26/12: lo de abajo cambia de alto después de abrir (plantillas, avisos, teclado del celular). Quien estaba en el último
++  // mensaje lo sigue viendo: antes quedaba tapado.
++  useEffect(() => {
++    const el = hiloRef.current;
++    if (!el || typeof ResizeObserver === "undefined") return;
++    const mirar = new ResizeObserver(() => {
++      if (alFinal.current) el.scrollTo({ top: el.scrollHeight, behavior: "instant" });
++    });
++    mirar.observe(el);
++    return () => mirar.disconnect();
++  }, []);
++  function alDesplazar() {
++    const el = hiloRef.current;
++    if (!el) return;
++    // Solo subir la saca del final: bajar (a mano o solo) no, aunque todavía no haya llegado.
++    const subio = el.scrollTop < lugarVisto.current;
++    lugarVisto.current = el.scrollTop;
++    if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) {
++      alFinal.current = true;
++      setMensajesAbajo(false);
++    } else if (subio) alFinal.current = false;
++  }
+ 
+   /** `deNuevo`: ya miró el chat y lo quiere mandar otra vez, aunque el intento anterior haya quedado en duda. */
+   async function handleSend(deNuevo = false) {
+@@ -483,7 +507,7 @@ export function ConversationThread({
+               <h2 ref={tituloRef} tabIndex={-1} className="min-w-0 rounded text-lg font-semibold text-[var(--e-texto)] [overflow-wrap:anywhere] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[var(--e-foco)]">
+                 {contact.full_name ?? "Sin nombre"}
+               </h2>
+-              <span className="hidden xl:contents">
++              <span className="cc-insignias hidden xl:contents">
+                 <AreaBadge area={contact.area} />
+                 <PenalBadge etiqueta={etiquetaPenal(contact.qualification_data, contact.area)} />
+                 <StatusBadge status={contact.status as any} />
+@@ -502,7 +526,7 @@ export function ConversationThread({
+         </div>
+ 
+         {/* 15/11 (accesibilidad): los mensajes nuevos se anuncian a los lectores de pantalla. */}
+-        <div role="log" aria-live="polite" aria-label="Mensajes" tabIndex={0} className="cc-hilo flex-1 space-y-3 overflow-y-auto min-h-0 bg-[var(--e-superficie-2)] p-3 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--e-foco)] sm:p-4">
++        <div ref={hiloRef} onScroll={alDesplazar} role="log" aria-live="polite" aria-label="Mensajes" tabIndex={0} className="cc-hilo flex-1 space-y-3 overflow-y-auto min-h-0 bg-[var(--e-superficie-2)] p-3 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--e-foco)] sm:p-4">
+           {/* 25/12: la página no se abre si falla la lectura de los mensajes: acá, sin mensajes es sin mensajes. */}
+           {messages.length === 0 && !sending ? <p className="py-6 text-center text-sm text-[var(--e-texto-2)]">Todavía no hay mensajes en esta conversación.</p> : null}
+           {visibles.map((m, i) => {
+@@ -594,8 +618,16 @@ export function ConversationThread({
+               </div>
+             </div>
+           )}
+-          <div ref={bottomRef} />
+         </div>
++        {mensajesAbajo && (
++          <div className="relative z-[2] h-0">
++            <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center">
++              <button type="button" onClick={() => irAlFinal(true)} className={`pointer-events-auto ${clasesBoton("secundario", "sm")}`}>
++                Hay mensajes nuevos <span aria-hidden="true">↓</span>
++              </button>
++            </div>
++          </div>
++        )}
+ 
+         <div className="chat-compositor cc-compositor flex flex-col [.marco-inbox_&.cc-compositor]:shrink border-t border-[var(--e-borde)] bg-[var(--e-superficie)] p-3">
+           {/* 25/12: con poco alto (teclado del celular) se desplaza esto; el campo y «Enviar» quedan siempre a la vista. */}
+diff --git a/tests/unitarias/hilo-comportamiento-2512.test.ts b/tests/unitarias/hilo-comportamiento-2512.test.ts
+index 5d8f131a..1abe85d4 100644
+--- a/tests/unitarias/hilo-comportamiento-2512.test.ts
++++ b/tests/unitarias/hilo-comportamiento-2512.test.ts
+@@ -678,3 +678,34 @@ test("26/12: el sondeo vuelve a pedir los últimos minutos y ordena lo que lleg
+   assert.ok(texto.indexOf("Documento que salió antes") < texto.lastIndexOf(ultimo.body));
+   assert.equal(texto.split(ultimo.body).length, 2, "el que ya estaba no se repite");
+ });
++
++test("26/12: leyendo más arriba, lo que llega no te mueve y se avisa; estando al final, el último queda a la vista", async (t) => {
++  let alCambiarElAlto = () => {};
++  const previo = (globalThis as any).ResizeObserver;
++  (globalThis as any).ResizeObserver = class { constructor(f: () => void) { alCambiarElAlto = f; } observe() {} disconnect() {} };
++  t.after(() => void ((globalThis as any).ResizeObserver = previo));
++  const h = await abrir(t);
++  const hilo = h.uno(".cc-hilo");
++  Object.assign(hilo, { scrollHeight: 1_000, clientHeight: 300, scrollTop: 0, scrollTo(o: { top: number }) { this.scrollTop = Math.min(o.top, this.scrollHeight - this.clientHeight); } });
++  const aviso = () => h.uno(".cc-hilo").parentNode.querySelectorAll("button").find((b: { textContent: string }) => b.textContent.includes("Hay mensajes nuevos"));
++  const mover = (top: number) => React.act(async () => { hilo.scrollTop = top; disparar(hilo, "scroll"); });
++  const llega = async (id: string) => { h.red.nuevos = [{ ...RECIENTE[0], id, body: `Nuevo ${id}`, created_at: new Date(AHORA).toISOString() }]; hilo.scrollHeight += 100; await h.pasar(20_000); };
++
++  await mover(700);
++  hilo.clientHeight = 200; // aparece la plantilla abajo
++  alCambiarElAlto();
++  assert.equal(hilo.scrollTop, 800, "el último no queda tapado");
++  await llega("uno");
++  assert.equal(hilo.scrollTop, 900);
++  assert.equal(aviso(), undefined);
++
++  await mover(100);
++  await llega("dos");
++  assert.equal(hilo.scrollTop, 100, "no te saca de lo que estabas leyendo");
++  hilo.clientHeight = 250;
++  alCambiarElAlto();
++  assert.equal(hilo.scrollTop, 100);
++  await h.clic(aviso());
++  assert.equal(hilo.scrollTop, 950);
++  assert.equal(aviso(), undefined);
++});
 -- 
 2.43.0
 
