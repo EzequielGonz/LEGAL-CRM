@@ -3,6 +3,7 @@ import { confirmPin } from "@/lib/acceso/confirmar-pin";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,8 @@ export async function GET(request: Request) {
   if (!auth.ok) return auth.response;
   const rubroId = new URL(request.url).searchParams.get("rubro_id");
   if (!rubroValido(rubroId)) return NextResponse.json({ error: "Perfil no válido." }, { status: 400 });
+  const ajeno = rechazoDeOtroPerfil(request, { rubroId });
+  if (ajeno) return ajeno;
   const { data, error } = await createAdminClient().from("rubros").select("*").eq("id", rubroId).maybeSingle();
   if (error) return NextResponse.json({ error: "No se pudo leer el perfil." }, { status: 500 });
   if (!data) return NextResponse.json({ error: "Perfil no encontrado." }, { status: 404 });
@@ -37,6 +40,8 @@ export async function POST(request: Request) {
   const rubroId = body?.rubro_id;
   if (!rubroValido(rubroId)) return NextResponse.json({ error: "Perfil no válido." }, { status: 400 });
   if (typeof body?.enabled !== "boolean") return NextResponse.json({ error: "Indicá si se habilita o no." }, { status: 400 });
+  const ajeno = rechazoDeOtroPerfil(request, { rubroId }, body);
+  if (ajeno) return ajeno;
   if (body.enabled) {
     const freno = respuestaDiferidoFrenado("habilitar la atención de 24 horas");
     if (freno) return freno;

@@ -25,7 +25,7 @@ import * as waEstado from "@/app/api/wasender/lineas/[id]/estado/route";
 import * as waPlantillas from "@/app/api/wasender/plantillas/route";
 import * as waPlantilla from "@/app/api/wasender/plantillas/[id]/route";
 import { PLANTILLAS_PROPUESTAS } from "@/lib/plantillas/propuestas";
-import { conSesion, nadaDelOtro, type Contexto, type Pedir, type Perfil, type Respuesta } from "./soporte/separacion";
+import { conSesion, rechazado, type Contexto, type Pedir, type Perfil, type Respuesta } from "./soporte/separacion";
 import { CIVIL, CUBIERTAS, DE, marca, marcaDe, otrosPerfiles, PERFILES, tablasDeRubros } from "./soporte/rubros-rutas-envios";
 
 type Manejador = Parameters<Contexto["pedir"]>[0];
@@ -34,7 +34,13 @@ type Manejador = Parameters<Contexto["pedir"]>[0];
 function montar(t: TestContext) {
   return conSesion(t, {
     tablas: tablasDeRubros(),
-    funciones: { elegir_plantilla_preferida: () => null },
+    funciones: {
+      // Como la función de la base: la elegida queda marcada y el resto de esa línea y ese uso, no.
+      elegir_plantilla_preferida: (a, tablas) => {
+        for (const f of tablas.template_assignments ?? []) if (f.line_id === a.p_line && f.purpose === a.p_purpose) f.preferida = f.id === a.p_assignment;
+        return { antes: [] };
+      },
+    },
     entorno: {
       WASENDER_PAT: "token-inventado",
       WASENDER_CLAVE_CIFRADO: "frase-inventada-de-solo-pruebas",
@@ -50,15 +56,22 @@ function montar(t: TestContext) {
 
 const fila = (c: Contexto, tabla: string, id: string) => c.base.filas(tabla).find((f) => f.id === id)!;
 
+/** Cómo responde cada familia de rutas a lo que es de otro perfil: estado y un trozo del mensaje. */
+type Rechazo = [status: number, mensaje: RegExp];
+const DE_CAMPANA: Rechazo = [403, /campaña es de otro perfil/];
+const DE_LINEA: Rechazo = [403, /línea es de otro perfil/];
+const SIN_LINEA_WA: Rechazo = [404, /Línea no encontrada en este perfil/];
+const SIN_PLANTILLA_WA: Rechazo = [404, /Plantilla no encontrada en este perfil/];
+
 /**
  * Pide desde cada uno de los otros tres perfiles y exige el rechazo sin rastros. El pedido del dueño
  * (contraprueba) lo hace cada caso después, sobre la misma base.
  */
-async function ningunOtroPuede(c: Contexto, dueno: Perfil, manejador: Manejador, pedido: Omit<Pedir, "perfil">) {
+async function ningunOtroPuede(c: Contexto, dueno: Perfil, manejador: Manejador, pedido: Omit<Pedir, "perfil">, [status, mensaje]: Rechazo) {
   for (const perfil of otrosPerfiles(dueno)) {
     const antes = c.foto();
     const r = await c.pedir(manejador, { ...pedido, perfil });
-    nadaDelOtro(c, antes, r, [marcaDe(dueno)]);
+    rechazado(c, antes, r, [marcaDe(dueno)], status, mensaje);
   }
 }
 
@@ -84,12 +97,12 @@ const CASOS: Record<string, (t: TestContext) => Promise<void>> = {
     const c = await montar(t);
     for (const { dueno, id } of CAMPANAS) {
       const cambiar = { ...sobreCampana(id), metodo: "PATCH", cuerpo: { daily_send_limit: 7 } };
-      await ningunOtroPuede(c, dueno, campana.PATCH, cambiar);
+      await ningunOtroPuede(c, dueno, campana.PATCH, cambiar, DE_CAMPANA);
       pasa(await c.pedir(campana.PATCH, { ...cambiar, perfil: dueno }), "configurar su campaña");
       assert.equal(fila(c, "campaigns", id).daily_send_limit, 7);
 
       const archivar = { ...sobreCampana(id), metodo: "DELETE" };
-      await ningunOtroPuede(c, dueno, campana.DELETE, archivar);
+      await ningunOtroPuede(c, dueno, campana.DELETE, archivar, DE_CAMPANA);
       pasa(await c.pedir(campana.DELETE, { ...archivar, perfil: dueno }), "archivar su campaña");
       assert.ok(fila(c, "campaigns", id).archived_at);
     }
@@ -99,14 +112,15 @@ const CASOS: Record<string, (t: TestContext) => Promise<void>> = {
       const propia = DE[dueno];
       const sobrePropia = { ...sobreCampana(propia.campana), metodo: "PATCH", perfil: dueno };
       for (const otro of otrosPerfiles(dueno)) {
-        for (const cuerpo of [
-          { line_id: DE[otro].lineaMeta },
-          { template_id: DE[otro].plantillaMeta },
-          { proveedor: "wasender", wasender_line_id: DE[otro].lineaWa },
-          { proveedor: "wasender", wasender_plantilla_id: DE[otro].plantillaWa },
-        ]) {
+        const ajenos: [Record<string, unknown>, RegExp][] = [
+          [{ line_id: DE[otro].lineaMeta }, /línea no pertenece al perfil/],
+          [{ template_id: DE[otro].plantillaMeta }, /plantilla no está asignada a la línea/],
+          [{ proveedor: "wasender", wasender_line_id: DE[otro].lineaWa }, /línea de Wasender no es de este perfil/],
+          [{ proveedor: "wasender", wasender_plantilla_id: DE[otro].plantillaWa }, /plantilla de Wasender no es de este perfil/],
+        ];
+        for (const [cuerpo, mensaje] of ajenos) {
           const antes = c.foto();
-          nadaDelOtro(c, antes, await c.pedir(campana.PATCH, { ...sobrePropia, cuerpo }), [marcaDe(otro)]);
+          rechazado(c, antes, await c.pedir(campana.PATCH, { ...sobrePropia, cuerpo }), [marcaDe(otro)], 400, mensaje);
         }
       }
       pasa(await c.pedir(campana.PATCH, { ...sobrePropia, cuerpo: { line_id: propia.lineaMeta, template_id: propia.plantillaMeta } }), "elegir su línea y su plantilla");
@@ -115,6 +129,8 @@ const CASOS: Record<string, (t: TestContext) => Promise<void>> = {
         await c.pedir(campana.PATCH, { ...sobrePropia, cuerpo: { proveedor: "wasender", wasender_line_id: propia.lineaWa, wasender_plantilla_id: propia.plantillaWa } }),
         "elegir su línea y su plantilla de Wasender"
       );
+      const guardada = fila(c, "campaigns", propia.campana);
+      assert.deepEqual([guardada.proveedor, guardada.wasender_line_id, guardada.wasender_plantilla_id], ["wasender", propia.lineaWa, propia.plantillaWa]);
     }
   },
 
@@ -123,7 +139,7 @@ const CASOS: Record<string, (t: TestContext) => Promise<void>> = {
     for (const { dueno, id } of CAMPANAS) {
       for (const accion of ["archivar", "recuperar"]) {
         const pedido = { ...sobreCampana(id, "/archivo"), cuerpo: { accion } };
-        await ningunOtroPuede(c, dueno, campanaArchivo.POST, pedido);
+        await ningunOtroPuede(c, dueno, campanaArchivo.POST, pedido, DE_CAMPANA);
         pasa(await c.pedir(campanaArchivo.POST, { ...pedido, perfil: dueno }), `${accion} su campaña`);
         assert.equal(!!fila(c, "campaigns", id).archived_at, accion === "archivar");
       }
@@ -134,7 +150,7 @@ const CASOS: Record<string, (t: TestContext) => Promise<void>> = {
     const c = await montar(t);
     for (const { dueno, id } of CAMPANAS) {
       const pedido = { ...sobreCampana(id, "/launch"), metodo: "POST" };
-      await ningunOtroPuede(c, dueno, campanaLanzar.POST, pedido);
+      await ningunOtroPuede(c, dueno, campanaLanzar.POST, pedido, DE_CAMPANA);
       // Sin las claves de Meta no llega a salir: responde qué falta, que ya es haber pasado el control.
       const r = await c.pedir(campanaLanzar.POST, { ...pedido, perfil: dueno });
       assert.equal(r.status, 409, `el dueño tenía que pasar el control y respondió ${r.status}: ${r.texto.slice(0, 300)}`);
@@ -147,7 +163,7 @@ const CASOS: Record<string, (t: TestContext) => Promise<void>> = {
     for (const { dueno, id } of CAMPANAS) {
       fila(c, "campaigns", id).status = "en_curso";
       const pedido = { ...sobreCampana(id, "/pause"), cuerpo: { motivo: "prueba" } };
-      await ningunOtroPuede(c, dueno, campanaPausar.POST, pedido);
+      await ningunOtroPuede(c, dueno, campanaPausar.POST, pedido, DE_CAMPANA);
       pasa(await c.pedir(campanaPausar.POST, { ...pedido, perfil: dueno }), "pausar su campaña");
       assert.equal(fila(c, "campaigns", id).status, "pausada");
     }
@@ -159,7 +175,7 @@ const CASOS: Record<string, (t: TestContext) => Promise<void>> = {
       // Las cantidades, y la lista con nombres de un motivo.
       for (const lista of ["", "&motivo=sale"]) {
         const pedido = { ...sobreCampana(id, `/previa?x=1${lista}`), metodo: "GET" };
-        await ningunOtroPuede(c, dueno, campanaPrevia.GET, pedido);
+        await ningunOtroPuede(c, dueno, campanaPrevia.GET, pedido, DE_CAMPANA);
         pasa(await c.pedir(campanaPrevia.GET, { ...pedido, perfil: dueno }), "ver qué saldría de su campaña");
       }
     }
@@ -170,7 +186,7 @@ const CASOS: Record<string, (t: TestContext) => Promise<void>> = {
     for (const dueno of PERFILES) {
       const d = DE[dueno];
       const pedido = { ...sobreCampana(d.campana, "/reintentar-limitados"), metodo: "POST" };
-      await ningunOtroPuede(c, dueno, campanaReintentar.POST, pedido);
+      await ningunOtroPuede(c, dueno, campanaReintentar.POST, pedido, DE_CAMPANA);
       pasa(await c.pedir(campanaReintentar.POST, { ...pedido, perfil: dueno }), "volver a la cola sus limitados");
       assert.equal(fila(c, "campaign_contacts", d.destinatario).status, "pendiente");
     }
@@ -180,7 +196,7 @@ const CASOS: Record<string, (t: TestContext) => Promise<void>> = {
     const c = await montar(t);
     for (const dueno of PERFILES) {
       const pedido = { ruta: "/api/plantillas/opciones", consulta: { line_id: DE[dueno].lineaMeta, purpose: "campana" } };
-      await ningunOtroPuede(c, dueno, opciones.GET, pedido);
+      await ningunOtroPuede(c, dueno, opciones.GET, pedido, DE_LINEA);
       soloLoPropio(await c.pedir(opciones.GET, { ...pedido, perfil: dueno }), dueno, [marca(dueno, "plantilla_meta")]);
     }
   },
@@ -190,15 +206,23 @@ const CASOS: Record<string, (t: TestContext) => Promise<void>> = {
     for (const dueno of PERFILES) {
       const d = DE[dueno];
       const elegir = { ruta: "/api/plantillas/por-uso", cuerpo: { line_id: d.lineaMeta, purpose: "campana", template_id: d.plantillaMeta } };
-      await ningunOtroPuede(c, dueno, porUso.POST, elegir);
-      await ningunOtroPuede(c, dueno, porUso.POST, { ...elegir, cuerpo: { ...elegir.cuerpo, template_id: null } });
+      // La línea es de otro; la plantilla (o ninguna), del que pide.
+      for (const perfil of otrosPerfiles(dueno)) {
+        for (const template_id of [DE[perfil].plantillaMeta, null]) {
+          const antes = c.foto();
+          const r = await c.pedir(porUso.POST, { ...elegir, perfil, cuerpo: { ...elegir.cuerpo, template_id } });
+          rechazado(c, antes, r, [marcaDe(dueno)], ...DE_LINEA);
+        }
+      }
+      assert.equal(fila(c, "template_assignments", d.asignacion).preferida, false);
       pasa(await c.pedir(porUso.POST, { ...elegir, perfil: dueno }), "elegir su plantilla");
+      assert.equal(fila(c, "template_assignments", d.asignacion).preferida, true);
 
       // Desde la línea propia tampoco entra la plantilla de otro perfil.
       for (const otro of otrosPerfiles(dueno)) {
         const antes = c.foto();
         const r = await c.pedir(porUso.POST, { ...elegir, perfil: dueno, cuerpo: { ...elegir.cuerpo, template_id: DE[otro].plantillaMeta } });
-        nadaDelOtro(c, antes, r, [marcaDe(otro)]);
+        rechazado(c, antes, r, [marcaDe(otro)], 403, /no lleva la marca de este perfil ni está asignada/);
       }
     }
   },
@@ -226,7 +250,7 @@ const CASOS: Record<string, (t: TestContext) => Promise<void>> = {
     // Alta: el área de otro perfil no sirve para crear una línea allá.
     const alta = (area: string) => ({ ruta: "/api/wasender/lineas", cuerpo: { area, nombre: "Línea nueva", telefono: "+54 9 11 0000 0999" } });
     const antes = c.foto();
-    nadaDelOtro(c, antes, await c.pedir(waLineas.POST, { ...alta("marketing"), perfil: "juridico" }), [marcaDe("marketing")]);
+    rechazado(c, antes, await c.pedir(waLineas.POST, { ...alta("marketing"), perfil: "juridico" }), [marcaDe("marketing")], 400, /Elegí el área de la línea/);
     // Un perfil de un área sola ignora la que le manden: la línea queda en el suyo.
     pasa(await c.pedir(waLineas.POST, { ...alta("penal"), perfil: "marketing" }), "crear su línea");
     const nueva = c.base.filas("wasender_lineas").find((l) => l.nombre === "Línea nueva")!;
@@ -239,7 +263,7 @@ const CASOS: Record<string, (t: TestContext) => Promise<void>> = {
       const d = DE[dueno];
       const base = { ruta: `/api/wasender/lineas/${d.lineaWa}`, params: { id: d.lineaWa } };
       const editar = { ...base, metodo: "PATCH", cuerpo: { nombre: marca(dueno, "linea-renombrada") } };
-      await ningunOtroPuede(c, dueno, waLinea.PATCH, editar);
+      await ningunOtroPuede(c, dueno, waLinea.PATCH, editar, SIN_LINEA_WA);
       pasa(await c.pedir(waLinea.PATCH, { ...editar, perfil: dueno }), "editar su línea");
       assert.equal(fila(c, "wasender_lineas", d.lineaWa).nombre, marca(dueno, "linea-renombrada"));
 
@@ -247,12 +271,12 @@ const CASOS: Record<string, (t: TestContext) => Promise<void>> = {
       for (const otro of otrosPerfiles(dueno)) {
         const antes = c.foto();
         const r = await c.pedir(waLinea.PATCH, { ...base, perfil: dueno, metodo: "PATCH", cuerpo: { reemplaza_linea_meta_id: DE[otro].lineaMeta } });
-        nadaDelOtro(c, antes, r, [marcaDe(otro)]);
+        rechazado(c, antes, r, [marcaDe(otro)], 400, /línea de Meta no es de este perfil/);
       }
       pasa(await c.pedir(waLinea.PATCH, { ...base, perfil: dueno, metodo: "PATCH", cuerpo: { reemplaza_linea_meta_id: d.lineaMeta } }), "reemplazar su línea de Meta");
 
       const archivar = { ...base, cuerpo: { accion: "archivar", motivo: "prueba" } };
-      await ningunOtroPuede(c, dueno, waLinea.POST, archivar);
+      await ningunOtroPuede(c, dueno, waLinea.POST, archivar, SIN_LINEA_WA);
       pasa(await c.pedir(waLinea.POST, { ...archivar, perfil: dueno }), "archivar su línea");
       assert.ok(fila(c, "wasender_lineas", d.lineaWa).archivada_at);
     }
@@ -264,9 +288,9 @@ const CASOS: Record<string, (t: TestContext) => Promise<void>> = {
       const d = DE[dueno];
       for (const accion of ["conectar", "recibir_aqui", "desconectar"]) {
         const pedido = { ruta: `/api/wasender/lineas/${d.lineaWa}/conectar`, params: { id: d.lineaWa }, cuerpo: { accion } };
-        // Cuenta nueva de salidas en cada vuelta: `nadaDelOtro` exige que no haya ninguna.
+        // Cuenta nueva de salidas en cada vuelta: `rechazado` exige que no haya ninguna.
         c.base.pedidos.length = 0;
-        await ningunOtroPuede(c, dueno, waConectar.POST, pedido);
+        await ningunOtroPuede(c, dueno, waConectar.POST, pedido, SIN_LINEA_WA);
         pasa(await c.pedir(waConectar.POST, { ...pedido, perfil: dueno }), `${accion} su línea`);
         assert.ok(c.base.externos().length, "la contraprueba tiene que llegar al proveedor");
       }
@@ -279,7 +303,7 @@ const CASOS: Record<string, (t: TestContext) => Promise<void>> = {
       const d = DE[dueno];
       const pedido = { ruta: `/api/wasender/lineas/${d.lineaWa}/estado`, params: { id: d.lineaWa } };
       c.base.pedidos.length = 0;
-      await ningunOtroPuede(c, dueno, waEstado.GET, pedido);
+      await ningunOtroPuede(c, dueno, waEstado.GET, pedido, SIN_LINEA_WA);
       soloLoPropio(await c.pedir(waEstado.GET, { ...pedido, perfil: dueno }), dueno, [marca(dueno, "linea-wa")]);
     }
   },
@@ -304,12 +328,12 @@ const CASOS: Record<string, (t: TestContext) => Promise<void>> = {
       const d = DE[dueno];
       const base = { ruta: `/api/wasender/plantillas/${d.plantillaWa}`, params: { id: d.plantillaWa } };
       const editar = { ...base, metodo: "PATCH", cuerpo: { nombre: marca(dueno, "plantilla-editada"), cuerpo: "Texto nuevo." } };
-      await ningunOtroPuede(c, dueno, waPlantilla.PATCH, editar);
+      await ningunOtroPuede(c, dueno, waPlantilla.PATCH, editar, SIN_PLANTILLA_WA);
       pasa(await c.pedir(waPlantilla.PATCH, { ...editar, perfil: dueno }), "editar su plantilla");
       assert.equal(fila(c, "wasender_plantillas", d.plantillaWa).cuerpo, "Texto nuevo.");
 
       const archivar = { ...base, cuerpo: { accion: "archivar", motivo: "prueba" } };
-      await ningunOtroPuede(c, dueno, waPlantilla.POST, archivar);
+      await ningunOtroPuede(c, dueno, waPlantilla.POST, archivar, SIN_PLANTILLA_WA);
       pasa(await c.pedir(waPlantilla.POST, { ...archivar, perfil: dueno }), "archivar su plantilla");
       assert.ok(fila(c, "wasender_plantillas", d.plantillaWa).archivada_at);
     }

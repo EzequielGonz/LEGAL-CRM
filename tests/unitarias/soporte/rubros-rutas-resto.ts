@@ -28,6 +28,7 @@ export const CUBIERTAS: string[] = [
   "agentes/probar-real",
   "agentes/publicar",
   "agentes/resumen",
+  "agentes/roles",
   "agentes/simulador",
   "asistente",
   "asistente/charlas",
@@ -138,7 +139,7 @@ function deUnRubro(r: Rubro): Record<string, Fila[]> {
     training_cases: [{ id: uid("c6", r), set_id: uid("c7", JUR), clave: `caso-${m}`, rubro_id: r.id, area: r.area, particion: "entrenamiento", revision: "pendiente", regla: `Regla ${m}`, created_at: hoy }],
     brand_briefs: [{ id: uid("d1", r), rubro_id: r.id, nombre_publico: `Marca ${m}`, servicios: [`Servicio ${m}`], colores: {}, contacto: { whatsapp: `54911000000${r.n}${r.n}` }, publico: `Público ${m}`, tono: `Tono ${m}`, zonas: `Zona ${m}`, objetivos: `Objetivo ${m}`, afirmaciones_autorizadas: [], prohibido: [] }],
     content_policies: ["instagram", "facebook"].map((canal, i) => ({ id: uid(`d2${i}`, r), rubro_id: r.id, canal, habilitada: false, calendario_pausado: true, objetivos: `Objetivo ${m}`, temas: [`Tema ${m}`], ctas: [], destino_ref: `90000${r.n}`, proveedor: "metricool" })),
-    content_pieces: [{ id: uid("d3", r), rubro_id: r.id, canal: "instagram", formato: "imagen", titulo: `Pieza ${m}`, texto: `Texto ${m}`, estado: "programada", programada_para: hoy, proveedor: "metricool", proveedor_id: `ext-${r.n}`, created_at: hoy, updated_at: hoy }],
+    content_pieces: [{ id: uid("d3", r), rubro_id: r.id, canal: "instagram", formato: "imagen", titulo: `Pieza ${m}`, texto: `Texto ${m}`, estado: "programada", programada_para: new Date(Date.now() + 86_400_000).toISOString(), proveedor: "metricool", proveedor_id: `ext-${r.n}`, created_at: hoy, updated_at: hoy }],
     content_requests: [{ id: uid("d4", r), rubro_id: r.id, tipo: "otro", pedido: `Pedido de contenido ${m}`, estado: "pendiente", created_at: hoy }],
     landing_audits: [{ id: uid("d5", r), rubro_id: r.id, url: `https://${m.toLowerCase()}.prueba.invalid`, resultado: {}, problemas: [], puntaje: 1, created_at: hoy }],
     search_console_connections: [{ id: uid("d6", r), rubro_id: r.id, estado: "conectado", propiedad: `propiedad-${m}` }],
@@ -177,6 +178,9 @@ export const FUNCIONES: NonNullable<OpcionesMemoria["funciones"]> = {
   access_try_attempt: () => ({ permitido: true, hasta: null, general: false }),
   access_attempt_ok: () => null,
   gasto_gemini_resumen: () => [],
+  // Reserva y conciliación del gasto de IA del turno (25/12).
+  ia_reservar_gasto: () => true,
+  ia_conciliar_gasto: () => null,
   gasto_claude_resumen: () => 0,
   profile_metrics: () => ({
     captacion: { captado: 0, en_conversacion: 0, en_seguimiento: 0, perdido: 0 },
@@ -256,3 +260,35 @@ export function geminiUsa(llamadas: { name: string; args: Record<string, unknown
 
 /** Todo lo que salió hacia la IA, en un solo texto. */
 export const enviadoALaIA = (c: Contexto) => c.base.externos().filter(esGemini).map((p) => JSON.stringify(p.cuerpo)).join("\n");
+
+// ---------------------------------------------------------------------------
+// Laboratorio y conocimiento del bot
+// ---------------------------------------------------------------------------
+
+/** La versión del laboratorio propia de cada rubro. La 1 y la 2 son de todos. */
+export const versionDe = (r: Rubro) => (r === JUR ? 3 : 4);
+
+/** Versiones, fichas y corridas de los dos rubros. Las fichas «común» y sin rubro son de todos. */
+export function tablasDeLaboratorio(): Record<string, Fila[]> {
+  const hoy = AHORA();
+  const ficha = (clave: string, rubro: string | null, marca: string): Fila => ({ version: 2, clave, capa: "tema", rubro, titulo: `Ficha ${marca}`, contenido: `Contenido de la ficha ${marca}.`, disparadores: [], activo: true, orden: 1 });
+  return {
+    bot_knowledge_versions: [
+      { version: 1, nombre: "v1", descripcion: "" },
+      { version: 2, nombre: "v2", descripcion: "" },
+      ...[JUR, MKT].map((r) => ({ version: versionDe(r), nombre: `Versión ${r.marca}`, descripcion: "" })),
+    ],
+    bot_lab_versiones: [JUR, MKT].map((r) => ({ version: versionDe(r), rubros: [r.perfil], archived_at: null, modelo: null, roles: [], tono: "", reglas: "" })),
+    bot_knowledge_assignment: [JUR, MKT].map((r) => ({ rubro: r.perfil, version: 2, comparar_con: null, porcentaje: 100, desde: hoy })),
+    bot_knowledge_items: [...[JUR, MKT].map((r) => ficha(`ficha-${r.perfil}`, r.perfil, r.marca)), ficha("ficha-comun", "comun", "compartida"), ficha("ficha-suelta", null, "suelta")],
+    bot_lab_simulaciones: [JUR, MKT].map((r) => ({ id: uid("c8", r), creada_at: hoy, estado: "listo", pedido: { rubros: [r.perfil], version: versionDe(r), nota: `Corrida ${r.marca}` }, resultado: { resultados: [] }, error: null, terminada_at: hoy })),
+    bot_lab_aplicaciones: [],
+    bot_lab_pruebas_ab: [],
+    bot_lab_proveedores: [],
+  };
+}
+
+/** La pestaña «Laboratorio» de Bot IA de un rubro: el perfil lo dice la página. */
+export const pestana = (r: Rubro) => (r === JUR ? "/agentes?perfil=juridico" : `/panel/${r.perfil}/agentes`);
+/** Pantallas que juntan los cuatro: no dicen ningún perfil. */
+export const GENERALES = ["/laboratorio", "/cerebro"];

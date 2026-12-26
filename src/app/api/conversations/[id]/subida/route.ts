@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { TEXTO_FORMATO_META, admitidoPorMeta, urlSubidaSaliente } from "@/lib/adjuntos/salientes";
 import { salidaDeConversacion } from "@/lib/wasender/proveedor";
 import { mensajeVisible } from "@/lib/error-publico";
+import { rechazoPorFila } from "@/lib/separacion-personas";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,8 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   if (!/^[0-9a-f-]{36}$/i.test(params.id)) return NextResponse.json({ error: "Conversación inválida." }, { status: 400 });
+  const ajeno = await rechazoPorFila(request, "conversations", params.id);
+  if (ajeno) return ajeno;
   const { nombre } = await request.json().catch(() => ({ nombre: "" }));
   try {
     if (!admitidoPorMeta(String(nombre ?? "")) && (await salidaDeConversacion(params.id)).proveedor === "meta") {

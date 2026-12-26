@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { devolverFoco, type FocoGuardado } from "@/components/perfiles/foco-esqueleto";
 import type { PerfilStats } from "@/lib/perfiles-stats";
 import type { ResumenCifras } from "@/lib/cartera-servidor";
 import { marcaDe, temaDe, type SlugPerfil } from "@/lib/marca";
@@ -20,6 +21,7 @@ import { Boton, Cifra } from "@/components/premium";
 import { K } from "@/components/perfiles/clases";
 import { Chip, ESTADO_CAMPANA, EditarPerfil, MenuAcciones, AvisoDatosViejos, TEXTO_FALTAN_DATOS, TEXTO_SIN_DERIVAR_SIN_DATO, usePerfilesEnVivo, type MarcaTarjeta } from "@/components/perfiles/perfil-selector";
 import { conVolver } from "@/lib/navegacion";
+import { faltanDatos, horaDeAntes, textoDeAntes, type CifrasEnPantalla } from "@/lib/cifras/anterior";
 
 /** Aviso accionable de la tarjeta: lleva a la lista donde se resuelve (44 px de alto, foco visible). */
 const ENLACE_CHIP = "inline-flex min-h-11 items-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]";
@@ -68,6 +70,12 @@ export function SelectorPerfilesPC({
   const cifras = cifrasVivas ?? cifrasIniciales;
   const [marcas, setMarcas] = useState(marcasIniciales);
   const [editando, setEditando] = useState<string | null>(null);
+  // 25/12: quien navega con teclado y ya estaba en un enlace del esqueleto no pierde su lugar.
+  useEffect(() => {
+    const w = window as { __focoPerfil?: FocoGuardado | null };
+    if (refTarjetas.current) devolverFoco(refTarjetas.current, document.activeElement, document.body, w.__focoPerfil);
+    w.__focoPerfil = null;
+  }, [refTarjetas]);
 
   return (
     <div>
@@ -83,8 +91,9 @@ export function SelectorPerfilesPC({
           const original = marcaDe(slug);
           const m = marcas[slug] ?? { nombre: original.nombre, logo: null, acento: null };
           const banda = estiloTarjeta(slug, m.acento);
-          const c = cifras[p.id] ?? null;
+          const c: CifrasEnPantalla | null = cifras[p.id] ?? null;
           const b = c?.ultimaBase ?? null;
+          const desde = horaDeAntes(p, c);
           const ficha = (id: string) => (slug === "juridico" ? `/prospectos/${id}` : `/ficha/${id}`);
           return (
             <li key={p.id} data-tema={slug} className="perfil-pc tarjeta-perfil relative isolate flex flex-col overflow-hidden rounded-xl">
@@ -130,7 +139,7 @@ export function SelectorPerfilesPC({
                       {(p.recibidos24h ?? 0) > 0 && <Chip tono="info">{p.recibidos24h === 1 ? "1 persona escribió" : `${cantidad(p.recibidos24h, "persona")} escribieron`} en 24 h</Chip>}
                       {p.campana && <Chip tono={p.campana.estado === "en_curso" ? "ok" : "info"}>Campaña {ESTADO_CAMPANA[p.campana.estado] ?? p.campana.estado}</Chip>}
                       {(p.programadas ?? 0) > 0 && <Chip tono="info">{p.programadas === 1 ? "1 publicación programada" : `${p.programadas} publicaciones programadas`}</Chip>}
-                      {p.alDia === null && p.accion.sin_derivar !== null && p.accion.humano !== null && <Chip tono="info">{TEXTO_FALTAN_DATOS}</Chip>}
+                      {faltanDatos(p) && <Chip tono="info">{TEXTO_FALTAN_DATOS}</Chip>}
                       {p.alDia && <Chip tono="ok">Todo al día</Chip>}
                     </div>
                   </div>
@@ -141,6 +150,8 @@ export function SelectorPerfilesPC({
                     <MenuAcciones p={p} onPausar={() => pausar(p)} modo="pc" />
                   </div>
                 </div>
+
+                {desde && <p className="mt-2 text-xs text-[var(--e-texto-2)]">{textoDeAntes(desde)}</p>}
 
                 {/* Esta semana */}
                 <div className="mt-6">

@@ -6,6 +6,7 @@ import { leerExtraccion } from "@/lib/marketing/extraer";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { SeleccionInvalida } from "@/lib/campaign-recipients";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -20,12 +21,16 @@ export const maxDuration = 60;
 export async function GET(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const rechazo = rechazoDeOtroPerfil(request, { perfil: "marketing" });
+  if (rechazo) return rechazo;
   return NextResponse.json(await requisitosEjecutarBase());
 }
 
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const rechazo = rechazoDeOtroPerfil(request, { perfil: "marketing" });
+  if (rechazo) return rechazo;
   const freno = respuestaDiferidoFrenado("ejecutar la base");
   if (freno) return freno;
   const body = (await request.json().catch(() => ({}))) as Record<string, any>;

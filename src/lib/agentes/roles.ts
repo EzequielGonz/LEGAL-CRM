@@ -87,12 +87,15 @@ export async function guardarRol(rubroId: string, area: string, pedido: PedidoRo
 
 export async function archivarRol(rubroId: string, id: string, nota: string): Promise<void> {
   const s = createAdminClient();
-  const { error } = await s
+  const { data, error } = await s
     .from("agent_roles" as any)
     .update({ archived_at: new Date().toISOString(), archived_note: nota.slice(0, 300) || "Archivado desde el panel" })
     .eq("id", id)
-    .eq("rubro_id", rubroId);
+    .eq("rubro_id", rubroId)
+    .select("id");
   if (error) throw new Error(error.message);
+  // Solo un rol de este perfil se saca de sus bases y campañas.
+  if (!data?.length) throw new Error("Ese rol no existe en este perfil.");
   // Las bases que lo usaban vuelven al agente del perfil.
   await s.from("imported_bases" as any).update({ agent_role_id: null } as any).eq("agent_role_id", id);
   await s.from("campaigns" as any).update({ agent_role_id: null } as any).eq("agent_role_id", id);

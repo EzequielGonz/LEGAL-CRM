@@ -6,6 +6,7 @@
  * Mide, contra el panel de laboratorio ya levantado, en computadora, en un celular de 390x844 y en ese mismo
  * celular con el procesador y la red frenados:
  *   inicio   desde pedir /perfiles hasta que se puede elegir un perfil;
+ *   cifras   desde pedir /perfiles hasta que se ven las cifras de las tarjetas (en e3cfd94 llegaban junto con el inicio);
  *   chat     desde tocar un chat de la lista hasta que aparece el primer mensaje;
  *   salir-de-perfiles  tocar «Chats» con la actualización de Perfiles en curso, hasta ver la lista;
  *   salir-de-un-chat   tocar «Contactos» mientras el chat todavía se está leyendo, hasta ver Contactos.
@@ -71,6 +72,7 @@ async function medir(accion) {
 }
 
 const PERFIL = 'main a[href^="/panel/"]';
+const CIFRAS = "main .perfil-pc-cifra";
 const CHAT = 'main a[href^="/inbox/"]';
 const MENSAJE = '[role=log][aria-label="Mensajes"] .cc-burbuja';
 const CHATS_DE_PERFIL = 'main a[href="/conversaciones?perfil=juridico"]';
@@ -101,12 +103,20 @@ async function vuelta(navegador, vista, sesion, i, anotar) {
   for (const cache of ["fria", "caliente"]) {
     // Inicio útil.
     const estado = p.waitForRequest((r) => r.url().includes("/api/perfiles/estado"), { timeout: TOPE_MS }).catch(() => null);
+    const pedidoEn = performance.now();
     const inicio = await medir(async () => {
       await p.goto(`${BASE}/perfiles`, { waitUntil: "commit" });
       await visible(PERFIL);
     });
     if (inicio.ms !== null) inicio.sinDesplazar = await p.locator(PERFIL).first().evaluate((e) => e.getBoundingClientRect().top < window.innerHeight);
     guardar("inicio", cache, inicio);
+    // Una tarjeta con «—» (lectura fallida o fuera de tope) no es un éxito rápido: cuenta como fallida.
+    const cifras = await medir(async () => {
+      await visible(CIFRAS);
+      const sinDato = await p.locator(`${CIFRAS} .pm-cifra__valor`).filter({ hasText: /^—$/ }).count();
+      if (sinDato) throw new Error(`cifras sin dato: ${sinDato}`);
+    });
+    guardar("cifras", cache, cifras.ms === null ? cifras : { ms: Math.round(performance.now() - pedidoEn) });
 
     // Cambiar de pantalla con la actualización de Perfiles en curso.
     await estado;
@@ -161,7 +171,7 @@ async function main() {
 
   const filas = [];
   for (const vista of vistas) {
-    for (const escenario of ["inicio", "chat", "salir-de-perfiles", "salir-de-un-chat"]) {
+    for (const escenario of ["inicio", "cifras", "chat", "salir-de-perfiles", "salir-de-un-chat"]) {
       for (const cache of ["fria", "caliente"]) {
         const serie = anotar.series.filter((s) => s.vista === vista && s.escenario === escenario && s.cache === cache);
         if (serie.length) filas.push({ vista, escenario, cache, ...resumir(serie, METAS[escenario]) });

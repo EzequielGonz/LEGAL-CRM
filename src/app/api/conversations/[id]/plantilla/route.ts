@@ -4,6 +4,7 @@ import { mensajeVisible } from "@/lib/error-publico";
 import { leerPedidoReapertura } from "@/lib/chat/reapertura";
 import { ReaperturaError, contextoDeReapertura, enviarReapertura } from "@/lib/chat/reapertura-servidor";
 import { conOlvido } from "@/lib/cifras/servidor";
+import { rechazoPorFila } from "@/lib/separacion-personas";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,9 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   if (!UUID.test(id)) return NextResponse.json({ error: "Conversación inválida." }, { status: 400 });
+  // Cada rubro separado: el chat de otro perfil no se lee desde acá.
+  const ajeno = await rechazoPorFila(request, "conversations", id);
+  if (ajeno) return ajeno;
   try {
     const ctx = await contextoDeReapertura(id);
     if (!ctx) return NextResponse.json({ error: "No se encontró la conversación." }, { status: 404 });
@@ -41,7 +45,11 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   if (!UUID.test(id)) return NextResponse.json({ error: "Conversación inválida." }, { status: 400 });
-  const leido = leerPedidoReapertura(await request.json().catch(() => null));
+  const cuerpo = await request.json().catch(() => null);
+  // Cada rubro separado: en el chat de otro perfil no se manda nada.
+  const ajeno = await rechazoPorFila(request, "conversations", id, cuerpo);
+  if (ajeno) return ajeno;
+  const leido = leerPedidoReapertura(cuerpo);
   if (!leido.ok) return NextResponse.json({ error: leido.error }, { status: 400 });
   try {
     const r = await enviarReapertura(id, leido.pedido);

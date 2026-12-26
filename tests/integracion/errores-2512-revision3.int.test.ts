@@ -107,16 +107,16 @@ test("retenidos en lote: si el chat siguió después, el mensaje viejo se guarda
 
 test("retenidos en lote: una baja se respeta aunque después haya salido un automático o la persona haya escrito otra cosa", async () => {
   const personas: string[] = [];
-  for (const despues of ["('agente_ia', 'saliente')", "('prospecto', 'entrante')"]) {
+  for (const [despues, pedido] of [["('agente_ia', 'saliente')", "Borren mis datos"], ["('prospecto', 'entrante')", "Borren mis datos"], ["('prospecto', 'entrante')", "No me escriban más"]]) {
     const c = await crearContacto({ area: "civil", rubroId: JURIDICO });
     const conv = await crearConversacion(c.id, { area: "civil", aiEnabled: true });
     const [quien, sentido] = despues.replace(/[()' ]/g, "").split(",");
     sql(`insert into public.messages (conversation_id, sender_type, direction, body, created_at) values ('${conv}', '${quien}', '${sentido}', 'otra cosa', now() - interval '30 minutes')`);
-    retenido(c.phone, "Borren mis datos", 2);
+    retenido(c.phone, pedido, 2);
     personas.push(c.phone);
   }
   await enLote();
-  assert.deepEqual(personas.map(detenido), ["1", "1"]);
+  assert.deepEqual(personas.map(detenido), ["1", "1", "1"]);
   assert.equal(red.enviosA(personas[1]).length, 0, "si ya siguió hablando no se le contesta el mensaje viejo");
 });
 

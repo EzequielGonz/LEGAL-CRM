@@ -5,6 +5,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { anotar } from "@/lib/base/resultado";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,8 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
   const freno = respuestaDiferidoFrenado("cambiar los datos del perfil");
   if (freno) return freno;
   const body = await request.json().catch(() => ({}));
+  const ajeno = rechazoDeOtroPerfil(request, { rubroId: params.id }, body);
+  if (ajeno) return ajeno;
   const update: Record<string, unknown> = {};
   const name = clean(body?.name, 80);
   if (name !== undefined) {

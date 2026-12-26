@@ -9,13 +9,17 @@ import { reclamoEnMensaje } from "@/lib/atencion/reclamos";
 import { contar } from "@/lib/base/resultado";
 import { registrarDetencion, solicitarAtencion } from "@/lib/captacion";
 import { contactBlockReason } from "@/lib/detention";
-import { descarteDe } from "@/lib/hoy/descartes";
+import { pideBaja, puedePedirBaja } from "@/lib/hoy/baja";
+import { cierreClaroDe, descarteDe } from "@/lib/hoy/descartes";
+import { perfilDeArea } from "@/lib/navegacion";
+import type { Area } from "@/lib/supabase/database.types";
 import { retenerPresupuestoPorRechazo } from "@/lib/marketing/presupuestos";
 import { ensureOpportunity, setOpportunityState } from "@/lib/opportunities";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /** Un mensaje del lote ya guardado en su chat, con lo que falta: decidir qué se hace. */
 export interface TurnoPendiente {
+  area: Area;
   contactId: string;
   conversationId: string;
   /** Lo que escribió la persona (o la transcripción del audio). */
@@ -32,16 +36,20 @@ export interface TurnoPendiente {
 /** Pasado este tiempo la ventana del canal está cerrada y contestar solo ya no viene al caso. */
 export const HORAS_PARA_CONTESTAR_SOLO = 24;
 
-type Senal = "crisis" | "datos" | "reclamo" | "enojo" | "descarte";
-type Mensaje = Pick<TurnoPendiente, "texto" | "legible">;
+/** `quiza_baja`: suena a que no quiere que le escriban, pero no es claro. No detiene: lo ve una persona. */
+type Senal = "crisis" | "baja" | "datos" | "reclamo" | "enojo" | "quiza_baja" | "descarte";
+type Mensaje = Pick<TurnoPendiente, "area" | "texto" | "legible">;
+const reclamoDe = (m: Mensaje) => reclamoEnMensaje(m.texto, { captado: false, juridico: perfilDeArea(m.area) === "juridico" });
 
 function senalDe(m: Mensaje): Senal | null {
   if (!m.legible) return null;
   if (esCrisis(m.texto)) return "crisis";
+  if (pideBaja(m.texto)) return "baja";
   if (pideOrigenOBajaDeDatos(m.texto)) return "datos";
-  if (reclamoEnMensaje(m.texto, { captado: false })) return "reclamo";
+  if (reclamoDe(m)) return "reclamo";
   if (esEnojoConNosotros(m.texto)) return "enojo";
-  return descarteDe(m.texto) ? "descarte" : null;
+  if (descarteDe(m.texto)) return "descarte";
+  return puedePedirBaja(m.texto) ? "quiza_baja" : null;
 }
 
 /**
@@ -125,23 +133,24 @@ async function pasarAPersona(t: TurnoPendiente, motivo: string) {
 
 /** No sale ningún mensaje, pero lo que pidió se respeta igual: la baja y el enojo detienen; lo demás lo ve una persona. */
 async function sinContestar(t: TurnoPendiente, senal: Senal | null, motivo: string) {
-  if (senal === "datos" || senal === "enojo") {
+  if (senal === "baja" || senal === "datos" || senal === "enojo") {
     await registrarDetencion({
       contactId: t.contactId,
-      motivo: senal === "datos" ? "no_contacto" : "enojo",
+      motivo: senal === "enojo" ? "enojo" : "no_contacto",
       actor: "ia",
-      nota: `${motivo} ${senal === "datos" ? "Preguntó por sus datos o pidió la baja" : "Se enojó por el contacto"}: no se le contesta y se detiene.`,
-      motivoAtencion: senal === "datos" ? (pideOrigenOBajaDeDatos(t.texto) === "origen" ? "pregunta_procedencia" : "solicitud_eliminacion") : "enojo_por_contacto",
+      nota: `${motivo} ${senal === "enojo" ? "Se enojó por el contacto" : senal === "baja" ? "Pidió que no le escriban" : "Preguntó por sus datos o pidió la baja"}: no se le contesta y se detiene.`,
+      motivoAtencion:
+        senal === "enojo" ? "enojo_por_contacto" : senal === "baja" ? (cierreClaroDe(t.texto)?.motivoAtencion ?? "solicitud_eliminacion") : pideOrigenOBajaDeDatos(t.texto) === "origen" ? "pregunta_procedencia" : "solicitud_eliminacion",
     });
     return;
   }
   // Un presupuesto programado no sale después de un «no me interesa».
-  if (senal === "descarte") await retenerPresupuestoPorRechazo(t.contactId, descarteDe(t.texto)?.etiqueta ?? "No le interesa");
-  const reclamo = senal === "reclamo" ? reclamoEnMensaje(t.texto, { captado: false }) : null;
+  if (senal === "descarte" || senal === "quiza_baja") await retenerPresupuestoPorRechazo(t.contactId, descarteDe(t.texto)?.etiqueta ?? "Puede haber pedido que no le escriban");
+  const reclamo = senal === "reclamo" ? reclamoDe(t) : null;
   if (reclamo) {
     const opp = await ensureOpportunity({ contactId: t.contactId, conversationId: t.conversationId });
     await solicitarAtencion({ opportunityId: opp.id, contactId: t.contactId, conversationId: t.conversationId, motivo: reclamo.tipo, actor: "sistema", nota: reclamo.senal.que });
     return;
   }
-  await pasarAPersona(t, motivo);
+  await pasarAPersona(t, senal === "quiza_baja" ? `${motivo} Puede haber pedido que no le escriban.` : motivo);
 }

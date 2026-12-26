@@ -15,7 +15,7 @@
 import { sumarMetadataMensaje } from "@/lib/mensajes-metadata";
 import { GoogleGenAI, type Content } from "@google/genai";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { AutomaticSendBlockedError, bloqueoReintentable, MensajeEnviadoSinRegistroError, sendOutboundMessage } from "@/lib/messaging";
+import { AutomaticSendBlockedError, BLOQUEO_SIN_VERIFICAR, bloqueoReintentable, MensajeEnviadoSinRegistroError, sendOutboundMessage } from "@/lib/messaging";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { contactBlockReason, detencionSinVerificar } from "@/lib/detention";
 import { frenaPorTopeVerificado } from "@/lib/contacto/tope";
@@ -475,8 +475,9 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
       r.detalle.push({ conversacion: c.id, perfil, accion: "enviado", paso: plan.paso });
     } catch (err: any) {
       const bloqueado = err instanceof AutomaticSendBlockedError;
-      // La base no dejó comprobar la línea, la detención o el tope: seguro no salió, y tampoco fue una decisión.
-      if (bloqueoReintentable(err)) {
+      // 25/12: la base no dejó comprobar algo antes de enviar (por qué línea habla el chat, si está detenida). Seguro no
+      // salió y no es de la persona: espera, sin gastar un intento.
+      if (bloqueado && err.reason === BLOQUEO_SIN_VERIFICAR) {
         await esperarTurno(err.message, RESERVA_TELEFONO_SEGUNDOS);
         continue;
       }
@@ -494,6 +495,7 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
       }
       // Falló antes de llamar al proveedor: seguro no salió, el turno se libera (con el mismo límite de intentos).
       // Con el tiempo agotado no vale: el envío sigue corriendo y puede llamar después.
+      const sinCompuerta = fase === "envio" && bloqueoReintentable(err);
       const sinLlamar = fase === "envio" && !llamado && !bloqueado && !(err instanceof TiempoAgotadoError);
       if (sinLlamar) fase = "antes";
       // 22/11: si falló el modelo por algo pasajero (tiempo agotado, 429, 5xx), el turno se libera
@@ -501,8 +503,8 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
       const intentos = Number(ultimo.metadata?.recontacto_intentos ?? 0);
       // 19/12: una falla de la base antes del modelo (agente, campaña) también es pasajera: se libera el turno
       // con el mismo tope de intentos, en vez de marcarlo «error» para siempre con la ventana de 24 h abierta.
-      const pasajera = fase === "modelo" ? esFallaTransitoria(err) : sinLlamar || (fase === "antes" && esFallaDeBase(err));
-      if ((fase === "modelo" || fase === "antes") && destinoTrasFallaDelModelo(pasajera, intentos) === "liberar") {
+      const pasajera = sinCompuerta || sinLlamar || (fase === "modelo" ? esFallaTransitoria(err) : fase === "antes" && esFallaDeBase(err));
+      if ((fase === "modelo" || fase === "antes" || sinCompuerta) && destinoTrasFallaDelModelo(pasajera, intentos) === "liberar") {
         // 19/12: no se lanza (cortaría el lazo). Se reintenta una vez; si sigue fallando, el turno queda
         // «en_curso» (no se reintenta solo) y queda el id en el registro del servidor.
         const liberar = () =>

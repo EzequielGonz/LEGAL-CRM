@@ -464,7 +464,7 @@ export function ConversationThread({
                         key={n}
                         href={`/api/adjuntos/mensaje/${m.id}${n ? `?n=${n}` : ""}`}
                         target="_blank"
-                        rel="noopener noreferrer"
+                        rel="noopener"
                         className={CLASE_ENLACE_ARCHIVO}
                       >
                         {MEDIA_ACTION[m.message_type!] ?? "Abrir archivo"}

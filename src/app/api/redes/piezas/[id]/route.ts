@@ -6,6 +6,7 @@ import { borrarEnMetricool } from "@/lib/redes/metricool";
 import { MOTIVO_SIGUE_EN_METRICOOL, pasoSuFecha } from "@/lib/redes/publicaciones";
 import { respuestaErrorInterno, TEXTO_ERROR_GENERICO } from "@/lib/error-publico";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,9 @@ export async function DELETE(request: Request, props: { params: Promise<{ id: st
   if (leida.error) return respuestaErrorInterno(leida.error, "redes/piezas leer");
   const p = leida.data;
   if (!p) return NextResponse.json({ error: "No existe." }, { status: 404 });
+  // Cada rubro separado: la publicación de otro perfil no se toca desde acá.
+  const ajeno = rechazoDeOtroPerfil(request, { rubroId: p.rubro_id });
+  if (ajeno) return ajeno;
   if (["publicada", "publicando", "cancelada"].includes(p.estado)) return NextResponse.json({ error: "Esta pieza ya no se puede cancelar." }, { status: 409 });
   // «incierta»: Metricool ya pudo haberla programado y su id solo quedó en el motivo (sin proveedor_id no se
   // puede borrar allá). Se cancela solo si la persona confirma que ya la buscó, y el motivo anterior se conserva.

@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 import { ExtraccionError } from "@/lib/marketing/extraer";
 import { cantidadPorBusqueda, encolarReserva, reservarBusquedas } from "@/lib/marketing/limites-outscraper";
 
@@ -18,6 +19,8 @@ const MAX_ZONES = 300;
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const rechazo = rechazoDeOtroPerfil(request, { perfil: "marketing" });
+  if (rechazo) return rechazo;
   const freno = respuestaDiferidoFrenado("encolar búsquedas");
   if (freno) return freno;
   const body = await request.json().catch(() => null);
@@ -52,6 +55,8 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const rechazo = rechazoDeOtroPerfil(request, { perfil: "marketing" });
+  if (rechazo) return rechazo;
   const supabase = createAdminClient();
   const { data } = await supabase
     .from("marketing_scrape_jobs")
@@ -64,6 +69,8 @@ export async function GET(request: Request) {
 export async function DELETE(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const rechazo = rechazoDeOtroPerfil(request, { perfil: "marketing" });
+  if (rechazo) return rechazo;
   const supabase = createAdminClient();
   // 13/11: nada se borra. Las búsquedas pendientes pasan a «cancelada» y quedan en el historial.
   const { data, error } = await (supabase.from("marketing_scrape_jobs") as any)

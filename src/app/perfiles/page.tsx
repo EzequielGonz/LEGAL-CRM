@@ -8,7 +8,10 @@ import { AccesosCentrales } from "@/components/perfiles/accesos-centrales";
 import "@/components/perfiles/accesos-centrales.css";
 import { CentroTrabajo } from "@/components/perfiles/centro-trabajo";
 import { MarcaPanel } from "@/components/ui/marca-panel";
-import { leerRubrosActivos, loadPerfiles, type RubroRow } from "@/lib/perfiles-stats";
+import { leerRubrosActivos, loadPerfiles, TOPE_RUBRO_MS, type RubroRow } from "@/lib/perfiles-stats";
+import { crearMedicion } from "@/lib/cifras/medicion";
+import { semanaDePerfil } from "@/lib/cifras/semana";
+import { EsqueletoTarjetas } from "@/components/perfiles/esqueleto-tarjetas";
 import { AREAS_DE_PERFIL, resumenCifrasConMemoria, type ResumenCifras } from "@/lib/cartera-servidor";
 import { requirePageSession } from "@/lib/acceso/pagina";
 import { marcasResueltas } from "@/lib/marca-servidor";
@@ -48,7 +51,7 @@ export default async function PerfilesPage(props: { searchParams: Promise<{ next
       <EntradaPerfiles />
       {/* 13/11: las tarjetas se inclinan con el cursor, como las cifras del panel. */}
       <main id="perfiles" className="escena-capa relative w-full max-w-[80rem]">
-        {/* 15/11: las tarjetas se actualizan solas (cada 20 s y al volver a la pestaña) desde el selector;
+        {/* 15/11: las tarjetas se actualizan solas (cada 60 s y al volver a la pestaña) desde el selector;
             antes además se recargaba toda la página cada 30 s, lo que duplicaba las mismas lecturas. */}
         {/* 22/11: sin el cuadro «En vivo» (orden del 19/11: «sacarlo»). El componente sigue en
             src/components/perfiles/en-vivo-rubros.tsx por si se quiere volver a mostrar. */}
@@ -92,7 +95,7 @@ export default async function PerfilesPage(props: { searchParams: Promise<{ next
                   </ul>
                 </nav>
               ) : null}
-              <Suspense fallback={<EsqueletoTarjetas cantidad={rubros.length} />}>
+              <Suspense fallback={<EsqueletoTarjetas rubros={rubros} marcas={tarjetas} />}>
                 <TarjetasPerfiles rubros={rubros} marcas={tarjetas} />
               </Suspense>
             </CentroTrabajo>
@@ -107,38 +110,15 @@ export default async function PerfilesPage(props: { searchParams: Promise<{ next
   );
 }
 
-/** Tarjetas de cada perfil: lo pendiente y las cifras de la semana, todo pedido a la vez. */
+/** Tarjetas de cada perfil: lo pendiente y las cifras de la semana, todo pedido a la vez y con tope por rubro. */
 async function TarjetasPerfiles({ rubros, marcas }: { rubros: RubroRow[]; marcas: Partial<Record<SlugPerfil, MarcaTarjeta>> }) {
+  const medicion = crearMedicion("pantalla");
   // 15/11: las cifras de la semana ya no esperan a la vista previa (antes, una después de la otra).
   const [perfiles, filas] = await Promise.all([
-    loadPerfiles(rubros),
-    Promise.all(rubros.map(async (p) => [p.id, await resumenCifrasConMemoria(p.id, AREAS_DE_PERFIL[p.slug] ?? [p.slug]).catch(() => null)] as const)),
+    loadPerfiles(rubros, { medicion, topeMs: TOPE_RUBRO_MS }),
+    Promise.all(rubros.map(async (p) => [p.id, await semanaDePerfil(medicion, p, () => resumenCifrasConMemoria(p.id, AREAS_DE_PERFIL[p.slug] ?? [p.slug]), TOPE_RUBRO_MS)] as const)),
   ]);
+  medicion.cerrar();
   const cifras: Record<string, ResumenCifras | null> = Object.fromEntries(filas);
   return <SelectorPerfilesPC perfiles={perfiles} marcas={marcas} cifras={cifras} />;
-}
-
-/** Forma de las tarjetas mientras llegan las cifras (misma grilla que el selector). */
-function EsqueletoTarjetas({ cantidad }: { cantidad: number }) {
-  return (
-    <div role="status" aria-live="polite">
-      <span className="sr-only">Cargando los perfiles…</span>
-      <ul aria-hidden="true" className="grid gap-4 lg:grid-cols-2">
-        {Array.from({ length: Math.max(cantidad, 1) }, (_, i) => (
-          <li key={i} className="relative flex min-h-[22rem] flex-col gap-4 overflow-hidden rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)] [box-shadow:var(--e-sombra)]">
-            <div className="flex items-center gap-4 border-b-2 border-[var(--e-oro)] bg-[var(--e-superficie-2)] p-4">
-              <div className="h-16 w-16 rounded-xl d-esqueleto" />
-              <div className="h-6 w-40 rounded-lg d-esqueleto" />
-            </div>
-            <div className="flex flex-1 flex-col gap-4 px-4 pb-4 sm:px-6 sm:pb-6">
-              <div className="h-8 w-2/3 rounded-lg d-esqueleto" />
-              <div className="h-16 rounded-lg d-esqueleto" />
-              <div className="h-20 rounded-lg d-esqueleto" />
-              <div className="mt-auto h-11 w-40 rounded-lg d-esqueleto" />
-            </div>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
 }

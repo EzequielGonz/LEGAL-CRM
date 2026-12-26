@@ -18,6 +18,7 @@ import { ejecutarAccionChat } from "@/lib/asistente/chats";
 import { cambiarAtencionDelChat } from "@/lib/atencion/chat";
 import { reabrirAhoraNo } from "@/lib/agentes/reabrir-ahora-no";
 import { estadoAntesDeResponder } from "@/lib/ai-agent/agent";
+import { TEXTO_PEDIDO_TEXTO } from "@/lib/fuente";
 import { rescatarConversacion } from "@/lib/ai-agent/rescate";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { clienteFalso, falla, fetchFalso } from "./soporte/base-falsa";
@@ -392,13 +393,30 @@ test("estadoAntesDeResponder: si falla la lectura del chat da «sin_lectura» (y
   assert.equal(await estadoAntesDeResponder(conFalla, "conv-1", inicio, null), "sin_lectura");
 
   // Controles: la misma consulta con la base bien.
-  const ultimo = (fila: unknown) => clienteFalso([{ tabla: "messages", responde: { data: fila } }]);
+  const chat = (...delMasNuevo: unknown[]) => clienteFalso([{ tabla: "messages", responde: { data: delMasNuevo } }]);
+  const ultimo = (fila: unknown) => chat(...(fila ? [fila] : []));
   assert.equal(await estadoAntesDeResponder(ultimo(null), "conv-1", inicio, null), "sale");
   assert.equal(await estadoAntesDeResponder(ultimo({ direction: "saliente", sender_type: "agente_ia", created_at: "2026-12-19T14:59:30Z" }), "conv-1", inicio, null), "otra_respuesta");
   assert.equal(
     await estadoAntesDeResponder(ultimo({ direction: "entrante", sender_type: "contacto", created_at: "2026-12-19T14:59:40Z" }), "conv-1", inicio, "2026-12-19T14:58:00Z"),
     "otro_entrante"
   );
+
+  // 25/12: un sticker, una reacción, una foto o un audio sin texto no tienen turno propio: si se los espera, nadie contesta.
+  const consulta = { direction: "entrante", message_type: "text", body: "¿Me ayudan?", created_at: "2026-12-19T14:58:00Z" };
+  const despues = (message_type: string, extra = {}) => ({ direction: "entrante", message_type, body: `[${message_type}]`, created_at: "2026-12-19T14:59:40Z", ...extra });
+  const pedido = { direction: "saliente", sender_type: "agente_ia", body: TEXTO_PEDIDO_TEXTO, created_at: "2026-12-19T14:59:41Z" };
+  for (const filas of [[despues("sticker")], [despues("reaction"), despues("sticker")], [pedido, despues("image")], [despues("audio", { audio_texto_estado: "error" })]]) {
+    assert.equal(await estadoAntesDeResponder(chat(...filas, consulta), "conv-1", inicio, consulta.created_at), "sale", JSON.stringify(filas));
+  }
+  for (const [filas, estado] of [
+    [[despues("text")], "otro_entrante"],
+    [[despues("sticker"), despues("text")], "otro_entrante"],
+    [[despues("audio", { audio_texto_estado: "hecha" })], "otro_entrante"],
+    [[despues("sticker"), { ...pedido, body: "Sí, te ayudamos." }], "otra_respuesta"],
+  ] as const) {
+    assert.equal(await estadoAntesDeResponder(chat(...filas, consulta), "conv-1", inicio, consulta.created_at), estado, JSON.stringify(filas));
+  }
 });
 
 test("agente: la respuesta solo se envía si estadoAntesDeResponder dio «sale»; pausar el chat y cancelar la cita duplicada lanzan", () => {
@@ -438,7 +456,7 @@ test("rescatarConversacion: si falla el conteo de turnos (HEAD agent_turn_logs 5
   const { pedidos } = fetchFalso(
     t,
     [
-      { tabla: "messages", metodo: "GET", filas: mensajeEntranteReciente },
+      { tabla: "messages", metodo: "GET", filas: [mensajeEntranteReciente] },
       { tabla: "agent_turn_logs", metodo: "HEAD", falla: { code: "XX000" } },
     ],
     {
@@ -462,7 +480,7 @@ test("rescatarConversacion: si falla el conteo de turnos (HEAD agent_turn_logs 5
 test("rescatarConversacion: con el conteo bien (cero turnos) pasa el freno y sigue con el chat (control)", async (t) => {
   silenciarRegistro(t);
   const { pedidos } = fetchFalso(t, [
-    { tabla: "messages", metodo: "GET", filas: mensajeEntranteReciente },
+    { tabla: "messages", metodo: "GET", filas: [mensajeEntranteReciente] },
     { tabla: "agent_turn_logs", metodo: "HEAD", conteo: 0 },
   ]);
   const r = await rescatarConversacion("conv-1", ahora);

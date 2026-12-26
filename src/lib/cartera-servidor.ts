@@ -5,6 +5,7 @@
  */
 import { personasQueEscribieron } from "@/lib/estadisticas-personas";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { cifrasIncompletas } from "@/lib/cifras/anterior";
 import { crearMemoriaCorta } from "@/lib/cifras/memoria";
 import { getCampaignMetrics } from "@/lib/campaign-metrics";
 import { contarIndicadorCompartido } from "@/lib/cifras/conteos";
@@ -172,14 +173,21 @@ export interface ResumenCifras {
 }
 
 /** Cifras chicas del Inicio: la última base cargada y la semana en curso. */
-const memoriaResumen = crearMemoriaCorta<ResumenCifras>(60_000);
+// 25/12: se vacía junto con las demás cifras al derivar o responder, y una lectura incompleta dura unos segundos, no el minuto.
+const memoriaResumen = crearMemoriaCorta<ResumenCifras>(60_000, Date.now, { deCifras: true });
 
 /**
  * «Esta semana» de un perfil con memoria de 60 s por instancia (05/12, velocidad): la portada de Perfiles, su
  * sondeo y Activos piden lo mismo en segundos. Son cantidades y nombres de bases o campañas, sin personas.
  */
 export function resumenCifrasConMemoria(rubroId: string, areas: string[]): Promise<ResumenCifras> {
-  return memoriaResumen.leer(`${rubroId}|${areas.join(",")}`, () => resumenCifras(rubroId, areas));
+  const clave = `${rubroId}|${areas.join(",")}`;
+  return memoriaResumen.leer(clave, () =>
+    resumenCifras(rubroId, areas).then((c) => {
+      if (cifrasIncompletas(c)) memoriaResumen.acortar(clave, 5_000);
+      return c;
+    })
+  );
 }
 
 export async function resumenCifras(rubroId: string, areas: string[], ahora = new Date()): Promise<ResumenCifras> {

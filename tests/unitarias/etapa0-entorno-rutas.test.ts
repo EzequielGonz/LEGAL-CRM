@@ -114,6 +114,7 @@ const FRENA: Record<string, string> = {
   "claude/agente/sesiones/[id]/mensaje": "trabaja con conectores reales",
   "claude/agente/sesiones/[id]/confirmar": "trabaja con conectores reales",
   // El canal en vivo (GET, …/eventos) no escribe por método: lo cubre etapa0-entorno-guardias.test.ts.
+  "agenda/availability": "son los turnos que el bot ofrece a las personas",
 };
 
 const YA_FRENA: Record<string, string> = {
@@ -152,7 +153,6 @@ const LIBRE: Record<string, string> = {
   "revision/detenciones": FRENO,
   "claude/agente/sesiones/[id]/interrumpir": FRENO,
   "seguimiento/repesca": "arma una base; no envía",
-  "agenda/availability": SOLO_DATOS,
   "adjuntos/[id]/guardar": SOLO_DATOS,
   "audios/[messageId]/texto": SOLO_DATOS,
   "bandeja-claude": SOLO_DATOS,

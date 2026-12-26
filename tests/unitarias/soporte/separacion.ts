@@ -72,6 +72,30 @@ export async function conSesion(t: TestContext, opciones: OpcionesMemoria = {}):
   };
 }
 
+/** Como `nadaDelOtro`, pero con el estado exacto y un trozo del mensaje: un rechazo por otra causa no sirve. */
+export function rechazado(c: Contexto, antes: Record<string, Fila[]>, r: Respuesta, marcas: string[], status: number, mensaje: RegExp) {
+  assert.equal(r.status, status, `tenía que responder ${status} y respondió ${r.status}: ${r.texto.slice(0, 300)}`);
+  assert.match(String(JSON.parse(r.texto).error), mensaje);
+  nadaDelOtro(c, antes, r, marcas);
+}
+
+/**
+ * Pedido tal como sale de una pantalla que no dice su perfil (Cerebro, Laboratorio general): solo la sesión y la
+ * página de origen. Usa la sesión y la base que dejó `conSesion`.
+ */
+export async function pedirDesde(
+  manejador: (req: any, ctx: any) => Response | Promise<Response>,
+  p: { pagina: string; ruta: string; metodo?: string; cuerpo?: Record<string, unknown> },
+): Promise<Respuesta> {
+  const token = await signSession({ v: 1, iat: Math.floor(Date.now() / 1000), sid: "prueba-separacion" });
+  const metodo = p.metodo ?? (p.cuerpo ? "POST" : "GET");
+  const headers = { cookie: `${SESSION_COOKIE}=${token}`, "content-type": "application/json", referer: `${PANEL}${p.pagina}` };
+  const request = new Request(new URL(p.ruta, PANEL), { method: metodo, headers, body: p.cuerpo ? JSON.stringify(p.cuerpo) : undefined });
+  Object.defineProperty(request, "nextUrl", { value: new URL(p.ruta, PANEL) });
+  const r = await manejador(request, { params: Object.assign(Promise.resolve({}), {}) });
+  return { status: r.status, texto: await r.text() };
+}
+
 /** El pedido desde otro perfil se rechazó de verdad: sin datos del otro, sin cambios y sin salir nada. */
 export function nadaDelOtro(c: Contexto, antes: Record<string, Fila[]>, r: Respuesta, marcas: string[]) {
   assert.ok([400, 403, 404].includes(r.status), `tenía que rechazarse y respondió ${r.status}: ${r.texto.slice(0, 200)}`);

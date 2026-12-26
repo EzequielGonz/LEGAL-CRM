@@ -3,6 +3,7 @@ import { MissingAccessError } from "@/lib/plantillas";
 import { enviarPropuestasALinea } from "@/lib/plantillas/enviar";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoPorLinea } from "@/lib/separacion-lineas";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -18,6 +19,9 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => ({}));
   const lineId = typeof body?.line_id === "string" ? body.line_id : "";
   if (!lineId) return NextResponse.json({ error: "Falta la línea" }, { status: 400 });
+  // Cada rubro separado: la línea de otro perfil no se toca desde acá.
+  const ajeno = await rechazoPorLinea(request, lineId, body);
+  if (ajeno) return ajeno;
   const freno = body?.confirmar === true ? respuestaDiferidoFrenado("enviar plantillas a Meta") : null;
   if (freno) return freno;
   try {

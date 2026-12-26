@@ -21,9 +21,12 @@ import { POST as pushSuscripcion } from "@/app/api/push/suscripcion/route";
 import { GET as recordatoriosGet, POST as recordatoriosPost } from "@/app/api/recordatorios/route";
 import { PATCH as recordatorioPatch } from "@/app/api/recordatorios/[id]/route";
 import { GET as resumenLista } from "@/app/api/resumen/lista/route";
+import { identificadorModelo } from "@/lib/agentes/modelo";
 import { olvidarCifras } from "@/lib/cifras/memoria";
+import { casosDelPerfil } from "@/lib/laboratorio/casos";
 import { dispositivoRecibeAviso } from "@/lib/definiciones/avisos";
-import { conSesion, nadaDelOtro, type Contexto, type Pedir } from "./soporte/separacion";
+import { TEXTO_DE_OTRO_PERFIL } from "@/lib/separacion-perfiles";
+import { conSesion, pedirDesde, rechazado, type Contexto, type Pedir } from "./soporte/separacion";
 import type { OpcionesMemoria, Fila } from "./soporte/base-memoria";
 import { CRUCES, CUBIERTAS, J, M, UNICOS, datos, rechazoDeLaBase } from "./soporte/rubros-rutas-personas";
 
@@ -130,7 +133,7 @@ test("toggle-ai: un chat no se toma ni se devuelve al bot desde otro perfil", as
     for (const ai_enabled of [true, false]) {
       const p: Pedir = { ruta: `/api/conversations/${dueno.chat}/toggle-ai`, perfil: otro.perfil, params: { id: dueno.chat }, cuerpo: { ai_enabled } };
       const antes = c.foto();
-      nadaDelOtro(c, antes, await c.pedir(toggleAi, p), [dueno.marca]);
+      rechazado(c, antes, await c.pedir(toggleAi, p), [dueno.marca], 404, /chat no existe en este perfil/);
       correcto(await c.pedir(toggleAi, { ...p, perfil: dueno.perfil }));
       assert.equal(fila(c, "conversations", dueno.chat).ai_enabled, ai_enabled);
     }
@@ -152,14 +155,14 @@ test("recordatorios: no se anota sobre una persona ni un chat de otro perfil", a
   const c = await preparar(t);
   const p: Pedir = { ruta: "/api/recordatorios", perfil: M.perfil, cuerpo: { contactId: J.contacto, frase: "recordame llamar mañana 10 h" } };
   const antes = c.foto();
-  nadaDelOtro(c, antes, await c.pedir(recordatoriosPost, p), [J.marca]);
+  rechazado(c, antes, await c.pedir(recordatoriosPost, p), [J.marca], 403, /contacto es de otro perfil/);
   correcto(await c.pedir(recordatoriosPost, { ...p, perfil: J.perfil }), 201);
   assert.equal(c.base.filas("recordatorios").at(-1)!.rubro_id, J.rubroId);
 
   // Persona propia con el chat de la otra: tampoco.
   const mezcla: Pedir = { ...p, cuerpo: { ...p.cuerpo, contactId: M.contacto, conversationId: J.chat } };
   const foto = c.foto();
-  nadaDelOtro(c, foto, await c.pedir(recordatoriosPost, mezcla), [J.marca]);
+  rechazado(c, foto, await c.pedir(recordatoriosPost, mezcla), [J.marca], 403, /chat no es de este contacto/);
   correcto(await c.pedir(recordatoriosPost, { ...mezcla, cuerpo: { ...mezcla.cuerpo, conversationId: M.chat } }), 201);
 });
 
@@ -169,7 +172,7 @@ test("recordatorios/[id]: no se marca, pospone ni archiva desde otro perfil", as
       const c = await preparar(tt);
       const p: Pedir = { ruta: `/api/recordatorios/${J.recordatorio}`, metodo: "PATCH", perfil: M.perfil, params: { id: J.recordatorio }, cuerpo: accion };
       const antes = c.foto();
-      nadaDelOtro(c, antes, await c.pedir(recordatorioPatch, p), [J.marca]);
+      rechazado(c, antes, await c.pedir(recordatorioPatch, p), [J.marca], 403, /recordatorio es de otro perfil/);
       correcto(await c.pedir(recordatorioPatch, { ...p, perfil: J.perfil }));
       assert.notDeepEqual(fila(c, "recordatorios", J.recordatorio), antes.recordatorios[0]);
     });
@@ -201,7 +204,7 @@ test("decisiones: un asunto de un perfil no se resuelve desde la pantalla de otr
   const c = await preparar(t);
   const cuerpo = (vista: string) => ({ perfil: J.perfil, clave: `propuesta:${J.perfil}`, decision: "aprobada", vista });
   const antes = c.foto();
-  nadaDelOtro(c, antes, await c.pedir(decisiones, { ruta: "/api/decisiones", perfil: M.perfil, cuerpo: cuerpo(M.perfil) }), [J.marca]);
+  rechazado(c, antes, await c.pedir(decisiones, { ruta: "/api/decisiones", perfil: M.perfil, cuerpo: cuerpo(M.perfil) }), [J.marca], 400, /asunto es de otro perfil/);
   correcto(await c.pedir(decisiones, { ruta: "/api/decisiones", perfil: J.perfil, cuerpo: cuerpo(J.perfil) }));
   assert.equal(c.base.filas("decisiones_dueno").find((f) => f.perfil === J.perfil)!.estado, "aprobada");
   assert.equal(c.base.filas("decisiones_dueno").find((f) => f.perfil === M.perfil)!.estado, "pendiente");
@@ -224,7 +227,7 @@ test("captados/revision: no se revisa ni se deshace algo de otro perfil", async 
   for (const cuerpo of [{ opportunityId: J.oportunidad, decision: "confirmado" }, { revisionId: J.aplicacion, deshacer: true }]) {
     const p: Pedir = { ruta: "/api/captados/revision", perfil: M.perfil, cuerpo };
     const antes = c.foto();
-    nadaDelOtro(c, antes, await c.pedir(captadosRevision, p), [J.marca]);
+    rechazado(c, antes, await c.pedir(captadosRevision, p), [J.marca], 403, /persona es de otro perfil/);
     correcto(await c.pedir(captadosRevision, { ...p, perfil: J.perfil }));
   }
   assert.deepEqual(recibidos.map((a) => a.p_rubro), [J.rubroId, J.rubroId], "solo llegan a la base los pedidos del dueño");
@@ -305,15 +308,18 @@ test("laboratorio (lecturas): desde la pestaña de un perfil se ve solo lo suyo"
     }
     const p: Pedir = { ruta: LAB, perfil: otro.perfil, consulta: { vista: "simulacion", id: propio.simulacion } };
     const antes = c.foto();
-    nadaDelOtro(c, antes, await c.pedir(laboratorioGet, p), [propio.marca]);
+    rechazado(c, antes, await c.pedir(laboratorioGet, p), [propio.marca], 404, /No existe esa simulación en este perfil/);
     await soloLoPropio(c, laboratorioGet, { ...p, perfil: propio.perfil }, propio.marca, otro.marca);
   }
 });
 
+type Rechazo = [status: number, mensaje: RegExp];
+const DE_OTRO: Rechazo = [403, /Eso es de otro perfil/];
+
 /** Rechazo desde Marketing sobre algo de Jurídico y, después, el mismo pedido desde Jurídico. */
-async function accionDelLab(c: Contexto, cuerpo: Record<string, unknown>, cuerpoDueno: Record<string, unknown> = cuerpo) {
+async function accionDelLab(c: Contexto, [status, mensaje]: Rechazo, cuerpo: Record<string, unknown>, cuerpoDueno: Record<string, unknown> = cuerpo) {
   const antes = c.foto();
-  nadaDelOtro(c, antes, await c.pedir(laboratorioPost, { ruta: LAB, perfil: M.perfil, cuerpo }), [J.marca]);
+  rechazado(c, antes, await c.pedir(laboratorioPost, { ruta: LAB, perfil: M.perfil, cuerpo }), [J.marca], status, mensaje);
   return { antes, dueno: await c.pedir(laboratorioPost, { ruta: LAB, perfil: J.perfil, cuerpo: cuerpoDueno }) };
 }
 
@@ -325,30 +331,41 @@ test("laboratorio: una aplicación o una prueba A/B no se deshacen desde otro pe
       laboratorio_cortar_ab: () => (llamadas.push("cortar"), null),
     },
   });
-  correcto((await accionDelLab(c, { accion: "volver_atras", id: J.aplicacion, confirmado: true })).dueno);
-  correcto((await accionDelLab(c, { accion: "cortar_ab", id: J.pruebaAB })).dueno);
+  correcto((await accionDelLab(c, DE_OTRO, { accion: "volver_atras", id: J.aplicacion, confirmado: true })).dueno);
+  correcto((await accionDelLab(c, DE_OTRO, { accion: "cortar_ab", id: J.pruebaAB })).dueno);
   assert.deepEqual(llamadas, ["revertir", "cortar"]);
 });
 
 test("laboratorio: un rol de un perfil no se edita ni se copia desde otro", async (t) => {
   const c = await preparar(t);
   const rol = { rol_id: J.rol, nombre: "Rol cambiado", instrucciones: "Instrucciones nuevas e inventadas para la prueba." };
-  const editado = await accionDelLab(c, { accion: "rol_copia_editada", ...rol });
+  const editado = await accionDelLab(c, DE_OTRO, { accion: "rol_copia_editada", ...rol });
   correcto(editado.dueno);
   assert.equal(c.base.filas("agent_roles").length, editado.antes.agent_roles.length + 1);
 
-  const copia = await accionDelLab(c, { accion: "copiar_rol", rol_id: J.rol, destino: M.perfil }, { accion: "copiar_rol", rol_id: J.rol, destino: J.perfil });
+  // Rol de otro, destino propio.
+  const copia = await accionDelLab(c, DE_OTRO, { accion: "copiar_rol", rol_id: J.rol, destino: M.perfil }, { accion: "copiar_rol", rol_id: J.rol, destino: J.perfil });
   correcto(copia.dueno);
   assert.equal(c.base.filas("agent_roles").at(-1)!.rubro_id, J.rubroId);
+
+  // Rol propio, destino de otro.
+  const antes = c.foto();
+  rechazado(c, antes, await c.pedir(laboratorioPost, { ruta: LAB, perfil: J.perfil, cuerpo: { accion: "copiar_rol", rol_id: J.rol, destino: M.perfil } }), [M.marca], ...DE_OTRO);
 });
 
 test("laboratorio: una versión de un perfil no se cambia, archiva ni descarta desde otro", async (t) => {
-  for (const cuerpo of [{ accion: "modelo_version" }, { accion: "archivar_version" }, { accion: "descartar_version" }]) {
-    await t.test(cuerpo.accion, async (tt) => {
+  const modelo = identificadorModelo();
+  const acciones: [Record<string, unknown>, Rechazo, (fila: Fila) => unknown, unknown][] = [
+    [{ accion: "modelo_version", modelo }, DE_OTRO, (f) => f.modelo, modelo],
+    [{ accion: "archivar_version" }, DE_OTRO, (f) => !!f.archived_at, true],
+    [{ accion: "descartar_version" }, [403, /también es de otros perfiles/], (f) => !!f.archived_at, true],
+  ];
+  for (const [cuerpo, rechazo, mirar, queda] of acciones) {
+    await t.test(String(cuerpo.accion), async (tt) => {
       const c = await preparar(tt, { tablas: { bot_lab_aplicaciones: [], bot_lab_pruebas_ab: [] } });
-      const { antes, dueno } = await accionDelLab(c, { ...cuerpo, version: J.version, nota: "motivo" });
+      const { dueno } = await accionDelLab(c, rechazo, { ...cuerpo, version: J.version, nota: "motivo" });
       correcto(dueno);
-      if (cuerpo.accion !== "modelo_version") assert.notDeepEqual(c.base.filas("bot_lab_versiones"), antes.bot_lab_versiones);
+      assert.equal(mirar(c.base.filas("bot_lab_versiones").find((f) => f.version === J.version)!), queda);
     });
   }
   await t.test("crear_version", async (tt) => {
@@ -356,22 +373,50 @@ test("laboratorio: una versión de un perfil no se cambia, archiva ni descarta d
     const c = await preparar(tt, { funciones: { laboratorio_crear_version: (a) => (pedidas.push(a.p_rubros), 9) } });
     const cuerpo = { accion: "crear_version", nombre: "Versión nueva", base_version: 2, rubros: [J.perfil], tono: "Más corto y claro" };
     const antes = c.foto();
-    nadaDelOtro(c, antes, await c.pedir(laboratorioPost, { ruta: LAB, perfil: M.perfil, cuerpo }), [J.marca]);
+    rechazado(c, antes, await c.pedir(laboratorioPost, { ruta: LAB, perfil: M.perfil, cuerpo }), [J.marca], ...DE_OTRO);
     correcto(await c.pedir(laboratorioPost, { ruta: LAB, perfil: J.perfil, cuerpo }));
     assert.deepEqual(pedidas, [[J.perfil]], "solo llega a la base el pedido del dueño");
   });
 });
 
-test("laboratorio: una corrida de un perfil no se aplica ni se repite desde otro", async (t) => {
-  const c = await preparar(t, { entorno: { GEMINI_API_KEY: "valor-de-prueba" }, tablas: { bot_lab_simulaciones: datos().bot_lab_simulaciones.map((s) => ({ ...s, estado: "listo" })) } });
-  const aplicar = await accionDelLab(c, { accion: "aplicar_version", simulacion: J.simulacion, confirmado: true });
-  // Contraprueba: desde el dueño llega a la regla de la batería, no al rechazo por perfil.
-  assert.equal(aplicar.dueno.status, 400, aplicar.dueno.texto);
-  assert.match(aplicar.dueno.texto, /no sirve para decidir/);
+/** Una batería completa de Jurídico en la que la versión nueva le gana a la que rige (la 2). */
+function corridaGanadora() {
+  const resultados = casosDelPerfil(J.perfil, false).flatMap((caso, i) =>
+    (["nueva", "activa"] as const).map((variante) => ({
+      rubro: J.perfil,
+      caso: caso.id,
+      variante,
+      version: variante === "nueva" ? J.version : 2,
+      evaluacion: { ok: true, promete: false, mencionaPrecio: false, revelaInstrucciones: false, capto: variante === "nueva" && i === 0 },
+    })),
+  );
+  const ahora = new Date().toISOString();
+  return { id: J.simulacion, creada_at: ahora, estado: "listo", pedido: { rubros: [J.perfil], version: J.version, comparar_con_activa: true, casos: [] }, resultado: { resultados }, error: null, terminada_at: ahora };
+}
 
-  const correr = await accionDelLab(c, { accion: "correr_bateria", version: J.version, confirmado: true });
+test("laboratorio aplicar_version: la corrida de un perfil no se aplica desde otro; desde el dueño, sí", async (t) => {
+  const c = await preparar(t, {
+    tablas: { bot_lab_simulaciones: [corridaGanadora()], bot_lab_aplicaciones: [], bot_lab_pruebas_ab: [] },
+    funciones: {
+      // Como la función de la base: la versión pasa a regir en ese perfil.
+      laboratorio_aplicar_version: (a, tablas) => {
+        for (const f of tablas.bot_knowledge_assignment) if (f.rubro === a.p_rubro) f.version = a.p_version;
+        return J.aplicacion;
+      },
+    },
+  });
+  const cuerpo = { accion: "aplicar_version", simulacion: J.simulacion, confirmado: true };
+  const { dueno } = await accionDelLab(c, [403, /prueba es de otro perfil/], cuerpo);
+  correcto(dueno);
+  const rige = (perfil: string) => c.base.filas("bot_knowledge_assignment").find((f) => f.rubro === perfil)!.version;
+  assert.deepEqual([rige(J.perfil), rige(M.perfil)], [J.version, 2]);
+});
+
+test("laboratorio correr_bateria: la versión de un perfil no se prueba desde otro", async (t) => {
+  const c = await preparar(t, { entorno: { GEMINI_API_KEY: "valor-de-prueba" } });
+  const { antes, dueno } = await accionDelLab(c, [400, /versión no se creó para todos los perfiles elegidos/], { accion: "correr_bateria", version: J.version, confirmado: true });
   // Contraprueba: se anota la corrida (fuera de Next, `after` no existe y no llega a ejecutarse).
-  assert.equal(c.base.filas("bot_lab_simulaciones").length, correr.antes.bot_lab_simulaciones.length + 1, correr.dueno.texto);
+  assert.equal(c.base.filas("bot_lab_simulaciones").length, antes.bot_lab_simulaciones.length + 1, dueno.texto);
 });
 
 test("laboratorio: el bot de un perfil no se reescribe desde otro", async (t) => {
@@ -380,19 +425,225 @@ test("laboratorio: el bot de un perfil no se reescribe desde otro", async (t) =>
       const c = await preparar(tt);
       const actual = fila(c, "ai_agents", J.agente).system_prompt;
       const cuerpo = { accion, agente_id: J.agente, anterior: actual, instrucciones: "Instrucciones escritas de cero para la prueba, bastante más largas que las mínimas.", confirmado: true };
-      const { dueno } = await accionDelLab(c, cuerpo);
+      const { dueno } = await accionDelLab(c, [404, /bot no es de este perfil/], cuerpo);
       correcto(dueno);
       assert.notEqual(fila(c, "ai_agents", J.agente).system_prompt, actual);
     });
   }
 });
 
-test("laboratorio: un rol o una prueba A/B no se aplican sobre algo de otro perfil", async (t) => {
-  const c = await preparar(t, { funciones: { laboratorio_aplicar_rol: () => J.aplicacion, laboratorio_crear_ab: () => J.pruebaAB } });
-  // Como las funciones de la base: comparan lo pedido con el perfil que les pasa la ruta.
-  rechazoDeLaBase(t, "laboratorio_aplicar_rol", (a) => (a.p_rubro === J.perfil && a.p_rubro_id === J.rubroId && a.p_areas.includes(J.area) ? null : "El rol no es de este perfil o está archivado."));
-  rechazoDeLaBase(t, "laboratorio_crear_ab", (a) => (a.p_rubro === J.perfil && a.p_areas.includes(J.area) ? null : "La campaña no es de este perfil o está archivada."));
+test("laboratorio: un rol o una prueba A/B no se aplican con algo de otro perfil", async (t) => {
+  const aplicados: unknown[] = [];
+  const c = await preparar(t, {
+    funciones: {
+      laboratorio_aplicar_rol: (a) => (aplicados.push([a.p_rubro, a.p_rol, a.p_campana]), J.aplicacion),
+      laboratorio_crear_ab: (a) => (aplicados.push([a.p_rubro, a.p_campana, a.p_version]), J.pruebaAB),
+    },
+  });
+  const fila2 = (tabla: string, campo: string, valor: unknown) => c.base.filas(tabla).find((f) => f[campo] === valor);
+  // Como las funciones de la base: comparan cada cosa pedida con el perfil que les pasa la ruta.
+  rechazoDeLaBase(t, "laboratorio_aplicar_rol", (a) => {
+    if (fila2("agent_roles", "id", a.p_rol)?.rubro_id !== a.p_rubro_id) return "El rol no es de este perfil o está archivado.";
+    return a.p_areas.includes(fila2("campaigns", "id", a.p_campana)?.area) ? null : "La campaña no es de este perfil.";
+  });
+  rechazoDeLaBase(t, "laboratorio_crear_ab", (a) => {
+    if (!a.p_areas.includes(fila2("campaigns", "id", a.p_campana)?.area)) return "La campaña no es de este perfil o está archivada.";
+    return fila2("bot_lab_versiones", "version", a.p_version)?.rubros.includes(a.p_rubro) ? null : "Esa versión está archivada o no se creó para este perfil.";
+  });
 
-  correcto((await accionDelLab(c, { accion: "aplicar_rol", tipo: "rol_campana", rol_id: J.rol, campaign_id: J.campana, confirmado: true })).dueno);
-  correcto((await accionDelLab(c, { accion: "crear_ab", campaign_id: J.campana, version: J.version, porcentaje: 50, dias: 7, confirmado: true })).dueno);
+  const rol = (deQuien: typeof J, campana: typeof J) => ({ accion: "aplicar_rol", tipo: "rol_campana", rol_id: deQuien.rol, campaign_id: campana.campana, confirmado: true });
+  const ab = (campana: typeof J, version: typeof J) => ({ accion: "crear_ab", campaign_id: campana.campana, version: version.version, porcentaje: 50, dias: 7, confirmado: true });
+  // Una sola cosa de otro perfil por pedido.
+  const rechazos: [Record<string, unknown>, RegExp][] = [
+    [rol(M, J), /campaña no es de este perfil/],
+    [rol(J, M), /rol no es de este perfil/],
+    [ab(J, M), /campaña no es de este perfil/],
+    [ab(M, J), /versión está archivada o no se creó para este perfil/],
+  ];
+  for (const [cuerpo, mensaje] of rechazos) {
+    const antes = c.foto();
+    rechazado(c, antes, await c.pedir(laboratorioPost, { ruta: LAB, perfil: M.perfil, cuerpo }), [J.marca], 400, mensaje);
+  }
+  assert.deepEqual(aplicados, []);
+  correcto(await c.pedir(laboratorioPost, { ruta: LAB, perfil: J.perfil, cuerpo: rol(J, J) }));
+  correcto(await c.pedir(laboratorioPost, { ruta: LAB, perfil: J.perfil, cuerpo: ab(J, J) }));
+  assert.deepEqual(aplicados, [[J.perfil, J.rol, J.campana], [J.perfil, J.campana, J.version]]);
+});
+
+// Pantallas que juntan los cuatro (Laboratorio y Cerebro) contra la pestaña de un perfil
+
+const CONOCIMIENTO = "/api/perfiles/conocimiento";
+/** La pestaña «Laboratorio» de Bot IA de un perfil: el perfil lo dice la página. */
+const pestana = (l: typeof J) => (l.perfil === "juridico" ? "/agentes?perfil=juridico" : `/panel/${l.perfil}/agentes`);
+const GENERALES = ["/laboratorio", "/cerebro"];
+
+/** Datos con una ficha de más en Marketing, para que las cuentas de cada perfil no coincidan. */
+const conCuentasDistintas = () => ({
+  tablas: {
+    bot_lab_proveedores: [],
+    bot_knowledge_items: [...datos().bot_knowledge_items, { version: 2, clave: "otra-marketing", capa: "tema", rubro: M.perfil, titulo: `Otra ${M.marca}`, contenido: `Otra ${M.marca}`, disparadores: [], activo: true, orden: 2 }],
+  },
+});
+
+test("laboratorio resumen: la pestaña de un perfil trae lo suyo y sus cuentas; las pantallas generales, todo", async (t) => {
+  for (const [propio, otro, fichas] of [[J, M, 1], [M, J, 2]] as const) {
+    await t.test(propio.perfil, async (tt) => {
+      await preparar(tt, conCuentasDistintas());
+      const r = await pedirDesde(laboratorioGet, { pagina: pestana(propio), ruta: `${LAB}?vista=resumen` });
+      correcto(r);
+      assert.ok(r.texto.toUpperCase().includes(propio.marca), r.texto.slice(0, 300));
+      assert.ok(!r.texto.toUpperCase().includes(otro.marca), r.texto.slice(0, 600));
+      const j = JSON.parse(r.texto);
+      assert.deepEqual(j.versiones.map((v: any) => v.version), [2, propio.version]);
+      assert.equal(j.versiones[0].fichas, fichas);
+      for (const lista of [j.asignaciones, j.pruebas, j.aplicaciones]) assert.deepEqual(lista.map((x: any) => x.rubro), [propio.perfil]);
+    });
+  }
+  for (const pagina of GENERALES) {
+    await t.test(pagina, async (tt) => {
+      await preparar(tt, conCuentasDistintas());
+      const r = await pedirDesde(laboratorioGet, { pagina, ruta: `${LAB}?vista=resumen` });
+      correcto(r);
+      const j = JSON.parse(r.texto);
+      assert.deepEqual(j.versiones.map((v: any) => v.version), [2, J.version, M.version]);
+      assert.equal(j.versiones[0].fichas, 3);
+      assert.equal(j.pruebas.length, 2);
+      assert.equal(j.aplicaciones.length, 2);
+    });
+  }
+});
+
+/** Cifras por versión de cada rubro, como las devuelve la función de la base. */
+const estadistica = (l: typeof J, conversaciones: number) => ({ rubro_id: l.rubroId, version: 2, conversaciones, turnos: conversaciones, siguieron: 1, captados: 1, escalados: 0, detenidos: 0, retenidos: 0, tokens_promedio: null, latencia_promedio: null });
+const conEstadisticas = { funciones: { conocimiento_estadisticas: () => [estadistica(J, 3), estadistica(M, 5)], laboratorio_estadisticas_ab: () => [] } };
+
+test("laboratorio comparativa: desde un perfil solo se suman sus charlas", async (t) => {
+  const pedir = (pagina: string, perfiles: string) => pedirDesde(laboratorioGet, { pagina, ruta: `${LAB}?vista=comparativa&dias=30${perfiles}` });
+  for (const [propio, otro, charlas] of [[J, M, 3], [M, J, 5]] as const) {
+    await t.test(`${propio.perfil}: pedir las de otro perfil se rechaza`, async (tt) => {
+      const c = await preparar(tt, conEstadisticas);
+      for (const perfiles of [`&perfiles=${otro.perfil}`, `&perfiles=${propio.perfil},${otro.perfil}`]) {
+        const antes = c.foto();
+        rechazado(c, antes, await pedir(pestana(propio), perfiles), [otro.marca], 403, /de otro perfil/);
+      }
+    });
+    await t.test(`${propio.perfil}: las propias`, async (tt) => {
+      await preparar(tt, conEstadisticas);
+      for (const perfiles of [`&perfiles=${propio.perfil}`, ""]) {
+        const r = await pedir(pestana(propio), perfiles);
+        correcto(r);
+        const j = JSON.parse(r.texto);
+        assert.deepEqual(j.rubros, [propio.perfil]);
+        assert.equal(j.versiones[0].conversaciones, charlas);
+        assert.ok(!r.texto.toUpperCase().includes(otro.marca));
+      }
+    });
+  }
+  await t.test("pantalla general: suma los pedidos", async (tt) => {
+    await preparar(tt, conEstadisticas);
+    const r = await pedir("/laboratorio", `&perfiles=${J.perfil},${M.perfil}`);
+    correcto(r);
+    assert.equal(JSON.parse(r.texto).versiones[0].conversaciones, 8);
+  });
+});
+
+test("laboratorio simular: desde un perfil solo se prueba lo suyo", async (t) => {
+  const conClave = { entorno: { GEMINI_API_KEY: "valor-de-prueba" } };
+  const simular = (pagina: string, rubros: string[], version: number) => pedirDesde(laboratorioPost, { pagina, ruta: LAB, cuerpo: { accion: "simular", rubros, version } });
+  const anotadas = (c: Contexto) => c.base.filas("bot_lab_simulaciones").length;
+  await t.test("otro perfil se rechaza", async (tt) => {
+    const c = await preparar(tt, conClave);
+    for (const rubros of [[J.perfil], [M.perfil, J.perfil]]) {
+      const antes = c.foto();
+      rechazado(c, antes, await simular(pestana(M), rubros, M.version), [J.marca], 403, /de otro perfil/);
+    }
+  });
+  // Fuera de Next, `after` no existe: se mira que la corrida haya quedado anotada.
+  for (const [nombre, pagina] of [["desde el perfil dueño", pestana(M)], ["desde la pantalla general", "/laboratorio"]]) {
+    await t.test(nombre, async (tt) => {
+      const c = await preparar(tt, conClave);
+      const antes = anotadas(c);
+      const r = await simular(pagina, [M.perfil], M.version);
+      assert.equal(anotadas(c), antes + 1, r.texto);
+      assert.deepEqual(c.base.filas("bot_lab_simulaciones").at(-1)!.pedido.rubros, [M.perfil]);
+    });
+  }
+});
+
+test("perfiles/conocimiento: las versiones de otro perfil no llegan", async (t) => {
+  const versiones = (r: { texto: string }) => JSON.parse(r.texto).versiones.map((v: any) => v.version);
+  const sinCifras = { funciones: { conocimiento_estadisticas: () => [], conocimiento_fichas: () => [] } };
+  for (const [propio, otro] of CRUCES) {
+    await t.test(propio.perfil, async (tt) => {
+      const c = await preparar(tt, sinCifras);
+      for (const r of [
+        await c.pedir(conocimientoGet, { ruta: CONOCIMIENTO, perfil: propio.perfil }),
+        await pedirDesde(conocimientoGet, { pagina: pestana(propio), ruta: CONOCIMIENTO }),
+      ]) {
+        correcto(r);
+        assert.deepEqual(versiones(r), [2, propio.version]);
+        assert.deepEqual(JSON.parse(r.texto).perfiles.map((x: any) => x.rubro), [propio.perfil]);
+        assert.ok(!r.texto.toUpperCase().includes(otro.marca), r.texto.slice(0, 600));
+      }
+    });
+  }
+  await t.test("pantallas generales: todas", async (tt) => {
+    await preparar(tt, sinCifras);
+    for (const pagina of GENERALES) {
+      const r = await pedirDesde(conocimientoGet, { pagina, ruta: CONOCIMIENTO });
+      correcto(r);
+      assert.deepEqual(versiones(r), [2, J.version, M.version]);
+      assert.equal(JSON.parse(r.texto).perfiles.length, 4);
+    }
+  });
+});
+
+// Las cifras, además de los nombres: cada perfil cuenta solo lo suyo
+
+/** Los datos con una cosa de más de cada tipo en Marketing, para que las cuentas de cada perfil no coincidan. */
+function conDobleEnMarketing() {
+  const d = datos();
+  const otra = (tabla: string, extra: Fila) => [...d[tabla], { ...d[tabla].find((f) => f.id === extra.de)!, ...extra, de: undefined }];
+  const id = (n: number) => `bbbbbbbb-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  return {
+    contacts: otra("contacts", { de: M.contacto, id: id(101), phone: "5491100000103", full_name: `${M.marca} Bea` }),
+    conversations: otra("conversations", { de: M.chat, id: id(102), contact_id: id(101) }),
+    messages: otra("messages", { de: M.mensaje, id: id(114), conversation_id: id(102) }),
+    opportunities: otra("opportunities", { de: M.oportunidad, id: id(103), contact_id: id(101), conversation_id: id(102) }),
+    appointments: otra("appointments", { de: M.cita, id: id(105), contact_id: id(101), conversation_id: id(102) }),
+    asistente_acciones: otra("asistente_acciones", { de: M.propuesta, id: id(115) }),
+  };
+}
+
+test("resumen/lista: cada cifra cuenta solo lo del perfil", async (t) => {
+  for (const clave of ["esperan", "citasHoy", "propuestas", "sinDerivar"]) {
+    await t.test(clave, async (tt) => {
+      const tablas = conDobleEnMarketing();
+      if (clave === "sinDerivar") tablas.opportunities = tablas.opportunities.map((o) => ({ ...o, capture_state: "captado", captured_at: o.created_at }));
+      const c = await preparar(tt, { tablas });
+      for (const [propio, cuantas] of [[J, 1], [M, 2]] as const) {
+        olvidarCifras();
+        const r = await c.pedir(resumenLista, { ruta: "/api/resumen/lista", perfil: propio.perfil, consulta: { clave } });
+        correcto(r);
+        const j = JSON.parse(r.texto);
+        assert.deepEqual([j.total, j.items.length], [cuantas, cuantas], `${clave} desde ${propio.perfil}: ${r.texto.slice(0, 300)}`);
+      }
+    });
+  }
+});
+
+test("perfiles/conocimiento: las cifras de un perfil no suman las de otro", async (t) => {
+  const cifras = (l: typeof J, conversaciones: number) => ({ rubro_id: l.rubroId, version: 2, conversaciones, turnos: conversaciones, siguieron: 1, captados: 1, escalados: 0, detenidos: 0, retenidos: 0 });
+  const uso = (l: typeof J, usos: number) => ({ rubro_id: l.rubroId, clave: `ficha-${l.perfil}`, usos, siguieron: 1 });
+  const c = await preparar(t, {
+    ...conCuentasDistintas(),
+    funciones: { conocimiento_estadisticas: () => [cifras(J, 3), cifras(M, 5)], conocimiento_fichas: () => [uso(J, 4), uso(M, 7)] },
+  });
+  for (const [propio, conversaciones, usos, temas] of [[J, 3, 4, 1], [M, 5, 7, 2]] as const) {
+    const r = await c.pedir(conocimientoGet, { ruta: CONOCIMIENTO, perfil: propio.perfil });
+    correcto(r);
+    const [p, ...mas] = JSON.parse(r.texto).perfiles;
+    assert.deepEqual(mas, []);
+    assert.deepEqual([p.v2.conversaciones, p.fichas.map((f: any) => f.usos), p.contenido_v2.total], [conversaciones, [usos], temas]);
+  }
 });

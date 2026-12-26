@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import writeExcelFile from "write-excel-file/node";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireSession } from "@/lib/acceso/autorizacion";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { filasDeLaBase } from "@/lib/marketing/import-scrape";
 
@@ -22,6 +23,8 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const rechazo = rechazoDeOtroPerfil(request, { perfil: "marketing" });
+  if (rechazo) return rechazo;
   const supabase = createAdminClient();
 
   const { data: base } = await supabase
