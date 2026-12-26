@@ -153,10 +153,10 @@ test("chat con IA: el pedido lleva solo la referencia y el perfil, y pide no env
   assert.match(pedidoDeChat("juridico", id, "derivar")!, /captado y sin derivar/);
 });
 
-test("chat con IA: el botón solo abre Jarvis con el pedido escrito; Jarvis no lo manda solo", () => {
+test("chat con IA: el botón lee en el lugar, no envía; y Jarvis no manda solo un pedido escrito", () => {
   const boton = readFileSync("src/components/inbox/ayuda-chat.tsx", "utf8");
-  assert.match(boton, /abrirAsistente\(pedido\)/);
-  assert.doesNotMatch(boton, /fetch\(|enviar\(/);
+  assert.match(boton, /\/api\/jarvis\/chat\/\$\{id\}/);
+  assert.doesNotMatch(boton, /enviar\(|send/i);
   const hoja = readFileSync("src/components/jarvis/jarvis-hoja.tsx", "utf8");
   const alRecibir = hoja.slice(hoja.indexOf("if (pedido?.texto)"), hoja.indexOf("}, [pedido]);"));
   assert.ok(alRecibir.includes("setTexto(pedido.texto)"), "el pedido queda escrito en la entrada");

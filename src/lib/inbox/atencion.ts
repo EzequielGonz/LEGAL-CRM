@@ -47,7 +47,7 @@ export function referenciaDeChat(persona: string): string | false | null {
   return esUuid(id) ? id : false;
 }
 
-/** Lo que se le pide a Jarvis desde cada botón «con IA» del chat y de la ficha. */
+/** Lo que Jarvis hace con un chat: lo usan la tarjeta (al leerlo) y los pedidos escritos para Jarvis. */
 export const TAREAS_CHAT = {
   responder:
     "Prepará un borrador breve para responder al último mensaje, sin prometer resultados ni dar precios. Si ya se le respondió o pidió que no le escriban, avisame en vez de redactar.",
@@ -66,4 +66,10 @@ export type TareaChat = keyof typeof TAREAS_CHAT;
 export function pedidoDeChat(perfil: SlugPerfil, id: string, accion: TareaChat): string | null {
   if (!esUuid(id) || !esSlugPerfil(perfil)) return null;
   return `${TAREAS_CHAT[accion]} Solo leé el chat:${id} del perfil ${perfil}. Si no lo encontrás, avisame. No envíes nada ni cambies estados.`;
+}
+
+/** «Preguntarle más»: deja la referencia puesta y la pregunta la escribe la persona. Pura. */
+export function pedidoParaPreguntar(perfil: SlugPerfil, id: string): string | null {
+  if (!esUuid(id) || !esSlugPerfil(perfil)) return null;
+  return `Sobre el chat:${id} del perfil ${perfil}: solo leelo, no envíes nada ni cambies estados. Mi pregunta: `;
 }

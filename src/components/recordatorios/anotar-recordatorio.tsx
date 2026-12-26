@@ -16,8 +16,8 @@ interface Pendiente {
  * dice («llamar el martes 10 h») y antes de guardar se ve cómo se entendió. Debajo, los pendientes de este
  * contacto con «Hecho» y «Posponer». El día que vence aparece en «Hoy».
  */
-export function AnotarRecordatorio({ perfil, contactId, conversationId, origen }: { perfil: string; contactId: string; conversationId?: string | null; origen: OrigenRecordatorio }) {
-  const [frase, setFrase] = useState("");
+export function AnotarRecordatorio({ perfil, contactId, conversationId, origen, fraseInicial }: { perfil: string; contactId: string; conversationId?: string | null; origen: OrigenRecordatorio; fraseInicial?: string }) {
+  const [frase, setFrase] = useState(fraseInicial ?? "");
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
