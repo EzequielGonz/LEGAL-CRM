@@ -325,3 +325,52 @@ description: Diario de sesiones y aprendizajes. Lo más nuevo arriba. Una entrad
 - **Interrumpidas (límite 24/12 22h UTC):** T1 línea CIVIL (2 candidatos), T2 ventas R1, T3 archivar R1, T4 panel conectado (2×), T5 reinyectar (2×), repaso de Gemini. Se retoman cuando se resetee el límite o por indicación del dueño.
 - **Próxima:** revisar los 2 completos como Dirección, marcar decisiones, hacer bitácora de aprendizajes por área.
 - **Herramientas usadas:** Bash, Read, Grep, `mcp__Supabase__execute_sql`. Skills: ninguna (ningún subagente los alcanzó a llamar).
+
+## 26/12 · Cuarta tanda: bandeja nueva y pausa general (07:22 AR)
+
+- **OK del dueño:** «dale publicá la bandeja nueva» (06:45, en Bandeja) y «Publicar el arreglo» (06:58, en Dirección). Versión `bcf0fa74`; respaldo `respaldo/main-20261226-0719`.
+- **Pausa general:** cortaba el PIN en 6 números y el ingreso acepta 6 u 8. Con uno de 8 no se podía frenar desde el panel. Probado en navegador: frena y reanuda.
+- **Probado sobre esa versión:** 485 de integración en el orden de GitHub, unitarias, tipos y estilo; los 25 casos de Chats; carga con proporciones reales y la base achicada (3,0 s como máximo, el latido no se corta); auditoría independiente de los tres últimos ajustes.
+- **Aprendido:** una rama que no tiene PR no pasa por GitHub: la de Bandeja falló ahí recién al unirse (tres pruebas, ninguna del panel). Y cada subida a la rama cancela la corrida en marcha: antes de publicar se pide que nadie suba.
+
+## 26/12 · Segunda tanda: tres arreglos y velocidad (06:26 AR)
+
+- **OK del dueño:** «Publicar todo junto», 05:58 en Dirección (orden 50); en el taller, «dale publica tambien esos tres arreglos antes de las 8» y «publica velocidad» (órdenes 48 y 51).
+- **Versión:** `621a846d` (mismo código que `37295e04`), `dpl_BSDznoybeEUAv1jpgxMm8LpefckE`. Antes: `6310c4c3`. Respaldo: `respaldo/main-20261226-0623`.
+- **Base:** 0724 aplicada a mano, sentencia por sentencia, 06:01. Doce cifras comparadas antes y después: iguales. Vuelta atrás en `docs/ejecucion-plan-2512/migraciones/vuelta-atras/`.
+- **Probado:** 361 de integración y 4.923 unitarias, tipos y estilo en cero, GitHub en verde; laboratorio, 217 pasos, 36 pantallas e ingreso; carga con una base achicada: Campañas pasó de 461 a 91 consultas.
+- **De dónde salió:** entre 04:41 y 04:45 el control posterior abrió varias pantallas pesadas a la vez, con todo sin guardar; la base se llenó y se cortaron dos latidos. Era de noche: ningún envío perdido. Desde ahora los controles abren de a una pantalla.
+- **Falla falsa de GitHub:** la prueba del inicio de cita leía cualquiera de las dos tareas de la cita (el inicio y su reagendamiento). Corregida: exige las dos.
+- **Base de Nano a Micro, 06:39** (orden 52): el panel no respondió entre 06:37:56 y 06:39, faltaron los latidos de 06:38 y 06:39, no salía nada y ningún aviso de Meta falló. Conteos iguales antes y después. Se hace desde Supabase, Project Settings, Infrastructure.
+- **Aprendido:** apagar el panel del laboratorio por la carpeta del proceso, no por el número guardado: quedó uno viejo sirviendo archivos nuevos y dio fallas que no existían.
+
+## 26/12 · Se publicó todo lo unido (04:37 AR)
+
+- **OK del dueño:** «dale» del 25/12 23:02 en Dirección (orden 46). Se cumplieron las condiciones: orden 44 adentro, freno por spam, respaldo, sin tocar la base.
+- **Versión:** `6310c4c3` (código de `b15ba5d3`), `dpl_9P7Lz6NZgBuo2nfdtJQNxaVc7GUB`. Antes: `f3c23b1b`. Respaldo: `respaldo/main-20261226-0434`.
+- **Probado sobre esa versión:** 355 de integración y 4.902 unitarias, tipos y estilo en cero, GitHub en verde; sobre una base igual a la real, solo las 55 fallas que piden tablas nuevas; laboratorio, 217 pasos en computadora y celular y 36 pantallas; vuelta atrás ensayada.
+- **Comprobado en la base real al publicar:** latidos sin error y los mismos conteos que antes. Sin envíos: era de noche.
+- **Última carrera encontrada y arreglada:** dos pedidos de base a la vez se cruzaban y el segundo terminaba en error en vez de avisar que ya había otro (`7dd1aa3d`). Los datos nunca quedaban mal.
+- **Aprendido:** las bases de prueba usadas dos veces dan fallas falsas; los puertos 54xxx a veces están tomados por el sistema: usar menores a 32768.
+
+### Cómo se llegó (tablero del corte, 25/12 23:00 a 26/12 04:30)
+
+**25/12 23:00 AR — los equipos ya están unidos en una sola versión (`claude/epic-mendel-0i3lia`, PR 119). Del panel no se publicó nada.** Cortes de cupo: 09:18 a 12:20, 18:50 a 22:20 y 23:35 a 03:20. El de ahora dura hasta las 08:20: nada de auditorías ni tandas grandes de agentes antes de publicar.
+
+**Corte antes de las 8 del 26/12.** El dueño pidió en el taller una prueba real de punta a punta desde las 8:00, con campañas y contactos reales (orden 45): la lanza el taller. **El dueño dio el OK en Dirección a las 23:02 («dale») para publicar esta noche lo unido si todo da bien** (orden 46): con respaldo, sin tocar la base y con la orden 44 adentro. Publica Dirección; el taller no toca main. **Y VITA se lanza (orden 47): no se pausa.** Meta la frenó por spam el 25/12 a las 13:05, así que el freno automático del taller tiene que ir en el corte. Tope para las entregas: 05:30; publicar, cerca de las 07:00.
+
+| Paso del corte | Estado |
+| --- | --- |
+| Errores tanda 3 (10 puntos) y formulario web que no pierde consultas | Unido (`bd638c35`): 310 de integración y 4.810 unitarias sin fallas |
+| Línea apagada: sale por la línea nueva activa del mismo rubro (orden 44) | Unido (`61fd9177`). En la base real no hay ningún seguimiento atado a una línea apagada: publicar no dispara una tanda. Un chat de Penal espera: necesita una migración |
+| Campañas de Jurídico guardadas en el hilo de Instagram desde el 22/12 | Unido (`85e38aec`): lo que sale por WhatsApp queda en el chat de WhatsApp, y las campañas mal guardadas se corrigen solas al reanudarlas. Reparar los chats viejos espera el OK del dueño: `docs/ejecucion-plan-2512/reparar-hilos-instagram.md` |
+| Un captado que pide que no le escriban | Unido (`15f11ea0`): queda de baja y se frenan los avisos de la llamada |
+| Controles sobre todo lo unido (`b15ba5d3`, 04:24) | 355 de integración y 4.902 unitarias sin fallas, tipos y estilo en cero. Volver atrás, ensayado |
+| Base real contra la copia de pruebas | Idénticas: 134 tablas y las funciones de envío (solo lectura, 25/12 22:55). `PRUEBAS_SIN_PENDIENTES=1` arma una base igual |
+| Qué pasa en el panel real al publicar (primer latido, gente, gasto, vuelta atrás, accesos) | Revisado contra una base igual y con conteos de la real: no dispara campañas, formularios ni citas viejas, no suma gasto y el latido pesa menos (180 consultas contra 250). Encontró y ya se arregló: iba a cerrar de golpe 38 chats que dijeron «ahora no», y «no tengo abogado» se leía como «tengo abogado» (también en lo publicado; en la base real, ningún caso en 120 días). Un segundo revisor sumó: «ya tengo abogado, dejen de escribirme» queda como baja y «tengo un abogado y no me contesta» no se cierra |
+| La misma persona en dos campañas con la misma plantilla: 127 de VITA, 159 de Coberturas y 258 de Marketing | Arreglado en el motor, sin tocar la base: no se repite antes de 14 días |
+| Freno automático cuando Meta frena una línea por spam | Unido (`e8821983`): el primer rechazo por spam pausa todas las campañas de esa línea, avisa una vez y las reanuda el dueño. Quien chocó vuelve a la cola sin gastar intento |
+| Integración completa sobre una base igual a la real | Solo fallan las 55 que exigen las tablas nuevas, revisadas una por una. Ninguna rotura (repetido sobre `b15ba5d3`) |
+| Carga de bases: el 25/12 a las 10:00 una de 1.502 filas de Jurídico se cortó dos veces por tiempo | Arreglado: tandas que se achican solas, plazo propio y un archivo cortado ya no queda trabado. Las dos bases a medias (`89b28041` y `efeab4d7`) son el mismo archivo, que entró entero en el tercer intento: sus 1.502 personas están cargadas. No falta cargar nada. Se lanza reanudando `5041d032` (1.321 pendientes) y `59a3a1d1` (1.170), pausadas por el error del canal, después de publicar ese arreglo |
+| Tres mejoras del motor (solo actúan con la 0720) | En curso, no frenan |
+| Bandeja nueva | Fuera de este corte |

@@ -13,6 +13,7 @@ import { exigirSalida, frenarSalida } from "@/lib/entorno/salidas";
 import { reaplicarEstadosGuardados } from "@/lib/delivery-status";
 import { frenaPorTopeVerificado, ORIGENES_CON_TOPE } from "@/lib/contacto/tope";
 import { esFallaDeBase } from "@/lib/base/resultado";
+import { claveDeEnvio } from "@/lib/linea-de-envio";
 
 /**
  * Una salida automática no se hizo porque, al revalidar inmediatamente antes
@@ -69,9 +70,9 @@ export function puedeEnviarElCanal(tipo: string | null | undefined): boolean {
  */
 export const BLOQUEO_SIN_VERIFICAR = "sin_verificar";
 
-/** ¿El envío automático se frenó porque la base no respondió (y no porque no correspondía)? Seguro no salió. Pura. */
+/** ¿El envío automático se frenó porque la base o la línea no respondieron (y no porque no correspondía)? Seguro no salió. Pura. */
 export function bloqueoReintentable(err: unknown): boolean {
-  return err instanceof AutomaticSendBlockedError && [BLOQUEO_SIN_VERIFICAR, "error_compuerta"].includes(err.reason);
+  return err instanceof AutomaticSendBlockedError && [BLOQUEO_SIN_VERIFICAR, "error_compuerta", "linea_no_disponible"].includes(err.reason);
 }
 
 export class AutomaticSendBlockedError extends Error {
@@ -90,6 +91,8 @@ export class AutomaticSendBlockedError extends Error {
         ? `Contacto detenido: no se envió${detail ? ` (${detail})` : ""}.`
         : reason === "tope_por_contacto"
         ? "La persona ya recibió 3 mensajes automáticos sin contestar: no se envió."
+        : reason === "linea_no_disponible"
+        ? detail ?? "No hay una línea activa por la que enviar."
         : reason === "entorno_de_prueba"
         ? detail ?? "No salió: este entorno es de prueba."
         : reason === BLOQUEO_SIN_VERIFICAR
@@ -233,6 +236,8 @@ export async function sendOutboundMessage({
     }
   }
 
+  /** Solo automáticos por Meta: con qué clave salen y cómo pasar el chat a esa línea. */
+  let destino: Awaited<ReturnType<typeof claveDeEnvio>> | null = null;
   // Detención persistente: nada automático a un contacto detenido; a mano,
   // todo salvo un pedido de no contacto o el número de una menor (en esos
   // casos solo si la persona volvió a escribir).
@@ -261,6 +266,17 @@ export async function sendOutboundMessage({
     const b = await contactBlockReason(contactId);
     if (detencionSinVerificar(b)) throw new AutomaticSendBlockedError(BLOQUEO_SIN_VERIFICAR, "si el contacto está detenido");
     if (b && (b.minorReported || origen !== "respuesta_entrante")) throw new AutomaticSendBlockedError("contacto_detenido", b.label);
+    // 25/12, orden del dueño: con la línea del chat apagada sale por la nueva activa o no sale. Se mira antes de
+    // gastar el permiso del acuse. Contestar a un chat sin línea sigue por la conexión de siempre.
+    if (channelType === "whatsapp" && salida?.proveedor !== "wasender") {
+      try {
+        destino = await claveDeEnvio(conversation as any, supabase, { conexionDeSiempre: origen !== "recuperacion" });
+      } catch (err) {
+        if (!esFallaDeBase(err)) throw err;
+        throw new AutomaticSendBlockedError(BLOQUEO_SIN_VERIFICAR, "la línea del chat");
+      }
+      if (!destino.ok) throw new AutomaticSendBlockedError("linea_no_disponible", destino.motivo);
+    }
     // Revalidación atómica inmediatamente antes de enviar. El recordatorio de la
     // llamada (05/12) sale aunque el chat quedó en pausa al captar: esa pausa es
     // para la gestión comercial de la IA, no para avisarle el día del llamado.
@@ -279,6 +295,13 @@ export async function sendOutboundMessage({
 
   // Id que devuelve el proveedor: permite guardar después si se entregó y se leyó.
   let externalId: string | null = null;
+  // 26/12: el mensaje queda con la hora en que salió. Con la de guardado, lo que la persona escribía mientras tanto
+  // quedaba antes que el nuestro y parecía contestado.
+  let salioA: string | null = null;
+  const porSalir = () => {
+    alLlamarProveedor?.();
+    salioA = new Date().toISOString();
+  };
   // Wasender (10/11): si la persona escribió por última vez por una línea de
   // Wasender, se responde por esa línea. Si no, sigue exactamente igual que
   // siempre, por Meta (bloque siguiente, sin cambios).
@@ -286,7 +309,7 @@ export async function sendOutboundMessage({
   if (salida?.proveedor === "wasender") {
     const to = contact?.phone ?? identity?.external_user_id;
     if (!to) throw new Error("El contacto no tiene teléfono para WhatsApp.");
-    alLlamarProveedor?.();
+    porSalir();
     try {
       const r = await enviarPorWasender({ lineaId: salida.lineaId, to, body, media });
       externalId = r.externalId;
@@ -298,21 +321,28 @@ export async function sendOutboundMessage({
   } else if (channelType === "whatsapp") {
     const to = contact?.phone ?? identity?.external_user_id;
     if (!to) throw new Error("El contacto no tiene teléfono para WhatsApp.");
-    // Se responde por la misma línea de la conversación (si se conoce y está
-    // activa); si no, por la conexión de siempre del área.
+    // Se responde por la misma línea de la conversación (si se conoce y está activa). A mano, si no, por la
+    // conexión de siempre del área; lo automático ya la resolvió arriba.
     const line = (conversation as any).profile_lines;
-    const credentialKey = line && line.active ? (line.credential_key as string) : null;
-    if (alLlamarProveedor) {
-      whatsappCredentials(area, credentialKey); // si faltan las variables, falla antes de dar el aviso
-      alLlamarProveedor();
+    const credentialKey = destino?.ok ? destino.clave : line && line.active ? (line.credential_key as string) : null;
+    // Si faltan las variables, falla antes de dar el aviso y de cambiar la línea del chat.
+    if (alLlamarProveedor || destino) whatsappCredentials(area, credentialKey);
+    if (destino?.ok) {
+      try {
+        await destino.pasar();
+      } catch (err) {
+        if (!esFallaDeBase(err)) throw err;
+        throw new AutomaticSendBlockedError(BLOQUEO_SIN_VERIFICAR, "la línea del chat");
+      }
     }
+    porSalir();
     const result: any = media
       ? await sendWhatsAppMedia(area, to, { kind: media.kind, link: media.link, caption: body || undefined, filename: media.filename }, { credentialKey })
       : await sendWhatsAppText(area, to, body, { credentialKey });
     externalId = result?.messages?.[0]?.id ?? null;
   } else if (channelType === "instagram" || channelType === "facebook") {
     if (!identity) throw new Error(`El contacto no tiene identidad de ${channelType}.`);
-    alLlamarProveedor?.();
+    porSalir();
     const result: any = await sendMetaMessage(area, channelType, identity.external_user_id, body);
     externalId = result?.message_id ?? null;
   } else {
@@ -333,6 +363,7 @@ export async function sendOutboundMessage({
     delivery_status: externalId ? "enviado" : null,
     delivery_status_at: externalId ? sentAt : null,
     origin: origen,
+    ...(salioA ? { created_at: salioA } : {}),
   };
   // 19/12: el mensaje ya salió; si el historial no se guarda se reintenta una vez y, si sigue fallando, se avisa
   // con el id externo (antes la falla se perdía en silencio y el envío no quedaba en ningún lado).

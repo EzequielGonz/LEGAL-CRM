@@ -57,3 +57,15 @@ test("reapertura: las fuentes de las variables salen de la asignación que más 
   ]);
   assert.deepEqual(orden.map((a) => a.id), ["r-eleg", "r-nueva", "r-vieja", "seg"]);
 });
+
+// 25/12 (plano 04, 3.5): cuando Meta aprueba el saludo corto, viene elegido solo en el chat.
+test("reapertura: después de la elegida a mano van el saludo corto y su repuesto, aunque haya otras de «Reapertura»", () => {
+  const xs = [
+    { id: "1", nombre: "jur_otra", asignada: true, paraReabrir: true, elegida: false },
+    { id: "2", nombre: "jur_saludo_corto_b", asignada: false, paraReabrir: false, elegida: false },
+    { id: "3", nombre: "jur_saludo_corto", asignada: false, paraReabrir: false, elegida: false },
+    { id: "4", nombre: "jur_saludo_corto_viejo", asignada: false, paraReabrir: false, elegida: false },
+  ];
+  assert.deepEqual(ordenarParaReabrir(xs).map((x) => x.id), ["3", "2", "1", "4"]);
+  assert.equal(preseleccionReapertura(ordenarParaReabrir([...xs, { id: "5", nombre: "jur_x", asignada: true, paraReabrir: true, elegida: true }]))?.id, "5");
+});

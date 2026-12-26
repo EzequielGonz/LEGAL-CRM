@@ -14,6 +14,7 @@ import { AGENCIA, EN_HORARIO, WABA, crearCampana, estadoDestinatarios, lineaYPla
 import { enviadosHoyDeCampana, launchCampaign, tickAllActiveCampaigns, tickCampaign } from "@/lib/campaigns";
 import { handleInboundMessage } from "@/lib/inbound";
 import { sendOutboundMessage } from "@/lib/messaging";
+import { crearCitaIa, ejecutarCitaTareasVencidas } from "@/lib/citas";
 import { applyDeliveryStatus } from "@/lib/delivery-status";
 import { AUTO_CAMPAIGN_NAME, pickNextMarketingContact } from "@/lib/marketing/outreach";
 import { planFollowups, runDueFollowups } from "@/lib/seguimiento/motor";
@@ -23,6 +24,8 @@ import { CLAVE_RECONTACTO } from "@/lib/recontacto/reglas";
 import { CLAVE_RECONTACTO_PLANTILLA } from "@/lib/seguimiento/recontacto-plantilla";
 import { CLAVE_CALIDAD } from "@/lib/whatsapp/calidad-servidor";
 import { envPrefixForArea } from "@/lib/rubros";
+import { contactarFormulariosDeLanding } from "@/lib/landing-seguimiento";
+import { profileIdForArea } from "@/lib/profiles";
 import { cifrar } from "@/lib/wasender/cifrado";
 import { estadoDelPlan, fechaArgentina, instanteDelDia, planDelDia } from "@/lib/wasender/ritmo-humano";
 import { GENERAL_SCHEDULE } from "@/lib/plantillas/catalogo";
@@ -155,10 +158,10 @@ test("2.1: dos campañas y un seguimiento a la vez sobre la misma persona: sale 
     for (const d of diferidos) assert.match(d.motivo, /^Diferido: este teléfono ya lo tomó/);
     ganaron.add(t.status === "enviada" ? "seguimiento" : "campaña");
 
-    // Pasado el rato, los que perdieron siguen vivos y salen (de a uno).
+    // Pasado el rato, los que perdieron siguen vivos. Las dos campañas usan la misma plantilla: le llega una sola vez (26/12).
     pasaronOnceMinutos(p.id);
     await Promise.all(campanas.map((c) => tick(c.id)));
-    assert.equal(p.salieron(), 2, "de los dos diferidos sale uno por vez");
+    assert.equal(p.salieron(), t.status === "enviada" ? 2 : 1, "ganó el seguimiento: sale una campaña; ganó una campaña: la otra no repite el mensaje");
     sql(`update followup_tasks set status = 'cancelada' where contact_id = '${p.id}' and status <> 'enviada'`);
   }
   assert.ok(ganaron.size >= 1);
@@ -292,7 +295,7 @@ async function paraRecontacto(t: any, lineId: string) {
     delete process.env[`${pre}_PHONE_NUMBER_ID`];
     delete process.env[`${pre}_ACCESS_TOKEN`];
     sql(`delete from ai_agents where display_name = 'PRUEBA matriz'; delete from system_settings where key = '${CLAVE_RECONTACTO}';
-         update conversations set ai_enabled = false where line_id = '${lineId}'`);
+         update conversations set ai_enabled = false where id in (select conversation_id from messages where body = '¿Qué modelo buscás?')`);
   });
   await ok(s().from("ai_agents").insert({ area: "agencia_0km", display_name: "PRUEBA matriz", system_prompt: "Texto de prueba.", active: true } as any));
   await ok(s().from("system_settings").upsert({ key: CLAVE_RECONTACTO, value: { juridico: false, coberturas_medicas: false, agencia_0km: true, marketing: false, desde: { agencia_0km: "2026-10-01T03:00:00Z" } } } as any, { onConflict: "key" }));
@@ -479,7 +482,7 @@ test("3.1: línea apagada y reemplazo sin poder comprobar: ni la campaña ni el 
   const t = await p.tarea();
   assert.ok(leidas > 0, "se intentó leer el reemplazo");
   assert.equal(t.status, "pendiente");
-  assert.match(t.status_reason, /desactivada/);
+  assert.match(t.status_reason, /No se pudo leer por qué línea habla el chat/);
   assert.equal((await fila(c.campaignId, c.destinatarios[0].ccId)).status, "pendiente");
   assert.equal(p.salieron() + red.enviosA(c.destinatarios[0].phone).length + salidasQr.length, 0);
 });
@@ -495,17 +498,292 @@ test("3.1 recontacto: con la línea del chat apagada y el reemplazo sin poder co
   assert.equal(r.detalle.find((d) => d.conversacion === x.conv)?.motivo, DETALLE_SIN_LEER);
 });
 
-test("3.1 recontacto: con la línea del chat apagada y sin reemplazo no se pasa a otro número; si se vuelve a prender, sale por esa", async (t) => {
-  const linea = await otraLinea({ active: false });
-  const x = await paraRecontacto(t, linea);
+/** Línea nueva que responde con el bot. Al terminar la prueba se apaga, para que la siguiente arranque sin ninguna. */
+async function lineaNueva(t: any, campos: Record<string, unknown> = {}) {
+  const id = await otraLinea({ answers_with_agent: true, ...campos });
+  t.after(() => sql(`update profile_lines set active = false where id = '${id}'`));
+  return id;
+}
+const numeroDe = (id: string) => telefonoDeLinea(sql(`select credential_key from profile_lines where id = '${id}'`));
+const lineaDelChatEn = (conv: string) => sql(`select line_id from conversations where id = '${conv}'`);
+const cambiosDeLinea = (conv: string) => Number(sql(`select count(*) from ops_change_log where action = 'cambio_de_linea' and target = 'conversations:${conv}'`));
+const salio = (phone: string) => red.enviosA(phone).map((e) => e.phoneNumberId);
+const motivoDe = (r: Awaited<ReturnType<typeof procesarRecontactos>>, conv: string) => r.detalle.find((d) => d.conversacion === conv)?.motivo ?? "";
+/** Anota por qué número entró el último mensaje de la persona. */
+const entroPor = (conv: string, numero: string) =>
+  sql(`update messages set metadata = jsonb_build_object('phone_number_id', '${numero}') where conversation_id = '${conv}' and direction = 'entrante'`);
+
+test("línea apagada, recontacto: sin ninguna activa espera; con una sale por esa, con sus credenciales, y el chat queda ahí", async (t) => {
+  const vieja = await otraLinea({ active: false });
+  const x = await paraRecontacto(t, vieja);
+  interceptar = x.gemini;
+  assert.match(motivoDe(await x.correr(), x.conv), /está desactivada. Falta una línea activa/);
+  assert.deepEqual([x.llamadas.modelo, (await x.marca()).recontacto_estado ?? null, salio(x.phone)], [0, null, []]);
+  const nueva = await lineaNueva(t);
+  await x.correr();
+  assert.deepEqual([(await x.marca()).recontacto_estado, salio(x.phone)], ["hecho", [numeroDe(nueva)]]);
+  assert.deepEqual([lineaDelChatEn(x.conv), cambiosDeLinea(x.conv)], [nueva, 1]);
+});
+
+test("línea apagada, recontacto: no cuentan las de otra área, otro perfil ni las que no responden con el bot; con dos espera", async (t) => {
+  const vieja = await otraLinea({ active: false });
+  const x = await paraRecontacto(t, vieja);
+  interceptar = x.gemini;
+  await lineaNueva(t, { area: "marketing" });
+  await lineaNueva(t, { rubro_id: sql(`select id from rubros where id <> '${AGENCIA}' limit 1`) });
+  await lineaNueva(t, { answers_with_agent: false });
+  assert.match(motivoDe(await x.correr(), x.conv), /Falta una línea activa/);
+  await lineaNueva(t);
+  await lineaNueva(t);
+  assert.match(motivoDe(await x.correr(), x.conv), /más de una línea posible/);
+  assert.deepEqual([x.llamadas.modelo, salio(x.phone), lineaDelChatEn(x.conv), cambiosDeLinea(x.conv)], [0, [], vieja, 0]);
+});
+
+test("chat con la línea vieja de una persona que ya escribe por la nueva: el texto libre sale por la nueva", async (t) => {
+  const vieja = await otraLinea({ active: false });
+  const x = await paraRecontacto(t, vieja);
+  interceptar = x.gemini;
+  const nueva = await lineaNueva(t);
+  entroPor(x.conv, numeroDe(nueva));
+  await x.correr();
+  assert.deepEqual([(await x.marca()).recontacto_estado, salio(x.phone)], ["hecho", [numeroDe(nueva)]]);
+  assert.equal(red.enviosA(x.phone)[0].type, "text");
+});
+
+test("la persona escribió por el número viejo: el texto libre del recontacto no sale por la nueva", async (t) => {
+  const vieja = await otraLinea({ active: false });
+  const x = await paraRecontacto(t, vieja);
+  interceptar = x.gemini;
+  await lineaNueva(t);
+  entroPor(x.conv, numeroDe(vieja));
+  assert.match(motivoDe(await x.correr(), x.conv), /escribió por otro número/);
+  assert.deepEqual([x.llamadas.modelo, (await x.marca()).recontacto_estado ?? null, salio(x.phone), lineaDelChatEn(x.conv)], [0, null, [], vieja]);
+});
+
+/** Corta solo la lectura de las líneas que elige por dónde salir. */
+const sinLeerLineas = (u: URL) => u.pathname === "/rest/v1/profile_lines" && u.searchParams.get("select") === "*" && u.searchParams.has("order");
+
+test("línea apagada y la lectura de las líneas falla: el recontacto espera sin gastar intento y después sale", async (t) => {
+  const x = await paraRecontacto(t, await otraLinea({ active: false }));
+  const nueva = await lineaNueva(t);
+  interceptar = (u) => (sinLeerLineas(u) ? respuesta(500, { message: "Falla simulada", code: "PRUEBA" }) : x.gemini(u));
+  assert.equal(motivoDe(await x.correr(), x.conv), DETALLE_SIN_LEER);
+  assert.deepEqual([(await x.marca()).recontacto_intentos ?? 0, salio(x.phone), x.llamadas.modelo], [0, [], 0]);
+  interceptar = x.gemini;
+  await x.correr();
+  assert.deepEqual(salio(x.phone), [numeroDe(nueva)]);
+});
+
+test("línea apagada, seguimiento: espera sin ninguna, con dos o sin plantilla; con una sale su plantilla y el chat queda ahí", async (t) => {
+  limpiarTareas();
+  const vieja = await otraLinea();
+  // La persona escribió por el número viejo: igual sale la plantilla aprobada de la línea nueva.
+  const p = await prospecto({ phone_number_id: numeroDe(vieja) }, vieja);
+  await ok(s().from("profile_lines").update({ active: false }).eq("id", vieja));
+  const correr = async () => {
+    await runDueFollowups({ now: HORA });
+    return p.tarea();
+  };
+  let tarea = await correr();
+  assert.match(tarea.status_reason, /desactivada. Falta una línea activa/);
+  const nueva = await lineaNueva(t);
+  const otra = await lineaNueva(t);
+  assert.match((await correr()).status_reason, /más de una línea posible/);
+  sql(`update profile_lines set active = false where id = '${otra}'`);
+  assert.match((await correr()).status_reason, /Falta configurar/);
+  await asignar(nueva, "seguimiento");
+  interceptar = (u) => (sinLeerLineas(u) ? respuesta(500, { message: "Falla simulada", code: "PRUEBA" }) : undefined);
+  tarea = await correr();
+  assert.match(tarea.status_reason, /No se pudo leer la línea del chat/);
+  assert.deepEqual([tarea.status, tarea.attempts, p.salieron(), lineaDelChatEn(p.conv)], ["pendiente", 0, 0, vieja]);
+  interceptar = null;
+  tarea = await correr();
+  assert.equal(tarea.status, "enviada", tarea.status_reason);
+  assert.deepEqual(salio(p.phone), [numeroDe(nueva)]);
+  assert.equal(red.enviosA(p.phone)[0].type, "template");
+  assert.deepEqual([lineaDelChatEn(p.conv), cambiosDeLinea(p.conv)], [nueva, 1]);
+});
+
+test("lo automático nunca sale por una línea apagada, ni aunque sea la conexión de siempre del área", async (t) => {
+  const pre = envPrefixForArea("agencia_0km");
+  process.env[`${pre}_PHONE_NUMBER_ID`] = "100000000000099";
+  process.env[`${pre}_ACCESS_TOKEN`] = "token-de-prueba";
+  t.after(() => {
+    delete process.env[`${pre}_PHONE_NUMBER_ID`];
+    delete process.env[`${pre}_ACCESS_TOKEN`];
+  });
+  const deSiempre = (await ok(s().from("profile_lines").select("id").eq("credential_key", pre).limit(1)))[0]?.id ?? (await otraLinea({ active: false, credential_key: pre }));
+  sql(`update profile_lines set active = false where id = '${deSiempre}'`);
+  const chat = async (line: string | null) => {
+    const c = await crearContacto({ area: "agencia_0km", rubroId: AGENCIA });
+    const conv = (await ok(s().from("conversations").insert({ contact_id: c.id, channel_id: await canalId("agencia_0km"), area: "agencia_0km", ai_enabled: true, line_id: line }).select("id").single())).id as string;
+    const mandar = () => sendOutboundMessage({ conversationId: conv, senderType: "agente_ia", body: "Hola", origin: "respuesta_entrante" });
+    return { ...c, conv, mandar };
+  };
+  const [con, sin] = [await chat(deSiempre), await chat(null)];
+  for (const x of [con, sin]) {
+    await assert.rejects(x.mandar(), /Falta una línea activa/);
+    assert.deepEqual(salio(x.phone), []);
+  }
+  const nueva = await lineaNueva(t);
+  for (const x of [con, sin]) {
+    await x.mandar();
+    assert.deepEqual([salio(x.phone), lineaDelChatEn(x.conv)], [[numeroDe(nueva)], nueva]);
+  }
+  assert.deepEqual([cambiosDeLinea(con.conv), cambiosDeLinea(sin.conv)], [1, 0]);
+});
+
+test("formulario de la web con la conexión de siempre apagada: sale por la línea nueva y no por la apagada", async (t) => {
+  const juridico = profileIdForArea("civil")!;
+  const antes = { id: process.env.WHATSAPP_CIVIL_PHONE_NUMBER_ID, token: process.env.WHATSAPP_CIVIL_ACCESS_TOKEN };
+  process.env.WHATSAPP_CIVIL_PHONE_NUMBER_ID = "100000000000098";
+  process.env.WHATSAPP_CIVIL_ACCESS_TOKEN = "token-de-prueba";
+  const prendidas = (await ok(s().from("profile_lines").select("id").eq("rubro_id", juridico).eq("active", true))) as { id: string }[];
+  await ok(s().from("profile_lines").update({ active: false }).eq("rubro_id", juridico));
+  t.after(async () => {
+    process.env.WHATSAPP_CIVIL_PHONE_NUMBER_ID = antes.id ?? "";
+    process.env.WHATSAPP_CIVIL_ACCESS_TOKEN = antes.token ?? "";
+    for (const l of prendidas) await ok(s().from("profile_lines").update({ active: true }).eq("id", l.id));
+  });
+  if (!(await ok(s().from("profile_lines").select("id").eq("credential_key", "WHATSAPP_CIVIL").limit(1))).length) {
+    const creada = await otraLinea({ rubro_id: juridico, area: "civil", active: false, credential_key: "WHATSAPP_CIVIL" });
+    // Los archivos que siguen usan la misma base: no les puede quedar la conexión de siempre como apagada.
+    t.after(() => sql(`update profile_lines set credential_key = 'PRUEBA_MATRIZ_SIEMPRE' where id = '${creada}'`));
+  }
+  sql(`insert into whatsapp_templates (waba_id, meta_template_id, name, language, category, status)
+    select '${WABA}', 'prueba-form-jur', 'form_recibido_jur', 'es_AR', 'UTILITY', 'APPROVED'
+    where not exists (select 1 from whatsapp_templates where name = 'form_recibido_jur' and status = 'APPROVED' and missing_since is null)`);
+  const c = await crearContacto({ area: "penal", nombre: "Ana" });
+  sql(`update contacts set source = 'landing', created_at = '${new Date(EN_HORARIO.getTime() - 3600_000).toISOString()}' where id = '${c.id}'`);
+
+  const sinLinea = await contactarFormulariosDeLanding(EN_HORARIO);
+  assert.match(sinLinea.pendientes.join(" | "), /Falta una línea activa/);
+  assert.deepEqual(salio(c.phone), []);
+
+  const nueva = await lineaNueva(t, { rubro_id: juridico, area: "civil" });
+  await contactarFormulariosDeLanding(EN_HORARIO);
+  assert.deepEqual(salio(c.phone), [numeroDe(nueva)]);
+  assert.equal(sql(`select line_id from conversations where contact_id = '${c.id}'`), nueva);
+});
+
+test("línea apagada que se pasó a Wasender: sale por la que la reemplaza, no por otra de Meta", async (t) => {
+  const vieja = await otraLinea({ active: false });
+  const meta = await lineaNueva(t);
+  const qrNueva = await lineaPorQr({ reemplaza_linea_meta_id: vieja });
+  t.after(() => sql(`update wasender_lineas set archivada_at = now(), motivo_archivo = 'prueba' where id = '${qrNueva.id}'`));
+  const c = await crearContacto({ area: "agencia_0km", rubroId: AGENCIA });
+  const conv = (await ok(s().from("conversations").insert({ contact_id: c.id, channel_id: await canalId("agencia_0km"), area: "agencia_0km", ai_enabled: true, line_id: vieja }).select("id").single())).id as string;
+  // El reemplazo manda aunque lo último de la persona haya entrado por la línea nueva de Meta.
+  await ok(s().from("messages").insert({ conversation_id: conv, direction: "entrante", sender_type: "prospecto", body: "Hola", metadata: { phone_number_id: numeroDe(meta) } } as any));
+  await sendOutboundMessage({ conversationId: conv, senderType: "agente_ia", body: "Hola", origin: "respuesta_entrante" });
+  assert.deepEqual([salidasQr.length, salio(c.phone), lineaDelChatEn(conv)], [1, [], vieja]);
+});
+
+test("Instagram: las líneas de WhatsApp no frenan el recontacto ni le ponen línea al chat", async (t) => {
+  const x = await paraRecontacto(t, await otraLinea({ active: false }));
+  sql(`update conversations set line_id = null, channel_id = '${await canalId("agencia_0km", "instagram")}' where id = '${x.conv}'`);
+  await lineaNueva(t);
+  await lineaNueva(t);
   interceptar = x.gemini;
   const r = await x.correr();
-  assert.match(r.detalle.find((d) => d.conversacion === x.conv)?.motivo ?? "", /está apagada: no se cambia de número/);
-  assert.deepEqual([x.llamadas.modelo, (await x.marca()).recontacto_estado ?? null, red.enviosA(x.phone).length], [0, null, 0]);
-  await ok(s().from("profile_lines").update({ active: true }).eq("id", linea));
-  await x.correr();
-  assert.deepEqual([x.llamadas.modelo, (await x.marca()).recontacto_estado, red.enviosA(x.phone).length], [1, "hecho", 1]);
+  assert.doesNotMatch(motivoDe(r, x.conv), /línea/);
+  assert.equal(x.llamadas.modelo, 1);
 });
+
+test("seguimiento de un chat que no es de WhatsApp: no le pone línea", async (t) => {
+  limpiarTareas();
+  const nueva = await lineaNueva(t);
+  await asignar(nueva, "seguimiento");
+  const p = await prospecto({}, nueva);
+  sql(`update conversations set line_id = null, channel_id = '${await canalId("agencia_0km", "instagram")}' where id = '${p.conv}'`);
+  await runDueFollowups({ now: HORA });
+  const tarea = await p.tarea();
+  assert.equal(tarea.status, "enviada", tarea.status_reason);
+  assert.equal(lineaDelChatEn(p.conv), "");
+});
+
+/** Deja el perfil Jurídico sin ninguna línea prendida; al terminar vuelven las que había. */
+async function juridicoSinLineas(t: any) {
+  const juridico = profileIdForArea("civil")!;
+  const prendidas = (await ok(s().from("profile_lines").select("id").eq("rubro_id", juridico).eq("active", true))) as { id: string }[];
+  await ok(s().from("profile_lines").update({ active: false }).eq("rubro_id", juridico));
+  t.after(async () => {
+    for (const l of prendidas) await ok(s().from("profile_lines").update({ active: true }).eq("id", l.id));
+  });
+  return juridico;
+}
+
+test("seguimiento de Penal: la compuerta no deja salir por la línea de Civil, así que espera sin tocar el chat", async (t) => {
+  limpiarTareas();
+  const juridico = await juridicoSinLineas(t);
+  const vieja = await otraLinea({ rubro_id: juridico, area: "civil", active: false });
+  const nueva = await lineaNueva(t, { rubro_id: juridico, area: "civil" });
+  const { templateId } = await lineaYPlantilla();
+  await ok(s().from("template_assignments").insert({ rubro_id: juridico, line_id: nueva, purpose: "seguimiento", template_id: templateId, variable_sources: ["contacto.nombre", "perfil.presentacion", "perfil.marca"] }));
+  const antes = await ok(s().from("rubros").select("brand_name, agent_presentation_name, followup_enabled_since, followup_target_hours").eq("id", juridico).single());
+  await ok(s().from("rubros").update({ brand_name: antes.brand_name || "Marca", agent_presentation_name: antes.agent_presentation_name || "Agente", followup_enabled_since: "2026-10-01T03:00:00Z", followup_target_hours: 60 }).eq("id", juridico));
+  // Sin el recontacto por plantilla de las 72 h: acá se mira la línea.
+  const config = sql(`select value from system_settings where key = '${CLAVE_RECONTACTO_PLANTILLA}'`);
+  await ok(s().from("system_settings").upsert({ key: CLAVE_RECONTACTO_PLANTILLA, value: { juridico: { activo: false, via: "meta_plantilla", max_dia: 10 } } } as any, { onConflict: "key" }));
+  t.after(async () => {
+    limpiarTareas();
+    await ok(s().from("rubros").update(antes).eq("id", juridico));
+    if (config) await ok(s().from("system_settings").update({ value: JSON.parse(config) }).eq("key", CLAVE_RECONTACTO_PLANTILLA));
+    else sql(`delete from system_settings where key = '${CLAVE_RECONTACTO_PLANTILLA}'`);
+  });
+  const prospectoDe = async (area: string, linea: string | null) => {
+    const c = await crearContacto({ area, rubroId: juridico, nombre: "Ana" });
+    const conv = (await ok(s().from("conversations").insert({ contact_id: c.id, channel_id: await canalId(area), area, ai_enabled: true, line_id: linea }).select("id").single())).id as string;
+    for (const [direction, horas] of [["saliente", 3], ["entrante", 2], ["saliente", 0]] as const) {
+      await ok(s().from("messages").insert({ conversation_id: conv, direction, sender_type: direction === "entrante" ? "prospecto" : "agente_ia", body: "Mensaje de prueba", created_at: new Date(BASE.getTime() - horas * 3600_000).toISOString() } as any));
+    }
+    return { ...c, conv, tarea: async () => (await ok(s().from("followup_tasks").select("status, status_reason, attempts").eq("contact_id", c.id).single())) as any };
+  };
+  const civil = await prospectoDe("civil", vieja);
+  const penales = [
+    { ...(await prospectoDe("penal", vieja)), linea: vieja },
+    { ...(await prospectoDe("penal", null)), linea: "" },
+  ];
+  await planFollowups({ now: masTarde(BASE, 45) });
+  await runDueFollowups({ now: HORA });
+  const delCivil = await civil.tarea();
+  assert.deepEqual([delCivil.status, salio(civil.phone)], ["enviada", [numeroDe(nueva)]], delCivil.status_reason);
+  for (const p of penales) {
+    const tarea = await p.tarea();
+    assert.match(tarea.status_reason, /de Penal no puede salir por la línea de Civil/);
+    assert.deepEqual([tarea.status, tarea.attempts, salio(p.phone), lineaDelChatEn(p.conv), cambiosDeLinea(p.conv)], ["pendiente", 0, [], p.linea, 0]);
+    // Sin la 0720 no hay tabla de reservas.
+    if (sql("select to_regclass('public.envio_reservas')")) assert.equal(sql(`select count(*) from envio_reservas where telefono = public.normalize_phone_ar('${p.phone}')`), "0");
+  }
+});
+
+for (const tipo of ["inicio_cita", "llamada_pregunta"]) {
+  test(`cita (${tipo}) sin línea activa: espera con el motivo verdadero y no en cada latido`, async (t) => {
+    const juridico = await juridicoSinLineas(t);
+    const vieja = await otraLinea({ rubro_id: juridico, area: "civil", active: false });
+    const c = await crearContacto({ area: "civil", rubroId: juridico, nombre: "Ana" });
+    const conv = (await ok(s().from("conversations").insert({ contact_id: c.id, channel_id: await canalId("civil"), area: "civil", ai_enabled: true, line_id: vieja }).select("id").single())).id as string;
+    await ok(s().from("messages").insert({ conversation_id: conv, direction: "entrante", sender_type: "prospecto", body: "Hola", created_at: new Date(EN_HORARIO.getTime() - 3600_000).toISOString() } as any));
+    const cita = await crearCitaIa({ contactId: c.id, conversationId: conv, area: "civil", now: EN_HORARIO });
+    if (tipo === "llamada_pregunta") {
+      sql(`update appointments set kind = 'llamada', starts_at = '${masTarde(EN_HORARIO, 2880).toISOString()}', ends_at = '${masTarde(EN_HORARIO, 2910).toISOString()}' where id = '${cita.id}';
+           update cita_tareas set kind = '${tipo}', origin = 'recordatorio_cita' where appointment_id = '${cita.id}'`);
+    }
+    sql(`update cita_tareas set scheduled_at = '${EN_HORARIO.toISOString()}' where appointment_id = '${cita.id}'`);
+    t.after(() => sql(`update cita_tareas set status = 'cancelada' where appointment_id = '${cita.id}'`));
+    // Al salir el inicio de la cita queda además su reagendamiento, ya programado: se mira la tarea de este tipo.
+    const tarea = () => sql(`select status || '|' || coalesce(status_reason, '') from cita_tareas where appointment_id = '${cita.id}' and kind = '${tipo}'`);
+    await ejecutarCitaTareasVencidas({ now: EN_HORARIO });
+    assert.match(tarea(), /^programada\|.*desactivada. Falta una línea activa/);
+    assert.equal(sql(`select (scheduled_at > '${EN_HORARIO.toISOString()}')::text from cita_tareas where appointment_id = '${cita.id}'`), "true");
+    assert.deepEqual(salio(c.phone), []);
+    const nueva = await lineaNueva(t, { rubro_id: juridico, area: "civil" });
+    await ejecutarCitaTareasVencidas({ now: masTarde(EN_HORARIO, 20) });
+    assert.deepEqual([tarea().split("|")[0], salio(c.phone)], ["enviada", [numeroDe(nueva)]]);
+    const otras = sql(`select kind || '|' || status from cita_tareas where appointment_id = '${cita.id}' and kind <> '${tipo}'`);
+    assert.equal(otras, tipo === "inicio_cita" ? "reagendamiento|programada" : "");
+  });
+}
 
 test("3.2: retomar el chat mientras llega el acuse de entrega: quedan los dos cambios (diez veces)", async () => {
   for (let i = 0; i < 10; i++) {
@@ -769,7 +1047,7 @@ test("un mensaje viejo que se reprocesa desde retenidos no devuelve el chat a la
 
 /** Corta la lectura de la conversación que hace el envío, antes de llamar a nadie. */
 const corteAntesDeLlamar = (x: Awaited<ReturnType<typeof paraRecontacto>>) => (u: URL) =>
-  u.pathname === "/rest/v1/conversations" && u.searchParams.get("select")?.includes("credential_key") ? new Response(null, { status: 500 }) : x.gemini(u);
+  u.pathname === "/rest/v1/conversations" && u.searchParams.get("select")?.includes("contact_identities") ? new Response(null, { status: 500 }) : x.gemini(u);
 /** Salió: el teléfono queda tomado solo lo que dura la reserva, no para siempre. */
 async function seLibera(contactId: string) {
   const pedir = async () => (await db().rpc("envio_reservar" as any, { p_origen: "campana", p_referencia: randomUUID(), p_contacto: contactId })).data as any;

@@ -45,6 +45,11 @@ export async function reemplazoDeConversacion(conversationId: string, supabase: 
     .maybeSingle();
   if (error) throw error;
   if (!conv) return null;
+  // 25/12: con la línea del chat apagada, si esa misma se pasó a Wasender, sale por la que la reemplaza.
+  if ((conv as any).line_id && (conv as any).profile_lines?.active === false) {
+    const propio = await lineaQueReemplaza((conv as any).line_id, supabase);
+    if (propio) return propio;
+  }
   // 19/12: las lecturas de este archivo lanzan si la base falla (antes una falla se leía como «no hay reemplazo»).
   const lineasMeta = exigir(await supabase.from("profile_lines").select("id, credential_key"), "leer las líneas de Meta para la equivalencia");
   const metaId = lineaMetaEfectiva(

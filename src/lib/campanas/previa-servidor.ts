@@ -4,6 +4,7 @@ import { esTablaFaltante } from "@/lib/base/falta-tabla";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { enviadosHoyDeCampana, enviadosHoyDeLineaMeta } from "@/lib/campaigns";
 import { AREAS_DE_PERFIL_CAMPANA } from "@/lib/campanas/areas-perfil";
+import { desdeMismaPlantilla, LE_LLEGO, textoMismaPlantilla } from "@/lib/campanas/misma-plantilla";
 import { esHuella, huellaDePrevia, type ConfiguracionHuella } from "@/lib/campanas/previa-huella";
 import {
   contarParaElTope,
@@ -225,6 +226,29 @@ async function enOtrasCampanas(s: Db, contactIds: string[], campaignId: string |
   return agrupar(filas, (f) => f.contact_id);
 }
 
+/** A quiénes ya les llegó esta plantilla por otra campaña (26/12), con el motivo que escribe el motor. Solo campañas de Meta, como él. */
+async function yaLesLlego(s: Db, contactIds: string[], c: { id: string; template_id: string | null }): Promise<Map<string, string>> {
+  const plantilla = c.template_id;
+  if (!plantilla) return new Map();
+  const filas = await porTandas(contactIds, (ids) =>
+    todas<{ contact_id: string; sent_at: string; campaigns: { name: string } | null }>("ver quiénes ya recibieron este mensaje", (d, h) =>
+      s
+        .from("campaign_contacts")
+        .select("id, contact_id, sent_at, campaigns!inner(name, template_id)")
+        .in("contact_id", ids)
+        .neq("campaign_id", c.id)
+        .eq("campaigns.template_id", plantilla)
+        .in("status", LE_LLEGO)
+        .gte("sent_at", desdeMismaPlantilla())
+        .order("id")
+        .range(d, h)
+    )
+  );
+  const ultima = new Map<string, (typeof filas)[number]>();
+  for (const f of filas) if ((ultima.get(f.contact_id)?.sent_at ?? "") < f.sent_at) ultima.set(f.contact_id, f);
+  return new Map([...ultima].map(([id, f]) => [id, textoMismaPlantilla(f.campaigns?.name ?? null, f.sent_at)]));
+}
+
 /** Otras colas activas del mismo perfil en las que está cada ficha: campañas, recontactos y seguimientos. */
 async function otrasColas(s: Db, contactIds: string[], campaignId: string) {
   const [campanas, tareas, segundos] = await Promise.all([
@@ -440,7 +464,11 @@ export async function leerPreviaDeCampana(campaignId: string, opciones: { ahora?
   // El tope suma todas las fichas del número, como el motor; las otras colas, solo las del mismo perfil.
   const porTelefono = agrupar(fichas, (f) => f.phone ?? "");
   const delPerfil = fichasDelPerfil(fichas, areas);
-  const [topes, colas] = await Promise.all([topesPorContacto(s, pendientes, porTelefono), otrasColas(s, pendientes.flatMap(delPerfil), campaignId)]);
+  const [topes, colas, recibieron] = await Promise.all([
+    topesPorContacto(s, pendientes, porTelefono),
+    otrasColas(s, pendientes.flatMap(delPerfil), campaignId),
+    proveedorDe(c) === "meta" ? yaLesLlego(s, ids, c) : new Map<string, string>(),
+  ]);
 
   const personas = cola.map((f): PersonaPrevia => {
     const telefono = f.contacts?.phone ?? null;
@@ -465,6 +493,7 @@ export async function leerPreviaDeCampana(campaignId: string, opciones: { ahora?
       automaticos: topes.get(f.id)?.automaticos ?? 0,
       fallidos: topes.get(f.id)?.fallidos ?? 0,
       conflicto: f.status === "pendiente" && clave ? choqueDe(reservas?.get(clave), f, campaignId) : null,
+      yaRecibio: f.status === "pendiente" ? recibieron.get(f.contact_id) ?? null : null,
       diferidoHasta: f.status === "pendiente" && new Date(esperaHasta(f) || 0) > ahora ? hora(new Date(esperaHasta(f))) : null,
       faltaDato: marco.faltaDato(nombre),
       tambienEn: { campana: otras.length ? otras.join(", ") : null, recontacto: suyas.some((id) => colas.recontacto.has(id)), seguimiento: suyas.some((id) => colas.seguimiento.has(id)) },

@@ -4,6 +4,7 @@
  * pasa en una frase y qué hacer, con un enlace para resolverlo.
  */
 
+import { cuandoFue } from "@/lib/envios/freno-spam";
 import { equivalenteEnPerfil, rutaDePerfil } from "@/lib/perfil-ruta";
 import type { SlugPerfil } from "@/lib/marca";
 import { itemAtrasoLatido, type HuecoRegistrado } from "./latido-atraso";
@@ -87,7 +88,8 @@ export interface DatosSalud {
   /** 4/12: perfiles sin ninguna línea activa (null = no se pudo leer). */
   perfilesSinLineaActiva?: string[] | null;
   secretoMeta: boolean;
-  ultimoEntrante: string | null;
+  /** null = nunca entró nada; sin definir = no se pudo leer (no se dice nada acá, sale en «sin leer»). */
+  ultimoEntrante: string | null | undefined;
   /** Por perfil: nombre visible, credenciales de WhatsApp y agente. */
   perfiles: { slug: string; nombre: string; whatsapp: boolean; agenteActivo: boolean; agenteListo: boolean; faltante: string[] }[];
   /** Turnos del agente con error en las últimas 24 h y total de turnos. */
@@ -114,6 +116,8 @@ export interface DatosSalud {
   presupuestoGemini?: ResumenParaSalud | null;
   /** 24/10: calidad de cada línea según Meta (la vigila el latido). */
   calidadLineas?: { slug: string; nombre: string; linea: string; calidad: string | null; pausadas: string[] }[];
+  /** 26/12: líneas que Meta limitó por spam (131048) en las últimas 24 h. */
+  frenoSpamLineas?: { slug: string; nombre: string; linea: string; at: string; pausadas: string[] }[];
 }
 
 const MIN = 60_000;
@@ -269,7 +273,7 @@ export function evaluarSalud(d: DatosSalud): ItemSalud[] {
         ? { clave: "entrantes", estado: "amarillo", titulo: "No entran mensajes", detalle: `Último mensaje recibido ${haceTexto(ult, d.ahora)}.`, accion: "Revisar webhooks y líneas", href: "/inbox" }
         : { clave: "entrantes", estado: "verde", titulo: "Mensajes entrantes", detalle: `Último recibido ${haceTexto(ult, d.ahora)}.` }
     );
-  } else {
+  } else if (d.ultimoEntrante === null) {
     items.push({ clave: "entrantes", estado: "amarillo", titulo: "Todavía no entró ningún mensaje", detalle: "Sin mensajes entrantes registrados." });
   }
 
@@ -313,6 +317,17 @@ export function evaluarSalud(d: DatosSalud): ItemSalud[] {
     } else if (c.calidad === "media") {
       items.push({ clave: `calidad_${c.slug}`, estado: "amarillo", titulo: `${c.nombre}: la línea ${c.linea} tiene calidad media en Meta`, detalle: "Conviene bajar el ritmo de las campañas y revisar las plantillas con más bloqueos o rechazos.", href: rutaDePerfil(c.slug as SlugPerfil, "campanas") });
     }
+  }
+  for (const f of d.frenoSpamLineas ?? []) {
+    items.push({
+      clave: `spam_${f.slug}_${f.linea}`,
+      perfil: f.slug,
+      estado: "rojo",
+      titulo: `${f.nombre}: Meta limitó por spam la línea ${f.linea}`,
+      detalle: `Fue el ${cuandoFue(new Date(f.at))}.${f.pausadas.length ? ` Quedaron en pausa: ${f.pausadas.join(", ")}.` : ""} Las campañas las reanudás vos, mejor pasadas 24 horas. Las respuestas a quien escribe siguen funcionando.`,
+      accion: "Revisar la base, la plantilla y la calidad antes de reanudar",
+      href: rutaDePerfil(f.slug as SlugPerfil, "campanas"),
+    });
   }
   if (d.presupuestosAtrasados > 0) {
     items.push({ clave: "presupuestos", estado: "rojo", titulo: `${cantidad(d.presupuestosAtrasados, "presupuesto pedido", "presupuestos pedidos")} hace más de 20 h`, detalle: "Se prometió en menos de 24 h.", accion: "Cargar presupuesto", href: "/panel/marketing/presupuestos" });

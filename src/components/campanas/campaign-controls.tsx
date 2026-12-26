@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CampaignLiveModal } from "./campaign-live-modal";
 import { motivoPausaLegible } from "@/lib/textos/pantalla";
@@ -37,7 +37,7 @@ export function CampaignControls({
   // Un fallo (al lanzar o al pausar) se muestra aparte, con role="alert".
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showLive, setShowLive] = useState(false);
-  const [prep, setPrep] = useState<{ ready: boolean; missing: string[]; pausa_general: boolean; pause_reason: string | null } | null>(null);
+  const [prep, setPrep] = useState<{ ready: boolean; missing: string[]; pausa_general: boolean; pause_reason: string | null; aviso_spam?: string | null } | null>(null);
   const [pauseReason, setPauseReason] = useState("");
   const [askingPause, setAskingPause] = useState(false);
   // Lanzar o reanudar envía mensajes reales: siempre se confirma aparte (rediseño 17/10).
@@ -47,7 +47,21 @@ export function CampaignControls({
   // 25/12 (CAMP-10): la confirmación muestra qué saldría, calculado al abrirla, y al lanzar se manda la huella de lo que se vio.
   const previa = usePrevia(campaignId, perfil, confirmando);
   const [listaCambio, setListaCambio] = useState(false);
-  const dialogoRef = useDialogo<HTMLDivElement>(confirmando, () => setConfirmando(false));
+  const dialogoRef = useDialogo<HTMLDivElement>(confirmando, cancelar);
+  // Al cerrar la confirmación el foco no puede quedar al principio de la página: vuelve al botón o va al resultado.
+  const lanzarRef = useRef<HTMLButtonElement>(null);
+  const resultadoRef = useRef<HTMLParagraphElement>(null);
+  const focoPendiente = useRef<"boton" | "resultado" | null>(null);
+  function cancelar() {
+    focoPendiente.current = "boton";
+    setConfirmando(false);
+  }
+  // Va después de useDialogo y espera a que se cierre el seguimiento en vivo, que también mueve el foco.
+  useEffect(() => {
+    if (!focoPendiente.current || confirmando || loading || showLive) return;
+    (focoPendiente.current === "boton" ? lanzarRef : resultadoRef).current?.focus();
+    focoPendiente.current = null;
+  }, [confirmando, loading, showLive]);
 
   // Qué falta para lanzar (configuración del perfil, línea, plantilla, pausa general).
   const loadPrep = useCallback(async () => {
@@ -71,6 +85,7 @@ export function CampaignControls({
   async function launch() {
     if (previa.estado !== "listo") return;
     const huella = previa.datos.huella;
+    focoPendiente.current = "resultado";
     setConfirmando(false);
     setListaCambio(false);
     setLoading(true);
@@ -174,9 +189,12 @@ export function CampaignControls({
           )
         ) : (
           <button
+            ref={lanzarRef}
             onClick={() => {
               setListaCambio(false);
               setConfirmando(true);
+              // 26/12: la línea pudo frenarse por spam después de abrir la página.
+              loadPrep();
             }}
             disabled={loading || blocked || confirmando}
             aria-describedby={blocked ? `campana-falta-${campaignId}` : undefined}
@@ -206,12 +224,15 @@ export function CampaignControls({
           {listaCambio && (
             <p role="alert" className="mt-2 font-semibold">La lista o la configuración cambió desde el cálculo. No se envió nada: revisá los números y confirmá de nuevo.</p>
           )}
+          {prep?.aviso_spam && (
+            <p role="alert" className="mt-2 font-semibold">{prep.aviso_spam}</p>
+          )}
           <ResumenParaConfirmar previa={previa} />
           <div className="mt-2 flex flex-wrap gap-2">
             <button onClick={launch} disabled={loading || previa.estado !== "listo"} className="pm-boton pm-boton--primario" aria-busy={loading}>
               Sí, {status === "pausada" ? "reanudar" : "lanzar"} y enviar
             </button>
-            <button onClick={() => setConfirmando(false)} className="pm-boton pm-boton--secundario">
+            <button onClick={cancelar} className="pm-boton pm-boton--secundario">
               Cancelar
             </button>
           </div>
@@ -243,8 +264,8 @@ export function CampaignControls({
           </button>
         </div>
       )}
-      {errorMsg && <p role="alert" className="mt-2 max-w-md rounded-lg bg-[var(--e-superficie)] px-3 py-2 text-sm font-medium text-[var(--e-error)]">{errorMsg}</p>}
-      {message && <p role="status" className="mt-2 max-w-md text-sm text-[var(--e-texto-2)]">{message}</p>}
+      {errorMsg && <p ref={resultadoRef} tabIndex={-1} role="alert" className="mt-2 max-w-md rounded-lg bg-[var(--e-superficie)] px-3 py-2 text-sm font-medium text-[var(--e-error)]">{errorMsg}</p>}
+      {message && <p ref={resultadoRef} tabIndex={-1} role="status" className="mt-2 max-w-md text-sm text-[var(--e-texto-2)]">{message}</p>}
       {status === "en_curso" && !message && (
         <p className="mt-2 max-w-md text-sm text-[var(--e-texto-2)]">
           En curso: el sistema va enviando los mensajes solo, en segundo plano, respetando el

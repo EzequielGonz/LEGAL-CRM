@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="es-AR"><head><meta charset="utf-8"><title>Inicio vivo del panel</title>
+<meta name="claude:search" content="Muestra del inicio nuevo del panel: una oficina 3D, de día o de noche según la hora, con cuatro escritorios, uno por negocio, y Jarvis en la pared. Se entra con un teclado, se prenden las luces, se elige un negocio y se pasa a sus chats con el asistente adentro. Datos inventados. Portada 3D, tablero, CRM.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=Playfair+Display:wght@500;600&display=swap">
+<link rel="stylesheet" href="inicio.css"><link rel="stylesheet" href="trabajo.css"></head>
+<body class="cerrada">
+<main id="mundo">
+  <canvas id="stage" aria-hidden="true"></canvas>
+  <div id="velo"></div>
+
+  <header id="cabeza">
+    <b>Panel central</b>
+    <span id="reloj"></span>
+    <button id="ver-lista" aria-pressed="false">Ver como lista</button>
+    <button id="quieto" aria-pressed="false">Quitar movimiento</button>
+  </header>
+
+  <form id="puerta" autocomplete="off">
+    <h1>Buenas noches</h1>
+    <p id="puerta-txt">Marcá seis números y se prende la sala. En esta muestra entra cualquiera.</p>
+    <div id="puntos" aria-hidden="true"></div>
+    <div id="teclas" role="group" aria-label="Teclado de ingreso"></div>
+    <p id="puerta-voz" class="oculto" role="status"></p>
+  </form>
+
+  <section id="saludo" hidden>
+    <h2 id="saludo-t" tabindex="-1"></h2>
+    <p id="saludo-p"></p>
+  </section>
+
+  <nav id="puestos" aria-label="Elegí un negocio" hidden></nav>
+
+  <aside id="negocio" hidden aria-labelledby="neg-t">
+    <button id="neg-x">Volver a la sala</button>
+    <img id="neg-logo" alt=""><h2 id="neg-t"></h2><p id="neg-r"></p>
+    <ul id="neg-lista"></ul>
+    <button id="neg-ir" class="fuerte"></button>
+  </aside>
+
+  <section id="lista" hidden aria-labelledby="lista-t"><h2 id="lista-t" tabindex="-1">Tus cuatro negocios</h2><ul></ul></section>
+  <section id="jarvis" hidden aria-label="Jarvis">
+    <div id="jv-dice" role="status" hidden><p></p><div></div></div>
+    <div id="jv-ideas"></div>
+    <form id="jv-form"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 32V20a14 14 0 0 1 28 0v12M13 32V20a7 7 0 0 1 14 0v12M20 19v13"/></svg>
+      <label class="oculto" for="jv-campo">Pedile algo a Jarvis</label>
+      <input id="jv-campo" placeholder="Pedile algo a Jarvis" maxlength="200"><button class="fuerte">Pedir</button></form>
+  </section>
+
+  <p id="aviso">Muestra. Números, personas y respuestas inventados.</p>
+  <div id="carga"><p id="carga-t">Preparando la sala</p><progress id="carga-b" max="8" value="0" aria-labelledby="carga-t"></progress></div>
+</main>
+<div id="trabajo" hidden></div>
+<script src="paso.js"></script><script src="sala/logos.js"></script><script src="datos.js"></script>
+<script src="pantallas.js"></script><script src="trabajo.js"></script><script src="inicio.js"></script>
+</body></html>

@@ -11,7 +11,8 @@ import { CampaignSetupSection } from "@/components/campanas/campaign-setup-secti
 import { CampaignMetricsPanel } from "@/components/campanas/campaign-metrics-panel";
 import { RecipientReview } from "@/components/campanas/recipient-review";
 import { Pager, pageFromParam } from "@/components/ui/pager";
-import { getCampaignMetrics } from "@/lib/campaign-metrics";
+import { campanaTerminada, getCampaignMetrics } from "@/lib/campaign-metrics";
+import { conTope } from "@/lib/cifras/memoria";
 import { effectiveSendHours } from "@/lib/horario";
 import { statusLabel } from "@/lib/plantillas/catalogo";
 import { detalleWasender } from "@/lib/wasender/campanas";
@@ -23,7 +24,7 @@ import { ReintentarLimitados } from "@/components/campanas/reintentar-limitados"
 import { EntrenamientoCampana } from "@/components/campanas/entrenamiento-campana";
 import { cantidad, motivoPausaLegible } from "@/lib/textos/pantalla";
 import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
-import { Pastilla } from "@/components/premium";
+import { Boton, Pastilla } from "@/components/premium";
 import { consultarEstadoLinea } from "@/lib/whatsapp/estado-linea";
 import { renglonLineaQueEnvia } from "@/lib/campanas/linea-lista";
 import { errorConNumeroDeMeta, FILTROS_DESTINATARIOS, frenadosPorElPanel, leerDestinatario, type FilaDestinatario } from "@/lib/campanas/destinatarios";
@@ -41,6 +42,10 @@ function rubroDe(backHref: string): SlugPerfil | undefined {
 }
 
 const PAGE_SIZE = 100;
+/** 26/12: lo que la pantalla espera las cifras; si no llegan, sale igual y lo dice. */
+const TOPE_CIFRAS_MS = 5_000;
+/** Los enlaces a cada chat y las bases para agregar: si tardan, la pantalla sale sin ellos. */
+const TOPE_SECUNDARIO_MS = 3_000;
 
 /**
  * Detalle de una campaña, igual para todos los perfiles: configuración
@@ -63,12 +68,20 @@ export async function CampaignDetailView({
   searchParams: { pagina?: string; estado?: string; volver?: string };
 }) {
   const supabase = createClient();
-  const { data: campaign } = await supabase
+  const { data: campaign, error: sinLeerCampana } = await supabase
     .from("campaigns")
     .select("*, channels(label)")
     .eq("id", campaignId)
     .in("area", areas)
     .maybeSingle();
+  // 26/12: si la base no contestó no se dice «no existe».
+  if (sinLeerCampana) return (
+    <div role="alert" className="mx-auto flex max-w-xl flex-col items-start gap-3 rounded-xl border border-[var(--e-error)] bg-[var(--e-superficie)] p-6">
+      <h1>No se pudo leer la campaña</h1>
+      <p className="text-sm text-[var(--e-texto-2)]">La base está tardando en contestar. La campaña sigue como estaba: probá de nuevo en unos segundos.</p>
+      <Boton href={`${backHref}/${campaignId}`} variante="primario">Reintentar</Boton>
+    </div>
+  );
   if (!campaign) notFound();
 
   const filter = FILTROS_DESTINATARIOS.find((f) => f.key === searchParams.estado) ?? FILTROS_DESTINATARIOS[0];
@@ -85,9 +98,9 @@ export async function CampaignDetailView({
 
   // 10/11: en una campaña de Wasender, la línea y la plantilla son las propias.
   const wa = (campaign as any).proveedor === "wasender" ? await detalleWasender(campaign as any) : null;
-  const [{ data: recipients, count }, metrics, { data: line }, { data: template }, conError] = await Promise.all([
+  const [{ data: recipients, count, error: sinLeerDestinatarios }, metrics, { data: line }, { data: template }, conError] = await Promise.all([
     recipientsQuery,
-    getCampaignMetrics(campaignId),
+    conTope(getCampaignMetrics(campaignId, { terminada: campanaTerminada(campaign as any) }), TOPE_CIFRAS_MS, null),
     wa
       ? Promise.resolve({ data: wa.line as any })
       : campaign.line_id
@@ -129,17 +142,17 @@ export async function CampaignDetailView({
   // 20/10: desde cada destinatario se entra a su ficha y a su chat.
   const idsContacto = ((recipients ?? []) as any[]).map((r) => r.contact_id).filter(Boolean);
   const { data: convs } = idsContacto.length
-    ? await supabase.from("conversations").select("id, contact_id, last_message_at").in("contact_id", idsContacto).order("last_message_at", { ascending: false, nullsFirst: false })
+    ? await conTope(Promise.resolve(supabase.from("conversations").select("id, contact_id, last_message_at").in("contact_id", idsContacto).order("last_message_at", { ascending: false, nullsFirst: false })), TOPE_SECUNDARIO_MS, { data: [] } as any)
     : { data: [] as any[] };
   const chatDe = new Map<string, string>();
   for (const c of (convs ?? []) as any[]) if (!chatDe.has(c.contact_id)) chatDe.set(c.contact_id, c.id);
-  const { data: basesActivas } = await supabase
+  const { data: basesActivas } = await conTope(Promise.resolve(supabase
     .from("imported_bases")
     .select(COLUMNAS_PARA_CAMPANA)
     .eq("area", campaign.area)
     .is("archived_at", null)
     .order("created_at", { ascending: false })
-    .limit(50);
+    .limit(50)), TOPE_SECUNDARIO_MS, { data: [] } as any);
   // 25/12 (B1): una base a medias o que se está importando no se ofrece.
   const basesCargadas = await basesUtilizables(supabase, (basesActivas ?? []) as any[]);
   const enlaceChat = (convId: string) => (backHref === "/campanas" ? `/inbox/${convId}` : `/conversacion/${convId}`);
@@ -169,7 +182,7 @@ export async function CampaignDetailView({
             <li><Marca ok={renglonLinea.ok} /> Línea que envía: {renglonLinea.texto}</li>
             <li><Marca ok={!!template} /> Plantilla: {template ? `${template.name} (${statusLabel(template.status)})` : "sin elegir del catálogo"}</li>
             <li>
-              <Marca ok={!!metrics && metrics.prospectos > 0} /> Destinatarios: <span className="tabular-nums">{metrics?.prospectos ?? 0}</span> ·{" "}
+              <Marca ok={!!metrics && metrics.prospectos > 0} /> Destinatarios: <span className="tabular-nums">{metrics ? metrics.prospectos : "sin dato"}</span> ·{" "}
               envía de lunes a sábado, de {hours.start} a {hours.end} h
             </li>
           </ul>
@@ -200,7 +213,7 @@ export async function CampaignDetailView({
         <div className="flex flex-wrap items-start gap-2">
           {/* 17/11: la clave cambia con el método, la línea o la plantilla: así «qué falta» se vuelve a consultar al guardar. */}
           <CampaignControls
-            key={[(campaign as any).proveedor, campaign.line_id, campaign.template_id, (campaign as any).wasender_line_id, (campaign as any).wasender_plantilla_id, (campaign as any).wasender_rotar_inicio, campaign.status].join("|")}
+            key={[(campaign as any).proveedor, campaign.line_id, campaign.template_id, (campaign as any).wasender_line_id, (campaign as any).wasender_plantilla_id, (campaign as any).wasender_rotar_inicio].join("|")}
             campaignId={campaign.id}
             campaignName={campaign.name}
             status={campaign.status}
@@ -339,7 +352,7 @@ export async function CampaignDetailView({
           </thead>
           <tbody role="rowgroup" className="divide-y divide-[var(--e-borde)]">
             {(recipients ?? []).map((r: any) => {
-              const lectura = leerDestinatario(r);
+              const lectura = leerDestinatario(r, campaign);
               return (
                 <tr role="row" key={r.id}>
                   <td role="cell" className="px-4 py-3">{r.contacts?.full_name || "—"}</td>
@@ -382,7 +395,7 @@ export async function CampaignDetailView({
             {(recipients ?? []).length === 0 && (
               <tr role="row">
                 <td role="cell" colSpan={5} className="px-4 py-8 text-center text-[var(--e-texto-2)]">
-                  {filter.key === "todos" ? "Todavía no cargaste destinatarios." : "No hay destinatarios en este estado."}
+                  {sinLeerDestinatarios ? "No se pudo leer la lista. No quiere decir que no haya destinatarios: recargá en unos segundos." : filter.key === "todos" ? "Todavía no cargaste destinatarios." : "No hay destinatarios en este estado."}
                 </td>
               </tr>
             )}

@@ -44,7 +44,7 @@ const reclamoDe = (m: Mensaje) => reclamoEnMensaje(m.texto, { captado: false, ju
 function senalDe(m: Mensaje): Senal | null {
   if (!m.legible) return null;
   if (esCrisis(m.texto)) return "crisis";
-  if (pideBaja(m.texto)) return "baja";
+  if (pideBaja(m.texto) || descarteDe(m.texto)?.clave === "no_escribir") return "baja";
   if (pideOrigenOBajaDeDatos(m.texto)) return "datos";
   if (reclamoDe(m)) return "reclamo";
   if (esEnojoConNosotros(m.texto)) return "enojo";

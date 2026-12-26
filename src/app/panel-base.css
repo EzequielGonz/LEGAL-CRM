@@ -6593,6 +6593,14 @@ html .marco-inbox .cc-redactar .cc-campo { min-width: min(160px, 100%); }
   html .marco-inbox:has(.cc-marco-chat) { min-height: 0; }
   .marco-inbox .cc-compositor { max-height: 55%; overflow-y: auto; }
 }
+/* 26/12: con el teclado abierto o mucho zoom queda poco alto: en Chats se corren el botón flotante y, con un chat abierto,
+   la barra de abajo (se vuelve con «Volver a la lista»). Si no, el campo y «Enviar» quedaban tapados. */
+@media (max-width: 1023.98px) and (max-height: 480px) {
+  body:has(.marco-inbox) .jv-orbe2, body:has(.cc-marco-chat) .barra-inferior { display: none; }
+  html .lienzo-contenido:has(.cc-marco-chat) { padding-bottom: 0.25rem; }
+  html .marco-inbox .cc-cabecera-chat { padding-block: 0.25rem; }
+  .marco-inbox .cc-compositor { max-height: 70%; }
+}
 @media (prefers-reduced-motion: no-preference) {
   html .marco-inbox .cc-hilo .cc-burbuja--nueva { animation: ola2-fundido var(--mv-base) var(--mv-llega) backwards; }
 }
@@ -6625,6 +6633,8 @@ html .marco-panel .pm-boton.cc-control-aviso { --borde: var(--e-aviso); --tinta:
 #destinatarios > a { min-height: 44px; display: inline-flex; align-items: center; }
 #destinatarios > a[aria-current] { background: var(--e-oro-suave); color: var(--e-oro-texto); }
 .cc-destinatarios td { overflow-wrap: anywhere; }
+/* La regla general de botones deja cortar palabras: acá, con un motivo largo, «Ficha» se partía en dos. */
+html .marco-panel .cc-destinatarios td .pm-boton { white-space: nowrap; }
 .cc-destinatarios__chat:focus-visible { outline: 2px solid var(--e-foco); outline-offset: 2px; }
 @media (max-width: 520px) {
   .cc .cc-camp__cifras { flex-basis: 100%; }

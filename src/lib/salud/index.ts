@@ -5,10 +5,12 @@ import { getAutomationPause } from "@/lib/automation-pause";
 import { agentReadiness } from "@/lib/profiles";
 import { AREA_TO_RUBRO_ID, envPrefixForArea, RUBRO_IDS } from "@/lib/rubros";
 import { leerEstadoCalidad } from "@/lib/whatsapp/calidad-servidor";
+import { frenosSpamVigentes } from "@/lib/whatsapp/freno-spam-servidor";
 import { leerEstadoAvisos } from "@/lib/whatsapp/avisos-servidor";
 import { resumenPresupuesto } from "@/lib/presupuesto/servidor";
 import { consultarEstadosLineas } from "@/lib/whatsapp/estado-linea";
 import { conTope } from "@/lib/cifras/memoria";
+import { exigir } from "@/lib/base/resultado";
 import { FILTRO_POSIBLE_CLIENTE, resumenRetenidosDelPerfil, type RetenidoMinimo } from "@/lib/definiciones/retenidos";
 import type { SlugPerfil } from "@/lib/marca";
 import { evaluarSalud, itemSinLeer, type DatosSalud, type ItemSalud } from "./reglas";
@@ -125,8 +127,9 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
       if (r.error) throw r.error;
       return ((r.data ?? []) as any[]).map((x) => ({ rubro_id: x.rubro_id ?? null, reviewed_at: x.reviewed_at ?? null, detail: x.detail ?? null, reason: x.reason ?? null })) as RetenidoMinimo[];
     }, [] as RetenidoMinimo[], "los mensajes retenidos"),
-    seguro(async () => ((await s.from("messages").select("created_at").eq("direction", "entrante").order("created_at", { ascending: false }).limit(1).maybeSingle()).data as any)?.created_at ?? null, null),
-    seguro(async () => ((await s.from("ai_agents").select("area, active")).data ?? []) as { area: string; active: boolean }[], []),
+    // 26/12: si no se pudieron leer, se dice; antes salía «Todavía no entró ningún mensaje» y «agente apagado».
+    seguro(async () => (exigir(await s.from("messages").select("created_at").eq("direction", "entrante").order("created_at", { ascending: false }).limit(1).maybeSingle(), "leer el último entrante") as any)?.created_at ?? null, undefined, "el último mensaje recibido"),
+    seguro(async () => (exigir(await s.from("ai_agents").select("area, active"), "leer los agentes") ?? []) as { area: string; active: boolean }[], null, "los agentes"),
     // 25/12: por negocio y con el mismo criterio que `leerFallas` (resultado = error). Sin negocio van las llamadas internas.
     Promise.all(
       [...PERFILES, null].map((p) =>
@@ -162,7 +165,7 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
       slug: p.slug,
       nombre: p.nombre,
       whatsapp: tieneWhatsapp(p.area),
-      agenteActivo: agentes.some((a) => (a.area === p.area || (p.slug === "juridico" && a.area === "penal")) && a.active),
+      agenteActivo: !agentes || agentes.some((a) => (a.area === p.area || (p.slug === "juridico" && a.area === "penal")) && a.active),
       agenteListo: r.ready,
       faltante: r.missing,
     };
@@ -175,8 +178,14 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
   });
 
   // 11/12: Gemini sin crédito pasa a ser un ítem de Salud (antes, una franja aparte en Hoy y en Salud).
-  const [accesoLineas, perfilesSinLineaActiva, presupuestoGemini, iaSinCredito] = await Promise.all([accesoLineasP, perfilesSinLineaActivaP, presupuestoP, avisoCreditoVigente(ahora).catch(() => false)]);
+  const [accesoLineas, perfilesSinLineaActiva, presupuestoGemini, iaSinCredito, frenosSpam] = await Promise.all([accesoLineasP, perfilesSinLineaActivaP, presupuestoP, avisoCreditoVigente(ahora).catch(() => false), seguro(() => frenosSpamVigentes(ahora), {} as Awaited<ReturnType<typeof frenosSpamVigentes>>, "los frenos por spam")]);
+  // 26/12: líneas limitadas por spam en las últimas 24 h.
+  const frenoSpamLineas = Object.values(frenosSpam).map((f) => {
+    const slug = SLUG_POR_RUBRO[f.rubroId] ?? f.rubroId;
+    return { slug, nombre: PERFILES.find((p) => p.slug === slug)?.nombre ?? slug, linea: f.label, at: f.at, pausadas: f.pausadas ?? [] };
+  });
   const datos: DatosSalud = {
+    frenoSpamLineas,
     accesoLineas,
     perfilesSinLineaActiva,
     ahora,

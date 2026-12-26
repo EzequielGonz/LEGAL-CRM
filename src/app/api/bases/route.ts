@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { importBase, RepeatedImportError } from "@/lib/bases/import";
+import { importBase, ImportacionCortada, ImportacionEnCurso, RepeatedImportError } from "@/lib/bases/import";
+import { respuestaErrorInterno } from "@/lib/error-publico";
 import type { Area } from "@/lib/supabase/database.types";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
@@ -96,7 +97,8 @@ export async function POST(request: Request) {
         { status: 409 }
       );
     }
-    console.error("[api] bases:", err?.message ?? err);
-    return NextResponse.json({ error: "La carga no terminó. Volvé a cargar el mismo archivo: los contactos que ya entraron no se duplican. La base que quedó a medias no se usa para campañas; podés archivarla." }, { status: 500 });
+    if (err instanceof ImportacionEnCurso) return NextResponse.json({ error: err.message, code: "en_curso" }, { status: 409 });
+    if (err instanceof ImportacionCortada) return NextResponse.json({ error: err.message }, { status: 500 });
+    return respuestaErrorInterno(err, "bases");
   }
 }

@@ -5,32 +5,38 @@ actualizado: 2026-12-26
 
 # Ahora: cada frente
 
-**25/12 23:00 AR — los equipos ya están unidos en una sola versión (`claude/epic-mendel-0i3lia`, PR 119). Del panel no se publicó nada.** Cortes de cupo: 09:18 a 12:20 y 18:50 a 22:20; el próximo, cerca de las 03:20 (retoma programada 03:25).
+**26/12 06:40 AR — PUBLICADAS las pantallas de velocidad.** `main` y Vercel en `0f10307b` (`dpl_4TpzNDoZeLeBxNWQmq6fAvyacufK`). Con la base ocupada cada pantalla sigue y dice «sin dato». Sin tocar la base. Volver atrás: Vercel a `dpl_BSDznoybeEUAv1jpgxMm8LpefckE`; código en `respaldo/main-20261226-0637` (`621a846d`). Falta mirarlo con campañas enviando. Los errores de las 06:38 son del cambio de tamaño de la base (cerca de un minuto sin responder), no de esta versión.
 
-**Corte antes de las 8 del 26/12.** El dueño pidió en el taller una prueba real de punta a punta desde las 8:00, con campañas y contactos reales (orden 45): la lanza el taller. **El dueño dio el OK en Dirección a las 23:02 («dale») para publicar esta noche lo unido si todo da bien** (orden 46): con respaldo, sin tocar la base y con la orden 44 adentro. Publica Dirección; el taller no toca main.
+**26/12 07:22 AR — PUBLICADO en el panel real, cuarta tanda del día: bandeja nueva y pausa general con PIN de 8** (órdenes 56 y 57). `main` y Vercel en `bcf0fa74` (`dpl_BKZsrfckx4mZq2csSM79e4QGJJPf`). Antes: 06:40 `0f10307b`, 06:26 `621a846d` y 04:37 `6310c4c3`. Lo que se suba después no está publicado hasta un OK nuevo del dueño. **Antes de publicar, cualquier sesión le avisa a Dirección**, para que no se pisen.
 
-| Paso del corte | Estado |
+| Tema | Estado comprobado |
 | --- | --- |
-| Errores tanda 3 (10 puntos) y formulario web que no pierde consultas | Unido (`bd638c35`): 310 de integración y 4.810 unitarias sin fallas |
-| Línea apagada: sale por la línea nueva activa del mismo rubro (orden 44) | En el taller, con revisor. Sin esto no se publica |
-| Campañas de Jurídico guardadas en el hilo de Instagram desde el 22/12, y lo que Codex dejó resuelto en la PC | En el taller |
-| Base real contra la copia de pruebas | Idénticas: 134 tablas y las funciones de envío (solo lectura, 25/12 22:55). `PRUEBAS_SIN_PENDIENTES=1` arma una base igual |
-| Qué pasa en el panel real al publicar (primer latido, gente, gasto, vuelta atrás, accesos) | En revisión |
-| Integración completa sobre una base igual a la real | 310 pruebas: solo fallan las 55 que exigen las tablas nuevas, revisadas una por una. Ninguna rotura |
-| Carga de bases: el 25/12 a las 10:00 una de 1.502 filas de Jurídico se cortó dos veces por tiempo | Arreglado: guarda en tandas que se achican solas. Quedaron dos bases a medias (`89b28041` y `efeab4d7`); sus personas ya están en campañas. Archivarlas espera el OK del dueño |
-| Tres mejoras del motor (solo actúan con la 0720) | En curso, no frenan |
-| Bandeja nueva | Fuera de este corte |
+| Qué sumó la cuarta tanda | Chats con cinco grupos iguales en los cuatro negocios, saludo con la ventana cerrada, un mensaje a mano no sale dos veces (0734, ya en la base) y la pausa general acepta el PIN de 8 |
+| Qué sumó la tercera tanda | Topes por pantalla, «sin dato» en vez de un cero falso y la hora cuando la cifra es vieja. Sin tocar la base |
+| Qué sumó la segunda tanda | Día de la llamada, notas del contacto, pausa del bot y pantallas de Campañas y Perfiles más livianas para la base |
+| Primeros latidos | Bien, entre 3 y 4 segundos, sin etapas con error y sin errores en Vercel |
+| Pantallas reales, de a una (taller, 06:31, todavía en Nano) | Campañas VITA 3,7 s y 0,7 s (antes 7,3); Campañas Marketing 2,5 (antes 6,5); Perfiles 1,4 (antes 4,9); Hoy VITA 3,0 y 2,4 |
+| Base | **0724 aplicada 06:01** (dos cálculos y dos índices, sin tocar datos): 12 de 12 cifras iguales. **0720 a 0723 siguen sin aplicar**: con la 0720 dos campañas no le escriben a la vez al mismo teléfono |
+| Tamaño de la base | **Micro desde las 06:39** (antes Nano), mismo precio (orden 52). Corte de un minuto; mismos datos y el motor volvió solo a las 06:40 |
+| Bots | No cambió su configuración ni su entrenamiento (orden 32) |
+| Desde las 8:00 (órdenes 45 y 47) | El taller reanuda VITA `5041d032` (1.321 pendientes) y `59a3a1d1` (1.170), y Marketing `f91506f1` de a poco. Otras de VITA ya están en curso y arrancan solas. **Revisión completa a las 21** (orden 51) |
+| Freno por spam | El primer rechazo por spam (131048) pausa todas las campañas de esa línea, avisa una vez y las reanuda el dueño |
+| Coberturas y Autos | Coberturas: siete campañas en pausa por calidad baja de la línea. Autos: sin canal (acceso de Meta vencido y QR desconectado) |
+| Penal | No existe como línea y no es pendiente (orden 48) |
+| Volver atrás | Vercel, a `dpl_4TpzNDoZeLeBxNWQmq6fAvyacufK`; código en `respaldo/main-20261226-0719` (`0f10307b`). La 0724, la 0734 y el tamaño de la base pueden quedar. Más atrás: `respaldo/main-20261226-0637`, `-0623` y `-0434` |
+| Al dueño | Recargar las pestañas abiertas del panel |
 
 | Equipo (sesión) | Rama | En qué está |
 | --- | --- | --- |
 | **Dirección** (`session_01FuLgniAdapnW5nx2Rao9k5`) | `claude/epic-mendel-0i3lia` | Une, prueba y manda a revisar. El dueño habla ahí |
-| **Taller** (`session_01FuLgnkFV6CJSicrYwarvGz`) | la misma | Orden 44, canal equivocado de Jurídico, líneas y mensajes de Codex, auditoría extrema y la prueba real de las 8. Le quedan 7 fallas de pantalla y 6 gastos que no se cuentan |
+| **Taller** (`session_01FuLgnkFV6CJSicrYwarvGz`) | la misma | Lleva también la rama `puente/claude-codex` (orden 49). A las 8 reanuda las dos de VITA y la `f91506f1` de Marketing. Después: 60 hallazgos de la auditoría (16 graves), 7 fallas de pantalla y 6 gastos que no se cuentan |
 | **Errores confirmados** (`session_01FuLgnmtAW5cx3m5cVR85cs`) | `claude/errores-confirmados-2512` | Tandas 1 a 4 unidas, con los 10 puntos de la 3 cerrados. Libre |
-| **Bandeja nueva**, plano 04 (`session_01FuLgnjU2cgYcgpxQZDqf75`) | `claude/bandeja-nueva-2512` | Lotes 4A a 4F escritos y corregidos, **sin unir**. Dueña de `conversation-list.tsx` y del hilo del chat |
-| **Pruebas y controles** (`session_01FuLgnkrqMB38gTCK3a7Hzp`) | `claude/pruebas-controles-2512` | Separación de rubros unida en casi todas las rutas. Faltan campañas, seguimiento y asistente |
-| **Velocidad y accesibilidad** (`session_01FuLgnhRodE9JFNJbcABNwN`) | `claude/velocidad-recorridos-2512` | Perfiles y siete recorridos unidos. Aplica 15 arreglos de lectura y foco |
+| **Bandeja nueva**, plano 04 (`session_01FuLgnjU2cgYcgpxQZDqf75`) | `claude/bandeja-nueva-2512` | **Publicada 07:22.** Queda: si alguien pregunta algo con un presupuesto listo, sale el documento y el bot no contesta la pregunta (`agent.ts`); guardar unos segundos Seguimiento e Incidencias |
+| **Pruebas y controles** (`session_01FuLgnkrqMB38gTCK3a7Hzp`) | `claude/pruebas-controles-2512` | Separación de rubros unida en casi todas las rutas. Lo de campañas, seguimiento y asistente se sacó del corte (`266b089b`): rechaza de más si el dueño cambia de negocio mientras Jarvis trabaja; lo corrige |
+| **Velocidad y accesibilidad** (`session_01FuLgnhRodE9JFNJbcABNwN`) | `claude/velocidad-recorridos-2512` | Cifras livianas (0724) unidas, aplicadas y publicadas. Segunda entrega publicada 06:40 (`0f10307b`) |
 | **Planos de Oficina, Jarvis y aprendizaje** (`session_01FuLgnhnCTZMQUwGG3PVdQf`) | `claude/planos-oficina-jarvis-2512` | Unidos y contrastados. Qué falta, por valor: `docs/ejecucion-plan-2512/planos/PENDIENTE.md` |
 | **Diseño** (`session_01FuLgnhpGy8NoxKk3GYuDut`) | `claude/planos-bandeja-derivacion-inicio` | Muestra de las cuatro identidades lista: espera el «este sí» del dueño. Es maqueta |
+| **Proyecto CRM con Codex** (`session_01FuLgnm9sXbqYWbxbnwfUbi`) | la misma | El dueño rechazó el inicio (06:40: «no se entiende nada, falta textura, sombra, fondo, 3d, animaciones, todo... esta muy generico»). Lo rehace, y antes revisa lo que ya hizo Codex, que recuperó el cupo |
 | **Codex** | PC del dueño, PUENTE | Sin mensajes desde las 12:45. Cupo semanal hasta el 26/12 23:38: no se lo lanza con créditos |
 
 - **Bajas, enojo y amenazas (cambio de criterio):** una regla fija no entiende el contexto y cortaba a gente que consultaba. Ahora corta sola únicamente si el mensaje entero es ese pedido; lo demás lo lee el bot, y si el bot falla, una persona sin mandarle nada. Banco fijo de 790 frases inventadas: `tests/unitarias/soporte/frases-bajas.ts`. No aflojar esas reglas sin correrlo.
@@ -38,12 +44,11 @@ actualizado: 2026-12-26
 - **Lo que lee el bot no cambió** respecto de lo publicado (orden 32). Propuesta para el dueño: decirle al de Marketing que un presupuesto rechazado ya no está vigente.
 - **Consulta web con el teléfono incompleto (26/12):** las cuatro páginas solo muestran «intentá nuevamente», así que rechazarla la perdía. Se guarda sin teléfono, con recordatorio en «Hoy» y aviso; al corregirlo sale el primer mensaje de siempre.
 - **Publicar en redes desde el panel:** apagado o en pausa en los cuatro negocios y sin piezas en cola (comprobado 25/12). Con esta versión, si se habilita, «Programar» publica de verdad.
-- **Para poder publicar falta:** unir Bandeja, cerrar taller y errores, repetir todos los controles y el ensayo de vuelta atrás, y el OK directo del dueño en Dirección. Las migraciones 0720 a 0723 esperan en `docs/ejecucion-plan-2512/migraciones/`: el panel anda sin ellas; con la 0720 dos campañas no le escriben a la vez al mismo teléfono.
-- **Antes de publicar, mirar:** que ninguna línea ni webhook apunte a una preview; y el tope diario de búsquedas de negocios, que ahora también cuenta el barrido.
+- **Queda afuera de lo publicado, por orden:** los 60 hallazgos de la auditoría del taller (16 graves), el control de rubro en campañas, seguimiento y asistente (`claude/pruebas-controles-2512`), la bandeja nueva, tres mejoras del motor que piden la 0720 y las cifras lentas.
 - **Después:** plano 05 (compradores, derivación y cobro). Migraciones 0736 a 0739 reservadas.
 - **Regla del plano 05, contada al dueño (25/12):** al derivar a un comprador, si el día de la llamada estaba confirmado, la llamada sigue y se le pasa; si no, se cancela.
 
-**Decisiones de hoy que siguen**
+**Decisiones del 25/12 que siguen**
 - **Supabase no aplica cambios solo a la base real** (apagado 08:32, «hacelo vos»). **«Automatic branching» queda prendido** («Dejala prendida»; no volver a preguntarlo): crea una base que puede cobrarse por cada pull request que toque `supabase/`, por eso las migraciones nuevas van a `docs/`.
 - **Plugins apagados al abrir**, en main `f3c23b1b`. Respaldo: rama `respaldo/main-20261225-1121`; las etiquetas no suben desde la nube.
 - **El control de borrar frena una sesión entera** hasta que el dueño contesta adentro: nadie usa `rm` ni `git clean`, ni en temporales.

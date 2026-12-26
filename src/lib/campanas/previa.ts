@@ -6,6 +6,7 @@
  * teléfono, datos de la plantilla y reserva. Después, lo de la campaña entera: pausa, línea, horario y tope del día.
  * La reserva del teléfono no se decide acá: la dice la base, con la misma función que usa el motor.
  */
+import { DIAS_MISMA_PLANTILLA } from "@/lib/campanas/misma-plantilla";
 import { decidirAntesDeEnviar } from "@/lib/campanas/reglas-motor";
 import type { ContactBlock } from "@/lib/detention";
 import { TEXTO_TOPE, TOPE_SIN_RESPUESTA } from "@/lib/contacto/tope";
@@ -17,7 +18,7 @@ type DatosMotivo = { grupo: GrupoPrevia; titulo: string; explicacion: string; vu
 /** En el orden en que se muestran. `vuelveSolo`: no sale ahora, pero sale sin que nadie haga nada. */
 export const MOTIVOS_PREVIA = {
   sale: { grupo: "elegibles", titulo: "Sin nada que revisar", explicacion: "Les sale el mensaje según el ritmo de la campaña." },
-  tambien_campana: { grupo: "elegibles", titulo: "También están en otra campaña", explicacion: "El motor igual les escribe: podrían recibir un mensaje de cada campaña." },
+  tambien_campana: { grupo: "elegibles", titulo: "También están en otra campaña", explicacion: "Si la otra campaña de Meta usa la misma plantilla, el mensaje les llega una sola vez. Con otra plantilla, podrían recibir los dos." },
   tambien_recontacto: { grupo: "elegibles", titulo: "También tienen un recontacto en marcha", explicacion: "El motor igual les escribe: podrían recibir los dos mensajes." },
   tambien_seguimiento: { grupo: "elegibles", titulo: "También tienen un seguimiento en marcha", explicacion: "El motor igual les escribe: podrían recibir los dos mensajes." },
   detenido: { grupo: "excluidos", titulo: "Baja o bloqueo", explicacion: "Pidieron la baja o están detenidos. No se les escribe." },
@@ -28,6 +29,7 @@ export const MOTIVOS_PREVIA = {
   falta_dato: { grupo: "excluidos", titulo: "Falta un dato de la plantilla", explicacion: "El mensaje no sale con un espacio vacío. Completá el dato y volvé a calcular." },
   reserva_incierta: { grupo: "excluidos", titulo: "Teléfono tomado por un envío sin confirmar", explicacion: "No se sabe si el mensaje de ese otro envío salió. Esperan hasta que alguien lo resuelva: en cada persona dice cómo." },
   reserva_activa: { grupo: "excluidos", titulo: "Teléfono tomado por otro envío", explicacion: "Otro envío ya tomó ese número. Esperan y, con la campaña en curso, salen después si todavía corresponde.", vuelveSolo: true },
+  ya_recibio: { grupo: "excluidos", titulo: "Ya recibieron este mensaje", explicacion: `Les llegó por otra campaña con la misma plantilla hace menos de ${DIAS_MISMA_PLANTILLA} días. No se les repite.` },
   diferido: { grupo: "excluidos", titulo: "Esperan un rato por otro envío", explicacion: "Coincidieron con otro envío al mismo número. Con la campaña en curso, salen solos desde la hora indicada, si todavía corresponde.", vuelveSolo: true },
   campana_archivada: { grupo: "excluidos", titulo: "Campaña archivada", explicacion: "Mientras esté archivada no sale nada." },
   pausa_general: { grupo: "excluidos", titulo: "Pausa general activa", explicacion: "No sale ningún envío automático hasta que se levante la pausa." },
@@ -67,6 +69,8 @@ export interface PersonaPrevia {
   fallidos: number;
   /** Otro envío tiene reservado el teléfono: el motivo escrito y si no se sabe si aquel salió. */
   conflicto: { texto: string; incierto: boolean } | null;
+  /** Ya le llegó esta misma plantilla por otra campaña: el motivo que escribe el motor. */
+  yaRecibio: string | null;
   /** Solo si el motor la difirió y la espera no pasó: la hora desde la que la vuelve a mirar, ya escrita. */
   diferidoHasta: string | null;
   faltaDato: string | null;
@@ -142,6 +146,7 @@ function decidirPersona(p: PersonaPrevia, condiciones: CondicionesPrevia, telefo
   }
   if (p.faltaDato) return { motivo: "falta_dato", detalle: `Falta ${p.faltaDato}.` };
   if (p.conflicto) return { motivo: p.conflicto.incierto ? "reserva_incierta" : "reserva_activa", detalle: p.conflicto.texto };
+  if (p.yaRecibio) return { motivo: "ya_recibio", detalle: p.yaRecibio };
   if (condiciones.dependeDelAnalisis) return { motivo: "analisis_pendiente", detalle: null };
   const clave = p.telefonoClave ?? d.telefono;
   if (telefonosQueSalen.has(clave)) return { motivo: "telefono_repetido", detalle: null };
@@ -159,6 +164,8 @@ export function previaDeCampana(personas: readonly PersonaPrevia[], condiciones:
 
   const cupo = condiciones.cupos.reduce<{ restante: number; detalle: string } | null>((menor, c) => (!menor || c.restante < menor.restante ? c : menor), null);
   let quedanHoy = cupo ? Math.max(0, cupo.restante) : Number.POSITIVE_INFINITY;
+  // Si todavía hay lugares, se aclara de quién son: «quedan 20» solo, parecería que entran los que quedaron afuera.
+  const detalleDelTope = !cupo ? null : cupo.restante > 0 ? `${cupo.detalle} Son para quienes van antes en la cola; el resto sigue otro día.` : cupo.detalle;
   const telefonosQueSalen = new Set<string>();
   const porMotivo = new Map<MotivoPrevia, FilaPrevia[]>();
 
@@ -173,7 +180,7 @@ export function previaDeCampana(personas: readonly PersonaPrevia[], condiciones:
     else if (diferida) final = { motivo: "diferido", detalle: [`Puede salir desde las ${p.diferidoHasta}.`, condiciones.espera?.detalle].filter(Boolean).join(" ") };
     else if (elegible) {
       if (condiciones.espera) final = { motivo: "fuera_de_horario", detalle: condiciones.espera.detalle };
-      else if (quedanHoy <= 0) final = { motivo: "tope_diario", detalle: cupo!.detalle };
+      else if (quedanHoy <= 0) final = { motivo: "tope_diario", detalle: detalleDelTope };
       else quedanHoy--;
     }
     const fila: FilaPrevia = { id: p.id, contactId: p.contactId, nombre: p.nombre, telefono: p.telefono, detalle: final.detalle, base: base.motivo };

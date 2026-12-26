@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { importBase, RepeatedImportError } from "@/lib/bases/import";
+import { importBase, ImportacionCortada, ImportacionEnCurso, RepeatedImportError } from "@/lib/bases/import";
 import {
   attachRecipients,
   baseContacts,
@@ -11,9 +11,9 @@ import {
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
-import { rechazoPorCosas } from "@/app/api/campaigns/control-de-perfil";
 
-export const maxDuration = 60;
+// 26/12: lo mismo que la carga de una base (api/bases).
+export const maxDuration = 300;
 
 /**
  * Camino anterior de "cargar un archivo dentro de una campaña". Se conserva
@@ -55,9 +55,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const ajeno = await rechazoPorCosas(request, [["campaigns", campaign_id]], body);
-  if (ajeno) return ajeno;
-
   const supabase = createAdminClient();
   const { data: campaign } = await supabase
     .from("campaigns")
@@ -92,6 +89,8 @@ export async function POST(request: Request) {
   } catch (err: any) {
     if (err instanceof RepeatedImportError) {
       baseId = err.previous.id;
+    } else if (err instanceof ImportacionEnCurso || err instanceof ImportacionCortada) {
+      return NextResponse.json({ error: err.message }, { status: err instanceof ImportacionEnCurso ? 409 : 500 });
     } else {
       return respuestaErrorInterno(err, "campaigns/import", 500);
     }

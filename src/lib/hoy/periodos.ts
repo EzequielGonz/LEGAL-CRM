@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { crearMemoriaCorta } from "@/lib/cifras/memoria";
+import { conTope, crearMemoriaCorta } from "@/lib/cifras/memoria";
 import { inicioDeSemana } from "@/lib/cartera";
 import { TRATAMIENTO_ATENCION, type MotivoAtencion } from "@/lib/captacion/reglas";
 
@@ -114,6 +114,8 @@ export function pasoDeEtapa(valor: number | null, total: number | null, nota: st
 /** Cifras que se pueden pedir sueltas (las demás quedan en null y no se consultan). */
 export type CampoPeriodo = keyof CifrasPeriodo;
 
+const TOPE_CIFRA_MS = 5_000;
+
 export async function cifrasDePeriodo(rubroId: string, areas: string[], desde: Date, hasta: Date, campos?: CampoPeriodo[]): Promise<CifrasPeriodo> {
   const quiere = (k: CampoPeriodo) => !campos || campos.includes(k);
   const nada = Promise.resolve(null);
@@ -122,7 +124,8 @@ export async function cifrasDePeriodo(rubroId: string, areas: string[], desde: D
   const h = hasta.toISOString();
   const cuenta = async (q: any): Promise<number | null> => {
     try {
-      const { count, error } = await q;
+      // 26/12: cada cifra espera por su cuenta; la que no llega sale «—» y las demás se ven.
+      const { count, error } = await conTope(Promise.resolve(q) as Promise<any>, TOPE_CIFRA_MS, { count: null, error: true });
       return error ? null : count ?? 0;
     } catch {
       return null;
@@ -147,10 +150,17 @@ export async function cifrasDePeriodo(rubroId: string, areas: string[], desde: D
 const memoriaSemana = crearMemoriaCorta<CifrasPeriodo>(60_000);
 const CAMPOS_SEMANA: CampoPeriodo[] = ["contactados", "respondieron", "oportunidades", "captados", "derivados"];
 
+/** 26/12: lleva lo que sí se pudo leer, para mostrarlo sin volver a pedir las cinco cifras a una base que ya no da más. */
+class SemanaIncompleta extends Error {
+  constructor(readonly cifras: CifrasPeriodo) {
+    super("Semana incompleta");
+  }
+}
+
 /** Lee la semana hasta ahora; si alguna cuenta falló, no se guarda en la caché de datos (11/12). */
 async function leerSemanaCompleta(rubroId: string, areas: string[], desdeIso: string): Promise<CifrasPeriodo> {
   const c = await cifrasDePeriodo(rubroId, areas, new Date(desdeIso), new Date(), CAMPOS_SEMANA);
-  if (CAMPOS_SEMANA.some((k) => c[k] === null)) throw new Error("Semana incompleta");
+  if (CAMPOS_SEMANA.some((k) => c[k] === null)) throw new SemanaIncompleta(c);
   return c;
 }
 const semanaEnCache = unstable_cache(leerSemanaCompleta, ["cifras-semana-hoy-60"], { revalidate: 60, tags: ["cifras-semana"] });
@@ -165,7 +175,13 @@ const semanaEnCache = unstable_cache(leerSemanaCompleta, ["cifras-semana-hoy-60"
 export function cifrasDeLaSemana(rubroId: string, areas: string[], ahora: Date = new Date()): Promise<CifrasPeriodo> {
   const r = rangoDePeriodo("semana", ahora);
   const desdeIso = r.desde.toISOString();
-  return memoriaSemana.leer(`${rubroId}|${desdeIso}`, () =>
-    semanaEnCache(rubroId, areas, desdeIso).catch(() => cifrasDePeriodo(rubroId, areas, r.desde, r.hasta, CAMPOS_SEMANA))
+  const clave = `${rubroId}|${desdeIso}`;
+  return memoriaSemana.leer(clave, () =>
+    semanaEnCache(rubroId, areas, desdeIso).catch((e) => {
+      if (!(e instanceof SemanaIncompleta)) return cifrasDePeriodo(rubroId, areas, r.desde, r.hasta, CAMPOS_SEMANA);
+      // Incompleta: sirve unos segundos, no el minuto entero.
+      queueMicrotask(() => memoriaSemana.acortar(clave, 10_000));
+      return e.cifras;
+    })
   );
 }
