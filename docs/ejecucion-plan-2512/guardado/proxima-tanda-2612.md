@@ -126,4 +126,4 @@ Las 21 pruebas de integración nuevas o cambiadas, sin la 0720 a la 0723 ni la 0
 
 Encima va `proxima-tanda-pruebas-2612.patch`, que cambia **solo dos pruebas**: la del latido en pausa fallaba si corría justo en punto o a la media, y las dos de cifras ahora avisan que falta la 0741 en vez de fallar.
 
-**Orden para aplicar:** `proxima-tanda` → `proxima-tanda-pruebas` → `silencio-ante-contestador` → `lote-05a-en-curso`. Comprobado: entran los cuatro sin choques.
+**Orden para aplicar:** `proxima-tanda` → `proxima-tanda-pruebas` → `silencio-ante-contestador` → `contestadores-ajuste` → `lote-05a-en-curso`. Comprobado a las 15:20: entran los cinco sin choques, con tipos bien.
