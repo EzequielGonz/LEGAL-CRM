@@ -19,7 +19,10 @@ actualizado: 2026-12-26
 | Base | **0724 aplicada 06:01** (dos cálculos y dos índices, sin tocar datos): 12 de 12 cifras iguales. **0720 a 0723 siguen sin aplicar**: con la 0720 dos campañas no le escriben a la vez al mismo teléfono |
 | Tamaño de la base | **Micro desde las 06:39** (antes Nano), mismo precio (orden 52). Corte de un minuto; mismos datos y el motor volvió solo a las 06:40 |
 | Bots | No cambió su configuración ni su entrenamiento (orden 32) |
-| Desde las 8:00 (órdenes 45 y 47) | El taller reanuda VITA `5041d032` (1.321 pendientes) y `59a3a1d1` (1.170), y Marketing `f91506f1` de a poco. Otras de VITA ya están en curso y arrancan solas. **Revisión completa a las 21** (orden 51) |
+| **VITA frenada por Meta, 08:07 del 26/12** | Las dos campañas se reanudaron desde el panel a las 07:32 y 07:33 y salieron a las 8:00. A las 08:07 Meta devolvió 131048 (spam) y el freno pausó las 8 campañas de la línea CIVIL. 19 intentos, 8 llegaron. **Segundo día seguido:** el 25/12 frenó 13:05. Del 21 al 26/12: 3.911 intentos, 400 salieron, 16 respuestas. No se reanuda sin el dueño |
+| Marketing `f91506f1` | **Reanudada 08:26** por el taller (quedó sin cupo entre las 7:35 y las 8:20). Tope de 150 por día. Primeros dos envíos bien. **Revisión completa a las 21** (orden 51) |
+| Hallazgo | `0135ca11` y `707ae9c0` (VITA) figuran «en curso» sobre una línea desactivada: 565 pendientes que no salen. El panel debería avisarlo |
+| Jarvis nuevo | Primera entrega en el PR 123 (rama propia). No se une a la rama común hasta tener tres OK del dueño: aspecto, gasto de Gemini desde el panel y la 0746 |
 | Freno por spam | El primer rechazo por spam (131048) pausa todas las campañas de esa línea, avisa una vez y las reanuda el dueño |
 | Coberturas y Autos | Coberturas: siete campañas en pausa por calidad baja de la línea. Autos: sin canal (acceso de Meta vencido y QR desconectado) |
 | Penal | No existe como línea y no es pendiente (orden 48) |
