@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { limpiarPin, pinValido } from "@/components/acceso/usar-ingreso-pin";
 
 /**
  * Recontacto del bot dentro de las 24 h (24/10): encendido o apagado por
@@ -58,15 +59,15 @@ export function RecontactoControl({ perfil, encendido }: { perfil: string; encen
           <input
             type="password"
             inputMode="numeric"
-            maxLength={6}
+            maxLength={8}
             placeholder="PIN"
             aria-label="PIN de confirmación"
             autoComplete="off"
             value={pin}
-            onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+            onChange={(e) => setPin(limpiarPin(e.target.value))}
             className="w-28 rounded border border-slate-300 bg-white px-2 py-1 font-mono text-sm"
           />
-          <button type="button" disabled={ocupado || pin.length !== 6} onClick={() => guardar(true)} className="rounded bg-slate-900 px-3 py-1 text-xs font-semibold text-white disabled:opacity-50">
+          <button type="button" disabled={ocupado || !pinValido(pin)} onClick={() => guardar(true)} className="rounded bg-slate-900 px-3 py-1 text-xs font-semibold text-white disabled:opacity-50">
             {ocupado ? "Guardando…" : "Encender"}
           </button>
           <button type="button" onClick={() => setPidiendo(false)} className="text-xs underline">

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { fechaHoraAR } from "@/lib/fecha-ar";
 import { motivoPausaLegible } from "@/lib/textos/pantalla";
+import { limpiarPin, pinValido } from "@/components/acceso/usar-ingreso-pin";
 
 /**
  * Pausa general (pregunta 38). Cambiarla es una decisión expresa: pide el
@@ -120,12 +121,12 @@ export function PauseControl({
             autoComplete="off"
             type="password"
             inputMode="numeric"
-            maxLength={6}
+            maxLength={8}
             value={pin}
-            onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            onChange={(e) => setPin(limpiarPin(e.target.value))}
             className="w-28 rounded-lg border border-[var(--e-control)] px-3 py-1.5 text-center font-mono text-sm tracking-widest focus-gold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
           />
-          <button type="button" onClick={aplicar} disabled={busy || pin.length !== 6} aria-busy={busy} className={clasesBoton("peligro")}>
+          <button type="button" onClick={aplicar} disabled={busy || !pinValido(pin)} aria-busy={busy} className={clasesBoton("peligro")}>
             {busy ? "Aplicando..." : "Confirmar"}
           </button>
           <button type="button" onClick={() => setTarget(null)} className={clasesBoton("fantasma")}>
