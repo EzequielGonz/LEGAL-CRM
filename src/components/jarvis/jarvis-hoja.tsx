@@ -425,7 +425,7 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, alRecibirPedido, 
                             <span className="jv-circ jv-circ-1" aria-hidden="true" />
                             <span className="jv-circ jv-circ-2" aria-hidden="true" />
                             {(m.propuestas ?? []).map((p) => (
-                              <JvConfirmar key={p.id} p={p} alCambiar={(np) => cambiarPropuesta(i, np)} />
+                              <JvConfirmar key={p.id} p={p} alcance={alcance} alCambiar={(np) => cambiarPropuesta(i, np)} />
                             ))}
                           </div>
                         )}

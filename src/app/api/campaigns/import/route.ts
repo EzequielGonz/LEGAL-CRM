@@ -11,6 +11,7 @@ import {
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoPorCosas } from "@/app/api/campaigns/control-de-perfil";
 
 export const maxDuration = 60;
 
@@ -53,6 +54,9 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
+
+  const ajeno = await rechazoPorCosas(request, [["campaigns", campaign_id]], body);
+  if (ajeno) return ajeno;
 
   const supabase = createAdminClient();
   const { data: campaign } = await supabase
