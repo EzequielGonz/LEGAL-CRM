@@ -1,16 +1,12 @@
-# Envíos: lo de esta noche y lo que sigue (26/12)
+# Arreglos de envíos del 26/12
 
-## Esta noche: `freno-por-spam-2612.patch`
+## El freno por spam lo publica Velocidad
 
-Dos commits, sin migración. Va después de `graves-de-lineas-2612.patch` y se lleva bien con `turno-cedido-2612.patch`.
-
-**Qué pasó:** Meta limitó por spam la línea de VITA a las 08:07 y a las 09:00 el Cerebro creó y lanzó solo un recontacto por ella. El freno pausaba lo que estaba en curso, pero no impedía lanzar otra cosa.
-
-**Cómo queda:** nada automático (campañas del Cerebro y seguimientos) sale por una línea limitada hasta pasadas 24 horas y hasta que una persona reanude alguna de las que quedaron pausadas. Si no se puede leer el freno, tampoco sale. Un 131048 al mandar un seguimiento frena la línea y la tarea espera, antes se daba por fallida. Lo que lanza una persona sigue igual, con su aviso.
+Va esta noche con `freno-automatico-2612.patch`. `freno-por-spam-taller-2612.patch` es la versión del Taller y queda **solo como referencia, no se aplica**. Dos cosas para comparar: un 131048 al mandar un seguimiento frena la línea y la tarea queda esperando, no fallida; y se vuelve a mirar el freno justo antes de crear la campaña.
 
 ## Publicación siguiente: `envios-2612.patch`
 
-Cuatro commits, sin migración, encima de lo anterior.
+Cuatro commits, sin migración, encima de `graves-de-lineas-2612.patch`.
 
 | Qué | Por qué |
 | --- | --- |
@@ -18,3 +14,5 @@ Cuatro commits, sin migración, encima de lo anterior.
 | Los teléfonos que parecen fijos van al final de la cola, menos en Jurídico | En 60 días, en Marketing llegó el 47 % de esos y el 82 % del resto; en Coberturas, 51 % y 72 % |
 | La lista de campañas avisa «Sin línea activa» en vez de decir «Enviando» | Dos de Jurídico tienen 565 personas esperando por una línea apagada |
 | El mensaje de campaña guarda por qué línea salió | Para poder seguir de dónde vino cada mensaje |
+
+**Cómo se reconoce un fijo:** la primera cifra del número propio, después del código de área, es un 4 (`pareceFijo`, en `src/lib/phone.ts`). Es una pista, no una prueba: hay negocios con WhatsApp en el fijo. No sirve mirar si Google lo publica con el 9: casi todos vienen sin él y muchos igual tienen WhatsApp.
