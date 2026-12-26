@@ -5,9 +5,9 @@ actualizado: 2026-12-26
 
 # Ahora: cada frente
 
-**25/12 23:00 AR — los equipos ya están unidos en una sola versión (`claude/epic-mendel-0i3lia`, PR 119). Del panel no se publicó nada.** Cortes de cupo: 09:18 a 12:20 y 18:50 a 22:20; el próximo, cerca de las 03:20 (retoma programada 03:25).
+**25/12 23:00 AR — los equipos ya están unidos en una sola versión (`claude/epic-mendel-0i3lia`, PR 119). Del panel no se publicó nada.** Cortes de cupo: 09:18 a 12:20, 18:50 a 22:20 y 23:35 a 03:20. El de ahora dura hasta las 08:20: nada de auditorías ni tandas grandes de agentes antes de publicar.
 
-**Corte antes de las 8 del 26/12.** El dueño pidió en el taller una prueba real de punta a punta desde las 8:00, con campañas y contactos reales (orden 45): la lanza el taller. **El dueño dio el OK en Dirección a las 23:02 («dale») para publicar esta noche lo unido si todo da bien** (orden 46): con respaldo, sin tocar la base y con la orden 44 adentro. Publica Dirección; el taller no toca main.
+**Corte antes de las 8 del 26/12.** El dueño pidió en el taller una prueba real de punta a punta desde las 8:00, con campañas y contactos reales (orden 45): la lanza el taller. **El dueño dio el OK en Dirección a las 23:02 («dale») para publicar esta noche lo unido si todo da bien** (orden 46): con respaldo, sin tocar la base y con la orden 44 adentro. Publica Dirección; el taller no toca main. **Y VITA se lanza (orden 47): no se pausa.** Meta la frenó por spam el 25/12 a las 13:05, así que el freno automático del taller tiene que ir en el corte. Tope para las entregas: 05:30; publicar, cerca de las 07:00.
 
 | Paso del corte | Estado |
 | --- | --- |
@@ -15,9 +15,11 @@ actualizado: 2026-12-26
 | Línea apagada: sale por la línea nueva activa del mismo rubro (orden 44) | En el taller, con revisor. Sin esto no se publica |
 | Campañas de Jurídico guardadas en el hilo de Instagram desde el 22/12, y lo que Codex dejó resuelto en la PC | En el taller |
 | Base real contra la copia de pruebas | Idénticas: 134 tablas y las funciones de envío (solo lectura, 25/12 22:55). `PRUEBAS_SIN_PENDIENTES=1` arma una base igual |
-| Qué pasa en el panel real al publicar (primer latido, gente, gasto, vuelta atrás, accesos) | En revisión |
+| Qué pasa en el panel real al publicar (primer latido, gente, gasto, vuelta atrás, accesos) | Revisado contra una base igual y con conteos de la real: no dispara campañas, formularios ni citas viejas, no suma gasto y el latido pesa menos (180 consultas contra 250). Encontró y ya se arregló: iba a cerrar de golpe 38 chats que dijeron «ahora no», y «no tengo abogado» se leía como «tengo abogado» (también en lo publicado; en la base real, ningún caso en 120 días) |
+| La misma persona en dos campañas con la misma plantilla: 127 de VITA, 159 de Coberturas y 258 de Marketing | Arreglado en el motor, sin tocar la base: no se repite antes de 14 días |
+| Freno automático cuando Meta frena una línea por spam | En el taller. Tiene que ir en el corte |
 | Integración completa sobre una base igual a la real | 310 pruebas: solo fallan las 55 que exigen las tablas nuevas, revisadas una por una. Ninguna rotura |
-| Carga de bases: el 25/12 a las 10:00 una de 1.502 filas de Jurídico se cortó dos veces por tiempo | Arreglado: guarda en tandas que se achican solas. Quedaron dos bases a medias (`89b28041` y `efeab4d7`); sus personas ya están en campañas. Archivarlas espera el OK del dueño |
+| Carga de bases: el 25/12 a las 10:00 una de 1.502 filas de Jurídico se cortó dos veces por tiempo | Arreglado: tandas que se achican solas, plazo propio y un archivo cortado ya no queda trabado. Las dos bases a medias (`89b28041` y `efeab4d7`) son el mismo archivo, que entró entero en el tercer intento: sus 1.502 personas están cargadas. No falta cargar nada. Se lanza reanudando `5041d032` (1.321 pendientes) y `59a3a1d1` (1.170), pausadas por el error del canal, después de publicar ese arreglo |
 | Tres mejoras del motor (solo actúan con la 0720) | En curso, no frenan |
 | Bandeja nueva | Fuera de este corte |
 
