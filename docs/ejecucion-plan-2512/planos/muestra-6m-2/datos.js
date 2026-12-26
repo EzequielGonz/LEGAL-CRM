@@ -12,7 +12,7 @@ const NEG={
    ['Julián F.','Civil · Sucesión','','Gracias, lo consulto con mi hermana.','Ayer','Tiene que ponerse de acuerdo con la hermana.','Retomar el lunes','Pidió unos días para hablarlo.','Hola, Julián. ¿Pudieron hablarlo con tu hermana?'],
    ['Carla M.','Penal · Consulta','','Ok, espero el llamado.','Ayer','Tiene un llamado agendado para mañana.','Nada por ahora','El llamado ya está en la agenda.','Hola, Carla. Te confirmo el llamado de mañana.']],
   chat:['Hola, tuve un accidente con la moto la semana pasada y quiero saber si puedo reclamar.','Hola, Ana. Lamento lo que pasó. ¿Tenés la denuncia y fotos del lugar?'],
-  dec:[['Aprobar 3 respuestas del asistente','Preguntas sobre honorarios'],['Sumar 40 contactos a la campaña','La campaña sigue pausada'],['Cambiar el horario del aviso','De las 9 a las 10']],
+  dec:[['3 respuestas del asistente','Preguntas sobre honorarios','Aprobar','Rechazar','Aprobadas','Rechazadas'],['40 contactos para la campaña','La campaña sigue pausada','Sumar','No sumar','Sumados','Sin sumar'],['El aviso, a las 10 y no a las 9','Aviso de la mañana','Cambiar','Dejar igual','Cambiado','Queda igual']],
   cit:[['15:30','Llamado con Lucía G.','Civil'],['Mañana','Llamado con Carla M.','Penal']]},
  mkt:{id:'marketing',nom:'Kocos Marketing',corto:'Marketing',rubro:'Agencia de marketing',tinta:'#ff8a4c',fondo:'#23211f',a:'al equipo',pros:['Lucía F.','Bruno T.'],
   sem:[2,3,6,4,8,3,1],ant:[1,3,4,4,5,2,0],
@@ -25,7 +25,7 @@ const NEG={
    ['Gisela A.','Vivero · Redes','','Lo charlo con mi socio.','Ayer','Decide con el socio.','Retomar el lunes','Pidió unos días.','Hola, Gisela. ¿Lo hablaste con tu socio?'],
    ['Ramiro O.','Taller · Campañas','','Gracias por la info.','Ayer','Pidió información y no siguió.','Preguntarle qué le faltó','Leyó todo y no contestó.','Hola, Ramiro. ¿Te quedó alguna duda?']],
   chat:['Hola, tengo un gimnasio y quiero que alguien me maneje las redes.','¡Hola, Pablo! ¿Hoy publicás vos o ya trabajás con alguien?'],
-  dec:[['Aprobar el presupuesto de Romina C.','Página con turnos'],['Aprobar 2 piezas del martes','Quedan en borrador hasta tu sí']],
+  dec:[['Presupuesto de Romina C.','Página con turnos','Aprobar','Rechazar','Aprobado','Rechazado'],['2 piezas del martes','Quedan en borrador hasta tu sí','Aprobar','Rechazar','Aprobadas','Rechazadas']],
   cit:[['17:30','Reunión con Lucía F.','Piezas del martes']]},
  comp:{id:'coberturas_medicas',nom:'Compara Tu Obra Social',corto:'Compara',rubro:'Coberturas médicas',tinta:'#83dcae',fondo:'#123a30',a:'a un asesor',pros:['Mónica R.','Sergio P.'],
   sem:[4,6,5,8,7,3,2],ant:[3,5,6,6,5,2,1],
@@ -38,7 +38,7 @@ const NEG={
    ['Oscar W.','Lo piensa hasta el lunes','','Te aviso el lunes.','Ayer','Pidió tiempo hasta el lunes.','Retomar el lunes','Lo dijo él.','Hola, Oscar. ¿Pudiste pensarlo?'],
    ['Paula I.','Dejó sus datos','','Listo, ahí van.','Ayer','Completó sus datos.','Preparar la comparación','Ya está todo.','Hola, Paula. Estoy armando tu comparación.']],
   chat:['Hola, quiero comparar dos planes para mi familia.','¡Hola, Verónica! Te ayudo. ¿En qué zona se atienden?'],
-  dec:[['Aprobar 4 respuestas del asistente','Preguntas sobre zonas de atención'],['Revisar un dato que cambió','La cartilla de un plan'],['Sumar 25 contactos a la campaña','La campaña sigue pausada']],
+  dec:[['4 respuestas del asistente','Preguntas sobre zonas de atención','Aprobar','Rechazar','Aprobadas','Rechazadas'],['Cartilla nueva de un plan','Cambió un dato','Usar','No usar','En uso','Sin usar'],['25 contactos para la campaña','La campaña sigue pausada','Sumar','No sumar','Sumados','Sin sumar']],
   cit:[['15:00','Llamado con Mirta J.','Propuesta'],['18:00','Reunión con Mónica R.','Casos']]},
  auto:{id:'agencia_0km',nom:'Automotores Kocos',corto:'Automotores',rubro:'Autos 0 km',tinta:'#c9d6e2',fondo:'#2b3036',a:'a un vendedor',pros:['Hugo M.','Carolina V.'],
   sem:[1,2,3,3,5,4,1],ant:[1,1,2,3,3,3,0],
@@ -51,7 +51,7 @@ const NEG={
    ['Beatriz M.','Sedán · Contado','','¿Qué colores hay?','Ayer','El asistente le mandó los colores.','Esperar hasta mañana','Los recibió anoche.','Hola, Beatriz. ¿Cuál te gustó?'],
    ['Raúl E.','Utilitario · Financiado','','Lo pienso.','Ayer','Lo está pensando.','Retomar el lunes','Pidió tiempo.','Hola, Raúl. ¿Pudiste pensarlo?']],
   chat:['Buenas, estoy buscando una SUV 0 km.','¡Hola, Federico! ¿Pensás pagarla de contado, financiarla o entregar un usado?'],
-  dec:[['Aprobar 2 respuestas del asistente','Entrega de usados'],['Actualizar la lista de precios','Llegó la de este mes']],
+  dec:[['2 respuestas del asistente','Entrega de usados','Aprobar','Rechazar','Aprobadas','Rechazadas'],['Lista de precios de este mes','Llegó la nueva','Usar','No usar','En uso','Sin usar']],
   cit:[['Sáb 10 h','Visita de Gustavo Y.','Pickup'],['Lun 11 h','Llamado con Noelia U.','SUV']]}};
 const ORDEN=['vita','mkt','comp','auto'];
 // Lo que muestran los monitores de la sala: las mismas cuentas que la bandeja.
