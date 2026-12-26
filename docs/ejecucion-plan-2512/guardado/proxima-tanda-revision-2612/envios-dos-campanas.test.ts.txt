@@ -1,0 +1,31 @@
+import { test } from "node:test";
+import { tickCampaign } from "@/lib/campaigns";
+import { reintentarLimitadosSolos } from "@/lib/envios/reintento-131049-servidor";
+import { filasQueRespondio } from "@/lib/campanas/respuesta";
+import { campanaQueLaTrajo } from "@/lib/campanas/agendados";
+import { ANA, BETO, montar } from "/tmp/claude-0/s/261460963513/scratchpad/union-proxima-2/tests/unitarias/soporte/campana-falsa";
+const hace = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+test("limitada en una campaña, entra en otra, contesta, y la primera le vuelve a escribir", async (t) => {
+  const m = montar(t, { proveedor: "meta" });
+  const c1 = m.base.filas("campaigns")[0];
+  m.base.filas("campaign_contacts").splice(m.base.filas("campaign_contacts").findIndex((x) => x.id === BETO.destinatarioId), 1);
+  Object.assign(c1, { status: "finalizada" });
+  Object.assign(m.destinatario(ANA.destinatarioId), { status: "fallo", error: JSON.stringify([{ code: 131049 }]), sent_at: hace(5 * 1440), send_started_at: hace(5 * 1440), attempts: 1 });
+  // La campaña nueva (otra plantilla) la tomó como «no contactada», le llegó y contestó ayer.
+  m.base.filas("campaigns").push({ ...c1, id: "nueva", name: "nueva", status: "en_curso", template_id: "otra-plantilla" });
+  m.base.filas("campaign_contacts").push({ id: "cc-nueva", campaign_id: "nueva", contact_id: ANA.contactId, status: "respondio", sent_at: hace(2 * 1440), send_started_at: hace(2 * 1440), responded_at: hace(1440), message_id: "wamid.nueva" });
+  await m.escribe(ANA, "Hola, me interesa").catch((e) => console.error("entrante:", e.message));
+  const antes = m.envios.length;
+  const r = await reintentarLimitadosSolos();
+  const x = await tickCampaign(m.campaignId, { now: m.now });
+  console.error("reabiertas:", r.reabiertas, "| motor:", x.action, x.detail ?? "", "| envíos de la campaña vieja a quien ya está conversando:", m.envios.slice(antes).filter((e) => e.para === ANA.telefono && e.texto === null).length);
+});
+test("cifras", () => {
+  console.error("respondió:", JSON.stringify(filasQueRespondio([
+    { id: "A le llegó y la leyó", status: "leido", sent_at: "2026-12-10T12:00:00Z", send_started_at: "2026-12-10T12:00:00Z" },
+    { id: "B rechazada 131049", status: "fallo", sent_at: "2026-12-20T12:00:00Z", send_started_at: "2026-12-20T12:00:00Z" },
+  ])), "| captado para:", campanaQueLaTrajo([
+    { campaign_id: "A le llegó", contact_id: "x", sent_at: "2026-12-10T12:00:00Z" },
+    { campaign_id: "B rechazada 131049", contact_id: "x", sent_at: "2026-12-20T12:00:00Z" },
+  ], "2026-12-22T12:00:00Z"));
+});
