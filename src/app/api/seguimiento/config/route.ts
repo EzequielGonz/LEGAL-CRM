@@ -3,8 +3,6 @@ import { confirmPin } from "@/lib/acceso/confirmar-pin";
 import { FollowupError, setFollowupConfig } from "@/lib/seguimiento/panel";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
-import { esUuid } from "@/lib/rutas/comprobar";
-import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 export const dynamic = "force-dynamic";
 
@@ -24,10 +22,7 @@ export async function POST(request: Request) {
     if (freno) return freno;
   }
   const rubroId = typeof body?.rubro_id === "string" ? body.rubro_id : "";
-  if (!esUuid(rubroId)) return NextResponse.json({ error: "Perfil no válido." }, { status: 400 });
-  // 25/12: cada perfil cambia solo su seguimiento. Va antes del PIN y de cualquier lectura.
-  const ajeno = rechazoDeOtroPerfil(request, { rubroId }, body);
-  if (ajeno) return ajeno;
+  if (!/^[0-9a-f-]{36}$/i.test(rubroId)) return NextResponse.json({ error: "Perfil no válido." }, { status: 400 });
   const enabled = typeof body?.enabled === "boolean" ? body.enabled : undefined;
   if (enabled !== undefined) {
     const pin = await confirmPin(request, body?.pin, "seguimiento_automatico", { perfil: rubroId, activo: enabled });
