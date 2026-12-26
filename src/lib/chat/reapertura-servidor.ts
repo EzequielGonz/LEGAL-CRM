@@ -186,8 +186,8 @@ export interface RevisionTextoLibre {
 }
 
 /**
- * ¿Un chat que no entró por QR sale igual por una línea por QR? Las mismas reglas que `salidaDeConversacion`, pero acá una
- * lectura fallida lanza: allá se toma como «sale por Meta», y con eso se frenaría un chat por QR sin haberlo comprobado.
+ * ¿Un chat que no entró por QR sale igual por una línea por QR? Las mismas reglas que `salidaDeConversacion`, sin
+ * volver a leer el último mensaje de la persona, que acá ya se tiene. Una lectura fallida lanza.
  */
 async function saleIgualPorQr(conversationId: string, nuncaEscribio: boolean): Promise<boolean> {
   if (nuncaEscribio) {

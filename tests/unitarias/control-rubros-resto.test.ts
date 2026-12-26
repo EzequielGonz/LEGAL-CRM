@@ -50,12 +50,17 @@ import * as jarvisParte from "@/app/api/jarvis/parte/route";
 import * as jarvisTablero from "@/app/api/jarvis/tablero/route";
 import * as historial from "@/app/api/laboratorio/historial/route";
 import * as simular from "@/app/api/laboratorio/simular/route";
+import * as conocimientoVersiones from "@/app/api/perfiles/conocimiento/route";
+import * as laboratorio from "@/app/api/perfiles/laboratorio/route";
 import * as roles from "@/app/api/agentes/roles/route";
 import * as simulador from "@/app/api/agentes/simulador/route";
 import { CASOS } from "@/lib/agentes/casos";
+import { identificadorModelo } from "@/lib/agentes/modelo";
+import { olvidarCifras } from "@/lib/cifras/memoria";
+import { limpiarCacheConocimiento } from "@/lib/conocimiento/servicio";
 import { claveInstagramEnlace } from "@/lib/redes/instagram-enlace";
 import { verificarEstado } from "@/lib/seo/search-console";
-import { nadaDelOtro, type Contexto, type Pedir, type Respuesta } from "./soporte/separacion";
+import { pedirDesde, rechazado, type Contexto, type Pedir, type Respuesta } from "./soporte/separacion";
 import {
   AMBOS,
   CUBIERTAS,
@@ -70,8 +75,12 @@ import {
   loDe,
   pedirFormulario,
   soloLoPropio,
+  GENERALES,
   datos,
+  pestana,
+  tablasDeLaboratorio,
   uid,
+  versionDe,
   type Rubro,
 } from "./soporte/rubros-rutas-resto";
 
@@ -87,9 +96,12 @@ async function listado(t: TestContext, manejador: Manejador, ruta: string, extra
   }
 }
 
+type Rechazo = [status: number, mensaje: RegExp];
+
 /** Pedido sobre algo de Marketing: desde Jurídico se rechaza sin tocar nada; desde Marketing pasa. */
 async function cruzado(
   t: TestContext,
+  [status, mensaje]: Rechazo,
   manejador: Manejador,
   pedido: (r: Rubro) => Omit<Pedir, "perfil">,
   pasa: (c: Contexto, r: Respuesta, antes: ReturnType<Contexto["foto"]>) => void | Promise<void>,
@@ -101,7 +113,7 @@ async function cruzado(
     const r = await c.pedir(manejador, { ...pedido(MKT), perfil: JUR.perfil });
     // La constancia del PIN (quién lo puso y desde dónde) se anota antes de mirar el recurso: no es un cambio de rubro.
     antes.access_events = structuredClone(c.base.tablas.access_events);
-    nadaDelOtro(c, antes, r, [MKT.marca]);
+    rechazado(c, antes, r, [MKT.marca], status, mensaje);
   });
   await t.test("contraprueba: desde el perfil dueño pasa", async (t) => {
     const c = await entrar(t, opciones);
@@ -130,21 +142,27 @@ test("las rutas cubiertas no se repiten y existen", () => {
 test("agentes/asignaciones", async (t) => {
   const ruta = "/api/agentes/asignaciones";
   await listado(t, asignaciones.GET, ruta);
-  await cruzado(
-    t,
-    asignaciones.POST,
-    (r) => ({ ruta, cuerpo: { area: r.area, clave: bot(r), version: 1, estado: "pausada", pin: PIN } }),
-    (c, r) => {
-      ok(r);
-      assert.equal(fila(c, "agent_assignments", uid("a3", MKT)).estado, "pausada");
-    },
-  );
-  await t.test("un bot de otro perfil no se asigna en un área propia", async (t) => {
-    const c = await entrar(t);
-    const antes = c.foto();
-    const r = await c.pedir(asignaciones.POST, { ruta, perfil: JUR.perfil, cuerpo: { area: JUR.area, clave: bot(MKT), version: 1, estado: "pausada", pin: PIN } });
-    nadaDelOtro(c, antes, r, [MKT.marca]);
-  });
+  const asignar = (area: Rubro, deQuien: Rubro) => ({ ruta, cuerpo: { area: area.area, clave: bot(deQuien), version: 1, estado: "pausada", pin: PIN } });
+  const casos: [string, Rubro, Rubro, RegExp][] = [
+    ["un bot de otro perfil en un área propia", JUR, MKT, /otro perfil o es la base común/],
+    ["un bot propio en un área de otro perfil", MKT, JUR, /área no es de este perfil/],
+  ];
+  for (const [nombre, area, deQuien, mensaje] of casos) {
+    await t.test(nombre, async (t) => {
+      const c = await entrar(t);
+      const antes = c.foto();
+      const r = await c.pedir(asignaciones.POST, { ...asignar(area, deQuien), perfil: JUR.perfil });
+      antes.access_events = structuredClone(c.base.tablas.access_events);
+      rechazado(c, antes, r, [MKT.marca], 403, mensaje);
+    });
+  }
+  for (const [propio] of AMBOS) {
+    await t.test(`contraprueba: ${propio.perfil} asigna su bot en su área`, async (t) => {
+      const c = await entrar(t);
+      ok(await c.pedir(asignaciones.POST, { ...asignar(propio, propio), perfil: propio.perfil }));
+      assert.equal(fila(c, "agent_assignments", uid("a3", propio)).estado, "pausada");
+    });
+  }
 });
 
 test("agentes/biblioteca", async (t) => {
@@ -152,6 +170,7 @@ test("agentes/biblioteca", async (t) => {
   await listado(t, biblioteca.GET, ruta);
   await cruzado(
     t,
+    [403, /otro perfil o es la base común/],
     biblioteca.PATCH,
     (r) => ({ ruta, metodo: "PATCH", cuerpo: { clave: bot(r), cambios: { objetivo: "Objetivo nuevo" }, pin: PIN } }),
     (c, r) => {
@@ -165,6 +184,7 @@ test("agentes/comparar: confirmar una comparación", async (t) => {
   const ruta = "/api/agentes/comparar";
   await cruzado(
     t,
+    [403, /comparación es de otro perfil/],
     comparar.POST,
     (r) => ({ ruta, cuerpo: { accion: "decidir", id: uid("c3", r) } }),
     (c, r) => {
@@ -182,6 +202,7 @@ test("agentes/comparar: correr con un bot de la biblioteca", async (t) => {
     const antes = loDe(c.foto(), MKT);
     const r = await c.pedir(comparar.POST, { ruta, perfil: JUR.perfil, cuerpo });
     assert.equal(r.status, 403, r.texto);
+    assert.match(JSON.parse(r.texto).error, /bot es de otro perfil/);
     assert.ok(!r.texto.includes(MKT.marca));
     assert.deepEqual(loDe(c.base.tablas, MKT), antes);
     assert.ok(!enviadoALaIA(c).includes(MKT.marca), "no se le manda a la IA nada del otro perfil");
@@ -216,6 +237,7 @@ test("agentes/corpus", async (t) => {
   await listado(t, corpus.GET, ruta);
   await cruzado(
     t,
+    [404, /no existe en este perfil/],
     corpus.PATCH,
     (r) => ({ ruta, metodo: "PATCH", cuerpo: { id: uid("c6", r), revision: "aprobado" } }),
     (c, r) => {
@@ -229,6 +251,7 @@ test("agentes/crear", async (t) => {
   const ruta = "/api/agentes/crear";
   await cruzado(
     t,
+    [403, /Solo se copia de la base común o de un bot de este perfil/],
     crear.POST,
     (r) => ({ ruta, cuerpo: { clave: "copia_nueva", nombre: "Copia nueva", desde: bot(r), pin: PIN } }),
     (c, r) => {
@@ -240,7 +263,7 @@ test("agentes/crear", async (t) => {
     const c = await entrar(t);
     const antes = c.foto();
     const r = await c.pedir(crear.POST, { ruta, perfil: JUR.perfil, cuerpo: { clave: "copia_nueva", nombre: "Copia nueva", rubroId: MKT.id, pin: PIN } });
-    nadaDelOtro(c, antes, r, [MKT.marca]);
+    rechazado(c, antes, r, [MKT.marca], 403, /No se cruzan perfiles/);
   });
 });
 
@@ -251,6 +274,7 @@ test("agentes/entrenamiento", async (t) => {
     await t.test(accion, async (t) => {
       await cruzado(
         t,
+        [403, /propuesta es de otro perfil/],
         entrenamiento.POST,
         (r) => ({ ruta, cuerpo: { accion, id: uid("c4", r), pin: PIN } }),
         (c, r) => {
@@ -267,9 +291,17 @@ test("agentes/evaluacion", async (t) => {
   await listado(t, evaluacion.GET, ruta);
   await cruzado(
     t,
+    [403, /otro perfil o es la base común/],
     evaluacion.POST,
     (r) => ({ ruta, cuerpo: { clave: bot(r), proveedor: "simulado" } }),
-    (_c, r) => ok(r),
+    (c, r) => {
+      ok(r);
+      const nuevos = nuevas(c, "eval_results", 2);
+      assert.ok(nuevos.length > 0, "tenían que quedar resultados guardados");
+      assert.deepEqual([...new Set(nuevos.map((f) => f.agente_clave))], [bot(MKT)]);
+      const deMarketing = new Set(CASOS.filter((x) => x.rubro === MKT.perfil).map((x) => x.id));
+      assert.ok(nuevos.every((f) => deMarketing.has(f.case_id)), "solo corre los casos de su perfil");
+    },
   );
 });
 
@@ -295,6 +327,7 @@ test("agentes/informes", async (t) => {
 test("agentes/informes/[id]/aplicar", async (t) => {
   await cruzado(
     t,
+    [404, /informe no es de este perfil/],
     aplicarInforme.POST,
     (r) => ({ ruta: `/api/agentes/informes/${uid("c5", r)}/aplicar`, params: { id: uid("c5", r) }, cuerpo: { indice: 0, destino: "conocimiento" } }),
     (c, r) => {
@@ -317,6 +350,7 @@ test("agentes/pedidos", async (t) => {
   await t.test("pedir mejora sobre un bot", async (t) => {
     await cruzado(
       t,
+      [403, /bot es de otro perfil/],
       pedidos.POST,
       (r) => ({ ruta, cuerpo: { clave: bot(r), pedido: "Que salude mejor" } }),
       (c, r) => {
@@ -329,6 +363,7 @@ test("agentes/pedidos", async (t) => {
   await t.test("cambiar el estado de un pedido", async (t) => {
     await cruzado(
       t,
+      [403, /pedido es de otro perfil/],
       pedidos.PATCH,
       (r) => ({ ruta, metodo: "PATCH", cuerpo: { id: uid("a4", r), estado: "resuelto" } }),
       (c, r) => {
@@ -339,21 +374,60 @@ test("agentes/pedidos", async (t) => {
   });
 });
 
+/** Una ficha de conocimiento por rubro, las dos con el mismo disparador. */
+const conFichas = () => {
+  limpiarCacheConocimiento();
+  return {
+    ...conIA,
+    tablas: {
+      bot_knowledge_items: [JUR, MKT].map((r) => ({ version: 2, clave: `ficha-${r.perfil}`, capa: "tema", rubro: r.perfil, titulo: `Tema ${r.marca}`, contenido: `Conocimiento reservado ${r.marca}`, disparadores: ["consultar"], activo: true, orden: 1 })),
+      bot_knowledge_assignment: [JUR, MKT].map((r) => ({ rubro: r.perfil, version: 2, comparar_con: null, porcentaje: 100 })),
+    },
+  };
+};
+
+/** A la IA llega la ficha del perfil y nunca la del otro. */
+function fichaPropia(c: Contexto, propio: Rubro, ajeno: Rubro) {
+  const enviado = enviadoALaIA(c);
+  assert.ok(enviado.includes(`Conocimiento reservado ${propio.marca}`), "la ficha propia tenía que llegar");
+  assert.ok(!enviado.includes(`Conocimiento reservado ${ajeno.marca}`), "no llega la ficha del otro perfil");
+}
+
 test("agentes/probar-real", async (t) => {
   const ruta = "/api/agentes/probar-real";
-  for (const [campo, tipo] of [["base_id", "b1"], ["campaign_id", "b2"]] as const) {
+  for (const [campo, tipo, mensaje] of [["base_id", "b1", /base no es de este perfil/], ["campaign_id", "b2", /campaña no es de este perfil/]] as const) {
     await t.test(campo, async (t) => {
       await cruzado(
         t,
+        [400, mensaje],
         probarReal.POST,
         (r) => ({ ruta, cuerpo: { [campo]: uid(tipo, r), mensajes: ["Hola, quiero consultar"] } }),
         (c, r) => {
           ok(r);
           assert.ok(enviadoALaIA(c).includes(MKT.marca));
           assert.ok(!enviadoALaIA(c).includes(JUR.marca), "el bot de un perfil no lleva nada del otro");
+          fichaPropia(c, MKT, JUR);
         },
-        conIA,
+        conFichas(),
       );
+    });
+  }
+  for (const [propio, ajeno] of AMBOS) {
+    await t.test(`el conocimiento que usa ${propio.perfil} es el suyo`, async (t) => {
+      const c = await entrar(t, conFichas());
+      ok(await c.pedir(probarReal.POST, { ruta, perfil: propio.perfil, cuerpo: { mensajes: ["Hola, quiero consultar"] } }));
+      fichaPropia(c, propio, ajeno);
+    });
+  }
+});
+
+test("agentes/comparar: el conocimiento que usa cada perfil es el suyo", async (t) => {
+  for (const [propio, ajeno] of AMBOS) {
+    await t.test(`desde ${propio.perfil}`, async (t) => {
+      const c = await entrar(t, conFichas());
+      const cuerpo = { a: { tipo: "hoy" }, b: { tipo: "biblioteca", clave: bot(propio), version: 1 }, preguntas: ["Quiero consultar"] };
+      ok(await c.pedir(comparar.POST, { ruta: "/api/agentes/comparar", perfil: propio.perfil, cuerpo }));
+      fichaPropia(c, propio, ajeno);
     });
   }
 });
@@ -361,6 +435,7 @@ test("agentes/probar-real", async (t) => {
 test("agentes/publicar", async (t) => {
   await cruzado(
     t,
+    [403, /otro perfil o es la base común/],
     publicar.POST,
     (r) => ({ ruta: "/api/agentes/publicar", cuerpo: { clave: bot(r), version: 1, publicacion: "pausado", pin: PIN } }),
     (c, r) => {
@@ -371,24 +446,41 @@ test("agentes/publicar", async (t) => {
 });
 
 test("agentes/resumen", async (t) => {
-  for (const [propio, ajeno] of AMBOS) {
+  // Marketing tiene dos pedidos de más, un rol de más y ese rol en uso: las cuentas no coinciden entre perfiles.
+  const conMasEnMarketing = async () => {
+    const d = await datos();
+    const otro = { ...d.agent_roles[1], id: uid("a7", MKT), nombre: `Otro rol ${MKT.marca}` };
+    return {
+      tablas: {
+        agent_requests: [...d.agent_requests, ...["a8", "a9"].map((n) => ({ ...d.agent_requests[1], id: uid(n, MKT) }))],
+        agent_roles: [...d.agent_roles, otro],
+        imported_bases: d.imported_bases.map((b) => (b.area === MKT.area ? { ...b, agent_role_id: otro.id } : b)),
+        ai_agents: d.ai_agents.map((a) => ({ ...a, updated_at: a.area === MKT.area ? "2027-02-02T00:00:00.000Z" : "2027-01-01T00:00:00.000Z" })),
+      },
+    };
+  };
+  for (const [propio, ajeno, cuentas] of [
+    [JUR, MKT, { pedidos: 1, total: 1, enUso: 0, cambio: "2027-01-01T00:00:00.000Z" }],
+    [MKT, JUR, { pedidos: 3, total: 2, enUso: 1, cambio: "2027-02-02T00:00:00.000Z" }],
+  ] as const) {
     await t.test(`desde ${propio.perfil} las cifras son las propias`, async (t) => {
-      const c = await entrar(t);
+      const c = await entrar(t, await conMasEnMarketing());
       const r = await c.pedir(resumen.GET, { ruta: "/api/agentes/resumen", perfil: propio.perfil });
       soloLoPropio(r, propio, ajeno);
-      const cifras = JSON.parse(r.texto);
-      assert.equal(cifras.pedidosAbiertos, 1);
-      assert.equal(cifras.roles.total, 1);
+      const j = JSON.parse(r.texto);
+      assert.deepEqual({ pedidos: j.pedidosAbiertos, total: j.roles.total, enUso: j.roles.enUso, cambio: j.ultimoCambio }, cuentas);
+      assert.equal(j.responde.clave, bot(propio));
     });
   }
 });
 
-test("agentes/roles: listar, guardar y cargar a una base o campaña", async (t) => {
+test("agentes/roles: listar, guardar, archivar y cargar a una base o campaña", async (t) => {
   const ruta = "/api/agentes/roles";
   await listado(t, roles.GET, ruta);
   await t.test("editar un rol", async (t) => {
     await cruzado(
       t,
+      [400, /rol no existe en este perfil/],
       roles.POST,
       (r) => ({ ruta, cuerpo: { accion: "guardar", id: uid("a5", r), nombre: "Rol editado", objetivo: "Objetivo editado", tono: "claro", instrucciones: "Instrucciones editadas del rol." } }),
       (c, r) => {
@@ -397,17 +489,51 @@ test("agentes/roles: listar, guardar y cargar a una base o campaña", async (t) 
       },
     );
   });
-  for (const [accion, campo, tipo, tabla] of [["asignar", "base_id", "b1", "imported_bases"], ["asignar_campana", "campaign_id", "b2", "campaigns"]] as const) {
-    await t.test(accion, async (t) => {
-      await cruzado(
-        t,
-        roles.POST,
-        (r) => ({ ruta, cuerpo: { accion, [campo]: uid(tipo, r), rol_id: uid("a5", r) } }),
-        (c, r) => {
-          ok(r);
-          assert.equal(fila(c, tabla, uid(tipo, MKT)).agent_role_id, uid("a5", MKT));
-        },
-      );
+  await t.test("archivar un rol", async (t) => {
+    // Las bases y campañas de cada perfil usan su rol.
+    const d = await datos();
+    const enUso = (filas: Record<string, any>[]) => filas.map((f) => ({ ...f, agent_role_id: uid("a5", f.area === MKT.area ? MKT : JUR) }));
+    await cruzado(
+      t,
+      [403, /de otro perfil/],
+      roles.POST,
+      (r) => ({ ruta, cuerpo: { accion: "archivar", id: uid("a5", r) } }),
+      (c, r) => {
+        ok(r);
+        assert.ok(fila(c, "agent_roles", uid("a5", MKT)).archived_at);
+        assert.equal(fila(c, "imported_bases", uid("b1", MKT)).agent_role_id, null);
+        assert.equal(fila(c, "imported_bases", uid("b1", JUR)).agent_role_id, uid("a5", JUR));
+        assert.equal(fila(c, "campaigns", uid("b2", JUR)).agent_role_id, uid("a5", JUR));
+      },
+      { tablas: { imported_bases: enUso(d.imported_bases), campaigns: enUso(d.campaigns) } },
+    );
+  });
+  const destinos = [
+    ["asignar", "base_id", "b1", "imported_bases", /base no es de este perfil/],
+    ["asignar_campana", "campaign_id", "b2", "campaigns", /campaña no es de este perfil/],
+  ] as const;
+  for (const [accion, campo, tipo, tabla, ajeno] of destinos) {
+    const cargar = (destino: Rubro, rol: Rubro | null) => ({ ruta, cuerpo: { accion, [campo]: uid(tipo, destino), rol_id: rol ? uid("a5", rol) : null } });
+    const rechazos: [string, Rubro, Rubro | null, RegExp][] = [
+      [`${accion}: destino de otro perfil con un rol propio`, MKT, JUR, ajeno],
+      [`${accion}: quitar el rol a un destino de otro perfil`, MKT, null, ajeno],
+      [`${accion}: rol de otro perfil en un destino propio`, JUR, MKT, /rol no es de este perfil/],
+    ];
+    for (const [nombre, destino, rol, mensaje] of rechazos) {
+      await t.test(nombre, async (t) => {
+        const c = await entrar(t);
+        fila(c, tabla, uid(tipo, destino)).agent_role_id = uid("a5", destino);
+        const antes = c.foto();
+        const r = await c.pedir(roles.POST, { ...cargar(destino, rol), perfil: JUR.perfil });
+        rechazado(c, antes, r, [MKT.marca], 400, mensaje);
+      });
+    }
+    await t.test(`${accion}: contraprueba, lo propio se carga y se quita`, async (t) => {
+      const c = await entrar(t);
+      ok(await c.pedir(roles.POST, { ...cargar(MKT, MKT), perfil: MKT.perfil }));
+      assert.equal(fila(c, tabla, uid(tipo, MKT)).agent_role_id, uid("a5", MKT));
+      ok(await c.pedir(roles.POST, { ...cargar(MKT, null), perfil: MKT.perfil }));
+      assert.equal(fila(c, tabla, uid(tipo, MKT)).agent_role_id, null);
     });
   }
 });
@@ -418,6 +544,7 @@ test("agentes/simulador", async (t) => {
   await t.test("probar un bot", async (t) => {
     await cruzado(
       t,
+      [403, /otro perfil o es la base común/],
       simulador.POST,
       (r) => ({ ruta, cuerpo: { clave: bot(r), mensajes: ["Hola"], proveedor: "simulado" } }),
       (c, r) => {
@@ -431,7 +558,7 @@ test("agentes/simulador", async (t) => {
     const c = await entrar(t);
     const antes = c.foto();
     const r = await c.pedir(simulador.POST, { ruta, perfil: JUR.perfil, cuerpo: { clave: bot(JUR), casoId: ajeno.id, proveedor: "simulado" } });
-    nadaDelOtro(c, antes, r, [MKT.marca]);
+    rechazado(c, antes, r, [MKT.marca], 403, /caso es de otro perfil/);
   });
 });
 
@@ -466,6 +593,28 @@ const nuevas = (c: Contexto, tabla: string, antes: number) => c.base.filas(tabla
 test("contenido: panorama y pedido de mejora", async (t) => {
   const ruta = "/api/contenido";
   await listado(t, contenido.GET, ruta);
+  // Una pieza de cada rubro en cada sección del panorama.
+  const conPiezas = async () => {
+    const d = await datos();
+    const piezasExtra = [JUR, MKT].flatMap((r) =>
+      ["publicada", "retenida", "borrador"].map((estado, i) => ({ id: uid(`d8${i}`, r), rubro_id: r.id, canal: "instagram", formato: "imagen", titulo: `${estado} ${r.marca}`, texto: `Texto ${r.marca}`, estado, publicada_at: estado === "publicada" ? new Date().toISOString() : null, updated_at: new Date().toISOString() })),
+    );
+    return { tablas: { content_pieces: [...d.content_pieces, ...piezasExtra] } };
+  };
+  for (const [propio, ajeno] of AMBOS) {
+    await t.test(`desde ${propio.perfil} cada sección trae solo lo propio`, async (t) => {
+      const c = await entrar(t, await conPiezas());
+      const r = await c.pedir(contenido.GET, { ruta, perfil: propio.perfil });
+      soloLoPropio(r, propio, ajeno);
+      const j = JSON.parse(r.texto);
+      const titulos = (lista: { titulo: string }[]) => lista.map((p) => p.titulo);
+      assert.deepEqual(titulos(j.proximas), [`Pieza ${propio.marca}`]);
+      assert.deepEqual(titulos(j.publicadas), [`publicada ${propio.marca}`]);
+      assert.deepEqual(titulos(j.atencion), [`retenida ${propio.marca}`]);
+      assert.deepEqual(titulos(j.borradores), [`borrador ${propio.marca}`]);
+      assert.equal(j.searchConsole.propiedad, `propiedad-${propio.marca}`);
+    });
+  }
   await escribeSoloEnLoPropio(
     t,
     contenido.POST,
@@ -489,6 +638,25 @@ test("contenido/auditoria", async (t) => {
 test("contenido/brief", async (t) => {
   const ruta = "/api/contenido/brief";
   await listado(t, brief.GET, ruta);
+  // Lo que el formulario no manda (colores y contacto) se conserva: tiene que ser lo guardado de ese perfil.
+  const conMarca = async () => {
+    const d = await datos();
+    return { tablas: { brand_briefs: d.brand_briefs.map((b) => ({ ...b, colores: { principal: b.rubro_id === MKT.id ? "#222222" : "#111111" }, contacto: { email: b.rubro_id === MKT.id ? "obsidiana@prueba.invalid" : "zafiro@prueba.invalid" } })) } };
+  };
+  for (const [propio] of AMBOS) {
+    await t.test(`la marca de ${propio.perfil} se arma y se conserva con lo suyo`, async (t) => {
+      const c = await entrar(t, await conMarca());
+      const color = propio === MKT ? "#222222" : "#111111";
+      const correo = `${propio.marca.toLowerCase()}@prueba.invalid`;
+      const r = await c.pedir(brief.GET, { ruta, perfil: propio.perfil });
+      ok(r);
+      const j = JSON.parse(r.texto);
+      assert.deepEqual([j.marca.nombre, j.brief.colores.principal, j.brief.contacto.email], [`Marca ${propio.marca}`, color, correo]);
+      await c.pedir(brief.PUT, { ruta, perfil: propio.perfil, metodo: "PUT", cuerpo: { nombre_publico: "Nombre nuevo" } }).catch((e) => assert.match(String(e), /static generation store|revalidate/i));
+      const guardado = c.base.filas("brand_briefs").find((f) => f.rubro_id === propio.id)!;
+      assert.deepEqual([guardado.colores.principal, guardado.contacto.email], [color, correo]);
+    });
+  }
   for (const [propio, ajeno] of AMBOS) {
     await t.test(`guardar desde ${propio.perfil} no toca ${ajeno.perfil}`, async (t) => {
       const c = await entrar(t);
@@ -521,6 +689,14 @@ test("contenido/pieza: la vista y el borrador salen del brief propio", async (t)
 test("contenido/piezas", async (t) => {
   const ruta = "/api/contenido/piezas";
   await listado(t, piezas.GET, ruta);
+  for (const [propio, ajeno] of AMBOS) {
+    await t.test(`las piezas de ${propio.perfil} salen de su marca`, async (t) => {
+      const c = await entrar(t);
+      const r = await c.pedir(piezas.POST, { ruta, perfil: propio.perfil, cuerpo: { canales: ["instagram"], semanas: 4, porSemana: 3, soloVista: true } });
+      soloLoPropio(r, propio, ajeno);
+      assert.ok(JSON.parse(r.texto).piezas.every((p: { texto: string; svg?: string }) => !`${p.texto}${p.svg ?? ""}`.includes(ajeno.marca)));
+    });
+  }
   await escribeSoloEnLoPropio(
     t,
     piezas.POST,
@@ -673,7 +849,7 @@ test("redes/whatsapp", async (t) => {
     const c = await entrar(t, opciones);
     const antes = c.foto();
     const r = await pedirFormulario(whatsapp.POST, ruta, JUR.perfil, { line_id: uid("d7", MKT), datos });
-    nadaDelOtro(c, antes, r, [MKT.marca]);
+    rechazado(c, antes, r, [MKT.marca], 404, /línea no es de este perfil/);
   });
   await t.test("contraprueba: desde el perfil dueño se guarda", async (t) => {
     const c = await entrar(t, opciones);
@@ -737,7 +913,7 @@ test("bandeja-claude: la lista y el aviso de un perfil", async (t) => {
 test("bandeja-claude/[id]: aprobar y descartar", async (t) => {
   const pedido = (accion: string) => (r: Rubro) => ({ ruta: `/api/bandeja-claude/${uid("e3", r)}`, params: { id: uid("e3", r) }, metodo: "PATCH", cuerpo: { accion, motivo: "Ya no hace falta" } });
   await t.test("aprobar", async (t) => {
-    await cruzado(t, tarea.PATCH, pedido("aprobar"), (c, r) => {
+    await cruzado(t, [404, /no se puede aprobar desde este perfil/], tarea.PATCH, pedido("aprobar"), (c, r) => {
       ok(r);
       assert.equal(fila(c, "bandeja_claude", uid("e3", MKT)).estado, "pendiente");
     });
@@ -748,6 +924,7 @@ test("bandeja-claude/[id]: aprobar y descartar", async (t) => {
     const antes = c.foto();
     const r = await c.pedir(tarea.PATCH, { ...pedido("descartar")(MKT), perfil: JUR.perfil });
     assert.equal(r.status, 409, r.texto);
+    assert.match(JSON.parse(r.texto).error, /no se puede descartar desde este perfil/);
     assert.ok(!r.texto.includes(MKT.marca));
     assert.deepEqual(c.base.tablas, antes);
   });
@@ -782,19 +959,123 @@ test("cerebro/arreglar: reintenta solo los seguimientos del perfil", async (t) =
   );
 });
 
-test("cerebro/pendientes: un pendiente de un rubro solo se delega a ese rubro", async (t) => {
-  const delegar = (a: Rubro) => ({ ruta: "/api/cerebro/pendientes", metodo: "PATCH", cuerpo: { id: uid("f3", MKT), accion: "delegar", alcance: { tipo: "rubros", rubros: [a.perfil] } } });
-  await t.test("a otro rubro se rechaza", async (t) => {
+// Los pendientes del Cerebro: uno por rubro (cargados en los datos) y uno general.
+
+const PENDIENTES = "/api/cerebro/pendientes";
+const GENERAL = "00000f30-0000-4000-8000-000000000000";
+
+/** Los pendientes de los datos (con uno general) en el estado pedido, y una tarea abierta de cada rubro. */
+async function conPendientes(estado = "abierto") {
+  const d = await datos();
+  const general = { ...d.cerebro_pendientes[0], id: GENERAL, rubro_id: null, texto: "Pendiente general" };
+  return {
+    tablas: {
+      cerebro_pendientes: [...d.cerebro_pendientes, general].map((f) => ({ ...f, estado })),
+      bandeja_claude: d.bandeja_claude.map((f) => ({ ...f, estado: "pendiente", titulo: String(f.pedido), ruta: [], recorrido: [] })),
+    },
+  };
+}
+
+const accionSobre = (id: string, accion: string, extra: Record<string, unknown> = {}) => ({ ruta: PENDIENTES, metodo: "PATCH", cuerpo: { id, accion, ...extra } });
+
+test("cerebro/pendientes GET: con un perfil, lo suyo y lo general; la pantalla del Cerebro, todo", async (t) => {
+  for (const [propio, ajeno] of AMBOS) {
+    await t.test(`desde ${propio.perfil}`, async (t) => {
+      const c = await entrar(t, await conPendientes());
+      const r = await c.pedir(pendientes.GET, { ruta: PENDIENTES, perfil: propio.perfil });
+      soloLoPropio(r, propio, ajeno);
+      const j = JSON.parse(r.texto);
+      assert.deepEqual(j.items.map((i: any) => i.texto).sort(), ["Pendiente general", `Pendiente ${propio.marca}`].sort());
+      assert.deepEqual(j.claude.map((x: any) => x.rubro_id), [propio.id]);
+    });
+  }
+  await t.test("sin perfil", async (t) => {
+    await entrar(t, await conPendientes());
+    const r = await pedirDesde(pendientes.GET, { pagina: "/cerebro", ruta: PENDIENTES });
+    ok(r);
+    assert.equal(JSON.parse(r.texto).items.length, 3);
+    assert.equal(JSON.parse(r.texto).claude.length, 2);
+  });
+});
+
+/** Cada acción, con el estado del que parte y el estado en que deja el pendiente. */
+const ACCIONES = [
+  { accion: "hecho", desde: "abierto", queda: "hecho", extra: {} },
+  { accion: "responder", desde: "abierto", queda: "hecho", extra: { respuesta: "Se atiende por la mañana." } },
+  { accion: "delegar", desde: "abierto", queda: "delegado", extra: { alcance: MKT.perfil } },
+  { accion: "archivar", desde: "abierto", queda: "archivado", extra: {} },
+  { accion: "reabrir", desde: "hecho", queda: "abierto", extra: {} },
+];
+
+test("cerebro/pendientes PATCH: cada acción, solo desde su perfil o desde la pantalla del Cerebro", async (t) => {
+  for (const a of ACCIONES) {
+    const pedido = accionSobre(uid("f3", MKT), a.accion, a.extra);
+    await t.test(`${a.accion}: desde otro perfil se rechaza`, async (t) => {
+      const c = await entrar(t, await conPendientes(a.desde));
+      const antes = c.foto();
+      const r = await c.pedir(pendientes.PATCH, { ...pedido, perfil: JUR.perfil });
+      rechazado(c, antes, r, [MKT.marca], 403, /de otro perfil/);
+    });
+    await t.test(`${a.accion}: desde el perfil dueño pasa`, async (t) => {
+      const c = await entrar(t, await conPendientes(a.desde));
+      ok(await c.pedir(pendientes.PATCH, { ...pedido, perfil: MKT.perfil }));
+      assert.equal(fila(c, "cerebro_pendientes", uid("f3", MKT)).estado, a.queda);
+    });
+    await t.test(`${a.accion}: desde la pantalla del Cerebro pasa`, async (t) => {
+      const c = await entrar(t, await conPendientes(a.desde));
+      ok(await pedirDesde(pendientes.PATCH, { pagina: "/cerebro", ...pedido }));
+      assert.equal(fila(c, "cerebro_pendientes", uid("f3", MKT)).estado, a.queda);
+    });
+  }
+});
+
+test("cerebro/pendientes PATCH delegar: el destino no puede ser de otro perfil", async (t) => {
+  const casos: [string, string, unknown, number, RegExp][] = [
+    ["un pendiente propio a otro rubro", uid("f3", JUR), MKT.perfil, 403, /de otro perfil/],
+    ["un pendiente general a otro rubro", GENERAL, MKT.perfil, 403, /de otro perfil/],
+    ["un pendiente general a los rubros juntos", GENERAL, { tipo: "rubros", rubros: [JUR.perfil, MKT.perfil], modo: "juntos" }, 403, /de otro perfil/],
+  ];
+  for (const [nombre, id, alcance, estado, mensaje] of casos) {
+    await t.test(nombre, async (t) => {
+      const c = await entrar(t, await conPendientes());
+      const antes = c.foto();
+      const r = await c.pedir(pendientes.PATCH, { ...accionSobre(id, "delegar", { alcance }), perfil: JUR.perfil });
+      rechazado(c, antes, r, [MKT.marca], estado, mensaje);
+    });
+  }
+  await t.test("contraprueba: el general se delega al propio perfil", async (t) => {
+    const c = await entrar(t, await conPendientes());
+    ok(await c.pedir(pendientes.PATCH, { ...accionSobre(GENERAL, "delegar", { alcance: JUR.perfil }), perfil: JUR.perfil }));
+    assert.deepEqual(nuevas(c, "bandeja_claude", 2).map((f) => f.rubro_id), [JUR.id]);
+  });
+  await t.test("sin perfil, un pendiente de un rubro se delega solo a ese rubro", async (t) => {
+    const c = await entrar(t, await conPendientes());
+    const antes = c.foto();
+    const r = await pedirDesde(pendientes.PATCH, { pagina: "/cerebro", ...accionSobre(uid("f3", MKT), "delegar", { alcance: JUR.perfil }) });
+    rechazado(c, antes, r, [MKT.marca], 400, /delegalo a ese rubro/);
+  });
+});
+
+test("cerebro/pendientes POST: desde un perfil no se anota en otro", async (t) => {
+  const nuevo = (perfil?: string) => ({ ruta: PENDIENTES, cuerpo: { columna: "duenos", texto: "Revisar los horarios", ...(perfil ? { perfil } : {}) } });
+  await t.test("para otro perfil se rechaza", async (t) => {
     const c = await entrar(t);
     const antes = c.foto();
-    const r = await c.pedir(pendientes.PATCH, { ...delegar(JUR), perfil: JUR.perfil });
-    nadaDelOtro(c, antes, r, [MKT.marca]);
+    const r = await pedirDesde(pendientes.POST, { pagina: `/panel/${MKT.perfil}/chats`, ...nuevo(JUR.perfil) });
+    rechazado(c, antes, r, [JUR.marca], 403, /de otro perfil/);
   });
-  await t.test("contraprueba: al rubro dueño pasa", async (t) => {
-    const c = await entrar(t);
-    ok(await c.pedir(pendientes.PATCH, { ...delegar(MKT), perfil: MKT.perfil }));
-    assert.deepEqual(nuevas(c, "bandeja_claude", 2).map((f) => f.rubro_id), [MKT.id]);
-  });
+  for (const [nombre, pagina, perfil, rubro] of [
+    ["para el propio", `/panel/${MKT.perfil}/chats`, MKT.perfil, MKT.id],
+    ["general", `/panel/${MKT.perfil}/chats`, undefined, null],
+    ["desde la pantalla del Cerebro, para cualquiera", "/cerebro", JUR.perfil, JUR.id],
+  ] as const) {
+    await t.test(nombre, async (t) => {
+      const c = await entrar(t);
+      const r = await pedirDesde(pendientes.POST, { pagina, ...nuevo(perfil) });
+      ok(r);
+      assert.equal(c.base.filas("cerebro_pendientes").at(-1)!.rubro_id, rubro);
+    });
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -858,7 +1139,7 @@ test("jarvis/mensaje: la pantalla de un perfil no puede pedir otro", async (t) =
     const c = await entrar(t);
     const antes = c.foto();
     const r = await c.pedir(jarvisMensaje.POST, { ruta, perfil: JUR.perfil, cuerpo: { perfil: MKT.perfil, ruta: pantalla(JUR), mensajes: pregunta } });
-    nadaDelOtro(c, antes, r, [MKT.marca]);
+    rechazado(c, antes, r, [MKT.marca], 400, /perfil no coincide con la pantalla/);
   });
   // Sin clave de IA contesta por reglas con las cifras del panel: solo las del perfil.
   for (const [propio, ajeno] of AMBOS) {
@@ -888,12 +1169,62 @@ test("jarvis/mensaje: con «Este perfil», el modelo no puede pasarse a otro", a
   }
 });
 
-test("jarvis/parte", async (t) => {
-  await listado(t, jarvisParte.GET, "/api/jarvis/parte");
+/** Más de todo en Marketing, para que ninguna cuenta coincida con la de Jurídico. */
+async function cuentasDeJarvis() {
+  olvidarCifras();
+  const d = await datos();
+  const ahora = new Date().toISOString();
+  const veces = <T,>(n: number, f: (i: number) => T) => Array.from({ length: n }, (_, i) => f(i));
+  const cuantos = (r: Rubro) => (r === JUR ? { captados: 1, hechas: 1, propuestas: 1, enviados: 2, respondieron: 1 } : { captados: 3, hechas: 2, propuestas: 2, enviados: 4, respondieron: 3 });
+  return {
+    tablas: {
+      // Cada captado, además, está esperando que le conteste una persona.
+      contacts: [JUR, MKT].flatMap((r) => veces(cuantos(r).captados, (i) => ({ id: uid(`4${i}`, r), rubro_id: r.id, area: r.area, full_name: `Persona ${r.marca}`, phone: `549110000${i}00${r.n}`, qualification_data: {}, created_at: ahora }))),
+      conversations: [JUR, MKT].flatMap((r) => veces(cuantos(r).captados, (i) => ({ id: uid(`5${i}`, r), contact_id: uid(`4${i}`, r), area: r.area, status: "requiere_atencion_humana", ai_enabled: false, last_message_at: ahora, wasender_line_id: null, created_at: ahora }))),
+      messages: [JUR, MKT].flatMap((r) => veces(cuantos(r).captados, (i) => ({ id: uid(`3${i}`, r), conversation_id: uid(`5${i}`, r), direction: "entrante", sender_type: "prospecto", message_type: "text", body: `Sigo esperando (${r.marca})`, duplicate_of: null, created_at: ahora }))),
+      opportunities: [JUR, MKT].flatMap((r) => veces(cuantos(r).captados, (i) => ({ id: uid(`9${i}`, r), rubro_id: r.id, contact_id: uid(`4${i}`, r), conversation_id: uid(`5${i}`, r), area: r.area, capture_state: "captado", derivation_state: "no_derivado", attention_state: "requiere_humano", attention_category: null, contact_state: "respondio", followup_state: "ninguno", ultima_palabra: "persona", posible_captacion: false, review_required: false, captured_at: ahora, last_inbound_at: ahora, updated_at: ahora, created_at: ahora }))),
+      asistente_acciones: [JUR, MKT].flatMap((r) => [
+        ...veces(cuantos(r).propuestas, (i) => ({ ...d.asistente_acciones[0], id: uid(`8${i}`, r), rubro_id: r.id, titulo: `Propuesta ${r.marca}`, resumen: `Resumen ${r.marca}` })),
+        ...veces(cuantos(r).hechas, (i) => ({ ...d.asistente_acciones[0], id: uid(`7${i}`, r), rubro_id: r.id, titulo: `Hecha ${r.marca}`, resumen: `Resumen ${r.marca}`, estado: "ejecutada", decidida_at: ahora })),
+      ]),
+      campaign_contacts: [JUR, MKT].flatMap((r) => veces(cuantos(r).enviados, (i) => ({ id: uid(`6${i}`, r), campaign_id: uid("b2", r), status: i < cuantos(r).respondieron ? "respondio" : "enviado", sent_at: ahora }))),
+    },
+  };
+}
+
+test("jarvis/parte: las cifras son del perfil", async (t) => {
+  for (const [propio, ajeno, captados, hechas, propuestas] of [[JUR, MKT, 1, 1, 1], [MKT, JUR, 3, 2, 2]] as const) {
+    await t.test(`desde ${propio.perfil}`, async (t) => {
+      const c = await entrar(t, await cuentasDeJarvis());
+      const r = await c.pedir(jarvisParte.GET, { ruta: "/api/jarvis/parte", perfil: propio.perfil });
+      soloLoPropio(r, propio, ajeno);
+      const { parte, pendientes } = JSON.parse(r.texto);
+      const anillo = (clave: string) => parte.anillos.find((a: { clave: string }) => a.clave === clave);
+      assert.equal(anillo("captados").valor, captados);
+      assert.equal(anillo("chats").valor, captados, "esperan respuesta");
+      assert.deepEqual([anillo("tareas").valor, anillo("tareas").nota], [propuestas, `${hechas} resuelta${hechas === 1 ? "" : "s"} hoy`]);
+      assert.equal(pendientes.length, propuestas);
+      assert.ok(parte.decisiones.some((x: { texto: string }) => x.texto.startsWith(`Derivar ${captados} captado`)), JSON.stringify(parte.decisiones));
+    });
+  }
 });
 
-test("jarvis/tablero", async (t) => {
-  await listado(t, jarvisTablero.GET, "/api/jarvis/tablero");
+test("jarvis/tablero: gráficos y campañas del perfil", async (t) => {
+  for (const [propio, ajeno, captados, enviados, respondieron] of [[JUR, MKT, 1, 2, 1], [MKT, JUR, 3, 4, 3]] as const) {
+    await t.test(`desde ${propio.perfil}`, async (t) => {
+      // El tablero se guarda dos minutos en memoria (las pruebas de arriba ya lo armaron): se pide más tarde.
+      t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 10 * 60_000 });
+      const c = await entrar(t, await cuentasDeJarvis());
+      const r = await c.pedir(jarvisTablero.GET, { ruta: "/api/jarvis/tablero", perfil: propio.perfil });
+      soloLoPropio(r, propio, ajeno);
+      const j = JSON.parse(r.texto);
+      assert.equal(j.captadosPorDia.reduce((n: number, p: { valor: number }) => n + p.valor, 0), captados);
+      assert.deepEqual(j.campanas, [{ nombre: `Campaña ${propio.marca}`, enviados, respondieron }]);
+      // Los enviados por día filtran por la campaña embebida, que la base falsa no suma: se mira el filtro pedido.
+      const areas = c.base.pedidos.map((p) => p.url.searchParams.get("campaigns.area")).filter(Boolean);
+      assert.ok(areas.length > 0 && areas.every((a) => a!.includes(propio.area) && !a!.includes(ajeno.area)), areas.join(" "));
+    });
+  }
 });
 
 test("laboratorio/historial", async (t) => {
@@ -903,13 +1234,215 @@ test("laboratorio/historial", async (t) => {
 test("laboratorio/simular: un rol de otro perfil no se prueba", async (t) => {
   await cruzado(
     t,
+    [400, /rol no es de este perfil/],
     simular.POST,
-    (r) => ({ ruta: "/api/laboratorio/simular", cuerpo: { mensajes: ["Hola"], roles: [uid("a5", r)] } }),
+    (r) => ({ ruta: "/api/laboratorio/simular", cuerpo: { mensajes: ["Hola, quiero consultar"], roles: [uid("a5", r)] } }),
     (c, r) => {
       ok(r);
       assert.ok(enviadoALaIA(c).includes(`Instrucciones ${MKT.marca}`));
       assert.ok(!enviadoALaIA(c).includes(JUR.marca));
+      fichaPropia(c, MKT, JUR);
     },
-    conIA,
+    conFichas(),
   );
+  for (const [propio, ajeno] of AMBOS) {
+    await t.test(`el conocimiento que usa ${propio.perfil} es el suyo`, async (t) => {
+      const c = await entrar(t, conFichas());
+      ok(await c.pedir(simular.POST, { ruta: "/api/laboratorio/simular", perfil: propio.perfil, cuerpo: { mensajes: ["Quiero consultar"] } }));
+      fichaPropia(c, propio, ajeno);
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Conocimiento del bot y laboratorio (perfiles/*)
+// ---------------------------------------------------------------------------
+
+const CONOCIMIENTO = "/api/perfiles/conocimiento";
+const LAB = "/api/perfiles/laboratorio";
+
+const conLaboratorio = (extra: Parameters<typeof entrar>[1] = {}) => ({ ...extra, tablas: { ...tablasDeLaboratorio(), ...extra.tablas } });
+const itemDe = (c: Contexto, clave: string) => c.base.filas("bot_knowledge_items").find((f) => f.clave === clave)!;
+const editar = (clave: string, extra: Record<string, unknown> = {}) => ({ ruta: CONOCIMIENTO, cuerpo: { accion: "editar", version: 2, clave, titulo: "Título nuevo", ...extra } });
+
+test("perfiles/conocimiento editar: la ficha de un rubro no se cambia desde otro", async (t) => {
+  for (const [propio, ajeno] of AMBOS) {
+    const clave = `ficha-${ajeno.perfil}`;
+    await t.test(`desde la página de ${propio.perfil}`, async (t) => {
+      const c = await entrar(t, conLaboratorio());
+      const antes = c.foto();
+      const r = await pedirDesde(conocimientoVersiones.POST, { pagina: pestana(propio), ...editar(clave) });
+      rechazado(c, antes, r, [ajeno.marca], 403, /de otro perfil/);
+    });
+    await t.test(`con ${propio.perfil} dicho solo en el cuerpo`, async (t) => {
+      const c = await entrar(t, conLaboratorio());
+      const antes = c.foto();
+      const r = await pedirDesde(conocimientoVersiones.POST, { pagina: "/laboratorio", ...editar(clave, { perfil: propio.perfil }) });
+      rechazado(c, antes, r, [ajeno.marca], 403, /de otro perfil/);
+    });
+  }
+  for (const pagina of [pestana(MKT), ...GENERALES]) {
+    await t.test(`contraprueba: desde ${pagina} se edita`, async (t) => {
+      const c = await entrar(t, conLaboratorio());
+      ok(await pedirDesde(conocimientoVersiones.POST, { pagina, ...editar(`ficha-${MKT.perfil}`) }));
+      assert.equal(itemDe(c, `ficha-${MKT.perfil}`).titulo, "Título nuevo");
+    });
+  }
+  for (const clave of ["ficha-comun", "ficha-suelta"]) {
+    await t.test(`${clave}: la comparten todos y se edita como hasta ahora`, async (t) => {
+      const c = await entrar(t, conLaboratorio());
+      ok(await pedirDesde(conocimientoVersiones.POST, { pagina: pestana(MKT), ...editar(clave) }));
+      assert.equal(itemDe(c, clave).titulo, "Título nuevo");
+    });
+  }
+  await t.test("si no se puede leer de qué rubro es, no se cambia nada", async (t) => {
+    t.mock.method(console, "error", () => {});
+    const c = await entrar(t, conLaboratorio({ esquema: { bot_knowledge_items: { columnas: ["version", "clave", "titulo", "updated_at", "updated_by"] } } }));
+    const antes = c.foto();
+    const r = await pedirDesde(conocimientoVersiones.POST, { pagina: pestana(MKT), ...editar(`ficha-${MKT.perfil}`) });
+    assert.equal(r.status, 500, r.texto);
+    assert.deepEqual(c.base.tablas, antes);
+  });
+});
+
+test("perfiles/conocimiento GET: si no se sabe de quién es cada versión, con un perfil van solo la 1 y la 2", async (t) => {
+  const anotado: unknown[][] = [];
+  t.mock.method(console, "error", (...a: unknown[]) => void anotado.push(a));
+  await entrar(
+    t,
+    conLaboratorio({
+      // Sin la columna `rubros`, esa lectura falla.
+      esquema: { bot_lab_versiones: { columnas: ["version"] } },
+      funciones: { conocimiento_estadisticas: () => [], conocimiento_fichas: () => [] },
+    }),
+  );
+  const r = await pedirDesde(conocimientoVersiones.GET, { pagina: pestana(MKT), ruta: CONOCIMIENTO });
+  ok(r);
+  const j = JSON.parse(r.texto);
+  assert.deepEqual(j.versiones.map((v: { version: number }) => v.version), [1, 2]);
+  assert.deepEqual(j.perfiles.map((p: { rubro: string }) => p.rubro), [MKT.perfil]);
+  assert.ok(anotado.some((a) => String(a[0]).includes("[conocimiento]")), "la falla queda en el registro");
+});
+
+test("perfiles/laboratorio GET: la página de un perfil ve su biblioteca y sus corridas; las generales, las dos", async (t) => {
+  const ver = (pagina: string, consulta: string) => pedirDesde(laboratorio.GET, { pagina, ruta: `${LAB}?${consulta}` });
+  for (const vista of ["biblioteca", "simulaciones"]) {
+    for (const [propio, ajeno] of AMBOS) {
+      await t.test(`${vista} desde ${propio.perfil}`, async (t) => {
+        await entrar(t, conLaboratorio());
+        soloLoPropio(await ver(pestana(propio), `vista=${vista}`), propio, ajeno);
+      });
+    }
+    for (const pagina of GENERALES) {
+      await t.test(`${vista} desde ${pagina}`, async (t) => {
+        await entrar(t, conLaboratorio());
+        const r = await ver(pagina, `vista=${vista}`);
+        ok(r);
+        assert.ok(r.texto.includes(JUR.marca) && r.texto.includes(MKT.marca), r.texto.slice(0, 300));
+      });
+    }
+    await t.test(`${vista} con un perfil que no existe`, async (t) => {
+      await entrar(t, conLaboratorio());
+      const r = await ver(pestana(MKT), `vista=${vista}&perfil=otro`);
+      assert.equal(r.status, 400, r.texto);
+      assert.match(JSON.parse(r.texto).error, /Perfil no válido/);
+    });
+  }
+  const corrida = `vista=simulacion&id=${uid("c8", MKT)}`;
+  await t.test("una corrida ajena no se abre", async (t) => {
+    const c = await entrar(t, conLaboratorio());
+    const antes = c.foto();
+    rechazado(c, antes, await ver(pestana(JUR), corrida), [MKT.marca], 404, /No existe esa simulación en este perfil/);
+  });
+  for (const pagina of [pestana(MKT), ...GENERALES]) {
+    await t.test(`contraprueba: la corrida se abre desde ${pagina}`, async (t) => {
+      await entrar(t, conLaboratorio());
+      const r = await ver(pagina, corrida);
+      ok(r);
+      assert.ok(r.texto.includes(`Corrida ${MKT.marca}`));
+    });
+  }
+});
+
+test("perfiles/laboratorio POST: sin perfil en el cuerpo, vale el de la página", async (t) => {
+  const modelo = identificadorModelo();
+  const version = versionDe(MKT);
+  const deLaVersion = (c: Contexto) => c.base.filas("bot_lab_versiones").find((f) => f.version === version)!;
+  const acciones: [string, Record<string, unknown>, (c: Contexto, creadas: string[][]) => unknown, unknown][] = [
+    ["archivar_version", { accion: "archivar_version", version, nota: "motivo" }, (c) => !!deLaVersion(c).archived_at, true],
+    ["modelo_version", { accion: "modelo_version", version, modelo }, (c) => deLaVersion(c).modelo, modelo],
+    ["crear_version", { accion: "crear_version", nombre: "Versión nueva", base_version: 2, rubros: [MKT.perfil], tono: "Más corto y claro" }, (_c, creadas) => creadas, [[MKT.perfil]]],
+  ];
+  for (const [nombre, cuerpo, mirar, queda] of acciones) {
+    const pedir = async (t: TestContext, pagina: string) => {
+      const creadas: string[][] = [];
+      const c = await entrar(t, conLaboratorio({ funciones: { laboratorio_crear_version: (a) => (creadas.push(a.p_rubros), 9) } }));
+      const antes = c.foto();
+      const r = await pedirDesde(laboratorio.POST, { pagina, ruta: LAB, cuerpo });
+      return { c, antes, r, creadas };
+    };
+    await t.test(`${nombre}: desde la página de otro perfil se rechaza`, async (t) => {
+      const { c, antes, r, creadas } = await pedir(t, pestana(JUR));
+      rechazado(c, antes, r, [MKT.marca], 403, /de otro perfil/);
+      assert.deepEqual(creadas, []);
+    });
+    for (const pagina of [pestana(MKT), ...GENERALES]) {
+      await t.test(`${nombre}: contraprueba desde ${pagina}`, async (t) => {
+        const { c, r, creadas } = await pedir(t, pagina);
+        ok(r);
+        assert.deepEqual(mirar(c, creadas), queda);
+      });
+    }
+  }
+  for (const accion of ["volver_atras", "rol_copia_editada", "copiar_rol", "cortar_ab"]) {
+    await t.test(`${accion}: sigue pidiendo el perfil en el cuerpo`, async (t) => {
+      const c = await entrar(t, conLaboratorio());
+      const antes = c.foto();
+      const r = await pedirDesde(laboratorio.POST, { pagina: pestana(MKT), ruta: LAB, cuerpo: { accion, id: uid("c9", MKT), rol_id: uid("a5", MKT), destino: MKT.perfil, confirmado: true } });
+      rechazado(c, antes, r, [MKT.marca], 400, /Falta el perfil/);
+    });
+  }
+});
+
+// El perfil dicho solo en el cuerpo, desde una pantalla que no dice ninguno.
+
+test("perfiles/laboratorio simular: con el perfil solo en el cuerpo, los rubros tienen que ser de ese perfil", async (t) => {
+  const conClave = () => conLaboratorio({ entorno: { GEMINI_API_KEY: "valor-de-prueba" } });
+  const simularComo = (perfil: Rubro) => ({ pagina: "/laboratorio", ruta: LAB, cuerpo: { accion: "simular", perfil: perfil.perfil, rubros: [MKT.perfil], version: versionDe(MKT) } });
+  await t.test("otro perfil se rechaza", async (t) => {
+    const c = await entrar(t, conClave());
+    const antes = c.foto();
+    rechazado(c, antes, await pedirDesde(laboratorio.POST, simularComo(JUR)), [MKT.marca], 403, /de otro perfil/);
+  });
+  await t.test("contraprueba: el perfil dueño", async (t) => {
+    const c = await entrar(t, conClave());
+    // Fuera de Next, `after` no existe: se mira que la corrida haya quedado anotada.
+    const r = await pedirDesde(laboratorio.POST, simularComo(MKT));
+    assert.equal(c.base.filas("bot_lab_simulaciones").length, 3, r.texto);
+  });
+});
+
+test("cerebro/pendientes PATCH: con el perfil solo en el cuerpo, lo de otro no se cambia", async (t) => {
+  const marcar = (perfil: Rubro) => ({ pagina: "/cerebro", ...accionSobre(uid("f3", MKT), "hecho", { perfil: perfil.perfil }) });
+  await t.test("otro perfil se rechaza", async (t) => {
+    const c = await entrar(t, await conPendientes());
+    const antes = c.foto();
+    rechazado(c, antes, await pedirDesde(pendientes.PATCH, marcar(JUR)), [MKT.marca], 403, /de otro perfil/);
+  });
+  await t.test("contraprueba: el perfil dueño", async (t) => {
+    const c = await entrar(t, await conPendientes());
+    ok(await pedirDesde(pendientes.PATCH, marcar(MKT)));
+    assert.equal(fila(c, "cerebro_pendientes", uid("f3", MKT)).estado, "hecho");
+  });
+});
+
+test("perfiles/laboratorio resumen: las fichas comunes y sin rubro cuentan en cada perfil", async (t) => {
+  for (const [pagina, fichas] of [[pestana(JUR), 3], [pestana(MKT), 3], ["/laboratorio", 4]] as const) {
+    await t.test(pagina, async (t) => {
+      await entrar(t, conLaboratorio());
+      const r = await pedirDesde(laboratorio.GET, { pagina, ruta: `${LAB}?vista=resumen` });
+      ok(r);
+      assert.equal(JSON.parse(r.texto).versiones.find((v: { version: number }) => v.version === 2).fichas, fichas);
+    });
+  }
 });

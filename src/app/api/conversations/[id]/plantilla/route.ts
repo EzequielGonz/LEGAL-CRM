@@ -5,6 +5,7 @@ import { leerPedidoReapertura } from "@/lib/chat/reapertura";
 import { chatDelPerfil } from "@/lib/chat/chat-del-perfil";
 import { ReaperturaError, contextoDeReapertura, enviarReapertura } from "@/lib/chat/reapertura-servidor";
 import { conOlvido } from "@/lib/cifras/servidor";
+import { rechazoPorFila } from "@/lib/separacion-personas";
 
 export const dynamic = "force-dynamic";
 /** Si la persona contesta mientras sale la plantilla, en este mismo pedido le responde el asistente. */
@@ -23,6 +24,9 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   if (!UUID.test(id)) return NextResponse.json({ error: "Conversación inválida." }, { status: 400 });
+  // Cada rubro separado: el chat de otro perfil no se lee desde acá.
+  const ajeno = await rechazoPorFila(request, "conversations", id);
+  if (ajeno) return ajeno;
   const delNegocio = await chatDelPerfil(id, new URL(request.url).searchParams.get("perfil"));
   if (!delNegocio.ok) return NextResponse.json({ error: delNegocio.error }, { status: delNegocio.status });
   try {
@@ -51,6 +55,9 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
   if (!auth.ok) return auth.response;
   if (!UUID.test(id)) return NextResponse.json({ error: "Conversación inválida." }, { status: 400 });
   const cuerpo = await request.json().catch(() => null);
+  // Cada rubro separado: en el chat de otro perfil no se manda nada.
+  const ajeno = await rechazoPorFila(request, "conversations", id, cuerpo);
+  if (ajeno) return ajeno;
   const leido = leerPedidoReapertura(cuerpo);
   if (!leido.ok) return NextResponse.json({ error: leido.error }, { status: 400 });
   const delNegocio = await chatDelPerfil(id, cuerpo.perfil);

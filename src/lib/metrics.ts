@@ -40,7 +40,11 @@ export interface Rate {
 }
 
 /** La base no pudo calcular las cifras (no se guarda en memoria: el próximo pedido vuelve a probar). */
-class ErrorMetricas extends Error {}
+class ErrorMetricas extends Error {
+  constructor(mensaje: string, readonly code?: string) {
+    super(mensaje);
+  }
+}
 
 async function leerProfileMetrics(rubroId: string): Promise<ProfileMetrics> {
   const supabase = createAdminClient();
@@ -49,7 +53,7 @@ async function leerProfileMetrics(rubroId: string): Promise<ProfileMetrics> {
   const [{ data, error }, esperan] = await Promise.all([supabase.rpc("profile_metrics", { p_rubro: rubroId }), contarEsperan(supabase, rubroId)]);
   if (error || !data) {
     console.error("[métricas] No se pudieron calcular:", error?.message ?? "sin datos");
-    throw new ErrorMetricas(error?.message ?? "sin datos");
+    throw new ErrorMetricas(error?.message ?? "sin datos", error?.code);
   }
   return conEsperan(data as ProfileMetrics, esperan);
 }
@@ -80,7 +84,9 @@ async function contarEsperan(supabase: ReturnType<typeof createAdminClient>, rub
  * Son solo totales, sin nombres ni teléfonos. Si la base falla, no se guarda nada y se devuelve null.
  */
 export const SEGUNDOS_MEMORIA_METRICAS = 60;
-const metricasEnCache = unstable_cache(leerProfileMetrics, ["profile-metrics-60"], { revalidate: SEGUNDOS_MEMORIA_METRICAS, tags: ["profile-metrics"] });
+/** 25/12: al derivar o captar se invalida (`conOlvido`), para no esperar los 60 s. */
+export const ETIQUETA_METRICAS = "profile-metrics";
+const metricasEnCache = unstable_cache(leerProfileMetrics, ["profile-metrics-60"], { revalidate: SEGUNDOS_MEMORIA_METRICAS, tags: [ETIQUETA_METRICAS] });
 const memoriaMetricas = crearMemoriaCorta<ProfileMetrics>(SEGUNDOS_MEMORIA_METRICAS * 1000, Date.now, { deCifras: true });
 
 async function leerConCache(rubroId: string): Promise<ProfileMetrics> {
@@ -93,10 +99,12 @@ async function leerConCache(rubroId: string): Promise<ProfileMetrics> {
   }
 }
 
-export async function getProfileMetrics(rubroId: string): Promise<ProfileMetrics | null> {
+/** `alFallar` recibe la causa, para que quien mide anote el código (57014 = venció la consulta). */
+export async function getProfileMetrics(rubroId: string, alFallar?: (causa: unknown) => void): Promise<ProfileMetrics | null> {
   try {
     return await memoriaMetricas.leer(rubroId, () => leerConCache(rubroId));
-  } catch {
+  } catch (e) {
+    alFallar?.(e);
     return null;
   }
 }

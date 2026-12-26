@@ -25,7 +25,10 @@ const VISTAS = [
   ["cel", { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true }],
 ];
 
-(async () => {
+// Los recorridos usan la misma lista de pantallas.
+module.exports = { PANTALLAS };
+
+if (require.main === module) (async () => {
   fs.mkdirSync(carpeta, { recursive: true });
   const navegador = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
   const informe = [];

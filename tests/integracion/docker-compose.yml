@@ -16,7 +16,8 @@ services:
       timeout: 3s
       retries: 30
   rest:
-    image: postgrest/postgrest:v12.2.3
+    # 25/12: cerca de la versión de producción (17.2, que no se publica). La 12 contesta distinto cuando falta una tabla.
+    image: postgrest/postgrest:v18.0
     environment:
       PGRST_DB_URI: postgres://authenticator:pruebas@db:5432/crm_pruebas
       PGRST_DB_SCHEMAS: public

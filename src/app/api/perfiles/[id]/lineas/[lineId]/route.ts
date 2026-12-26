@@ -5,6 +5,7 @@ import { bloqueoReactivarLinea } from "@/lib/juridico/linea-unica";
 import { anotar } from "@/lib/base/resultado";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,8 @@ export async function PATCH(
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => ({}));
+  const ajeno = rechazoDeOtroPerfil(request, { rubroId: params.id }, body);
+  if (ajeno) return ajeno;
   const update: Record<string, unknown> = {};
   if (typeof body?.label === "string") {
     const label = body.label.trim().slice(0, 80);

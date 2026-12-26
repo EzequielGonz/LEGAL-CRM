@@ -35,6 +35,7 @@ import {
 } from "@/lib/laboratorio/servicio";
 import { botsDeBase, cambiarInstrucciones, volverInstrucciones } from "@/lib/laboratorio/bot-base";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { perfilQuePide, rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -78,13 +79,15 @@ export async function GET(request: Request) {
   const vista = url.searchParams.get("vista") ?? "resumen";
   const sinCache = { headers: { "Cache-Control": "no-store" } };
   try {
-    if (vista === "resumen") return NextResponse.json(await resumenLaboratorio(), sinCache);
+    // 25/12: cada rubro separado. Las pantallas que juntan los cuatro no dicen un perfil y ven todo.
+    const pide = perfilQuePide(request);
+    if (vista === "resumen") return NextResponse.json(await resumenLaboratorio(pide), sinCache);
     if (vista === "modelos") return NextResponse.json(await modelosDisponibles(), sinCache);
     if (vista === "biblioteca") {
       // 05/12: con ?perfil= llegan solo los del rubro (cada perfil ve lo suyo, filtrado en el servidor).
       const perfil = url.searchParams.get("perfil");
       if (perfil !== null && !esRubro(perfil)) return NextResponse.json({ error: "Perfil no válido." }, { status: 400 });
-      return NextResponse.json(await bibliotecaRoles(perfil as Rubro | null), sinCache);
+      return NextResponse.json(await bibliotecaRoles((perfil as Rubro | null) ?? pide), sinCache);
     }
     if (vista === "fichas" || vista === "diferencias") {
       const perfil = url.searchParams.get("perfil");
@@ -95,7 +98,10 @@ export async function GET(request: Request) {
     }
     if (vista === "comparativa") {
       const dias = Number(url.searchParams.get("dias") ?? 14) || 14;
-      return NextResponse.json(await comparativa(perfiles(url.searchParams.get("perfiles")), dias), sinCache);
+      const nombrados = (url.searchParams.get("perfiles") ?? "").split(",").filter(esRubro);
+      const otro = rechazoDeOtroPerfil(request, nombrados.map((perfil) => ({ perfil })));
+      if (otro) return otro;
+      return NextResponse.json(await comparativa(pide ? [pide] : perfiles(url.searchParams.get("perfiles")), dias), sinCache);
     }
     if (vista === "bots") {
       const perfil = url.searchParams.get("perfil");
@@ -107,7 +113,7 @@ export async function GET(request: Request) {
     if ((vista === "simulaciones" || vista === "simulacion" || vista === "bateria") && perfilVista !== null && !esRubro(perfilVista)) {
       return NextResponse.json({ error: "Perfil no válido." }, { status: 400 });
     }
-    const soloPerfil = perfilVista as Rubro | null;
+    const soloPerfil = (perfilVista as Rubro | null) ?? pide;
     if (vista === "bateria") {
       if (!soloPerfil) return NextResponse.json({ error: "Falta el perfil." }, { status: 400 });
       return NextResponse.json(await bateriaDelPerfil(soloPerfil), sinCache);
@@ -142,13 +148,15 @@ export async function POST(request: Request) {
   const faltaId = (que: string) => NextResponse.json({ error: `Falta ${que} o no es válido.` }, { status: 400 });
   // 06/12 (revisión de Ingeniería): el Laboratorio es una pestaña de cada perfil. Las acciones por id comprueban que el
   // recurso (aplicación, prueba A/B o rol de origen) sea de ese perfil: nada de un rubro se toca desde otro.
-  const perfilPedido: Rubro | null = esRubro(body.perfil) ? (body.perfil as Rubro) : null;
+  const delCuerpo: Rubro | null = esRubro(body.perfil) ? (body.perfil as Rubro) : null;
+  // 25/12: si el cuerpo no dice el perfil, vale el de la página. Las pantallas que juntan los cuatro no dicen ninguno.
+  const perfilPedido: Rubro | null = delCuerpo ?? perfilQuePide(request);
   const ajeno = () => NextResponse.json({ error: "Eso es de otro perfil: no se cruzan rubros." }, { status: 403 });
   const delPerfil = async (tabla: string, id: string, columnas: string) => {
     const { data } = await createAdminClient().from(tabla as any).select(columnas).eq("id", id).maybeSingle();
     return recursoDelPerfil(data as any, perfilPedido as Rubro, RUBRO_IDS[perfilPedido as Rubro]);
   };
-  if (["volver_atras", "rol_copia_editada", "copiar_rol", "cortar_ab"].includes(accion) && !perfilPedido) {
+  if (["volver_atras", "rol_copia_editada", "copiar_rol", "cortar_ab"].includes(accion) && !delCuerpo) {
     return NextResponse.json({ error: "Falta el perfil." }, { status: 400 });
   }
   // 12/12: desde la pestaña de un perfil, una versión de varios perfiles no se toca (se maneja desde la pantalla general).
@@ -247,6 +255,9 @@ export async function POST(request: Request) {
         return NextResponse.json(await cambiarInstrucciones(body.perfil, body.agente_id, body.instrucciones, body.anterior, actor));
       }
       case "simular": {
+        const elegidos: Rubro[] = Array.isArray(body.rubros) ? body.rubros.filter(esRubro) : [];
+        const otro = rechazoDeOtroPerfil(request, elegidos.map((perfil) => ({ perfil })), body);
+        if (otro) return otro;
         const { id, completar } = await prepararSimulacion(body, actor);
         after(completar);
         return NextResponse.json({ ok: true, id }, { status: 202 });

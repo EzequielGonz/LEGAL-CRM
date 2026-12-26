@@ -90,6 +90,8 @@ const conversacion = {
 const lead = { id: LEAD, contact_id: CONTACTO, sale_stage: "presupuesto_pedido", sale_data: {}, outreach_status: "contactado", analysis_status: "listo", first_contacted_at: null };
 
 const cuerpoDe = (p: PedidoFalso) => (p.cuerpo ?? {}) as Record<string, unknown>;
+/** La búsqueda de «¿ya había salido?» (25/12: la línea del chat también se lee de los mensajes, sin mirar quién escribió). */
+const esBusquedaDelEnvio = (p: PedidoFalso) => p.tabla === "messages" && p.metodo === "GET" && p.url.searchParams.get("direction") === "eq.saliente" && p.url.searchParams.has("sender_type");
 const cambiosDelPresupuesto = (pedidos: PedidoFalso[]) => pedidos.filter((p) => p.tabla === "marketing_budgets" && p.metodo === "PATCH");
 
 function silenciarRegistro(t: import("node:test").TestContext): string[] {
@@ -169,7 +171,7 @@ test("reserva colgada hace 20 minutos y el documento no figura: no se sabe si sa
   const { pedidos } = fetchFalso(t, reglasConReservaTomada(reservadoAt, []), { entorno: ENTORNO_GRAPH, externo: externoDeEntrega(cuenta) });
   assert.equal(await entregarPresupuestoPendiente(CONVERSACION), false);
   assert.equal(cuenta.graph, 0, "no se manda otra vez");
-  const busquedas = pedidos.filter((p) => p.tabla === "messages" && p.metodo === "GET" && p.url.searchParams.get("direction") === "eq.saliente");
+  const busquedas = pedidos.filter((p) => esBusquedaDelEnvio(p));
   assert.equal(busquedas.length, 2, "primero busca si el documento ya había salido: por id y por el nombre (mensajes viejos)");
   for (const b of busquedas) {
     assert.equal(b.url.searchParams.get("created_at"), `gte.${reservadoAt}`);
@@ -212,7 +214,7 @@ test("reserva tomada hace 2 minutos: se está enviando, no sale nada y no se bus
     pedidos.some((p) => p.tabla === "marketing_budgets" && p.metodo === "GET" && (p.url.searchParams.get("select") ?? "").includes("envio_reservado_at")),
     "relee la reserva antes de decidir"
   );
-  assert.ok(!pedidos.some((p) => p.tabla === "messages" && p.metodo === "GET" && p.url.searchParams.get("direction") === "eq.saliente"), "no busca el mensaje");
+  assert.ok(!pedidos.some((p) => esBusquedaDelEnvio(p)), "no busca el mensaje");
   assert.ok(!cambiosDelPresupuesto(pedidos).some((p) => p.url.searchParams.get("envio_reservado_at")?.startsWith("eq.")), "no retoma la reserva");
 });
 
@@ -556,7 +558,7 @@ test("si la búsqueda del mensaje falla, no se retoma a ciegas: lanza 500 y no s
   silenciarRegistro(t);
   const cuenta = { graph: 0 };
   const reservadoAt = new Date(Date.now() - 20 * 60_000).toISOString();
-  const reglas: ReglaFetch[] = [{ tabla: "messages", metodo: "GET", falla: { code: "XX000" } }, ...reglasConReservaTomada(reservadoAt, [])];
+  const reglas: ReglaFetch[] = [{ tabla: "messages", metodo: "GET", cuando: esBusquedaDelEnvio, falla: { code: "XX000" } }, ...reglasConReservaTomada(reservadoAt, [])];
   const { pedidos } = fetchFalso(t, reglas, { entorno: ENTORNO_GRAPH, externo: externoDeEntrega(cuenta) });
   await assert.rejects(entregarPresupuestoPendiente(CONVERSACION), (err: unknown) => err instanceof PresupuestoError && err.status === 500);
   assert.equal(cuenta.graph, 0);

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { CanalSinEnvioError, MensajeEnviadoSinRegistroError, sendOutboundMessage } from "@/lib/messaging";
+import { AdjuntoSinCanalError, CanalSinEnvioError, MensajeEnviadoSinRegistroError, sendOutboundMessage } from "@/lib/messaging";
 import { manualContactCheck } from "@/lib/detention";
 import { exigir } from "@/lib/base/resultado";
 import { chatDelPerfil } from "@/lib/chat/chat-del-perfil";
@@ -16,6 +16,7 @@ import { conOlvido } from "@/lib/cifras/servidor";
 import { revisarTextoLibre } from "@/lib/chat/reapertura-servidor";
 import { AVISO_SALIO_SIN_COMPROBAR } from "@/lib/inbox/ventana-24h";
 import { CAMBIOS_RECIENTES, COLUMNAS_CAMBIOS, repartirCambios, type FilaCambio } from "@/lib/inbox/cambios-hilo";
+import { rechazoPorFila } from "@/lib/separacion-personas";
 
 /**
  * 15/11: en cada consulta periódica (con ?after) los audios pasados a texto se
@@ -40,6 +41,9 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  // Cada rubro separado: el chat de otro perfil no se lee desde acá.
+  const ajeno = await rechazoPorFila(request, "conversations", params.id);
+  if (ajeno) return ajeno;
   const { searchParams } = new URL(request.url);
   const after = searchParams.get("after");
   const supabase = createAdminClient();
@@ -105,7 +109,11 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
-  const { body, adjunto, perfil, clave } = ((await request.json().catch(() => null)) ?? {}) as Record<string, any>;
+  const cuerpo = ((await request.json().catch(() => null)) ?? {}) as Record<string, any>;
+  // Cada rubro separado: en el chat de otro perfil no se escribe ni se toma nada.
+  const ajeno = await rechazoPorFila(request, "conversations", params.id, cuerpo);
+  if (ajeno) return ajeno;
+  const { body, adjunto, perfil, clave } = cuerpo;
   const texto = typeof body === "string" ? body : "";
   if (clave !== undefined && !esClaveDeEnvio(clave)) return noSalio("No se mandó: el pedido no es válido. Recargá la página y probá de nuevo.", 400);
   const esDelPerfil = await chatDelPerfil(params.id, perfil);
@@ -159,19 +167,23 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
     return NextResponse.json({ error: TEXTO_DUDOSO, code: "envio_dudoso" }, { status: 409 });
   }
 
+  let llamado = false;
   try {
     const { messageId } = await sendOutboundMessage({
       conversationId: params.id,
       senderType: "admin",
       body: texto,
       media,
+      alLlamarProveedor: () => (llamado = true),
     });
     await cerrarReserva(reserva.id, "enviado", messageId);
   } catch (err: any) {
-    const estado = estadoDeLaFalla(err);
+    // Si falló antes de llamar al proveedor, seguro que no salió, sea cual sea el error.
+    const estado = llamado ? estadoDeLaFalla(err) : "no_salio";
     await cerrarReserva(reserva.id, estado);
     // 4/12: canal sin envío (formulario de la web): no es una falla del proveedor, es un pedido que no corresponde.
     if (err instanceof CanalSinEnvioError) return NextResponse.json({ error: err.message, code: "canal_sin_envio" }, { status: 409 });
+    if (err instanceof AdjuntoSinCanalError) return NextResponse.json({ error: err.message, code: "adjunto_sin_canal" }, { status: 409 });
     // 19/12: salió pero no quedó en el historial. El envío se hizo: se responde 200 para que el compositor limpie el
     // borrador (con 502 lo dejaba en el cuadro y un clic más lo mandaba duplicado) y se agrega el aviso para mostrarlo.
     if (err instanceof MensajeEnviadoSinRegistroError) {

@@ -29,7 +29,6 @@ const CIERRAN = [
   "no quiero recibir más mensajes",
   "ya me pagaron, gracias a Dios",
   "ya está solucionado el problema",
-  "tengo obra social OSDE",
   "se equivocó de número",
   "No soy esa persona",
   "No estoy interesado",
@@ -39,9 +38,6 @@ const CIERRAN = [
   "ya tengo abogado no me interesa",
   "caso cerrado",
   "Ya tengo asesor",
-  "contraté una prepaga hace poco",
-  "no quiero",
-  "quiero darme de baja",
   "quiero darme de baja de la lista",
   "denme de baja de este grupo por favor",
   "No gracias",
@@ -54,11 +50,20 @@ const CIERRAN = [
   "ya fue solucionado muchas gracias",
   "No me molesten más",
   "no quiero que me escriban",
-  "ya tengo cobertura",
   "Ya compré, gracias",
   "buenas noches no me interesa",
   "no estoy interesada gracias",
   "No me interesa hacer nada por ahora",
+  "no gracias, no necesito nada",
+  "no gracias, no hace falta",
+  "No gracias, no estoy buscando nada",
+  "ya lo resolví, no necesito nada más",
+  "ya tengo abogado, no necesito otro",
+  "ya lo solucioné, no hace falta que me llamen",
+  "Ya compré, muchas gracias",
+  "ya tengo abogado y estoy conforme",
+  "numero equivocado, igual gracias",
+  "ya compré en otro lado",
 ];
 
 const SIGUEN = [
@@ -101,6 +106,16 @@ const SIGUEN = [
   "quiero la baja del servicio",
   "tengo obra social por mi marido, me separé",
   "ya cerré la sucesión de mi viejo y apareció otro heredero",
+  "ya me pagaron y firmé sin leer",
+  "no soy yo el titular, es mi viejo",
+  "ya compré, gracias. Se prendió la luz del motor",
+  "ya fue resuelto en primera instancia, apelaron",
+  "ya cobré, firmé un acuerdo trucho",
+  "ya me pagaron poco",
+  "ya compré. El mecánico dice que está chocado",
+  "ya lo resolví pero quedé con dudas",
+  "ya tengo prepaga pero es carisima",
+  "no me interesa el juicio me interesa la mediacion",
 ];
 
 test("un cierre claro sigue siendo un cierre, con saludo, cortesía o dos frases juntas", () => {
@@ -114,4 +129,15 @@ test("una consulta que trae una frase de cierre adentro nunca es un descarte", (
 test("la baja médica, laboral o de la obra social no es un «no me escriban»", () => {
   for (const t of ["quiero la baja medica", "quiero darme de baja de mi obra social", "quiero la baja del servicio"]) assert.equal(cierreClaroDe(t), null, t);
   for (const t of ["Baja", "quiero la baja", "denme de baja de este grupo por favor", "No me escriban más"]) assert.equal(cierreClaroDe(t)?.tipo, "baja", t);
+});
+
+test("tener obra social no cierra a nadie: es lo que contesta quien se quiere cambiar", () => {
+  for (const t of ["tengo obra social OSDE", "sí, tengo obra social", "ya tengo cobertura", "contraté una prepaga hace poco"]) {
+    assert.equal(descarteDe(t)?.clave, "ya_tiene_profesional", t);
+    assert.equal(cierreClaroDe(t), null, t);
+  }
+});
+
+test("dejarlo para después no es un «no»", () => {
+  for (const t of ["ahora no, más tarde", "ahora no, a la noche", "por ahora no, en unos días", "no gracias, más tarde", "no quiero más esto", "ya se arregló el auto"]) assert.equal(cierreClaroDe(t), null, t);
 });

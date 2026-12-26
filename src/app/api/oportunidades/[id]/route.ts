@@ -10,6 +10,7 @@ import { taparClaves } from "@/lib/seguridad/claves";
 import { cambiarAtencionDelChat } from "@/lib/atencion/chat";
 import { anotar } from "@/lib/base/resultado";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 export const dynamic = "force-dynamic";
 // 13/11: «Devolver al bot» puede incluir una respuesta del bot en el mismo pedido.
@@ -51,6 +52,8 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
   const supabase = createAdminClient();
   const { data: opp } = await supabase.from("opportunities").select("*").eq("id", params.id).maybeSingle();
   if (!opp) return NextResponse.json({ error: "Oportunidad no encontrada" }, { status: 404 });
+  const ajeno = rechazoDeOtroPerfil(request, { area: opp.area, rubroId: opp.rubro_id }, body);
+  if (ajeno) return ajeno;
   const now = new Date().toISOString();
 
   try {

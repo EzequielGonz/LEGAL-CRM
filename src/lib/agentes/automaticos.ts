@@ -13,6 +13,8 @@
  *   detiene el contacto. El origen lo atiende el equipo de marketing.
  */
 
+import { esTodoElMensaje } from "@/lib/hoy/baja";
+
 /** Disculpa fija para quien pregunta por el origen de sus datos o pide la baja. */
 export const TEXTO_DISCULPA_DATOS =
   "Te pido disculpas por la molestia. Desde acá no tengo el detalle de cómo nos llegó tu contacto, pero ya registré tu pedido y no te vamos a volver a escribir. ¡Que tengas un buen día!";
@@ -124,11 +126,15 @@ const ACOMPANA_AL_SALUDO: RegExp[] = [
 ];
 const HABLA_DE_SI = /\b(?:yo|me|mi|mis|necesito|quiero|quisiera|queria|tengo|tenia|tuve|soy|estoy|estaba|busco|buscaba|puedo|podria|consulto|trabajo|trabajaba|vivo|compre|recibi|vi)\b/;
 
+const LE_PIDE_AL_NEGOCIO = /\b(?:contest|respond|avis|llam|mand|pas|envi)(?:ame|enme|anme|eme)\b|\b(?:tienen|tenes|hacen|venden|aceptan|decime|diganme)\b/;
+
 export function pareceContestador(texto: string | null | undefined): boolean {
   if (esRespuestaAutomatica(texto)) return true;
   const t = normalizar(texto ?? "");
   const saludos = SALUDO_DE_NEGOCIO.filter((re) => re.test(t)).length;
-  return saludos > 0 && !HABLA_DE_SI.test(t) && saludos + ACOMPANA_AL_SALUDO.filter((re) => re.test(t)).length >= 2;
+  if (!saludos || HABLA_DE_SI.test(t)) return false;
+  // Con un solo saludo, una pregunta o un pedido es de alguien que espera: «gracias por tu mensaje, ¿qué horarios tienen?».
+  return saludos >= 2 || (!texto?.includes("?") && !LE_PIDE_AL_NEGOCIO.test(t) && ACOMPANA_AL_SALUDO.some((re) => re.test(t)));
 }
 
 export interface MensajeHistorial {
@@ -208,11 +214,15 @@ const BAJA_DATOS: RegExp[] = [
   /\b(?:den|dame|denme|darme|me dan|me den|quiero darme)\s+de baja\b/,
 ];
 
+const QUIERE_SABER = /\b(?:(?:quiero|quisiera|necesito|exijo|me gustaria) saber|me (?:pueden|podrian|podes) decir|se puede saber|digan?me|decime)\b/;
+/** «No me dan de baja»: se queja de otro. */
+const NO_LE_DAN = /\bno\b[^?.!]{0,20}\b(?:dan|den|dame|darme)\b/;
+
 /** ¿Pregunta de dónde salieron sus datos o pide borrarlos o darse de baja? Pura. */
 export function pideOrigenOBajaDeDatos(texto: string | null | undefined): "origen" | "baja" | null {
   const t = normalizar(texto ?? "");
-  if (!t) return null;
-  if (ORIGEN_DATOS.some((re) => re.test(t))) return "origen";
-  if (BAJA_DATOS.some((re) => re.test(t))) return "baja";
-  return null;
+  const que = ORIGEN_DATOS.some((re) => re.test(t)) ? "origen" : BAJA_DATOS.some((re) => re.test(t)) ? "baja" : null;
+  // 25/12: esto corta el contacto en el acto, así que tiene que ser todo el mensaje. «No me dan de baja y me siguen
+  // cobrando», «borrá mi número viejo» o «¿de dónde sacaron mi número? igual me interesa» los lee el bot.
+  return que && esTodoElMensaje(texto, [QUIERE_SABER, ...ORIGEN_DATOS, ...(que === "origen" ? BAJA_DATOS : [])]) && (que === "origen" || !NO_LE_DAN.test(t)) ? que : null;
 }

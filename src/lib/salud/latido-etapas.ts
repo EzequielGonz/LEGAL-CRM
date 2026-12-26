@@ -30,6 +30,7 @@ const NOMBRE_ETAPA: Record<string, string> = {
   catalogo: "catálogo",
   fallas: "aviso de fallas",
   presupuestoIa: "gasto de IA",
+  adjuntos: "archivos recibidos",
 };
 
 function errorPropio(valor: unknown): string | null {

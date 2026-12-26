@@ -15,7 +15,7 @@ import { contactBlockReason } from "@/lib/detention";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
 import { channelWindow, nextAllowedInstant } from "@/lib/contacto/reglas";
 import { decidirSalidaEmpresa } from "@/lib/contacto/origen";
-import { AutomaticSendBlockedError, sendOutboundMessage } from "@/lib/messaging";
+import { AutomaticSendBlockedError, bloqueoReintentable, sendOutboundMessage } from "@/lib/messaging";
 import { logOpportunityEvent } from "@/lib/opportunities";
 import { getProfile, profileIdForArea } from "@/lib/profiles";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
@@ -314,6 +314,7 @@ async function ejecutarTarea(t: any, clock: () => Date): Promise<ResultadoTareaC
     }
     return { taskId: t.id, action: "enviada", detail: t.kind };
   } catch (err) {
+    if (bloqueoReintentable(err)) return reintentar(t, token, "si correspondía enviar");
     if (err instanceof AutomaticSendBlockedError) {
       await cerrar(t.id, token, "cancelada", err.reason);
       return { taskId: t.id, action: "cancelada", detail: err.reason };

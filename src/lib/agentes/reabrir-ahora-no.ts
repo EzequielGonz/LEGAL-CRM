@@ -22,7 +22,8 @@ export interface CandidatoAhoraNo {
   pidioBajaDespues: boolean;
 }
 
-export async function candidatosAhoraNo(dias = 30): Promise<CandidatoAhoraNo[]> {
+/** Con `areas`, solo mira las charlas de esas áreas (las del perfil que pide). */
+export async function candidatosAhoraNo(dias = 30, areas?: readonly string[]): Promise<CandidatoAhoraNo[]> {
   const s = createAdminClient();
   const desde = new Date(Date.now() - dias * 86_400_000).toISOString();
   const { data: botones } = await (s.from("messages") as any)
@@ -33,6 +34,7 @@ export async function candidatosAhoraNo(dias = 30): Promise<CandidatoAhoraNo[]> 
     .limit(3000);
   const porConv = new Map<string, { contactId: string; area: string; desde: string }>();
   for (const b of (botones ?? []) as any[]) {
+    if (areas && !areas.includes(b.conversations.area)) continue;
     if (clasificarRespuesta(String(b.body ?? "")) !== "posterga") continue;
     const prev = porConv.get(b.conversation_id);
     if (!prev || b.created_at < prev.desde) porConv.set(b.conversation_id, { contactId: b.conversations.contact_id, area: b.conversations.area, desde: b.created_at });
@@ -62,9 +64,9 @@ export async function candidatosAhoraNo(dias = 30): Promise<CandidatoAhoraNo[]> 
 }
 
 /** Aplica la corrección a los candidatos que no pidieron la baja. No envía nada. */
-export async function reabrirAhoraNo(actor = "operador"): Promise<{ reabiertos: number; omitidos: number }> {
+export async function reabrirAhoraNo(actor = "operador", areas?: readonly string[]): Promise<{ reabiertos: number; omitidos: number }> {
   const s = createAdminClient();
-  const lista = await candidatosAhoraNo();
+  const lista = await candidatosAhoraNo(30, areas);
   let reabiertos = 0;
   let omitidos = 0;
   for (const c of lista) {

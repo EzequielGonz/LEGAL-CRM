@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { searchGooglePlaces } from "@/lib/marketing/google-places";
+import { BusquedaSinTerminar, searchGooglePlaces } from "@/lib/marketing/google-places";
 import { importScrapedPlaces } from "@/lib/marketing/import-scrape";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
+import { ExtraccionError } from "@/lib/marketing/extraer";
+import { cantidadPorBusqueda, cerrarReserva, reservarBusquedas } from "@/lib/marketing/limites-outscraper";
 
 // Una búsqueda de hasta 60 negocios + hasta 2 pausas de 2s entre páginas de
 // Google puede llevar unos segundos — le damos margen extra a la función.
@@ -24,6 +27,9 @@ export async function POST(request: Request) {
   if (freno) return freno;
   const body = await request.json().catch(() => null);
   if (!body) return NextResponse.json({ error: "Body inválido" }, { status: 400 });
+  // Cada rubro separado: esta búsqueda es de Marketing.
+  const ajeno = rechazoDeOtroPerfil(request, { perfil: "marketing" }, body);
+  if (ajeno) return ajeno;
 
   const {
     rubro,
@@ -59,17 +65,28 @@ export async function POST(request: Request) {
     );
   }
 
+  const pedidos = cantidadPorBusqueda(cantidad, 20);
+  // 25/12: el tope del día es el mismo de Extraer negocios. Sin reserva no se busca.
+  let reserva: string;
+  try {
+    reserva = await reservarBusquedas({ rubro: String(rubro), zonas: [String(zona)], cantidad: pedidos });
+  } catch (err) {
+    if (err instanceof ExtraccionError) return NextResponse.json({ error: err.message }, { status: err.status });
+    return respuestaErrorInterno(err, "marketing/scraping");
+  }
+
   let places;
   try {
-    places = await searchGooglePlaces({
-      query: `${rubro} en ${zona}`,
-      maxResults: typeof cantidad === "number" && cantidad > 0 ? cantidad : 20,
-    });
+    places = await searchGooglePlaces({ query: `${rubro} en ${zona}`, maxResults: pedidos, siNoTermina: "error" });
   } catch (err: any) {
+    await cerrarReserva(reserva, { error: String(err?.message ?? err) });
+    // 25/12: no es «no encontró negocios»: el pedido quedó en Outscraper y repetirlo puede cobrarse otra vez.
+    if (err instanceof BusquedaSinTerminar) return NextResponse.json({ error: err.message }, { status: 504 });
     return respuestaErrorInterno(err, "marketing/scraping", 502);
   }
 
   if (places.length === 0) {
+    await cerrarReserva(reserva, { result: { total: 0, creados: 0 } });
     return NextResponse.json(
       { error: "Google Maps no encontró negocios para esa búsqueda." },
       { status: 404 }
@@ -80,8 +97,12 @@ export async function POST(request: Request) {
   try {
     summary = await importScrapedPlaces({ rubroBuscado: rubro, zona, places });
   } catch (err: any) {
+    await cerrarReserva(reserva, { error: String(err?.message ?? err) });
     return respuestaErrorInterno(err, "marketing/scraping", 500);
   }
+
+  const { new_contact_ids: _nuevos, ...result } = summary;
+  await cerrarReserva(reserva, { result });
 
   let campaign_id: string | null = null;
 

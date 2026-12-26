@@ -1,4 +1,5 @@
 import { reclamoEnMensaje } from "@/lib/atencion/reclamos";
+import { perfilDeArea } from "@/lib/navegacion";
 import { atenderRespuestaLlamada } from "@/lib/citas/llamada";
 import { atenderCrisis } from "@/lib/atencion/crisis";
 import { esCrisis, esEnojoConNosotros, TEXTO_DISCULPA_AMENAZA, TEXTO_DISCULPA_ENOJO } from "@/lib/agentes/crisis-y-enojo";
@@ -8,7 +9,9 @@ import { findOrCreateContact, findOrCreateConversation } from "@/lib/contacts";
 import { runAgentTurn } from "@/lib/ai-agent/agent";
 import { errorDeBase, leerAntesDeGuardar, turnoTrasGuardar } from "@/lib/webhooks/recepcion";
 import { onMarketingInbound } from "@/lib/marketing/leads";
-import { entregarPresupuestoPendiente } from "@/lib/marketing/presupuestos";
+import { entregarPresupuestoPendiente, retenerPresupuestoPorRechazo } from "@/lib/marketing/presupuestos";
+import { puedePedirBaja } from "@/lib/hoy/baja";
+import { descarteDe } from "@/lib/hoy/descartes";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { contactBlockReason } from "@/lib/detention";
 import { ensureOpportunity, setOpportunityState } from "@/lib/opportunities";
@@ -58,6 +61,7 @@ export async function handleInboundMessage({
   lineId = null,
   now,
   audio,
+  alGuardar,
 }: {
   area: Area;
   channelType: ChannelType;
@@ -79,6 +83,8 @@ export async function handleInboundMessage({
   now?: Date;
   /** Cómo traer el audio cuando no viene de Meta (Wasender lo baja por su cuenta). */
   audio?: () => Promise<AudioCrudo | null>;
+  /** Se corre apenas se guarda el mensaje, antes del bot (Wasender guarda acá su archivo). Una falla no frena lo demás. */
+  alGuardar?: (ids: { messageId: string; conversationId: string; contactId: string }) => Promise<void>;
 }): Promise<InboundResult> {
   const supabase = createAdminClient();
 
@@ -179,12 +185,18 @@ export async function handleInboundMessage({
     }
   }
 
+  if (inserted?.id && alGuardar) {
+    await alGuardar({ messageId: inserted.id, conversationId: conversation.id, contactId: contact.id }).catch((err) => console.error("[adjuntos] No se pudo guardar el archivo al recibirlo:", (err as Error)?.message ?? err));
+  }
+
   // 13/11 · Audios: si el perfil lo tiene encendido, el audio se pasa a texto
   // antes de decidir nada. Con el texto, el mensaje vale como uno escrito para
   // todo lo que sigue (no contacto, baja, reclamo, respuesta del agente). Si
   // no se pudo (apagado, largo, no se entiende, error), sigue como siempre.
-  let legible = aiReadable;
-  let dicho = body;
+  // 25/12: con el texto que acompaña a una foto, un video o un documento pasa lo mismo: es lo que escribió la persona.
+  const epigrafe = typeof metadata.epigrafe === "string" ? metadata.epigrafe.trim() : "";
+  let legible = aiReadable || !!epigrafe;
+  let dicho = epigrafe || body;
   if (inserted?.id && messageType === "audio") {
     const traer = audio ?? (attachmentIds[0] ? () => audioDeAdjunto(supabase, attachmentIds[0]) : null);
     if (traer) {
@@ -442,11 +454,12 @@ async function afterInboundSaved({
   // agente es asesor y no tiene ese dato; lo atiende el equipo de
   // marketing), y se detiene el contacto. No pasa a atención humana.
   // Si ya estaba detenido, la disculpa no se repite: responde el agente con la nota de contacto detenido.
+  const juridico = perfilDeArea(area) === "juridico";
   const pedidoDatos = aiReadable && !block ? pideOrigenOBajaDeDatos(body) : null;
   if (pedidoDatos) {
     await atenderPedidoDeDatos({ contact, conversation, pedido: pedidoDatos });
     // Revisión 15/11: si además amenaza o denuncia («borren mis datos o los denuncio»), se avisa igual.
-    const amenaza = reclamoEnMensaje(body, { captado });
+    const amenaza = reclamoEnMensaje(body, { captado, juridico });
     if (amenaza?.tipo === "amenaza_legal") {
       try {
         await solicitarAtencion({ opportunityId, contactId: contact.id, conversationId: conversation.id, motivo: "amenaza_legal", actor: "sistema", nota: amenaza.senal.que, chatYaPausado: true });
@@ -458,26 +471,16 @@ async function afterInboundSaved({
     return result;
   }
 
-  // Marketing (16/10): «Pide presupuesto» capta, pero la venta sigue con la IA
-  // hasta el cierre. Si hay un presupuesto listo esperando (avisado con la
-  // plantilla o programado para más tarde), se envía ahora que la ventana
-  // está abierta y la IA retoma la venta en esta misma respuesta (21/10).
-  if (area === "marketing") {
-    try {
-      if (await entregarPresupuestoPendiente(conversation.id)) (conversation as any).ai_enabled = true;
-    } catch (err) {
-      console.error("[presupuesto] No se pudo enviar el presupuesto pendiente:", err);
-    }
-    if (captado) {
-      const { data: ml } = await supabase.from("marketing_leads").select("sale_stage").eq("contact_id", contact.id).maybeSingle();
-      if (["presupuesto_pedido", "presupuesto_enviado"].includes((ml as any)?.sale_stage)) captado = false;
-    }
+  // Marketing (16/10): «Pide presupuesto» capta, pero la venta sigue con la IA hasta el cierre.
+  if (area === "marketing" && captado) {
+    const { data: ml } = await supabase.from("marketing_leads").select("sale_stage").eq("contact_id", contact.id).maybeSingle();
+    if (["presupuesto_pedido", "presupuesto_enviado"].includes((ml as any)?.sale_stage)) captado = false;
   }
 
   // 2 bis) Reclamo serio (13/11): una amenaza legal o denuncia contra nosotros, o
   //    la queja de un cliente captado, abre una incidencia del perfil, pasa a una
   //    persona y el bot no contesta. El enojo y el «no me escriban» no entran acá.
-  const reclamo = reclamoEnMensaje(body, { captado });
+  const reclamo = reclamoEnMensaje(body, { captado, juridico });
   // Revisión 15/11: sin oportunidad igual se atiende (solicitarAtencion la busca o la crea por el contacto).
   if (reclamo) {
     // 15/11 (decisión de la responsable): ante una amenaza o denuncia, disculpa
@@ -491,6 +494,19 @@ async function afterInboundSaved({
     }
     result.respuesta = { responder: false, motivo: "reclamo_serio" };
     return result;
+  }
+
+  // Marketing: si hay un presupuesto listo esperando (avisado con la plantilla o programado para más tarde), se envía
+  // ahora que la ventana está abierta y la IA retoma la venta en esta misma respuesta (21/10). 25/12: va después del
+  // pedido de datos y del reclamo, y no sale si está detenida, si escribió enojada o si contestó que no.
+  if (area === "marketing" && !block) {
+    try {
+      const rechazo = descarteDe(body)?.etiqueta ?? (esEnojoConNosotros(body) ? "Está enojada con el contacto" : puedePedirBaja(body) ? "Puede haber pedido que no le escriban" : null);
+      if (rechazo) await retenerPresupuestoPorRechazo(contact.id, rechazo);
+      else if (await entregarPresupuestoPendiente(conversation.id)) (conversation as any).ai_enabled = true;
+    } catch (err) {
+      console.error("[presupuesto] No se pudo resolver el presupuesto pendiente:", err);
+    }
   }
 
   // 3) Un captado que vuelve a escribir: su mensaje queda guardado y pasa a

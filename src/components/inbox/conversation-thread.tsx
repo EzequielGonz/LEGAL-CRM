@@ -15,6 +15,7 @@ import { datosLegibles, etiquetaPenal } from "@/lib/juridico/marca-penal-vista";
 import { borrarBorrador, guardarBorrador, leerBorrador, sigueEnDuda } from "@/lib/inbox/borrador-chat";
 import { mergeAudios, mergePoll, type AudioUpdate, type DeliveryUpdate } from "@/lib/inbox/estados";
 import { useSondeo } from "@/lib/sondeo/use-sondeo";
+import { archivosDelMensaje, publicacionesCompartidas } from "@/lib/adjuntos/en-hilo";
 import { AudioTexto } from "@/components/inbox/audio-texto";
 import { explicarError, lineaError } from "@/lib/envios/explicacion";
 import { Pastilla } from "@/components/premium/pastilla";
@@ -58,7 +59,6 @@ type ThreadMessage = Message & {
  * privado y se abre desde acá (con sesión, por un enlace que vence a los
  * pocos minutos). "file" es el documento de Instagram/Facebook.
  */
-const MEDIA_TYPES = new Set(["audio", "image", "video", "document", "sticker", "file"]);
 const MEDIA_ACTION: Record<string, string> = {
   audio: "Escuchar audio",
   image: "Ver foto",
@@ -68,11 +68,8 @@ const MEDIA_ACTION: Record<string, string> = {
   sticker: "Ver sticker",
 };
 
-/** Cuántos archivos trae el mensaje (Instagram/Facebook pueden traer varios). */
-function attachmentCount(m: ThreadMessage): number {
-  const list = (m.metadata as any)?.attachments;
-  return Array.isArray(list) && list.length > 1 ? Math.min(list.length, 10) : 1;
-}
+const CLASE_ENLACE_ARCHIVO =
+  "mr-3 inline-flex min-h-11 items-center text-sm font-medium text-[var(--e-oro-texto)] underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]";
 
 /**
  * Cada cuánto se consultan mensajes nuevos mientras la pestaña está visible (11/12 noche, auditoría C8):
@@ -263,7 +260,7 @@ export function ConversationThread({
     const numero = ++lecturas.current.pedidas;
     try {
       const res = await fetch(`/api/conversations/${conversationId}/messages?${qs}`, { cache: "no-store" });
-      if (res.status === 401 || res.status === 404) setCortado(res.status === 401 ? "sin_sesion" : "otro_negocio");
+      if ([401, 403, 404].includes(res.status)) setCortado(res.status === 401 ? "sin_sesion" : "otro_negocio");
       if (!res.ok) return false;
       setCortado(null);
       const data = (await res.json()) as { messages?: ThreadMessage[]; estados?: DeliveryUpdate[]; audios?: AudioUpdate[]; parcial?: boolean; ai_enabled?: boolean; ventana?: { cerrada: boolean; aviso: string | null; porLineaArchivada?: boolean } };
@@ -530,24 +527,29 @@ export function ConversationThread({
                   </p>
                 )}
                 <p className="whitespace-pre-wrap">{m.body}</p>
-                {m.direction === "entrante" && m.message_type && MEDIA_TYPES.has(m.message_type) && (
+                {publicacionesCompartidas(m).map((p) => (
+                  <a key={p.url} href={p.url} target="_blank" rel="noopener noreferrer" className={CLASE_ENLACE_ARCHIVO}>
+                    {p.texto}
+                  </a>
+                ))}
+                {archivosDelMensaje(m) > 0 && (
                   <div className="mt-1.5 space-y-1">
                     {m.message_type === "audio" && (
-                      <audio controls preload="none" className="max-w-full" aria-label={`Audio de ${contact.full_name ?? "la persona"}`} src={`/api/adjuntos/mensaje/${m.id}`} />
+                      <audio controls preload="none" className="max-w-full" aria-label={m.direction === "saliente" ? "Audio enviado" : `Audio de ${contact.full_name ?? "la persona"}`} src={`/api/adjuntos/mensaje/${m.id}`} />
                     )}
-                    {m.message_type === "audio" && (
+                    {m.message_type === "audio" && m.direction === "entrante" && (
                       <AudioTexto messageId={m.id} audio={m} onCambio={(a) => setMessages((prev) => mergeAudios(prev, [{ id: m.id, ...a }]))} />
                     )}
-                    {Array.from({ length: attachmentCount(m) }, (_, n) => (
+                    {Array.from({ length: archivosDelMensaje(m) }, (_, n) => (
                       <a
                         key={n}
                         href={`/api/adjuntos/mensaje/${m.id}${n ? `?n=${n}` : ""}`}
                         target="_blank"
-                        rel="noopener noreferrer"
-                        className="mr-3 inline-flex min-h-11 items-center text-sm font-medium text-[var(--e-oro-texto)] underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
+                        rel="noopener"
+                        className={CLASE_ENLACE_ARCHIVO}
                       >
                         {MEDIA_ACTION[m.message_type!] ?? "Abrir archivo"}
-                        {attachmentCount(m) > 1 ? ` ${n + 1}` : ""}
+                        {archivosDelMensaje(m) > 1 ? ` ${n + 1}` : ""}
                       </a>
                     ))}
                     <p className="solo-avanzado text-xs text-[var(--e-texto-2)]">Original en almacenamiento privado (solo con sesión).</p>

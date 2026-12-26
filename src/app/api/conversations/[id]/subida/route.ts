@@ -4,6 +4,7 @@ import { TEXTO_FORMATO_META, admitidoPorMeta, urlSubidaSaliente } from "@/lib/ad
 import { chatDelPerfil } from "@/lib/chat/chat-del-perfil";
 import { salidaDeConversacion } from "@/lib/wasender/proveedor";
 import { mensajeVisible } from "@/lib/error-publico";
+import { rechazoPorFila } from "@/lib/separacion-personas";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +14,10 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   if (!/^[0-9a-f-]{36}$/i.test(params.id)) return NextResponse.json({ error: "Conversación inválida." }, { status: 400 });
-  const { nombre, perfil } = ((await request.json().catch(() => null)) ?? {}) as { nombre?: unknown; perfil?: string };
+  const cuerpo = ((await request.json().catch(() => null)) ?? {}) as { nombre?: unknown; perfil?: string };
+  const ajeno = await rechazoPorFila(request, "conversations", params.id, cuerpo);
+  if (ajeno) return ajeno;
+  const { nombre, perfil } = cuerpo;
   const esDelPerfil = await chatDelPerfil(params.id, perfil);
   if (!esDelPerfil.ok) return NextResponse.json({ error: esDelPerfil.error }, { status: esDelPerfil.status });
   try {

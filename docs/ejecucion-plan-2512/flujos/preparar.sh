@@ -7,7 +7,7 @@ H=/tmp/crm-herramientas; mkdir -p "$H/pgrst"
 cp docs/ejecucion-plan-2512/flujos/tipos.sh "$H/tipos.sh"
 [ -d node_modules ] || npm ci
 if [ ! -x "$H/pgrst/postgrest" ]; then
-  curl -fsSL -o "$H/pgrst/p.tar.xz" https://github.com/PostgREST/postgrest/releases/download/v13.0.7/postgrest-v13.0.7-linux-static-x86-64.tar.xz
+  curl -fsSL -o "$H/pgrst/p.tar.xz" https://github.com/PostgREST/postgrest/releases/download/v18.0/postgrest-v18.0-linux-static-x86-64.tar.xz
   tar -xJf "$H/pgrst/p.tar.xz" -C "$H/pgrst"
 fi
 PGBIN=$(ls -d /usr/lib/postgresql/16/bin); PGD=/var/lib/crm-lab/pg

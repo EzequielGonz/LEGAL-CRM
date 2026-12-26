@@ -800,7 +800,15 @@ async function processTask(supabase: Db, task: any, now: Date, calendar: Contact
   // 12/11 (bloque 4): si el chat sale por Wasender (habla por una línea de Wasender o
   // su línea de Meta fue reemplazada), el contacto sale por ahí con una plantilla propia.
   // El circuito, los plazos y la compuerta son los mismos. El camino de Meta no cambia.
-  const salida = await salidaDeConversacion(task.conversation_id, supabase);
+  let salida: Awaited<ReturnType<typeof salidaDeConversacion>>;
+  try {
+    salida = await salidaDeConversacion(task.conversation_id, supabase);
+  } catch (err) {
+    if (!esFallaDeBase(err)) throw err;
+    const motivo = `No se pudo leer por qué línea habla el chat: ${DETALLE_SIN_LEER}.`;
+    await markPending(supabase, task, motivo);
+    return { taskId: id, action: "pendiente", detail: motivo };
+  }
   if (salida.proveedor === "wasender") {
     if ((conversation as any).contact_id !== task.contact_id) {
       const reason = "La conversación no corresponde al contacto de la tarea: no se envía hasta revisarlo.";
