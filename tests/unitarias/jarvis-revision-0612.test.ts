@@ -23,9 +23,9 @@ test("charla: una por perfil en «Este perfil» y una aparte para «Los cuatro p
   assert.equal(claveCharla("juridico", "todos"), "todos");
   assert.notEqual(claveCharla("coberturas_medicas", "perfil"), claveCharla("coberturas_medicas", "todos"));
   const hoja = readFileSync(join(raiz, "src/components/jarvis/jarvis-hoja.tsx"), "utf8");
-  assert.match(hoja, /guardarCharla\(claveCharla\(slug, alcance\)/, "se guarda con la clave del alcance");
-  assert.match(hoja, /leerCharla\(claveCharla\(slug, a\)\)/, "al cambiar de alcance se abre la otra charla");
-  assert.match(hoja, /alcance === "perfil" \? \(\s*<JvBento/, "el bento de un perfil no se ve en «Los cuatro»");
+  assert.match(hoja, /guardarCharla\(claveCharla\(slug!?, alcance\)/, "se guarda con la clave del alcance");
+  assert.match(hoja, /leerCharla\(claveCharla\(slug!?, a\)\)/, "al cambiar de alcance se abre la otra charla");
+  assert.match(hoja, /alcance === "perfil"(?: && slug)? \? \(\s*<JvBento/, "el bento de un perfil no se ve en «Los cuatro»");
 });
 
 test("memoria del cerebro (.md): en «Este perfil» no entran conversaciones ni secciones o renglones de otros rubros", () => {

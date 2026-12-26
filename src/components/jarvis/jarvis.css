@@ -387,3 +387,55 @@ html[data-modo="oscuro"] .jv-flecha-baja { color: var(--e-oro-texto); }
   .jv-chip-accion { transition: transform 160ms var(--jv-ease), box-shadow 160ms var(--jv-ease); }
   .jv-hechos li { animation: jv-entra 260ms var(--jv-ease) both; }
 }
+
+/* ==========================================================================
+   Jarvis en todas las pantallas (plano 02, 3.3). data-jarvis en la raíz dice
+   dónde entra; con columna o ficha el contenido se achica de verdad.
+   ========================================================================== */
+:is(html[data-jarvis="columna"], html[data-jarvis="ficha"]) body { padding-right: var(--jarvis-ancho); }
+:is(html[data-jarvis="columna"], html[data-jarvis="ficha"]) .ayuda-flotante { right: calc(var(--jarvis-ancho) + 16px); }
+html[data-jarvis="ficha"] #cc-panel-ficha { display: none; }
+
+/* Al costado: sin velo, por debajo de los diálogos de la pantalla y en una sola columna. */
+:is(html[data-jarvis="columna"], html[data-jarvis="ficha"]) .jv-modo {
+  inset: 0 0 0 auto; width: var(--jarvis-ancho); max-width: none; margin: 0; z-index: var(--z-orbe, 35); overflow: hidden;
+  border: 0; border-left: 1px solid var(--e-borde); border-radius: 0;
+}
+:is(html[data-jarvis="columna"], html[data-jarvis="ficha"]) .jv-modo-cabeza { padding: 0.5rem 0.75rem; gap: 0.5rem; flex-wrap: wrap; }
+:is(html[data-jarvis="columna"], html[data-jarvis="ficha"]) .jv-modo-id { flex: 1 1 7rem; }
+:is(html[data-jarvis="columna"], html[data-jarvis="ficha"]) .jv-modo-orbe { width: 44px; height: 44px; overflow: hidden; }
+:is(html[data-jarvis="columna"], html[data-jarvis="ficha"]) .jv-modo-orbe canvas { max-width: 100%; max-height: 100%; }
+:is(html[data-jarvis="columna"], html[data-jarvis="ficha"]) :is(.jv-ctrl-texto, .jv-alcance-ayuda) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:is(html[data-jarvis="columna"], html[data-jarvis="ficha"]) .jv-kbd { display: none; }
+:is(html[data-jarvis="columna"], html[data-jarvis="ficha"]) .jv-alcance { padding: 0.4rem 0.75rem; }
+:is(html[data-jarvis="columna"], html[data-jarvis="ficha"]) .jv-modo-cuerpo { display: flex; flex-direction: column; overflow-y: auto; }
+:is(html[data-jarvis="columna"], html[data-jarvis="ficha"]) .jv-modo-principal { display: contents; }
+:is(html[data-jarvis="columna"], html[data-jarvis="ficha"]) .jv-modo-scroll { flex: none; overflow: visible; padding: 0.75rem; }
+:is(html[data-jarvis="columna"], html[data-jarvis="ficha"]) .jv-modo-lado { flex: none; overflow: visible; padding: 0 0.75rem 0.75rem; }
+:is(html[data-jarvis="columna"], html[data-jarvis="ficha"]) .jv-modo-pie { position: sticky; bottom: 0; padding: 0.5rem 0.75rem 0.75rem; background: var(--e-fondo); border-top: 1px solid var(--e-borde); }
+:is(html[data-jarvis="columna"], html[data-jarvis="ficha"]) .jv-form2 { flex-wrap: wrap; }
+:is(html[data-jarvis="columna"], html[data-jarvis="ficha"]) .jv-form2 textarea { flex: 1 1 100%; }
+:is(html[data-jarvis="columna"], html[data-jarvis="ficha"]) .jv-form2 .jv-redondo-enviar { margin-left: auto; }
+
+/* Celular: el alto es el visible, así el teclado no tapa «Enviar». */
+html[data-jarvis="entera"] .jv-modo { top: var(--jarvis-arriba, 0); bottom: auto; height: var(--jarvis-alto, 100dvh); }
+.jv-volver { align-self: flex-start; flex: none; margin: 0.5rem 0.75rem 0; }
+
+.jv-mirando { margin: 0; display: flex; align-items: center; gap: 0.25rem; min-width: 0; font-size: 0.75rem; color: var(--e-texto-2); }
+.jv-mirando span { min-width: 0; overflow-wrap: anywhere; }
+.jv-mirando-quitar { display: inline-grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; margin-block: -0.5rem; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
+.jv-mirando-quitar:focus-visible { outline: 2px solid var(--e-foco); outline-offset: -2px; }
+
+/* La burbuja no tapa «Buscar» de las pantallas generales. */
+@media (min-width: 768px) { body:has(.ayuda-flotante) .jv-orbe2 { bottom: 4.5rem; } }
+
+/* Poco alto (teclado abierto o zoom 200 %): queda lo necesario y el campo con «Enviar» enteros. */
+@media (max-height: 480px) {
+  html[data-jarvis] .jv-modo :is(.jv-modo-orbe, .jv-alcance, .jv-sugerencias, .jv-claude, .jv-sec-titulo) { display: none; }
+  html[data-jarvis] .jv-modo .jv-modo-cabeza { padding-block: 0.25rem; }
+  html[data-jarvis] .jv-modo .jv-volver { margin-top: 0.25rem; }
+  html[data-jarvis] .jv-modo .jv-modo-scroll { padding-block: 0.5rem; }
+  html[data-jarvis] .jv-modo .jv-modo-pie { padding-block: 0.25rem 0.4rem; gap: 0.25rem; }
+  html[data-jarvis] .jv-modo .jv-form2 { flex-wrap: nowrap; }
+  html[data-jarvis] .jv-modo .jv-form2 textarea { flex: 1 1 0; min-width: 0; max-height: 3rem; }
+}

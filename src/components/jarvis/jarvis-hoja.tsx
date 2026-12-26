@@ -29,13 +29,18 @@ import { LimitesVigentes } from "@/components/jarvis/limites-vigentes";
 import { InterruptorClaude } from "@/components/ia/interruptor-claude";
 import { motorParaEnviar } from "@/components/ia/preferencia-claude";
 import { InterruptorBarato } from "@/components/ia/interruptor-barato";
+import { objetoDeRuta, type ObjetoJarvis } from "@/lib/jarvis/contexto";
+import type { LugarJarvis } from "@/lib/jarvis/lugar";
+import { NOMBRE_OBJETO, esModal, rutaSinObjeto } from "@/lib/jarvis/visibilidad";
 import { baratoParaEnviar } from "@/components/ia/preferencia-barato";
 
 type Alcance = "perfil" | "todos";
 /** Arreglos 06/12: el alcance se guarda por perfil, así elegir «Los cuatro» en uno no abre así los otros. */
-const claveAlcance = (slug: SlugPerfil) => `jarvis:alcance:${slug}`;
+const claveAlcance = (slug: SlugPerfil | null) => `jarvis:alcance:${slug}`;
 
-function leerAlcanceGuardado(slug: SlugPerfil): Alcance {
+function leerAlcanceGuardado(slug: SlugPerfil | null): Alcance {
+  // Sin negocio en la pantalla, se miran los cuatro.
+  if (!slug) return "todos";
   try {
     return window.sessionStorage.getItem(claveAlcance(slug)) === "todos" ? "todos" : "perfil";
   } catch {
@@ -44,8 +49,16 @@ function leerAlcanceGuardado(slug: SlugPerfil): Alcance {
 }
 
 interface PropsHoja {
-  slug: SlugPerfil;
+  /** null: la pantalla no es de un negocio. */
+  slug: SlugPerfil | null;
   nombrePerfil: string;
+  /** Hay una por negocio abierto; solo la activa se dibuja. */
+  activa: boolean;
+  lugar: LugarJarvis;
+  enfocarAlMontar: boolean;
+  /** El objeto que mandó el botón que abrió; si no, sale de la dirección. */
+  objetoPedido: ObjetoJarvis | null;
+  alVerFicha: () => void;
   ruta: string;
   pedido: { texto: string; n: number } | null;
   /** 25/12: avisa que el pedido ya está en la caja (acuse del traspaso). */
@@ -85,7 +98,7 @@ function crearReconocedor(): Reconocedor | null {
  * derecha, acciones neumórficas, lo que espera tu OK en tarjetas de vidrio y lo que confirmaste hoy.
  * Todo lo que cambia algo pasa por «¿Lo hago?». Ctrl/Cmd+J abre y cierra; Esc cierra; el foco vuelve.
  */
-export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, alRecibirPedido, datosParte, alCerrar, alLeerParte, alCambiarPendiente }: PropsHoja) {
+export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar, objetoPedido, alVerFicha, ruta, pedido, alRecibirPedido, datosParte, alCerrar, alLeerParte, alCambiarPendiente }: PropsHoja) {
   const [mensajes, setMensajes] = useState<MensajeJarvis[]>([]);
   const [nuevo, setNuevo] = useState<number | null>(null);
   const [escribiendo, setEscribiendo] = useState(false);
@@ -110,12 +123,24 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, alRecibirPedido, 
   const ultimo = useRef<HTMLDivElement>(null);
   const entrada = useRef<HTMLTextAreaElement>(null);
   const reconocedor = useRef<Reconocedor | null>(null);
-  const dialogoRef = useDialogo<HTMLDivElement>(true, alCerrar);
+  /** Encima de la pantalla es un diálogo; al costado no bloquea nada. */
+  const modal = esModal(lugar);
+  const dialogoRef = useDialogo<HTMLDivElement>(modal && activa, alCerrar);
+  // Al costado, ir a otra pantalla no cierra: se sigue trabajando con Jarvis al lado.
+  const alIr = () => {
+    if (modal) alCerrar();
+  };
+  // `claveCharla(slug!, …)`: sin negocio el alcance es siempre «todos», que no mira el perfil.
+  const [sinObjeto, setSinObjeto] = useState<string | null>(null);
+  const abierto = objetoPedido ?? objetoDeRuta(ruta);
+  const objeto = abierto && abierto.id !== sinObjeto ? abierto : null;
+  /** Lo que se le manda al servidor: con el objeto sacado, tampoco va adentro de la dirección. */
+  const rutaEnviada = abierto && !objeto ? rutaSinObjeto(ruta, abierto.id) : ruta;
 
   const { pantalla } = pantallaDeRuta(ruta);
   const sugerencias = sugerenciasDe(pantalla, nombrePerfil);
   const acciones = todasLasAcciones(pantalla);
-  const hrefChats = slug === "juridico" ? "/inbox" : `/panel/${slug}/chats`;
+  const hrefChats = !slug ? "/conversaciones" : slug === "juridico" ? "/inbox" : `/panel/${slug}/chats`;
   const hechos = useMemo(() => hechosDeHoy(todosHechos, new Date()), [todosHechos]);
   const parte = datosParte?.parte ?? null;
   const pendientes = datosParte?.pendientes ?? [];
@@ -127,25 +152,33 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, alRecibirPedido, 
   useEffect(() => {
     // 06/12: la charla se guarda por perfil y alcance: lo de «Los cuatro perfiles» no vuelve en «Este perfil».
     const alcanceGuardado = leerAlcanceGuardado(slug);
-    setMensajes(leerCharla(claveCharla(slug, alcanceGuardado)));
-    setTodosHechos(leerHechos(slug));
+    setMensajes(leerCharla(claveCharla(slug!, alcanceGuardado)));
+    setTodosHechos(leerHechos(slug ?? "todos"));
     setVozOk(crearReconocedor() !== null);
     setPuedeLeer(vozDisponible());
     setLeerVoz(leerVozActiva());
     setAlcance(alcanceGuardado);
     setListo(true);
     if (parte) {
-      guardarParteCerrado(slug, parte.dia);
+      if (slug) guardarParteCerrado(slug, parte.dia);
       alLeerParte();
     }
-    window.setTimeout(() => entrada.current?.focus(), 80);
+    if (enfocarAlMontar) window.setTimeout(() => entrada.current?.focus(), 80);
     return () => callar();
     // Solo al abrir.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
+  // Al volver a este negocio se relee la charla: la de «Los cuatro» la comparten.
+  const estuvoActiva = useRef(activa);
+  useEffect(() => {
+    if (activa && !estuvoActiva.current) setMensajes(leerCharla(claveCharla(slug!, alcance)));
+    estuvoActiva.current = activa;
+  }, [activa, slug, alcance]);
+
   // Tablero de la semana (gráficos): 2 minutos en la sesión.
   useEffect(() => {
+    if (!slug) return;
     let vivo = true;
     const clave = `tablero:${slug}`;
     const guardado = leerCacheSesion(clave, Date.now(), 2 * 60_000) as TableroJarvis | null;
@@ -167,7 +200,7 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, alRecibirPedido, 
   }, [slug]);
 
   useEffect(() => {
-    if (listo) guardarCharla(claveCharla(slug, alcance), mensajes);
+    if (listo) guardarCharla(claveCharla(slug!, alcance), mensajes);
   }, [mensajes, listo, slug, alcance]);
 
   useEffect(() => {
@@ -192,7 +225,7 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, alRecibirPedido, 
       const h: HechoJarvis = { id: p.id, titulo: p.titulo, detalle: textoResultado(p) ?? "", estado: p.estado, hora: new Date().toISOString() };
       setTodosHechos((l) => {
         const nueva = agregarHecho(l, h);
-        guardarHechos(slug, nueva);
+        guardarHechos(slug ?? "todos", nueva);
         return nueva;
       });
     },
@@ -222,8 +255,9 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, alRecibirPedido, 
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             alcance,
-            perfil: slug,
-            ruta,
+            ...(slug ? { perfil: slug } : {}),
+            ruta: rutaEnviada,
+            objeto,
             mensajes: historial.filter((m) => !m.error).map((m) => ({ rol: m.rol === "jarvis" ? "asistente" : "usuario", texto: m.texto })),
             ...envio,
             restricciones: limitesDe(mensajes),
@@ -251,7 +285,7 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, alRecibirPedido, 
         setPensando(false);
       }
     },
-    [mensajes, pensando, leyendo, adjuntos, alcance, slug, ruta, leerVoz]
+    [mensajes, pensando, leyendo, adjuntos, alcance, slug, rutaEnviada, objeto, leerVoz]
   );
 
   function cambiarAlcance(a: Alcance) {
@@ -264,7 +298,7 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, alRecibirPedido, 
     }
     // 06/12: cada alcance tiene su propia charla. Al cambiar se abre la del otro alcance y lo de antes no
     // viaja como historial (así «Este perfil» nunca recibe lo que se contestó mirando los cuatro).
-    setMensajes(leerCharla(claveCharla(slug, a)));
+    setMensajes(leerCharla(claveCharla(slug!, a)));
     setNuevo(null);
     setAvisoAlcance(a === "todos" ? "Ahora miro los cuatro perfiles. Esta charla es aparte de la de este perfil." : `Ahora miro solo ${nombrePerfil}. Esta charla es aparte de la de los cuatro perfiles.`);
   }
@@ -333,10 +367,28 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, alRecibirPedido, 
   const avisoLargo = avisoTextoLargo(mensajeCompleto(texto, adjuntos), MAX_MENSAJE_JARVIS);
   const hayParaDecidir = (parte?.decisiones.length ?? 0) > 0 || pendientes.length > 0;
 
+  if (!activa) return null;
   return (
     <>
-      <div data-no-inerte="" className="jv-velo2" aria-hidden="true" onClick={alCerrar} />
-      <div ref={dialogoRef} role="dialog" aria-modal="true" aria-labelledby="jv-modo-titulo" tabIndex={-1} data-asistente="" className="jv-modo">
+      {modal && <div data-no-inerte="" className="jv-velo2" aria-hidden="true" onClick={alCerrar} />}
+      <div
+        ref={dialogoRef}
+        role={modal ? "dialog" : "complementary"}
+        aria-modal={modal || undefined}
+        aria-labelledby="jv-modo-titulo"
+        tabIndex={-1}
+        data-asistente=""
+        className="jv-modo"
+        // Como diálogo, Esc lo maneja useDialogo; al costado, solo con el foco adentro.
+        onKeyDown={(e) => {
+          if (!modal && e.key === "Escape" && !e.defaultPrevented) alCerrar();
+        }}
+      >
+        {lugar === "entera" && (
+          <button type="button" className="jv-ctrl jv-volver" onClick={alCerrar}>
+            <span aria-hidden="true">←</span> {pantalla === "otra" ? "Volver" : `Volver a ${NOMBRE_PANTALLA[pantalla]}`}
+          </button>
+        )}
         <header className="jv-modo-cabeza">
           <span className="jv-modo-orbe">
             <OrbeVivo tamano={64} estado={estadoOrbe} />
@@ -349,6 +401,11 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, alRecibirPedido, 
             </p>
           </div>
           <div className="jv-modo-botones">
+            {lugar === "ficha" && (
+              <button type="button" className="jv-ctrl" onClick={alVerFicha}>
+                Ver ficha
+              </button>
+            )}
             {puedeLeer && (
               <button type="button" className="jv-ctrl" aria-pressed={leerVoz} onClick={alternarLectura} title="Leer las respuestas en voz alta">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -373,6 +430,7 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, alRecibirPedido, 
           </div>
         </header>
 
+        {slug && (
         <fieldset className="jv-alcance">
           <legend className="jv-alcance-titulo">Qué mira Jarvis</legend>
           <div className="jv-alcance-opciones">
@@ -388,15 +446,16 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, alRecibirPedido, 
             {avisoAlcance ?? ""}
           </p>
         </fieldset>
+        )}
 
         <div className="jv-modo-cuerpo">
           <div className="jv-modo-principal">
             <div className="jv-modo-scroll">
-              {alcance === "perfil" ? (
+              {alcance === "perfil" && slug ? (
                 <JvBento parte={parte} tablero={tablero} errorTablero={errorTablero} hrefEsperan={enlaceEsperan(slug)} perfilNombre={nombrePerfil} />
               ) : (
                 // 06/12: en «Los cuatro perfiles» no se muestra el estado de un solo perfil (cada rubro separado).
-                <p className="jv-nota-chica">El estado del día es de cada perfil. Para verlo, elegí «{ETIQUETA_ALCANCE.perfil}».</p>
+                <p className="jv-nota-chica">El estado del día es de cada perfil. Para verlo, {slug ? `elegí «${ETIQUETA_ALCANCE.perfil}»` : "entrá a un negocio"}.</p>
               )}
 
               <section className="jv-charla" aria-labelledby="jv-charla-t">
@@ -415,10 +474,10 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, alRecibirPedido, 
                           <p className="jv-burbuja-texto">{m.texto}</p>
                         )}
                         {(m.tarjetas ?? []).map((t, k) => (
-                          <TarjetaResultado key={k} t={t} alIr={alCerrar} />
+                          <TarjetaResultado key={k} t={t} alIr={alIr} />
                         ))}
                         {(m.borradores ?? []).map((b, k) => (
-                          <JvBorrador key={k} b={b} hrefDefecto={hrefChats} alIr={alCerrar} />
+                          <JvBorrador key={k} b={b} hrefDefecto={hrefChats} alIr={alIr} />
                         ))}
                         {(m.propuestas ?? []).length > 0 && (
                           <div className="jv-vidrio-escena jv-vidrio-escena-chica">
@@ -439,7 +498,7 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, alRecibirPedido, 
                         {(m.enlaces ?? []).length > 0 && (
                           <div className="jv-fila-botones">
                             {m.enlaces!.map((e) => (
-                              <Link prefetch={false} key={e.href} href={e.href} onClick={alCerrar} className="jv-boton">
+                              <Link prefetch={false} key={e.href} href={e.href} onClick={alIr} className="jv-boton">
                                 {e.texto}
                                 <Icono nombre="flecha" className="h-3.5 w-3.5" />
                               </Link>
@@ -507,6 +566,17 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, alRecibirPedido, 
               )}
               <InterruptorClaude ambito="jarvis" compacto className="jv-claude" />
               <InterruptorBarato compacto className="jv-claude" />
+              <p className="jv-mirando">
+                <span>
+                  Mirando: {alcance === "todos" ? ETIQUETA_ALCANCE.todos : nombrePerfil}
+                  {objeto ? ` · ${NOMBRE_OBJETO[objeto.tipo]}` : ""}
+                </span>
+                {objeto && (
+                  <button type="button" className="jv-mirando-quitar" onClick={() => setSinObjeto(objeto.id)} aria-label={`Dejar de mirar ${NOMBRE_OBJETO[objeto.tipo]}`}>
+                    <Icono nombre="cerrar" className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </p>
               <form
                 className={escuchando ? "jv-form2 jv-form2-escucha" : "jv-form2"}
                 onSubmit={(e) => {
@@ -592,7 +662,7 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, alRecibirPedido, 
                     <div className="jv-vidrio-fila">
                       <span className="jv-pregunta">¿Lo hago?</span>
                       {d.accion.tipo === "ir" ? (
-                        <Link prefetch={false} href={d.accion.href} onClick={alCerrar} className="jv-boton jv-boton-chico">
+                        <Link prefetch={false} href={d.accion.href} onClick={alIr} className="jv-boton jv-boton-chico">
                           {d.boton}
                         </Link>
                       ) : (
@@ -609,7 +679,7 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, alRecibirPedido, 
                 {(datosParte?.otrasEnAsistente ?? 0) > 0 && (
                   <p className="jv-nota-chica">
                     Hay más propuestas en{" "}
-                    <Link prefetch={false} href="/asistente" onClick={alCerrar}>
+                    <Link prefetch={false} href="/asistente" onClick={alIr}>
                       Jarvis · los cuatro perfiles
                     </Link>
                     .
@@ -637,7 +707,7 @@ export function JarvisHoja({ slug, nombrePerfil, ruta, pedido, alRecibirPedido, 
                   ))}
                 </ol>
               )}
-              <Link prefetch={false} href="/asistente" onClick={alCerrar} className="jv-lado-enlace">
+              <Link prefetch={false} href="/asistente" onClick={alIr} className="jv-lado-enlace">
                 Abrir Jarvis en pantalla completa
                 <Icono nombre="flecha" className="h-3.5 w-3.5" />
               </Link>
