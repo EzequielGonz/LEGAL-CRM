@@ -1,10 +1,10 @@
 # Próxima tanda: líneas por QR y envíos (26/12)
 
-No va en la publicación de esta noche. `proxima-tanda-2612.patch`: diez commits, sin migración. Se aplica con `git am` sobre `cee64d30` más `graves-de-lineas-2612.patch` y `turno-cedido-2612.patch`. Cuando esté `freno-automatico-2612.patch` hay que probarla encima.
+No va en la publicación de esta noche. `proxima-tanda-2612.patch`: 25 commits. Se aplica con `git am` sobre el corte de esta noche: `cee64d30` más, en este orden, `graves-de-lineas`, `turno-cedido`, `freno-automatico` y `freno-y-rescate`. Entra sin choques. Los dos archivos que tocan las dos tandas (`campaigns.ts` y `ai-agent/rescate.ts`) se cambian en tramos distintos.
 
-**Estado (26/12, 10:20):** implementado y probado; nada publicado. 5.310 unitarias, 560 de integración, tipos, estilo y compilación sin fallas. Entra limpio sobre `7749bd93` con los dos parches de esta noche. Falta probarla con el freno automático y con líneas de verdad: no se tocó ni Meta ni Wasender.
+**Estado (26/12, 14:45):** implementado y probado sobre el corte de esta noche; nada publicado. Tipos, estilo y compilación sin fallas. Unitarias: 5.332 bien y una falla. Integración: 597 de 598. Las dos fallas eran de las pruebas, no del panel, y están corregidas; pasan solas y con sus vecinas. Falta repetir los controles completos con los tres últimos commits, y se van a sumar los graves de captación y de líneas que se están terminando.
 
-**10:30, después de eso:** se sumaron dos commits. El noveno corrige el octavo: sin negocio, el enlace al borrador caía en Jurídico; lo frenó la guarda de separación. El décimo es de Chats. Con los dos: 5.311 unitarias, tipos y estilo sin fallas; la integración y la compilación se cortaron por un reinicio de la máquina y hay que repetirlas antes de publicar.
+**Base de datos:** trae una migración, `0741_cifras_por_campana.sql`, solo como archivo. Sin aplicarla el panel anda igual y las cifras viejas siguen como hoy. Aplicarla necesita el OK del dueño.
 
 **Revisión aparte:** encontró cuatro fallas, corregidas en el séptimo commit. Sus pruebas fallan con el código anterior.
 
@@ -46,6 +46,49 @@ Vistas en el laboratorio, en PC y en celular: la lista con «Sin línea activa»
 
 En una notebook (1366 de ancho y unos 650 de alto con la barra del navegador), con la plantilla al pie quedaban 52 a 76 puntos para los mensajes y el último quedaba tapado. Ahora quedan 154, o 257 con el cuadro para escribir. Si leés más arriba, un mensaje nuevo no te mueve: aparece «Hay mensajes nuevos». Medido en el laboratorio en los cuatro negocios, con una plantilla simulada.
 
+## Motor de campañas
+
+| Qué | Cómo queda |
+| --- | --- |
+| Meta rechaza por el pago, la cuenta o la plantilla pausada | Es un problema de toda la campaña: espera 10, 30 y 60 minutos en vez de probar con toda la lista. La persona queda «a revisar», nadie vuelve solo a la cola y la campaña no se pausa |
+| Campaña «en curso» que no puede mandar | La lista, la ficha y el seguimiento dicen por qué: línea apagada, pausa general, plantilla, espera por Meta o día sin envío. Antes decían «Enviando» |
+| Lo que quedó trabado por el pago | Vuelve a la cola todo junto con un toque de una persona, por motivo. Hoy hay 768 trabadas por el pago (671 de Coberturas, 95 de Marketing y 2 de Jurídico) |
+
+## Crear una campaña
+
+Se ve quiénes entran antes de crearla, nace con el mismo tope por día en las tres entradas y avisa si quedó a medias.
+
+## Cifras
+
+Cada respuesta y cada captado se le cuentan a la última campaña que le escribió antes, no a todas. En la base real las campañas suman 66 captados y las personas captadas son 57; con la regla nueva da 57. Las respuestas pasan de 1.181 a 1.059. Las de antes se corrigen recién con la 0741.
+
+## Bases y contactos
+
+| Qué | Cómo queda |
+| --- | --- |
+| Archivo con celular y teléfono | Gana el celular; «Número» queda para el final, porque suele ser la altura de la calle |
+| Teléfono imposible | No entra como bueno y la fila dice qué le pasa: le falta o le sobra una cifra, o la planilla lo recortó |
+| Archivo sin títulos | No se pierde la primera persona; los títulos se buscan hasta la fila diez y avisa qué tomó |
+| Persona que ya estaba | Se le completa el nombre, el email o la localidad que faltaba. No pisa datos, no toca la ficha si alguien la cambió recién, y con otro nombre no completa nada |
+| Teléfono corregido en la ficha | El número viejo ya no identifica a esa persona en una carga. Si escribe desde el viejo, sigue en su chat y se le contesta ahí. Hoy no hay nadie en ese caso |
+| A quien no le llegó el mensaje | No cuenta como contactado al armar otra campaña |
+
+Lo hizo un agente aparte. El Taller releyó el cambio completo: no sale nada a la red, no borra y busca siempre dentro del mismo negocio.
+
 ## El freno por spam
 
 Lo publica Velocidad con `freno-automatico-2612.patch`. `freno-por-spam-taller-2612.patch` es la versión del Taller y queda **solo como referencia, no se aplica**.
+
+## Contactos, pausa y Bases (último commit)
+
+| Qué | Cómo queda |
+| --- | --- |
+| Buscar a alguien al abrir Contactos | Busca en todos. Antes buscaba solo entre los que esperan y decía «Nadie coincide» |
+| Buscar un teléfono con 0, con 15 o con +54 sin el 9 | Lo encuentra, en Contactos y en Chats |
+| Pausar una campaña terminada, un borrador o una ya pausada | No la cambia y dice por qué. Antes se perdía el motivo del freno por spam |
+| Pausar justo cuando está terminando | Gana la pausa |
+| La base no contesta al abrir Bases | Lo dice y ofrece volver a intentar. Antes decía «Todavía no importaste ninguna base» |
+
+## Qué no se comprobó
+
+Nada con Meta ni con Wasender de verdad, ni con una base de miles de filas en producción. Las líneas por QR siguen desconectadas.
