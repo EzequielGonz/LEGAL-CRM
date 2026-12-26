@@ -415,19 +415,16 @@ async function proponerUna(c: Record<string, unknown>, ctx: CtxGeneral): Promise
  * medio hacer o con un paso que falló, para retomarlos si se cerró la
  * pestaña o la sesión a mitad. Solo lectura.
  */
-export async function planesParaRetomar(): Promise<{ id: string; tipo: string; titulo: string; resumen: string; estado: string; detalle: unknown; resultado: unknown }[]> {
+export async function planesParaRetomar(perfil: SlugPerfil | null = null): Promise<{ id: string; tipo: string; titulo: string; resumen: string; estado: string; detalle: unknown; resultado: unknown }[]> {
   const desde = new Date(Date.now() - 7 * 86_400_000).toISOString();
   // 19/12: una falla lanza (la pantalla responde error), no una lista vacía.
-  const data = exigir(
-    await (createAdminClient().from("asistente_acciones" as any) as any)
-      .select("id, tipo, titulo, resumen, estado, payload, resultado")
-      .eq("tipo", "plan_campanas")
-      .in("estado", ["propuesta", "ejecutando", "error"])
-      .gte("created_at", desde)
-      .order("created_at", { ascending: false })
-      .limit(24),
-    "leer los planes para retomar"
-  );
+  let q: any = (createAdminClient().from("asistente_acciones" as any) as any)
+    .select("id, tipo, titulo, resumen, estado, payload, resultado")
+    .eq("tipo", "plan_campanas")
+    .in("estado", ["propuesta", "ejecutando", "error"])
+    .gte("created_at", desde);
+  if (perfil) q = q.eq("rubro_id", RUBRO_IDS[perfil]);
+  const data = exigir(await q.order("created_at", { ascending: false }).limit(24), "leer los planes para retomar");
   return ((data ?? []) as any[]).map((a) => ({ id: a.id, tipo: a.tipo, titulo: a.titulo, resumen: a.resumen, estado: a.estado, detalle: a.payload, resultado: a.resultado }));
 }
 
@@ -479,19 +476,28 @@ interface ResultadoPlan {
 }
 
 /**
- * Si otro pedido está haciendo un paso, se espera. Vence a los 120 s por si se
- * cortó: más que el tiempo máximo de la ruta (60 s), así nunca se toma un
- * paso que todavía está corriendo.
+ * Si otro pedido está haciendo un paso, se espera. Vence por si se cortó: más
+ * que el tiempo máximo de la ruta (5 minutos), así nunca se toma un paso que
+ * todavía está corriendo.
  */
-export const VENCE_PASO_MS = 120_000;
+export const VENCE_PASO_MS = 330_000;
 
 async function guardarResultado(s: Db, id: string, resultado: ResultadoPlan, estado?: string) {
   await s.from("asistente_acciones" as any).update({ resultado, ...(estado ? { estado } : {}) }).eq("id", id);
 }
 
+/**
+ * Encabezados de una llamada al panel. No sale de ninguna pantalla: se dice de qué perfil es el plan, para que la
+ * ruta no lo adivine por el último perfil recordado.
+ */
+function cabecerasDelPlan(http: LlamadaInterna, perfil: SlugPerfil): Record<string, string> {
+  return { "Content-Type": "application/json", ...(http.cookie ? { cookie: http.cookie } : {}), referer: new URL(`/panel/${perfil}`, http.origen).href, "x-origen-asistente": "1" };
+}
+
 /** Error de una llamada al panel, en palabras (la sesión vencida se explica aparte). */
 function errorDelPanel(res: Response, json: any, alternativa?: string): Error {
-  if (res.status === 401 || res.status === 403) return new Error("La sesión venció o se cerró: ingresá de nuevo y tocá «Reintentar lo que falló» (lo hecho no se repite).");
+  // Un 403 que dice por qué (por ejemplo, algo de otro perfil) se muestra tal cual: no es la sesión.
+  if (res.status === 401 || (res.status === 403 && !json?.error)) return new Error("La sesión venció o se cerró: ingresá de nuevo y tocá «Reintentar lo que falló» (lo hecho no se repite).");
   return new Error(String(alternativa ?? json?.error ?? `El panel respondió ${res.status}.`).slice(0, 280));
 }
 
@@ -626,7 +632,7 @@ async function hacerPaso(paso: string, a: any, p: PayloadPlan, pasos: PasosPlan,
     const url = new URL("/api/campaigns", http.origen);
     const res = await (http.fetchImpl ?? fetch)(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...(http.cookie ? { cookie: http.cookie } : {}), "x-origen-asistente": "1" },
+      headers: cabecerasDelPlan(http, p.perfil),
       body: JSON.stringify(cuerpoCampanaWasender({ ...p.campana, channel_id: p.channel_id, base_id: baseId })),
       cache: "no-store",
       signal: AbortSignal.timeout(50_000),
@@ -651,7 +657,7 @@ async function hacerPaso(paso: string, a: any, p: PayloadPlan, pasos: PasosPlan,
     if (!http) throw new Error("No se pudo llamar al panel para sumar la base.");
     const res = await (http.fetchImpl ?? fetch)(new URL(`/api/campaigns/${campanaId}/agregar-base`, http.origen), {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...(http.cookie ? { cookie: http.cookie } : {}), "x-origen-asistente": "1" },
+      headers: cabecerasDelPlan(http, p.perfil),
       body: JSON.stringify({ base_id: baseId }),
       cache: "no-store",
       signal: AbortSignal.timeout(50_000),

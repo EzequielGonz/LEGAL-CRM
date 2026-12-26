@@ -315,10 +315,11 @@ function datos(proveedor: Proveedor, claveCifrada: string, claveDeOtra: string):
     ],
     wasender_lineas: [
       // Otra línea del mismo perfil, cargada antes: nada de la campaña tiene que salir por ella.
-      { id: "linea-wa-otra", rubro_id: RUBRO, nombre: "Otra línea QR", habilitada: true, estado: "connected", api_key_cifrada: claveDeOtra, archivada_at: null, limite_diario: 100, calentamiento_desde: "2026-01-01T00:00:00Z", reemplaza_linea_meta_id: null },
+      { id: "linea-wa-otra", rubro_id: RUBRO, area: AREA, nombre: "Otra línea QR", habilitada: true, estado: "connected", api_key_cifrada: claveDeOtra, archivada_at: null, limite_diario: 100, calentamiento_desde: "2026-01-01T00:00:00Z", reemplaza_linea_meta_id: null },
       {
         id: LINEA_WA,
         rubro_id: RUBRO,
+        area: AREA,
         nombre: "Línea QR de prueba",
         habilitada: true,
         estado: "connected",
@@ -401,6 +402,8 @@ export interface Opciones {
   enElPaso?: () => void;
   /** El proveedor contesta 503 a todo pedido de envío. */
   proveedorCaido?: boolean;
+  /** Meta rechaza todo envío con este código de error. */
+  rechazoMeta?: number;
   /** La base sin la migración 0720 (como producción hasta que se aplique): la función no existe. */
   sinReserva?: boolean;
 }
@@ -437,6 +440,7 @@ export function montar(t: TestContext, opciones: Opciones = {}) {
       const id = `wamid.CONTROL.${++numero}`;
       envios.push({ proveedor: "meta", para: digitos(p.cuerpo.to), texto: p.cuerpo.text?.body ?? null, idDevuelto: id, pedido: p });
       if (opciones.proveedorCaido) return caido();
+      if (opciones.rechazoMeta) return new Response(JSON.stringify({ error: { code: opciones.rechazoMeta, message: "rechazo de prueba" } }), { status: 400 });
       return responder({ messages: [{ id }] });
     }
     if (host === "www.wasenderapi.com" && pathname.startsWith("/api/on-whatsapp/")) {
@@ -480,7 +484,7 @@ export function montar(t: TestContext, opciones: Opciones = {}) {
   const base = baseMemoria(t, {
     tablas: datos(proveedor, cifrar(CLAVE_WA, entorno), cifrar("clave-de-otra-linea", entorno)),
     funciones,
-    unicos: REGLAS_CHAT.unicos,
+    unicos: { ...REGLAS_CHAT.unicos, system_settings: ["key"] },
     parciales: REGLAS_CHAT.parciales,
     esquema: { ...REGLAS_CHAT.esquema, contact_detentions: DETENCIONES },
     porDefecto: {

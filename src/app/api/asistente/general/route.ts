@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
+import { LOS_CUATRO, rechazoDesdeLaPantalla } from "@/lib/asistente/separacion";
 import { adjuntosDescartados, avisoDescartados, conversarConAsistenteGeneral, validarImagenes, validarTextos, type MensajeAsistente } from "@/lib/asistente/motor";
 import { resolverPerfil, sanearResumenes } from "@/lib/asistente/general";
 import { AVISO_SIN_CREDITO_IA, esFaltaDeCreditoIA } from "@/lib/ia/credito";
@@ -31,6 +32,9 @@ export async function POST(request: Request) {
   const t0 = Date.now();
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  // Trabaja sobre los cuatro perfiles: solo desde pantallas generales.
+  const ajeno = rechazoDesdeLaPantalla(request, LOS_CUATRO);
+  if (ajeno) return ajeno;
   const body = await request.json().catch(() => ({}));
   // 24/12: un pedido nuevo que no entra se rechaza entero (cortarlo perdía la restricción del final); solo se recorta el historial.
   const largo = avisoTextoLargo(String((Array.isArray(body?.mensajes) ? body.mensajes.at(-1)?.texto : null) ?? ""), MAX_MENSAJE_JARVIS);

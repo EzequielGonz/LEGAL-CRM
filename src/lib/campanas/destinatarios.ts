@@ -3,6 +3,7 @@
  * rechazó Meta como lo que frenó el propio panel (tope por persona, falta de datos), y con «opt_out» cualquier
  * detención, no solo las bajas. Acá se separan para mostrarlos, a partir del texto guardado. Pura: solo rótulos.
  */
+import { esMismaPlantilla } from "@/lib/campanas/misma-plantilla";
 import { PREFIJO_DIFERIDO } from "@/lib/campanas/reserva-telefono";
 import { explicarError, leerErrorGuardado, lineaError } from "@/lib/envios/explicacion";
 import { PREFIJO_SIN_VERIFICAR } from "@/lib/envios/sin-verificar";
@@ -68,12 +69,22 @@ export interface LecturaDestinatario {
   falla: boolean;
 }
 
+/** Así guarda la base lo que alguien devolvió a la cola a mano (0116). */
+const DEVUELTO = "Vuelto a la cola por una persona";
+const COMO_ESTA: Record<string, string> = { pausada: "pausada", finalizada: "finalizada", borrador: "en borrador" };
+
+export interface EstadoDeCampana {
+  status?: string | null;
+  archived_at?: string | null;
+}
+
 /** Estado y motivo de una fila, en palabras. */
-export function leerDestinatario(f: FilaDestinatario): LecturaDestinatario {
+export function leerDestinatario(f: FilaDestinatario, campana: EstadoDeCampana = {}): LecturaDestinatario {
   const { status, error } = f;
   const base = { rotulo: ROTULO[status] ?? status, titulo: null, detalle: null, falla: false };
   if (status === "opt_out") return { ...base, ...leerDetencion(error) };
   if (!error) return base;
+  if (esMismaPlantilla(error)) return { ...base, rotulo: "Ya lo recibió", detalle: error };
   if (esTope(f)) return { ...base, rotulo: "Frenado por tope", detalle: error.replace(/^[^:]*:\s*/, "") };
   if (status === "fallo") {
     // Sin número ni JSON de Meta, el texto guardado ya dice qué pasó.
@@ -86,6 +97,14 @@ export function leerDestinatario(f: FilaDestinatario): LecturaDestinatario {
     // 25/12: el teléfono lo tomó otro envío: sigue en la cola.
     if (error.startsWith(PREFIJO_DIFERIDO)) return { ...base, rotulo: "Diferido", detalle: error.slice(0, 300) };
     if (error.startsWith(PREFIJO_SIN_VERIFICAR)) return { ...base, detalle: error.slice(0, 300) };
+    if (error.startsWith(DEVUELTO)) {
+      const frenada = campana.archived_at ? "archivada" : COMO_ESTA[campana.status ?? ""];
+      return {
+        ...base,
+        titulo: errorConNumeroDeMeta(error) ? `${lineaError(error)}.` : null,
+        detalle: `Una persona lo volvió a la cola. ${frenada ? `No sale mientras la campaña siga ${frenada}.` : "Sale con los demás pendientes."}`,
+      };
+    }
     return errorConNumeroDeMeta(error)
       ? { ...base, titulo: `${lineaError(error)}.`, detalle: explicarError(error).queHacer }
       : { ...base, detalle: "No se pudo enviar todavía y queda en la cola para reintentar solo. Si sigue pendiente, revisá la línea y la plantilla de la campaña." };

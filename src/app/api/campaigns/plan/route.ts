@@ -7,6 +7,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { esFallaDeBase } from "@/lib/base/resultado";
 import { noSeLeyoLaBase } from "@/lib/bases/no-se-leyo";
+import { rechazoPorCosas } from "@/app/api/campaigns/control-de-perfil";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -33,6 +34,14 @@ export async function POST(request: Request) {
   if (!base_id && !(Array.isArray(contact_ids) && contact_ids.length > 0)) {
     return NextResponse.json({ error: "Falta la base o la selección de contactos" }, { status: 400 });
   }
+
+  // 25/12: la campaña, la base (o la de origen de la selección) y el canal tienen que ser del perfil que pide.
+  const ajeno = await rechazoPorCosas(
+    request,
+    [["campaigns", campaign_id], ["imported_bases", base_id || body.origen_base_id], ["channels", body.channel_id]],
+    body
+  );
+  if (ajeno) return ajeno;
 
   const supabase = createAdminClient();
   const campaign = campaign_id ? await getCampaignInfo(campaign_id) : null;

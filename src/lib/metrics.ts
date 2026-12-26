@@ -4,6 +4,8 @@ import { aplicarCondiciones } from "@/lib/indicadores";
 import { ESPERAN_A_UNA_PERSONA } from "@/lib/definiciones/cifras";
 import { crearMemoriaCorta } from "@/lib/cifras/memoria";
 import { conEsperan, type ConteoEsperan } from "@/lib/cifras/metricas-esperan";
+import { turnoDeCifras } from "@/lib/cifras/turnos";
+import { esFallaDeBase } from "@/lib/base/resultado";
 
 /**
  * Cifras del perfil (bloque 1.5): un solo cálculo en la base
@@ -50,7 +52,7 @@ async function leerProfileMetrics(rubroId: string): Promise<ProfileMetrics> {
   const supabase = createAdminClient();
   // 11/12 noche (auditoría C, crítico 7): la función de la base y el conteo «esperan» se piden en paralelo.
   // Antes iban en serie y se sumaban los dos tiempos cada vez que vencía la memoria.
-  const [{ data, error }, esperan] = await Promise.all([supabase.rpc("profile_metrics", { p_rubro: rubroId }), contarEsperan(supabase, rubroId)]);
+  const [{ data, error }, esperan] = await Promise.all([turnoDeCifras(() => supabase.rpc("profile_metrics", { p_rubro: rubroId }), { antes: true }), contarEsperan(supabase, rubroId)]);
   if (error || !data) {
     console.error("[métricas] No se pudieron calcular:", error?.message ?? "sin datos");
     throw new ErrorMetricas(error?.message ?? "sin datos", error?.code);
@@ -93,7 +95,8 @@ async function leerConCache(rubroId: string): Promise<ProfileMetrics> {
   try {
     return await metricasEnCache(rubroId);
   } catch (e) {
-    if (e instanceof ErrorMetricas) throw e;
+    // Si falló la base, o los turnos están descansando, no se repite.
+    if (e instanceof ErrorMetricas || esFallaDeBase(e)) throw e;
     // Fuera de una petición de Next (pruebas, tareas): sin la caché de datos, con la memoria de la instancia.
     return leerProfileMetrics(rubroId);
   }

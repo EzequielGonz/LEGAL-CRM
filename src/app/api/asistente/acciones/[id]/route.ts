@@ -7,9 +7,12 @@ import { faltaParaConfirmar, nivelDeAccion } from "@/lib/asistente/permisos";
 import { nivelDePropuestaPanel } from "@/lib/asistente/panel-operaciones";
 import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { eligioLosCuatro, noSeComprobo, rechazoDePropuesta } from "@/lib/asistente/separacion";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+// 26/12: un paso puede ser cargar una planilla entera (api/bases). Va con `VENCE_PASO_MS`.
+export const maxDuration = 300;
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -26,9 +29,13 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   if (freno) return freno;
   if (!UUID.test(params.id)) return NextResponse.json({ error: "Propuesta no válida." }, { status: 400 });
   const body = await request.json().catch(() => ({}));
-  const { data: guardada } = await createAdminClient().from("asistente_acciones" as any).select("tipo, payload, estado, rubro_id").eq("id", params.id).maybeSingle();
+  const { data: guardada, error } = await createAdminClient().from("asistente_acciones" as any).select("tipo, payload, estado, rubro_id").eq("id", params.id).maybeSingle();
+  if (error) return noSeComprobo("confirmar", error.message);
   const g: any = guardada;
   if (!g) return NextResponse.json({ error: "Esta propuesta ya se confirmó, se descartó o no existe." }, { status: 409 });
+  // Cada rubro separado: antes de pedir el PIN y de ejecutar.
+  const ajeno = eligioLosCuatro(request, body) ? null : rechazoDeOtroPerfil(request, { rubroId: g.rubro_id }, body);
+  if (ajeno) return ajeno;
   // Una propuesta ya en marcha (tandas de publicaciones, pasos de un plan) no vuelve a pedir PIN.
   // Reintentar un plan de campañas que falló vuelve a pedir la confirmación que corresponda.
   if (g.estado === "propuesta" || (g.tipo === "plan_campanas" && g.estado === "error")) {
@@ -61,6 +68,8 @@ export async function DELETE(request: Request, props: { params: Promise<{ id: st
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   if (!UUID.test(params.id)) return NextResponse.json({ error: "Propuesta no válida." }, { status: 400 });
+  const ajeno = eligioLosCuatro(request) ? null : await rechazoDePropuesta(request, params.id);
+  if (ajeno) return ajeno;
   const ok = await descartarAccion(params.id);
   if (ok) anotarAlTerminar({ pieza: "panel", rol: "dueño", queHizo: "El dueño descartó una propuesta.", referencia: `propuesta ${params.id}` });
   return ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Esta propuesta ya no se puede descartar." }, { status: 409 });

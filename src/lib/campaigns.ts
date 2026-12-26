@@ -25,9 +25,13 @@ import { enviarPorWasender } from "@/lib/wasender/envio";
 import { automaticosSinRespuesta } from "@/lib/contacto/tope";
 import { notaSinVerificar } from "@/lib/envios/sin-verificar";
 import { decidirAntesDeEnviar, QUE_ANALISIS, QUE_DETENCION, QUE_RESERVA } from "@/lib/campanas/reglas-motor";
+import { motivoMismaPlantilla, QUE_MISMA_PLANTILLA } from "@/lib/campanas/misma-plantilla";
 import { PREFIJO_DIFERIDO, reservarEnvio, textoConflicto } from "@/lib/campanas/reserva-telefono";
 import { taparTelefono, taparTelefonosEnObjeto } from "@/lib/privacidad/registros";
 import { pausarPorCalidadMeta } from "@/lib/whatsapp/calidad-servidor";
+import { asegurarCanalCampana } from "@/lib/campanas/canal-whatsapp";
+import { CODIGO_FRENO_SPAM, NOTA_PENDIENTE_SPAM } from "@/lib/envios/freno-spam";
+import { descontarIntento, frenarAlEnviar } from "@/lib/whatsapp/freno-spam-servidor";
 import { reordenarPendientesPorGravedad } from "@/lib/campaign-recipients";
 
 // El horario vive en src/lib/horario.ts (sin dependencias, se prueba solo); se
@@ -431,6 +435,11 @@ async function tickLocked(
     }
   }
 
+  // 26/12: el hilo tiene que ser el de WhatsApp de la línea. Se mira antes de reservar a nadie; si la campaña quedó
+  // guardada con otro canal se corrige, y si no hay uno correcto no sale nada.
+  const canal = await asegurarCanalCampana(supabase, campaign, wa ? wa.linea : line);
+  if (!canal.ok) return { campaignId, action: "not_running", detail: canal.motivo };
+
   // 12/11 (solo Wasender): unos segundos al azar antes de enviar, para que los
   // mensajes no salgan siempre en el segundo 00 de cada minuto.
   if (wa && process.env.NODE_ENV !== "test") {
@@ -590,6 +599,19 @@ async function tickLocked(
     return { campaignId, action: "waiting_interval", detail: motivo };
   }
 
+  // 26/12: está en dos campañas con esta misma plantilla y por la otra ya le llegó: no se la manda de nuevo.
+  if (!wa) {
+    const repetida = await motivoMismaPlantilla(supabase, { contactoId: claim.contact_id, campanaId: campaignId, plantillaId: campaign.template_id }).catch((e) => {
+      if (!esFallaDeBase(e)) throw e;
+      return undefined;
+    });
+    if (repetida === undefined) return cerrarSinVerificar(supabase, campaignId, claim.id, token, QUE_MISMA_PLANTILLA);
+    if (repetida) {
+      await finishClaim(supabase, claim.id, token, "fallo", { error: repetida });
+      return { campaignId, action: "failed_send", detail: repetida };
+    }
+  }
+
   // Revalidación inmediatamente antes de llamar a Meta: pausa general,
   // estado de la campaña y detención, leídos de nuevo.
   const [pauseNow, { data: fresh }, blockNow] = await Promise.all([
@@ -670,6 +692,13 @@ async function tickLocked(
     // Se hizo un intento real contra la API: cuenta para el ritmo.
     await supabase.from("campaigns").update(pacingUpdate).eq("id", campaignId);
 
+    // 26/12: el 131048 es de la línea. Se pausan sus campañas y la persona vuelve a la cola sin gastar intento.
+    if (!wa && failure.code === CODIGO_FRENO_SPAM && (await frenarAlEnviar(line!.id, supabase))) {
+      await finishClaim(supabase, claim.id, token, "pendiente", { error: NOTA_PENDIENTE_SPAM });
+      await descontarIntento(supabase, claim.id, claim.attempts);
+      return { campaignId, action: "failed_send", detail: NOTA_PENDIENTE_SPAM };
+    }
+
     const resultado = resultadoFallaCampana(failure, claim.attempts, note);
     await finishClaim(supabase, claim.id, token, resultado.status, { error: resultado.error, uncertain: resultado.uncertain });
     if (failure.kind === "plantilla" && template) await recordTemplateSendError(template.id, failure.detail);
@@ -703,8 +732,8 @@ async function tickLocked(
   try {
     const conversation = await findOrCreateConversation({
       contactId: claim.contact_id,
-      channelId: campaign.channel_id,
-      area: campaign.area,
+      channelId: canal.id,
+      area: canal.area,
     });
     // La conversación queda asociada a la línea por la que salió el envío,
     // así las respuestas manuales salen por la misma línea.
@@ -878,7 +907,7 @@ export async function launchCampaign(campaignId: string): Promise<TickResult> {
   if (campaign.archived_at) throw new Error("La campaña está archivada: recuperala antes de lanzarla.");
   const { data: full, error: errFull } = await supabase
     .from("campaigns")
-    .select("area, line_id, message_template_name, template_id, proveedor, wasender_line_id, wasender_plantilla_id, wasender_rotar_inicio" as any)
+    .select("id, area, channel_id, line_id, message_template_name, template_id, proveedor, wasender_line_id, wasender_plantilla_id, wasender_rotar_inicio" as any)
     .eq("id", campaignId)
     .single();
   // 19/12: sin la fila completa no se sabe por qué proveedor sale (antes una falla se tomaba como Meta).
@@ -894,6 +923,9 @@ export async function launchCampaign(campaignId: string): Promise<TickResult> {
   const live = await confirmTemplateLive(readiness.template.template.id, readiness.line);
   if (!live.ok) throw new CampaignNotReadyError([live.message ?? "No se pudo confirmar la plantilla en Meta"]);
   }
+  // 26/12: recién con todo listo se corrige el canal de una campaña ya creada (o se frena con el motivo).
+  const canal = await asegurarCanalCampana(supabase, full as any);
+  if (!canal.ok) throw new CampaignNotReadyError([canal.motivo]);
 
   // 22/11: en Jurídico, al lanzar o reanudar, lo que falta enviar se ordena por gravedad (los más
   // graves primero). Solo cambia la prioridad de los pendientes: nunca reenvía ni duplica. Si no se

@@ -1,3 +1,4 @@
+import { canalDeCampana, type CanalCampana } from "@/lib/campanas/canal-whatsapp";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
@@ -84,6 +85,9 @@ export async function procesarSegundosIntentos(opts: { now?: Date; maxPorVuelta?
     const { data: previos } = await (s.from("wasender_segundos_intentos" as any) as any).select("contact_id, status, error").in("contact_id", candidatos.map((c) => c.contact_id));
     const yaHechos = new Map(((previos ?? []) as any[]).map((p) => [p.contact_id as string, { status: p.status as string, error: (p.error ?? null) as string | null }]));
 
+    // El canal es el mismo para todos los de una campaña: se lee una sola vez por vuelta.
+    const canales = new Map<string, CanalCampana>();
+
     for (const c of candidatos) {
       if (r.enviados >= (opts.maxPorVuelta ?? 2)) return r;
       const campana = campanas.find((x) => x.id === c.campaign_id)!;
@@ -94,7 +98,15 @@ export async function procesarSegundosIntentos(opts: { now?: Date; maxPorVuelta?
       const reintentoDeEnvio = esReintentoDeEnvio(previo);
       r.revisados++;
 
-      const { data: conv } = await s.from("conversations").select("id, ai_enabled, area").eq("contact_id", c.contact_id).eq("area", campana.area as any).order("last_message_at", { ascending: false }).limit(1).maybeSingle();
+      // 26/12: el hilo es el de WhatsApp de la línea, nunca el más reciente de cualquier red.
+      let canal = canales.get(campana.id);
+      if (!canal) {
+        canal = await canalDeCampana(s, { area: campana.area, proveedor: "wasender", wasender_line_id: campana.wasender_line_id });
+        canales.set(campana.id, canal);
+        if (!canal.ok) r.detalle.push(canal.motivo);
+      }
+      if (!canal.ok) continue;
+      const { data: conv } = await s.from("conversations").select("id, ai_enabled, area").eq("contact_id", c.contact_id).eq("channel_id", canal.id).maybeSingle();
       if (!conv || !(conv as any).ai_enabled) continue;
       const [{ count: entrantes, error: errEntrantes }, bloqueo] = await Promise.all([
         s.from("messages").select("id", { count: "exact", head: true }).eq("conversation_id", (conv as any).id).eq("direction", "entrante").is("duplicate_of", null),
