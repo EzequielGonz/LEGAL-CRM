@@ -11,6 +11,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { POST } from "@/app/api/jarvis/mensaje/route";
 import { invalidateSessionVersionCache, SESSION_COOKIE, signSession } from "@/lib/acceso/session";
 import { olvidarSinBase } from "@/lib/jarvis/historial-servidor";
+import { charlaDe, idsDelEnvio } from "@/lib/jarvis/pedido-cliente";
 import { RUBRO_IDS } from "@/lib/rubros";
 
 const json = (v: unknown, status = 200, extra: Record<string, string> = {}) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json", ...extra } });
@@ -177,4 +178,29 @@ test("sin IA: la respuesta por reglas también queda en la charla, marcada para 
   assert.equal(r.cuerpo.sinIA, true);
   const guardados = await mensajesDe(r.cuerpo.charlaId);
   assert.deepEqual(guardados.map((m) => [m.rol, m.estado]), [["usuario", "ok"], ["asistente", "error"]]);
+});
+
+test("la pantalla: sigue la última charla guardada, un turno nuevo por envío y el mismo al seguir", () => {
+  const charla = [{ charlaId: "a" }, {}, { charlaId: "b" }, {}];
+  assert.equal(charlaDe(charla), "b");
+  assert.equal(charlaDe([{}]), null);
+  const [uno, dos] = [idsDelEnvio(charla), idsDelEnvio(charla)];
+  assert.notEqual(uno.turnoId, dos.turnoId);
+  assert.equal(uno.charlaId, "b");
+  assert.deepEqual(idsDelEnvio([], { id: "t" }), { turnoId: "t" });
+});
+
+test("seguir un pedido cortado: el mensaje no se repite y la respuesta nueva reemplaza a la cortada", async (t) => {
+  let cortado = true;
+  const { alModelo } = red(t, { gemini: () => (cortado ? json({ error: { code: 402, message: "Your prepayment credits are depleted", status: "RESOURCE_EXHAUSTED" } }, 402) : json({ candidates: [{ content: { role: "model", parts: [{ text: "Ahora sí" }] } }] })) });
+  const turnoId = randomUUID();
+  const uno = await pedir({ turnoId, mensajes: digo("Terminá esto") });
+  assert.equal(uno.cuerpo.sinIA, true);
+  cortado = false;
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 20 * 60_000 });
+  const dos = await pedir({ turnoId, charlaId: uno.cuerpo.charlaId, seguir: { id: turnoId, propuestas: [], hechas: [], pedidos: 0 }, mensajes: digo("Terminá esto") });
+  assert.equal(dos.status, 200, JSON.stringify(dos.cuerpo));
+  assert.equal(dos.cuerpo.texto, "Ahora sí");
+  assert.equal(JSON.stringify(alModelo.at(-1).contents).split("Terminá esto").length, 2);
+  assert.deepEqual((await mensajesDe(uno.cuerpo.charlaId)).map((m) => [m.rol, m.texto]), [["usuario", "Terminá esto"], ["asistente", "Ahora sí"]]);
 });

@@ -24,6 +24,8 @@ export interface MensajeJarvis {
   pendiente?: PedidoPendiente;
   /** 25/12: los límites que Jarvis está respetando en esta charla. */
   restricciones?: string[];
+  /** 26/12: la charla de la base donde quedó esta respuesta. Sin la migración 0746 no viene. */
+  charlaId?: string;
 }
 
 const MAX_MENSAJES = 30;

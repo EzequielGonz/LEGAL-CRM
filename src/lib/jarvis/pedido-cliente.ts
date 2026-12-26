@@ -24,3 +24,16 @@ export function limitesDe(mensajes: readonly { restricciones?: string[] }[]): st
   for (let i = mensajes.length - 1; i >= 0; i--) if (mensajes[i].restricciones) return mensajes[i].restricciones!;
   return [];
 }
+
+/** La charla guardada que se sigue (26/12): la de la última respuesta que la trajo. `null`: empieza una nueva. Pura. */
+export function charlaDe(mensajes: readonly { charlaId?: string }[]): string | null {
+  return mensajes.findLast((m) => m.charlaId)?.charlaId ?? null;
+}
+
+/** Los identificadores del envío. Al seguir un pedido a medias, el turno es el mismo. Pura salvo por el azar. */
+export function idsDelEnvio(mensajes: readonly { charlaId?: string }[], seguir?: { id: string }): { turnoId?: string; charlaId?: string } {
+  // `randomUUID` no está en un navegador viejo o sin https: ahí se manda como antes.
+  const turnoId = seguir?.id ?? globalThis.crypto?.randomUUID?.();
+  const charlaId = charlaDe(mensajes);
+  return turnoId ? { turnoId, ...(charlaId ? { charlaId } : {}) } : {};
+}

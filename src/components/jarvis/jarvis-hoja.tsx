@@ -25,7 +25,7 @@ import { ACEPTA_ADJUNTOS } from "@/lib/jarvis/adjuntos";
 import { MAX_MENSAJE_JARVIS, avisoTextoLargo, cajaTrasEnviar } from "@/lib/jarvis/largo";
 import { AYUDA_ALCANCE, ETIQUETA_ALCANCE, claveCharla } from "@/lib/jarvis/alcance";
 import { JvBorrador } from "@/components/jarvis/jv-borrador";
-import { lecturaDePedido, limitesDe } from "@/lib/jarvis/pedido-cliente";
+import { idsDelEnvio, lecturaDePedido, limitesDe } from "@/lib/jarvis/pedido-cliente";
 import { LimitesVigentes } from "@/components/jarvis/limites-vigentes";
 import { InterruptorClaude } from "@/components/ia/interruptor-claude";
 import { motorParaEnviar } from "@/components/ia/preferencia-claude";
@@ -246,6 +246,7 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
       callar();
       const historial: MensajeJarvis[] = [...mensajes.map((m) => (seguir && m.pendiente ? { ...m, pendiente: undefined } : m)), { rol: "usuario", texto: limpio }];
       const envio = cuerpoAdjuntos(adjuntos);
+      const ids = idsDelEnvio(mensajes, seguir);
       setMensajes(historial);
       setTexto((t) => cajaTrasEnviar(t, contenido));
       setAdjuntos([]);
@@ -264,17 +265,24 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
             ...envio,
             restricciones: limitesDe(mensajes),
             ...(seguir ? { seguir } : {}),
+            ...ids,
             // 11/12 (ORDENES 19): interruptor «Usar Claude» (mismo que en /asistente).
             motor: motorParaEnviar("jarvis") ?? { usar: "gemini" },
             ...baratoParaEnviar(),
           }),
         });
         const data = await res.json().catch(() => ({}));
+        if (res.status === 404 && ids.charlaId) {
+          // Se archivó en otra pestaña: el próximo envío empieza una charla nueva, con lo que ya se ve acá.
+          setMensajes((m) => m.map((x) => ({ ...x, charlaId: undefined })));
+          throw new Error("Esa charla ya no está disponible. Mandalo de nuevo y sigo en una nueva.");
+        }
         if (!res.ok) throw new Error(data?.error ?? "No pude responder.");
         const descartados = Number(data?.adjuntosDescartados) || 0;
         const textoRespuesta =
           descartados > 0 ? `${data.texto}\n\n(${descartados === 1 ? "Un adjunto no llegó" : `${descartados} adjuntos no llegaron`}: entre imágenes y PDF el máximo es 3 MB por mensaje. Mandalos en otro mensaje.)` : data.texto;
-        const respuesta: MensajeJarvis = { rol: "jarvis", texto: textoRespuesta, propuestas: data.propuestas ?? [], enlaces: data.enlaces ?? [], borradores: data.borradores ?? [], tarjetas: data.tarjetas ?? [], ...lecturaDePedido(data, limpio) };
+        const conAviso = data.avisoCharla ? `${textoRespuesta}\n\n(${data.avisoCharla})` : textoRespuesta;
+        const respuesta: MensajeJarvis = { rol: "jarvis", texto: conAviso, propuestas: data.propuestas ?? [], enlaces: data.enlaces ?? [], borradores: data.borradores ?? [], tarjetas: data.tarjetas ?? [], ...lecturaDePedido(data, limpio), ...(data.charlaId ? { charlaId: data.charlaId } : {}) };
         setMensajes((m) => {
           setNuevo(m.length);
           return [...m, respuesta];
