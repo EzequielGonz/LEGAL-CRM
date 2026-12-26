@@ -407,7 +407,20 @@ export function leerExperiencia(v: unknown): Experiencia;   // desconocido → "
 
 ### 6M · Muestra
 
-- **Hay una primera versión, del 25/12, y no alcanza para pedir el «este sí».** Es una página privada, con copia en `muestra-6m/`. Contra la orden 55:
+- **Hay una segunda versión, del 26/12, lista para que la revise Dirección y se la lleve al dueño.** Es una página privada, con copia en `muestra-6m-2/` (cómo abrirla en su `LEEME.md`, capturas en `capturas/`). Usa la sala, los materiales y la luz del Inicio aprobado (orden 59). **No está en el panel.**
+
+| Pide la orden 55 | Cómo quedó |
+|---|---|
+| Que se entienda | Un titular («4 personas esperan tu respuesta») y un botón principal («Responder a Ana») |
+| Materiales, luz y sombra | Cuero, trama de imprenta, tejido y aluminio, con canto, costura o remaches y la luz siempre de arriba a la izquierda |
+| Fondo que es un lugar | El escritorio de ese negocio en la sala. En PC con placa es 3D en vivo; si no, una foto de la misma escena |
+| 3D que sirve | El monitor muestra las cifras de ese negocio y baja al contestar; cambiar de negocio mueve la cámara y entrar a la bandeja la acerca |
+| Funciones | Contestar, plantilla de más de 24 h, derivar y deshacer, recordar, buscar, decidir y pedirle a Jarvis |
+| Sin pasteles | De día las hojas son papel, cartón, lino y aluminio neutros; el menú sigue profundo |
+
+- **Reglas que salieron de hacerla y pasan a 6A–6C:** adentro de un negocio la pared queda apagada y los otros monitores también, porque mostraban cifras ajenas; lo derivado sale de «esperan»; quien todavía puede recibir una respuesta libre va antes que quien pasó las 24 h; Productivo muestra la lista de quienes esperan en el Inicio y el tiempo de espera junto al nombre; en notebook (720 de alto) las tarjetas nunca se achican: se desplazan; lo que Jarvis acorta conserva siempre la pregunta.
+- **Comprobado:** 227 controles automáticos sin fallas (32 combinaciones, 13 anchos, recorrido completo, teclado, textos cortados y botones tapados), contraste medido sobre la imagen y una revisión independiente, cuyos hallazgos están corregidos. **Sin comprobar:** teléfono real, Safari, lector de pantalla y la fluidez del 3D en una PC con placa. **No trae** el Clásico al lado: es el panel de hoy.
+- **La primera versión, del 25/12, no alcanzaba para pedir el «este sí».** Es una página privada, con copia en `muestra-6m/`. Contra la orden 55:
 
 | Pide | Cómo está la muestra |
 |---|---|

@@ -30,9 +30,9 @@ Un paso no frena al siguiente entero: cada lote espera solo lo que dice su plano
 
 | Turno | Qué | Quién | Espera a |
 |---|---|---|---|
-| 1 | **Muestra del Inicio** y su «este sí» | «Proyecto CRM con Codex» | — |
+| 1 | **Muestra del Inicio** y su «este sí». **Hecho el 26/12 (orden 59)** | «Proyecto CRM con Codex» | — |
 | 2 | **7E-0 Mesas en 3D:** la de cada negocio, en 3D y en imagen, desde el mismo ángulo y con objetos que se tocan. Solo archivos nuevos: `src/components/oficina/mesas-negocio/**`, sus imágenes en `public/identidad/mesas/` y su prueba. No toca `torre-3d.tsx` ni las pantallas | «Proyecto CRM con Codex», que tiene la escena | El «este sí» del turno 1 |
-| 2 | **6M, segunda versión:** la bandeja y los cuatro negocios al nivel del Inicio aprobado, y su «este sí» | Diseño | El «este sí» del turno 1; usa las mesas de 7E-0 |
+| 2 | **6M, segunda versión:** la bandeja y los cuatro negocios al nivel del Inicio aprobado, y su «este sí». **Muestra hecha el 26/12** (`muestra-6m-2/`); falta el «este sí» | Diseño | Revisión de Dirección y el «este sí» del dueño. No esperó a 7E-0: usa los escritorios de la sala aprobada |
 
 El «este sí» del Inicio también frena el dibujo de 3B y 3C, no sus lecturas ni sus reglas. La primera 6M (25/12) queda como base y no se le presenta como definitiva. 7E-0 tampoco publica nada: 6A la monta en su turno.
 

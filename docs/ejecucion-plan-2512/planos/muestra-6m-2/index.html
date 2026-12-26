@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="es-AR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Adentro de cada negocio</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&display=swap">
+<link rel="stylesheet" href="panel.css"></head>
+<body>
+<div class="panel" id="panel" data-n="vita" data-exp="inm" data-luz="noche" data-vista="hoy">
+ <div class="foto" id="foto" aria-hidden="true"></div>
+ <div id="mundo" aria-hidden="true"><canvas id="stage"></canvas></div>
+ <div class="velo" aria-hidden="true"></div>
+ <div class="marco" id="marco"></div>
+</div>
+<div id="barra" role="region" aria-label="Controles de la muestra"></div>
+<div id="hoja" class="madera" role="dialog" aria-label="Tu respuesta" hidden></div>
+<div id="aviso" role="status" hidden></div>
+<script>window.RUTA_SALA=s=>"../../muestra-inicio/"+(["sala","pantallas"].includes(s)?"":"sala/")+s+".js"</script><script src="../../muestra-inicio/sala/logos.js"></script><script src="datos.js"></script><script src="panel.js"></script>
+</body></html>
