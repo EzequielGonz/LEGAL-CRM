@@ -27,7 +27,7 @@ actualizado: 2026-12-26
 | **Errores confirmados** (`session_01FuLgnmtAW5cx3m5cVR85cs`) | `claude/errores-confirmados-2512` | Tandas 1 a 4 unidas, con los 10 puntos de la 3 cerrados. Libre |
 | **Bandeja nueva**, plano 04 (`session_01FuLgnjU2cgYcgpxQZDqf75`) | `claude/bandeja-nueva-2512` | Lotes 4A a 4F escritos y corregidos, **sin unir**. Dueña de `conversation-list.tsx` y del hilo del chat |
 | **Pruebas y controles** (`session_01FuLgnkrqMB38gTCK3a7Hzp`) | `claude/pruebas-controles-2512` | Separación de rubros unida en casi todas las rutas. Lo de campañas, seguimiento y asistente se sacó del corte (`266b089b`): rechaza de más si el dueño cambia de negocio mientras Jarvis trabaja; lo corrige |
-| **Velocidad y accesibilidad** (`session_01FuLgnhRodE9JFNJbcABNwN`) | `claude/velocidad-recorridos-2512` | Cifras livianas (0724) unidas, aplicadas y publicadas |
+| **Velocidad y accesibilidad** (`session_01FuLgnhRodE9JFNJbcABNwN`) | `claude/velocidad-recorridos-2512` | Cifras livianas (0724) unidas, aplicadas y publicadas. **Segunda entrega unida, sin publicar** (06:33): topes por pantalla y «sin dato» en vez de un cero falso. Falta el laboratorio completo y un OK nuevo |
 | **Planos de Oficina, Jarvis y aprendizaje** (`session_01FuLgnhnCTZMQUwGG3PVdQf`) | `claude/planos-oficina-jarvis-2512` | Unidos y contrastados. Qué falta, por valor: `docs/ejecucion-plan-2512/planos/PENDIENTE.md` |
 | **Diseño** (`session_01FuLgnhpGy8NoxKk3GYuDut`) | `claude/planos-bandeja-derivacion-inicio` | Muestra de las cuatro identidades lista: espera el «este sí» del dueño. Es maqueta |
 | **Codex** | PC del dueño, PUENTE | Sin mensajes desde las 12:45. Cupo semanal hasta el 26/12 23:38: no se lo lanza con créditos |
