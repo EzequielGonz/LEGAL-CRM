@@ -48,13 +48,22 @@ export async function pickNextMarketingContact(campaignId: string): Promise<Mark
   // con la apertura genérica: el análisis se hace recién cuando el negocio
   // acepta escuchar la propuesta. Sin gancho.
   const camp = exigir(await supabase.from("campaigns").select("name").eq("id", campaignId).maybeSingle(), "leer la campaña de Marketing");
+  // 25/12 (CAMP-6): a quien quedó diferido por la reserva del teléfono no se lo elige hasta que pase la espera.
+  const diferidos = await supabase.from("campaign_contacts").select("id").eq("campaign_id", campaignId).eq("status", "pendiente").gt("diferido_hasta" as any, new Date().toISOString());
+  // 42703: la columna es de la migración 0720; sin ella no hay diferidos.
+  const hayColumna = (diferidos.error as any)?.code !== "42703";
+  const enEspera = hayColumna ? (exigir(diferidos, "leer los destinatarios diferidos") ?? []).map((d: any) => d.id as string) : [];
+  const sinDiferidos = (q: any) => (enEspera.length ? q.not("id", "in", `(${enEspera.join(",")})`) : q);
+  // Y cumplida la espera va detrás de quienes nunca se difirieron, como en `campaign_claim_next` (0720).
+  const diferidosAlFinal = (q: any) => (hayColumna ? q.order("diferido_hasta", { ascending: true, nullsFirst: true }) : q);
+
   if ((camp as any)?.name !== AUTO_CAMPAIGN_NAME) {
     const next = exigir(
-      await supabase
+      await diferidosAlFinal(sinDiferidos(supabase
         .from("campaign_contacts")
         .select("id, contact_id, contacts(full_name, phone)")
         .eq("campaign_id", campaignId)
-        .eq("status", "pendiente")
+        .eq("status", "pendiente")))
         .order("priority", { ascending: true })
         .order("queued_at", { ascending: true })
         .limit(1)
@@ -78,17 +87,18 @@ export async function pickNextMarketingContact(campaignId: string): Promise<Mark
     };
   }
 
-  const pending = exigir(
-    await supabase
+  const pending: any[] | null = exigir(
+    await diferidosAlFinal(sinDiferidos(supabase
       .from("campaign_contacts")
-      .select("id, contact_id, contacts(full_name, phone, source, qualification_data)")
+      .select(`id, contact_id, ${hayColumna ? "diferido_hasta, " : ""}contacts(full_name, phone, source, qualification_data)` as "*")
       .eq("campaign_id", campaignId)
-      .eq("status", "pendiente")
+      .eq("status", "pendiente")))
       .order("queued_at", { ascending: true })
       .limit(300),
     "leer los destinatarios de Marketing"
   );
 
+  // Con diferidos pendientes la campaña no terminó: lo decide el conteo de pendientes del motor.
   if (!pending || pending.length === 0) return { kind: "empty" };
 
   const contactIds = pending.map((p) => p.contact_id);
@@ -161,7 +171,8 @@ export async function pickNextMarketingContact(campaignId: string): Promise<Mark
 
   candidates.sort((a, b) => {
     const rank = (p: string) => (p === "alta" ? 0 : 1);
-    return rank(a.lead.priority) - rank(b.lead.priority) || (b.lead.lead_score ?? 0) - (a.lead.lead_score ?? 0);
+    const diferido = (c: { row: any }) => Date.parse(c.row.diferido_hasta ?? "") || 0;
+    return diferido(a) - diferido(b) || rank(a.lead.priority) - rank(b.lead.priority) || (b.lead.lead_score ?? 0) - (a.lead.lead_score ?? 0);
   });
 
   const best = candidates[0];

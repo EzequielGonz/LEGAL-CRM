@@ -62,14 +62,14 @@ test("quien está en conflicto y contesta el mensaje de la otra campaña no cuen
   const ccB = (await ok(db().from("campaign_contacts").insert({ campaign_id: b.campaignId, contact_id: x.contactId, status: "pendiente", priority: 1 }).select("id").single())).id;
   await tickCampaign(a.campaignId, { now: EN_HORARIO });
   await tickCampaign(b.campaignId, { now: EN_HORARIO });
-  assert.equal((await destinatario(ccB)).status, "revisar");
+  assert.equal((await destinatario(ccB)).status, "pendiente");
 
   assert.equal((await responde(x.phone)).status, "guardado");
   assert.equal((await destinatario(x.ccId)).status, "respondio", "a la que sí le escribió, le cuenta");
   const enB = await destinatario(ccB);
-  assert.equal(enB.status, "revisar", "el conflicto sigue a la vista");
-  assert.match(enB.review_reason, /^Conflicto entre campañas/);
-  assert.equal(desenlaceDeDestinatario(enB), "no_enviado");
+  assert.equal(enB.status, "pendiente", "sigue en la cola, con el motivo a la vista");
+  assert.match(enB.error, /^Diferido/);
+  assert.equal(desenlaceDeDestinatario(enB), "pendiente");
   const m = await metricas(b.campaignId);
   assert.deepEqual([m.enviados, m.personas_responden], [0, 0], JSON.stringify(m));
 });

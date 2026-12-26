@@ -25,7 +25,7 @@ let original: typeof fetch;
 let interceptar: ((url: URL, metodo: string) => Promise<Response | void> | Response | void) | null = null;
 
 const respuesta = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-const RESERVA = "/rest/v1/rpc/campaign_reserve_phone";
+const RESERVA = "/rest/v1/rpc/envio_reservar";
 /** El conteo del tope: es la única lectura de `messages` que filtra por origen y por quién escribe. */
 const esConteoDelTope = (u: URL, metodo: string) => metodo === "HEAD" && u.pathname === "/rest/v1/messages" && u.searchParams.has("origin") && u.searchParams.has("sender_type");
 
@@ -64,15 +64,15 @@ const fila = async (campaignId: string, ccId: string): Promise<any> => (await es
 async function tomar(campaignId: string) {
   const token = randomUUID();
   const c = await db().rpc("campaign_claim_next", { p_campaign: campaignId, p_token: token });
-  return { id: c.data?.[0]?.id as string, token };
+  return { id: c.data?.[0]?.id as string, contactId: c.data?.[0]?.contact_id as string, token };
 }
-const pedirTelefono = async (x: { id: string; token: string }) => {
-  const r = await db().rpc("campaign_reserve_phone", { p_campaign_contact: x.id, p_token: x.token });
+const pedirTelefono = async (x: { id: string; contactId: string }) => {
+  const r = await db().rpc("envio_reservar" as any, { p_origen: "campana", p_referencia: x.id, p_contacto: x.contactId });
   assert.equal(r.error, null, r.error?.message);
   return r.data as any;
 };
 
-test("CAMP-6: dos campañas compiten por el mismo teléfono: una lo reserva y envía, la otra queda en conflicto visible", async () => {
+test("CAMP-6: dos campañas compiten por el mismo teléfono: una lo reserva y envía, la otra queda pendiente con el motivo a la vista", async () => {
   const a = await crearCampana("compite A", 1);
   const b = await crearCampana("compite B", 0);
   const ccB = await sumar(b.campaignId, a.destinatarios[0].contactId);
@@ -85,9 +85,9 @@ test("CAMP-6: dos campañas compiten por el mismo teléfono: una lo reserva y en
   const tel = a.destinatarios[0].phone;
   assert.equal(red.enviosA(tel).length, 1, "un solo mensaje");
   const estados = [await fila(a.campaignId, a.destinatarios[0].ccId), await fila(b.campaignId, ccB)];
-  assert.deepEqual(estados.map((e) => e.status).sort(), ["enviado", "revisar"]);
-  const conflicto = estados.find((e) => e.status === "revisar");
-  assert.match(conflicto.review_reason, /^Conflicto entre campañas: .*«PRUEBA compite [AB]»/);
+  assert.deepEqual(estados.map((e) => e.status).sort(), ["enviado", "pendiente"]);
+  const conflicto = estados.find((e) => e.status === "pendiente");
+  assert.match(conflicto.error, /^Diferido: .*«PRUEBA compite [AB]»/);
   assert.deepEqual([conflicto.send_uncertain, conflicto.send_started_at], [false, null], "a esta persona no se le intentó enviar");
   await Promise.all([varios(a.campaignId, 3), varios(b.campaignId, 3)]);
   assert.equal(red.enviosA(tel).length, 1, "no sale una segunda copia");
@@ -139,19 +139,21 @@ test("CAMP-6: la reserva se suelta si no salió nada, vence sola, y un incierto 
   }
   const fin = (x: { id: string; token: string }, estado: string, incierto = false) =>
     db().rpc("campaign_finish_send", { p_campaign_contact: x.id, p_token: x.token, p_status: estado, p_error: "prueba", p_uncertain: incierto });
+  const hace = (cuanto: string, ccId: string) =>
+    sql(`update envio_reservas set reservado_at = now() - interval '${cuanto}' where referencia = '${ccId}';
+         update campaign_contacts set claimed_at = now() - interval '${cuanto}' where id = '${ccId}' and claimed_at is not null`);
   const uno = await tomar(campanas[0]);
   assert.equal((await pedirTelefono(uno)).resultado, "ok");
-  assert.equal((await pedirTelefono({ ...uno, token: randomUUID() })).resultado, "reserva_perdida", "sin la reserva de la fila no se toma el teléfono");
   await fin(uno, "pendiente");
   const dos = await tomar(campanas[1]);
   assert.equal((await pedirTelefono(dos)).resultado, "ok", "volvió a la cola sin enviar: el teléfono queda libre");
   // Se cortó antes de empezar el envío y venció.
-  sql(`update campaign_contacts set claimed_at = now() - interval '11 minutes', telefono_reservado_at = now() - interval '11 minutes' where id = '${dos.id}'`);
+  hace("11 minutes", dos.id);
   const tres = await tomar(campanas[2]);
   assert.equal((await pedirTelefono(tres)).resultado, "ok");
   // Incierto, también una hora después.
   await fin(tres, "revisar", true);
-  sql(`update campaign_contacts set telefono_reservado_at = now() - interval '1 hour' where id = '${tres.id}'`);
+  hace("1 hour", tres.id);
   const otra = await tomar(campanas[0]);
   const r = await pedirTelefono(otra);
   assert.deepEqual([r.resultado, r.incierto], ["conflicto", true]);
@@ -167,24 +169,26 @@ test("CAMP-6: si el envío se cortó y la otra campaña está pausada, ese caso 
   assert.equal((await db().rpc("campaign_mark_sending", { p_campaign_contact: toma.id, p_token: toma.token })).data, true);
   const b = await crearCampana("cortada, la otra", 0);
   const ccB = await sumar(b.campaignId, x.contactId);
+  const yaPaso = () => sql(`update campaign_contacts set diferido_hasta = null where id = '${ccB}'`);
 
   // Recién empezado: ocupa el teléfono, pero nadie lo toca.
   await tick(b.campaignId);
-  assert.match((await fila(b.campaignId, ccB)).review_reason, /ya lo tomó la campaña/);
+  assert.match((await fila(b.campaignId, ccB)).error, /ya lo tomó la campaña/);
   assert.equal((await fila(a.campaignId, x.ccId)).status, "enviando");
-  await db().rpc("campaign_review_action", { p_campaign_contact: ccB, p_action: "reintentar" });
 
   sql(`update campaigns set status = 'pausada' where id = '${a.campaignId}';
-       update campaign_contacts set claimed_at = now() - interval '11 minutes', telefono_reservado_at = now() - interval '11 minutes', send_started_at = now() - interval '11 minutes' where id = '${x.ccId}'`);
+       update envio_reservas set reservado_at = now() - interval '11 minutes' where referencia = '${x.ccId}';
+       update campaign_contacts set claimed_at = now() - interval '11 minutes', send_started_at = now() - interval '11 minutes' where id = '${x.ccId}'`);
+  yaPaso();
   await tick(b.campaignId);
   const cortada = await fila(a.campaignId, x.ccId);
   assert.deepEqual([cortada.status, cortada.send_uncertain], ["revisar", true], "ahora tiene cómo resolverse");
-  assert.match((await fila(b.campaignId, ccB)).review_reason, /no se sabe si el mensaje salió.*está «A revisar»/);
+  assert.match((await fila(b.campaignId, ccB)).error, /no se sabe si el mensaje salió/);
   assert.equal(red.enviosA(x.phone).length, 0);
 
-  // Resuelto por una persona: la otra sale una sola vez y la pausada no manda nada.
+  // Resuelto por una persona: la otra sale sola, una sola vez, y la pausada no manda nada.
   assert.equal((await db().rpc("campaign_review_action", { p_campaign_contact: x.ccId, p_action: "descartar" })).data, "ok");
-  assert.equal((await db().rpc("campaign_review_action", { p_campaign_contact: ccB, p_action: "reintentar" })).data, "ok");
+  yaPaso();
   await varios(b.campaignId, 2);
   assert.equal(red.enviosA(x.phone).length, 1);
 });
@@ -197,8 +201,8 @@ test("CAMP-6: sin la migración aplicada, la campaña envía como hoy", async ()
 });
 
 test("CAMP-6: la función es solo del servidor", () => {
-  assert.equal(sql("select has_function_privilege('anon', 'public.campaign_reserve_phone(uuid,uuid,integer)', 'execute')"), "f");
-  assert.equal(sql("select has_function_privilege('authenticated', 'public.campaign_reserve_phone(uuid,uuid,integer)', 'execute')"), "f");
+  assert.equal(sql("select has_function_privilege('anon', 'public.envio_reservar(text,uuid,uuid,integer,uuid,text,integer,timestamptz)', 'execute')"), "f");
+  assert.equal(sql("select has_function_privilege('authenticated', 'public.envio_reservar(text,uuid,uuid,integer,uuid,text,integer,timestamptz)', 'execute')"), "f");
 });
 
 test("CAMP-9: llega una baja después de la primera revisión y antes de enviar: no sale", async () => {
@@ -229,15 +233,15 @@ test("CAMP-8 y 9: cae el canal durante la confirmación: queda incierto, no se r
   const ccB = await sumar(b.campaignId, x.contactId);
   await varios(b.campaignId, 3);
   const eb = await fila(b.campaignId, ccB);
-  assert.equal(eb.status, "revisar");
-  assert.match(eb.review_reason, /^Conflicto entre campañas: .*no se sabe si el mensaje salió/);
+  assert.equal(eb.status, "pendiente");
+  assert.match(eb.error, /^Diferido: .*no se sabe si el mensaje salió/);
   assert.equal(red.enviosA(x.phone).length, 1, "un solo intento en total");
 });
 
 for (const caso of [
   { nombre: "la detención", falla: () => void red.fallasRpc.set("contact_detention", 99), motivo: /si la persona está detenida/ },
   { nombre: "el tope", falla: () => void (interceptar = (u, m) => (esConteoDelTope(u, m) ? new Response(null, { status: 500 }) : undefined)), motivo: /cuántos mensajes automáticos recibió/ },
-  { nombre: "la reserva del teléfono", falla: () => void red.fallasRpc.set("campaign_reserve_phone", 99), motivo: /si otra campaña ya tomó el teléfono/ },
+  { nombre: "la reserva del teléfono", falla: () => void red.fallasRpc.set("envio_reservar", 99), motivo: /si otra campaña ya tomó el teléfono/ },
 ]) {
   test(`CAMP-11: no se puede leer ${caso.nombre}: vuelve a la cola, a la tercera queda a revisar y nunca se cierra con un motivo falso`, async () => {
     const { campaignId, destinatarios } = await crearCampana(`sin leer ${caso.nombre}`, 1);

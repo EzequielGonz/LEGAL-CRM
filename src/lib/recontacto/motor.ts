@@ -15,14 +15,14 @@
 import { sumarMetadataMensaje } from "@/lib/mensajes-metadata";
 import { GoogleGenAI, type Content } from "@google/genai";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { AutomaticSendBlockedError, bloqueoReintentable, sendOutboundMessage } from "@/lib/messaging";
+import { AutomaticSendBlockedError, BLOQUEO_SIN_VERIFICAR, bloqueoReintentable, MensajeEnviadoSinRegistroError, sendOutboundMessage } from "@/lib/messaging";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { contactBlockReason, detencionSinVerificar } from "@/lib/detention";
 import { frenaPorTopeVerificado } from "@/lib/contacto/tope";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
 import { agentReadiness, getProfile, profileIdForArea } from "@/lib/profiles";
 import { identificadorModelo } from "@/lib/agentes/modelo";
-import { conTiempoYReintento, esFallaTransitoria } from "@/lib/ai-agent/reintento";
+import { conTiempoYReintento, esFallaTransitoria, TiempoAgotadoError } from "@/lib/ai-agent/reintento";
 import { registrarTurno } from "@/lib/experimento/servicio";
 import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
 import { MARCA_TOPE_GASTO } from "@/lib/presupuesto/reglas";
@@ -36,6 +36,10 @@ import { perfilDeArea } from "@/lib/navegacion";
 import { buildSystemPrompt, criterioDelRubro } from "@/lib/ai-agent/prompt";
 import type { Area } from "@/lib/supabase/database.types";
 import { salidaDeConversacion } from "@/lib/wasender/proveedor";
+import { RESERVA_TELEFONO_SEGUNDOS, reservarEnvio, textoConflicto } from "@/lib/campanas/reserva-telefono";
+import { classifySendFailure } from "@/lib/envios/errores";
+import { clasificarFallaWasender } from "@/lib/wasender/campanas";
+import { WhatsAppSendError } from "@/lib/whatsapp/client";
 import { anotar, DETALLE_SIN_LEER, esFallaDeBase, exigir, FallaDeBase } from "@/lib/base/resultado";
 import {
   CLAVE_RECONTACTO,
@@ -218,6 +222,11 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
     if (!ultimo || ultimo.direction !== "saliente" || ultimo.sender_type !== "agente_ia") continue;
     if (!["respuesta_entrante", "recuperacion"].includes(String(ultimo.origin ?? ""))) continue;
     if (ultimo.metadata?.recontacto_estado) continue;
+    // 25/12: diferido por la reserva del teléfono: no se vuelve a llamar al modelo hasta que pase la espera.
+    if (Date.parse(ultimo.metadata?.recontacto_diferido_hasta ?? "") > Date.now()) {
+      r.esperando++;
+      continue;
+    }
     // Solo conversaciones cortadas después de encenderlo en el perfil.
     if (new Date(ultimo.created_at).getTime() < Date.parse(desdePerfil[perfil])) continue;
     const iEntrante = lista.findIndex((m) => m.direction === "entrante");
@@ -313,17 +322,30 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
     const reservado = { id: ultimo.id, metadata: { ...(ultimo.metadata ?? {}), recontacto_estado: "en_curso" } };
 
     let fase: "antes" | "modelo" | "envio" | "despues" = "antes";
+    let salio = false;
+    let llamado = false; // ¿se llegó a llamar al proveedor?
+    /** El turno queda libre, sin gastar un intento, con el motivo a la vista. */
+    const esperarTurno = async (motivo: string, segundos: number) => {
+      await anotar(
+        (s.from("messages") as any)
+          .update({ metadata: { ...(ultimo.metadata ?? {}), recontacto_estado: null, recontacto_motivo: motivo, recontacto_diferido_hasta: new Date(Date.now() + segundos * 1000).toISOString() } })
+          .eq("id", ultimo.id),
+        `liberar el turno del recontacto (mensaje ${ultimo.id})`
+      );
+      r.esperando++;
+      r.detalle.push({ conversacion: c.id, perfil, accion: "esperar", paso: plan.paso, motivo });
+    };
     try {
       const area = c.area as Area;
       // 19/12: si la lectura falla, lanza; el catch marca «error» (fase antes) y no sale nada.
       const agente = exigir(await s.from("ai_agents").select("*").eq("area", area).maybeSingle(), "leer el agente del área");
-      const listo = await agentReadiness(area);
+      const listo = await agentReadiness(area, true);
       if (!agente || !(agente as any).active || !listo.ready) {
         await marcar(s, reservado, "descartado", "agente apagado o sin identidad");
         r.descartados++;
         continue;
       }
-      const profile = await getProfile(profileIdForArea(area)!);
+      const profile = await getProfile(profileIdForArea(area)!, true);
       const identidad = { presentationName: profile?.agent_presentation_name?.trim() ?? "", brandName: profile?.brand_name?.trim() ?? "" };
       const contacto = c.contacts ?? {};
       // 24/10: mismo modo y rol que el agente en vivo (campaña o escribió por su cuenta).
@@ -429,13 +451,21 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
       }
       // Con el tope alcanzado frena la compuerta del envío, como siempre; acá solo importa que se haya podido leer.
       await frenaPorTopeVerificado(c.contact_id, s);
+      // 25/12 (etapa 1B): el teléfono se reserva con todos los demás envíos automáticos.
+      const reserva = await reservarEnvio(s, { origen: "recontacto", referencia: ultimo.id, contactoId: c.contact_id });
+      if (!reserva) throw new FallaDeBase("reservar el teléfono", { message: "no se pudo verificar" });
+      if (reserva.resultado === "conflicto") {
+        await esperarTurno(textoConflicto(reserva), reserva.esperaSegundos);
+        continue;
+      }
       fase = "envio";
       // Tiempo máximo del envío. Si se pasa, el turno queda en «error» y NO se reintenta (podría haber salido).
       const enviado = await conTiempoYReintento(
-        () => sendOutboundMessage({ conversationId: c.id, senderType: "agente_ia", body: decision.texto, origin: "recuperacion" }),
+        () => sendOutboundMessage({ conversationId: c.id, senderType: "agente_ia", body: decision.texto, origin: "recuperacion", alLlamarProveedor: () => (llamado = true) }),
         { tiempoMs: TIEMPO_ENVIO_RECONTACTO_MS, reintentos: 0 }
       );
       fase = "despues";
+      salio = true;
       if (enviado.messageId) {
         // 4/12: se suma al metadata; reemplazarlo borraba las marcas de Wasender y apagaba el bot del chat.
         await sumarMetadataMensaje(s, enviado.messageId, { recontacto: plan.paso, recontacto_motivo: decision.motivo || null });
@@ -445,15 +475,36 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
       r.detalle.push({ conversacion: c.id, perfil, accion: "enviado", paso: plan.paso });
     } catch (err: any) {
       const bloqueado = err instanceof AutomaticSendBlockedError;
+      // 25/12: la base no dejó comprobar algo antes de enviar (por qué línea habla el chat, si está detenida). Seguro no
+      // salió y no es de la persona: espera, sin gastar un intento.
+      if (bloqueado && err.reason === BLOQUEO_SIN_VERIFICAR) {
+        await esperarTurno(err.message, RESERVA_TELEFONO_SEGUNDOS);
+        continue;
+      }
+      // 25/12: con un corte al leer el perfil el turno espera, sin gastar intentos (todavía no se llamó al modelo).
+      if (esFallaDeBase(err) && err.contexto === "leer el perfil") {
+        await esperarTurno(DETALLE_SIN_LEER, 0);
+        continue;
+      }
+      // Salió seguro y lo que falló fue guardarlo: se cierra como hecho, ni incierto ni libre para otro intento.
+      if (salio || (llamado && err instanceof MensajeEnviadoSinRegistroError)) {
+        await marcar(s, reservado, "hecho", String(err?.message ?? err).slice(0, 200));
+        r.errores++;
+        console.error(`[recontacto] ${c.id}:`, err?.message ?? err);
+        continue;
+      }
+      // Falló antes de llamar al proveedor: seguro no salió, el turno se libera (con el mismo límite de intentos).
+      // Con el tiempo agotado no vale: el envío sigue corriendo y puede llamar después.
+      const sinCompuerta = fase === "envio" && bloqueoReintentable(err);
+      const sinLlamar = fase === "envio" && !llamado && !bloqueado && !(err instanceof TiempoAgotadoError);
+      if (sinLlamar) fase = "antes";
       // 22/11: si falló el modelo por algo pasajero (tiempo agotado, 429, 5xx), el turno se libera
       // para el próximo latido (hasta MAX_INTENTOS_RECONTACTO). Una falla del envío nunca se reintenta.
       const intentos = Number(ultimo.metadata?.recontacto_intentos ?? 0);
       // 19/12: una falla de la base antes del modelo (agente, campaña) también es pasajera: se libera el turno
       // con el mismo tope de intentos, en vez de marcarlo «error» para siempre con la ventana de 24 h abierta.
-      // 25/12: el envío frenado porque la base no respondió seguro no salió: también se libera con ese tope.
-      const sinVerificar = fase === "envio" && bloqueoReintentable(err);
-      const pasajera = sinVerificar || (fase === "modelo" ? esFallaTransitoria(err) : fase === "antes" && esFallaDeBase(err));
-      if ((fase === "modelo" || fase === "antes" || sinVerificar) && destinoTrasFallaDelModelo(pasajera, intentos) === "liberar") {
+      const pasajera = sinCompuerta || sinLlamar || (fase === "modelo" ? esFallaTransitoria(err) : fase === "antes" && esFallaDeBase(err));
+      if ((fase === "modelo" || fase === "antes" || sinCompuerta) && destinoTrasFallaDelModelo(pasajera, intentos) === "liberar") {
         // 19/12: no se lanza (cortaría el lazo). Se reintenta una vez; si sigue fallando, el turno queda
         // «en_curso» (no se reintenta solo) y queda el id en el registro del servidor.
         const liberar = () =>
@@ -471,7 +522,9 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
         }
         continue;
       }
-      await marcar(s, reservado, bloqueado ? "bloqueado" : "error", String(err?.message ?? err).slice(0, 200));
+      // Sin saber si salió, la reserva del teléfono queda tomada hasta que alguien escriba en el chat.
+      const incierto = fase === "envio" && !bloqueado && !(err instanceof WhatsAppSendError ? classifySendFailure(err) : clasificarFallaWasender(err)).certainNotSent;
+      await marcar(s, incierto ? { ...reservado, metadata: { ...reservado.metadata, recontacto_incierto: true } } : reservado, bloqueado ? "bloqueado" : "error", String(err?.message ?? err).slice(0, 200));
       if (bloqueado) r.descartados++;
       else r.errores++;
       console.error(`[recontacto] ${c.id}:`, err?.message ?? err);

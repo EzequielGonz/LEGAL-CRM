@@ -23,10 +23,9 @@ import { mapConTope } from "@/lib/concurrencia";
 import { cortarTanda, elegirTextoAlAzar, esperaParaRepartir, estadoDelPlan, fechaArgentina, instanteDelDia, minutosArgentina, pausaEntreTandas, planDelDia } from "@/lib/wasender/ritmo-humano";
 import { enviarPorWasender } from "@/lib/wasender/envio";
 import { automaticosSinRespuesta } from "@/lib/contacto/tope";
-import { esFuncionFaltante } from "@/lib/base/falta-tabla";
 import { notaSinVerificar } from "@/lib/envios/sin-verificar";
 import { decidirAntesDeEnviar, QUE_ANALISIS, QUE_DETENCION, QUE_RESERVA } from "@/lib/campanas/reglas-motor";
-import { leerRespuestaReserva, RESERVA_TELEFONO_SEGUNDOS, textoConflicto } from "@/lib/campanas/reserva-telefono";
+import { PREFIJO_DIFERIDO, reservarEnvio, textoConflicto } from "@/lib/campanas/reserva-telefono";
 import { taparTelefono, taparTelefonosEnObjeto } from "@/lib/privacidad/registros";
 import { pausarPorCalidadMeta } from "@/lib/whatsapp/calidad-servidor";
 import { reordenarPendientesPorGravedad } from "@/lib/campaign-recipients";
@@ -208,7 +207,8 @@ export async function tickCampaign(
   }
 }
 
-const ENVIADOS_HOY = ["enviado", "entregado", "leido", "respondio"];
+// 25/12: quien pidió la baja después de recibirlo (opt_out con `sent_at`) sigue contando para el tope del día.
+const ENVIADOS_HOY = ["enviado", "entregado", "leido", "respondio", "opt_out"];
 
 /**
  * 19/12: lo que ya salió hoy por una línea de Meta (sumando todas sus campañas). Lanza FallaDeBase si la base
@@ -306,9 +306,11 @@ async function tickLocked(
   })() : null;
   // 14/11: cuánto le falta hoy a la línea, para repartir los envíos hasta el cierre del plan.
   let faltanHoyWa = Number.POSITIVE_INFINITY;
+  let cupoWa: number | null = null;
   if (wa?.linea) {
     const cupo = await cupoDeLinea(wa.linea, startOfArgentinaDay(now), now, supabase, planWa?.factorCupo ?? 1);
     faltanHoyWa = cupo.delDia - cupo.enviadosHoy;
+    cupoWa = cupo.delDia;
     // 19/12: si no se pudo leer el cupo no es el límite del día: se reintenta en el próximo latido.
     if (cupo.agotado) return { campaignId, action: cupo.sinLeer ? "not_running" : "daily_limit_reached", detail: cupo.detalle };
   }
@@ -485,7 +487,7 @@ async function tickLocked(
       return { campaignId, action: "not_running", detail: `No se pudo comprobar si quedan destinatarios: ${DETALLE_SIN_LEER}.` };
     }
     if (open > 0) {
-      return { campaignId, action: "waiting_interval", detail: "Hay destinatarios en envío por otra ejecución" };
+      return { campaignId, action: "waiting_interval", detail: "Quedan destinatarios diferidos o en envío por otra ejecución" };
     }
     const { error: errFin } = await supabase
       .from("campaigns")
@@ -511,20 +513,6 @@ async function tickLocked(
     return { campaignId, action: "failed_send", detail: previa.detalle };
   }
   const phone = previa.telefono;
-
-  // 25/12 (CAMP-6): el teléfono, reservado entre campañas (migración 0720). Una sola lo toma; la otra no envía y
-  // queda a revisar con el conflicto escrito. Sin la migración, sigue como antes.
-  const reserva = await (supabase.rpc as any)("campaign_reserve_phone", { p_campaign_contact: claim.id, p_token: token, p_segundos: RESERVA_TELEFONO_SEGUNDOS });
-  if (!esFuncionFaltante(reserva.error)) {
-    const r = reserva.error ? null : leerRespuestaReserva(reserva.data);
-    if (!r) return cerrarSinVerificar(supabase, campaignId, claim.id, token, QUE_RESERVA);
-    if (r.resultado === "reserva_perdida") return { campaignId, action: "busy", detail: "La reserva de este destinatario ya no está vigente: no se envió" };
-    if (r.resultado === "conflicto") {
-      const motivo = textoConflicto(r);
-      await finishClaim(supabase, claim.id, token, "revisar", { error: motivo });
-      return { campaignId, action: "failed_send", detail: motivo };
-    }
-  }
 
   // 12/11 (solo Wasender): se consulta si el número tiene WhatsApp antes de escribirle.
   // Escribirle a números que no existen es de lo que más daña a una línea. Si Wasender
@@ -577,6 +565,29 @@ async function tickLocked(
       return { campaignId, action: "failed_send", detail: prop.motivo };
     }
     headerDocument = { link: prop.link, filename: prop.filename };
+  }
+
+  // 25/12 (CAMP-6): el teléfono, reservado entre todos los envíos automáticos (migración 0720), y el tope de la línea
+  // contando lo que sale en este momento. Quien pierde no envía y vuelve a la cola con el motivo. Si de acá en más no
+  // sale nada, la reserva queda libre sola.
+  const reserva = await reservarEnvio(supabase, {
+    origen: "campana",
+    referencia: claim.id,
+    contactoId: claim.contact_id,
+    linea: wa?.linea
+      ? { id: wa.linea.id, proveedor: "wasender", limite: cupoWa, desde: startOfArgentinaDay(now) }
+      : { id: line!.id, proveedor: "meta", limite: line!.daily_limit || null, desde: startOfArgentinaDay(now) },
+  });
+  if (!reserva) return cerrarSinVerificar(supabase, campaignId, claim.id, token, QUE_RESERVA);
+  if (reserva.resultado === "tope_linea") {
+    const motivo = `${PREFIJO_DIFERIDO}: la línea llegó a su límite de envíos por hoy, contando los que están saliendo. Sigue en la cola.`;
+    await finishClaim(supabase, claim.id, token, "pendiente", { error: motivo });
+    return { campaignId, action: "daily_limit_reached", detail: motivo };
+  }
+  if (reserva.resultado === "conflicto") {
+    const motivo = textoConflicto(reserva);
+    await finishClaim(supabase, claim.id, token, "pendiente", { error: motivo });
+    return { campaignId, action: "waiting_interval", detail: motivo };
   }
 
   // Revalidación inmediatamente antes de llamar a Meta: pausa general,
@@ -764,10 +775,27 @@ async function tickLocked(
   return { campaignId, action: "sent", detail: phone };
 }
 
+/**
+ * 25/12: una fila cortada en «enviando» de una campaña que no corre (pausada) no la destrababa nadie. No envía nada:
+ * vuelve a la cola o queda a revisar, como en cada tick.
+ */
+async function destrabarCortadas(supabase: ReturnType<typeof createAdminClient>): Promise<void> {
+  try {
+    const vencida = new Date(Date.now() - CLAIM_LEASE_SECONDS * 1000).toISOString();
+    const filas = exigir(await supabase.from("campaign_contacts").select("campaign_id").eq("status", "enviando").lt("claimed_at", vencida).limit(200), "buscar envíos cortados");
+    for (const id of new Set((filas ?? []).map((f) => f.campaign_id as string))) {
+      await anotar(supabase.rpc("campaign_recover_stale", { p_campaign: id, p_lease_seconds: CLAIM_LEASE_SECONDS }), `recuperar las reservas cortadas de la campaña ${id}`);
+    }
+  } catch (err) {
+    console.error("[latido] No se pudo buscar envíos cortados:", (err as Error)?.message ?? err);
+  }
+}
+
 /** Le da un paso a todas las campañas activas. Esto es lo que llama el endpoint de cron. */
 export async function tickAllActiveCampaigns(): Promise<TickResult[]> {
-  if ((await getAutomationPause()).outboundPaused) return [];
   const supabase = createAdminClient();
+  await destrabarCortadas(supabase);
+  if ((await getAutomationPause()).outboundPaused) return [];
   const { data: activeCampaigns } = await supabase
     .from("campaigns")
     .select("id, line_id, wasender_line_id" as any)
@@ -1088,7 +1116,7 @@ export async function getCampaignStatus(campaignId: string): Promise<CampaignSta
         .from("campaign_contacts")
         .select("*", { count: "exact", head: true })
         .eq("campaign_id", campaignId)
-        .in("status", ["enviado", "entregado", "leido", "respondio"])
+        .in("status", ENVIADOS_HOY)
         .gte("sent_at", startOfToday.toISOString());
       dailyLimitReached = (sentToday ?? 0) >= campaign.daily_send_limit;
     }
