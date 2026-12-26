@@ -12,6 +12,9 @@ import type { CalendarException } from "@/lib/contacto/reglas";
 import { insertMessageRow } from "@/lib/messaging";
 import { reaplicarEstadosGuardados } from "@/lib/delivery-status";
 import { sendWhatsAppTemplate } from "@/lib/whatsapp/client";
+import { classifySendFailure } from "@/lib/envios/errores";
+import { CODIGO_FRENO_SPAM } from "@/lib/envios/freno-spam";
+import { frenarAlEnviar } from "@/lib/whatsapp/freno-spam-servidor";
 import type { Area } from "@/lib/supabase/database.types";
 
 /**
@@ -265,6 +268,8 @@ export async function contactarFormulariosDeLanding(ahora = new Date(), limite =
           .eq("id", reservaId);
       }
       pendientes.push(`No se pudo escribir a un formulario de ${c.area}: ${motivo}`);
+      // 26/12: el 131048 es de la línea: se pausan sus campañas.
+      if (linea && classifySendFailure(err).code === CODIGO_FRENO_SPAM) await frenarAlEnviar((linea as any).id, s);
     }
   }
   return { enviados, pendientes: Array.from(new Set(pendientes)) };

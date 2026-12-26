@@ -1,3 +1,5 @@
+import { motivoSinTurno, primeraRespuestaACampana } from "@/lib/atencion/no-compatible";
+import { sumarMetadataMensaje } from "@/lib/mensajes-metadata";
 import { reclamoEnMensaje } from "@/lib/atencion/reclamos";
 import { perfilDeArea } from "@/lib/navegacion";
 import { atenderRespuestaLlamada, frenarAvisosDeLlamada } from "@/lib/citas/llamada";
@@ -387,6 +389,10 @@ async function afterInboundSaved({
 }): Promise<InboundResult> {
   await anotarEntrante({ supabase, area, contact, conversation, insertedId, lineId, metadata });
 
+  // 26/12: lo que no abre turno del bot (reacción, sticker, no compatible) deja anotado por qué.
+  const sinTurno = aiReadable ? null : motivoSinTurno(body);
+  if (sinTurno && insertedId) await sumarMetadataMensaje(supabase, insertedId, { sin_turno: sinTurno });
+
   const result: InboundResult = {
     status: "guardado",
     messageId: insertedId,
@@ -595,6 +601,20 @@ async function afterInboundSaved({
     if (!block) await disculpaYCorte({ contact, conversation, texto: TEXTO_DISCULPA_ENOJO, nota: "Enojo con el contacto: disculpa breve y corte (regla 15/11)." });
     result.respuesta = { responder: false, motivo: "detenido" };
     return result;
+  }
+
+  // 3 ter) 26/12: un «no compatible» que es lo primero que llega después de una campaña queda para una persona.
+  if (sinTurno === "no_compatible" && !block && conversation.ai_enabled && insertedId) {
+    try {
+      const llegoAt = horaDelProveedor(metadata) ?? Date.parse(recibidoAt ?? new Date().toISOString());
+      if (await primeraRespuestaACampana(supabase, { contactId: contact.id, conversationId: conversation.id, messageId: insertedId, llegoAt })) {
+        await solicitarAtencion({ opportunityId, contactId: contact.id, conversationId: conversation.id, motivo: "mensaje_no_compatible", actor: "sistema", nota: "Fue su primera respuesta a la campaña." });
+        result.respuesta = { responder: false, motivo: "no_legible" };
+        return result;
+      }
+    } catch (err) {
+      console.error("[no compatible] No se pudo pasar a atención humana:", err);
+    }
   }
 
   // 4) Respuesta automática según el origen «respuesta a un entrante»: 24 h

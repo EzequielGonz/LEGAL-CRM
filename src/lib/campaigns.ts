@@ -30,6 +30,8 @@ import { PREFIJO_DIFERIDO, reservarEnvio, textoConflicto } from "@/lib/campanas/
 import { taparTelefono, taparTelefonosEnObjeto } from "@/lib/privacidad/registros";
 import { pausarPorCalidadMeta } from "@/lib/whatsapp/calidad-servidor";
 import { asegurarCanalCampana } from "@/lib/campanas/canal-whatsapp";
+import { CODIGO_FRENO_SPAM, NOTA_PENDIENTE_SPAM } from "@/lib/envios/freno-spam";
+import { descontarIntento, frenarAlEnviar } from "@/lib/whatsapp/freno-spam-servidor";
 import { reordenarPendientesPorGravedad } from "@/lib/campaign-recipients";
 
 // El horario vive en src/lib/horario.ts (sin dependencias, se prueba solo); se
@@ -689,6 +691,13 @@ async function tickLocked(
     const note = wa ? notaFallaWasender(failure) : failureNote(failure);
     // Se hizo un intento real contra la API: cuenta para el ritmo.
     await supabase.from("campaigns").update(pacingUpdate).eq("id", campaignId);
+
+    // 26/12: el 131048 es de la línea. Se pausan sus campañas y la persona vuelve a la cola sin gastar intento.
+    if (!wa && failure.code === CODIGO_FRENO_SPAM && (await frenarAlEnviar(line!.id, supabase))) {
+      await finishClaim(supabase, claim.id, token, "pendiente", { error: NOTA_PENDIENTE_SPAM });
+      await descontarIntento(supabase, claim.id, claim.attempts);
+      return { campaignId, action: "failed_send", detail: NOTA_PENDIENTE_SPAM };
+    }
 
     const resultado = resultadoFallaCampana(failure, claim.attempts, note);
     await finishClaim(supabase, claim.id, token, resultado.status, { error: resultado.error, uncertain: resultado.uncertain });

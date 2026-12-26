@@ -4,6 +4,8 @@ import { campaignReadiness } from "@/lib/profiles";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { preparacionWasender, proveedorDe } from "@/lib/wasender/campanas";
+import { avisoAlReanudarPorSpam } from "@/lib/envios/freno-spam";
+import { frenosSpamVigentes } from "@/lib/whatsapp/freno-spam-servidor";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +26,11 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
   const pause = await getAutomationPause();
   const missing = [...readiness.missing];
   if (campaign.archived_at) missing.unshift("La campaña está archivada (recuperala primero)");
+  // 26/12: freno por spam de la línea en las últimas 24 h. Avisa, no impide. Si no se puede leer, sin aviso.
+  const porMeta = proveedorDe(campaign) !== "wasender" && !!campaign.line_id;
+  const freno = porMeta ? (await frenosSpamVigentes(new Date(), supabase).catch(() => null))?.[campaign.line_id] : null;
   return NextResponse.json({
+    aviso_spam: avisoAlReanudarPorSpam(freno, new Date()),
     ready: missing.length === 0 && !pause.outboundPaused,
     missing,
     pausa_general: pause.outboundPaused,

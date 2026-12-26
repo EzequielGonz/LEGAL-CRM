@@ -3,6 +3,8 @@ import { esFallaDeBase, exigir, type ErrorBase } from "@/lib/base/resultado";
 import { errorDeBase } from "@/lib/webhooks/recepcion";
 import { ESTADOS_PREVIOS, estadoMasAvanzado, mapDeliveryStatus, type EstadoEntrega } from "@/lib/webhooks/whatsapp-parse";
 import { esProblemaDeCuenta, explicarError, lineaError } from "@/lib/envios/explicacion";
+import { traeFrenoSpam } from "@/lib/envios/freno-spam";
+import { frenarPorAvisoDeSpam } from "@/lib/whatsapp/freno-spam-servidor";
 
 type Db = ReturnType<typeof createAdminClient>;
 type Estado = { wamid: string; estado: EstadoEntrega; at: string; errors: any[] | null };
@@ -16,7 +18,8 @@ type Estado = { wamid: string; estado: EstadoEntrega; at: string; errors: any[] 
  *   devolvió Meta al enviar la plantilla, sin pisar "respondió".
  *
  * Un rechazo tardío de cuenta o plantilla se revisa por destinatario. No se
- * vuelve a poner el mensaje en cola ni se modifica el estado de la campaña.
+ * vuelve a poner el mensaje en cola. Solo el freno por spam (131048) pausa las
+ * campañas de la línea (26/12).
  *
  * Si la base falla, se intenta igual el resto y al final se lanza: quien llama
  * pide el reintento (Meta y Wasender). Repetir el mismo estado no cambia nada.
@@ -38,6 +41,7 @@ export async function applyDeliveryStatus(status: any): Promise<void> {
     () => registrarEvento(supabase, e, status),
     () => marcarMensaje(supabase, e),
     () => marcarCampana(supabase, e),
+    () => frenarSiEsSpam(supabase, e),
   ]);
 }
 
@@ -70,7 +74,7 @@ async function reaplicar(wamid: string, supabase: Db): Promise<void> {
   const f = estadoMasAvanzado(filas ?? []);
   if (!f) return;
   const e: Estado = { wamid, estado: f.status, at: f.status_at, errors: Array.isArray(f.errors) && f.errors.length ? f.errors : null };
-  await todos([() => marcarMensaje(supabase, e), () => marcarCampana(supabase, e)]);
+  await todos([() => marcarMensaje(supabase, e), () => marcarCampana(supabase, e), () => frenarSiEsSpam(supabase, e)]);
 }
 
 /** Corre todos los pasos aunque alguno falle y lanza al final: primero la falla que se puede reintentar. */
@@ -78,6 +82,11 @@ async function todos(pasos: (() => Promise<void>)[]): Promise<void> {
   const fallas: unknown[] = [];
   for (const paso of pasos) await paso().catch((err) => fallas.push(err));
   if (fallas.length) throw fallas.find((f) => (f as Error)?.name === "FallaDeBase") ?? fallas[0];
+}
+
+/** 26/12: un 131048 que llega por el aviso de estado pausa las campañas de la línea de ese envío. */
+async function frenarSiEsSpam(supabase: Db, e: Estado): Promise<void> {
+  if (e.estado === "fallido" && traeFrenoSpam(e.errors)) await frenarPorAvisoDeSpam(e.wamid, e.at, supabase);
 }
 
 function comprobar(r: { error: ErrorBase }, contexto: string): void {

@@ -8,6 +8,7 @@
  * Pura: se prueba sola.
  */
 
+import { pareceContestador } from "@/lib/agentes/automaticos";
 import { sinContenido } from "@/lib/ai-agent/espera";
 import { pideBaja, soloAcompanaLaBaja } from "@/lib/hoy/baja";
 import { loQueDijo, normalizar, palabrasSinReconocer } from "@/lib/hoy/dicho";
@@ -168,13 +169,14 @@ export function ultimoDicho(tanda: (string | null | undefined)[]): string | null
 /**
  * El cierre de una tanda de mensajes seguidos. Todos tienen que decir lo mismo o acompañar («no me escriban más» + «gracias»):
  * si antes o después contó otra cosa, no se cierra ni se detiene por una regla fija y lo lee el bot. Pura.
+ * 26/12: el saludo automático del negocio de esa persona no le quita a una baja lo que tiene de claro.
  */
 export function cierreDeTanda(tanda: (string | null | undefined)[]): CierreClaro | null {
   const dichos = tanda.map((t) => loQueDijo(t)).filter(Boolean);
   // «[Foto]» suelto es un rótulo del sistema: no le quita a una baja lo que tiene de claro.
   const escritos = dichos.filter((t) => !/^\[[^\]]{1,40}\]$/.test(t));
   const baja = escritos.find((t) => cierreClaroDe(t)?.tipo === "baja");
-  if (baja && escritos.every((t) => cierreClaroDe(t) || soloAcompanaLaBaja(t))) return cierreClaroDe(baja);
+  if (baja && escritos.every((t) => cierreClaroDe(t) || soloAcompanaLaBaja(t) || pareceContestador(t))) return cierreClaroDe(baja);
   const cierres = dichos.map((t) => cierreClaroDe(t));
   return dichos.every((t, i) => cierres[i] || soloAcompana(t)) ? cierres.reverse().find((c) => c?.tipo === "cierre") ?? null : null;
 }

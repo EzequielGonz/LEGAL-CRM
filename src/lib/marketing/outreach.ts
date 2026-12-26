@@ -2,6 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { ensureLead } from "./leads";
 import { exigir } from "@/lib/base/resultado";
+import { esTurnoDeReintento } from "@/lib/envios/reintento-131049";
 
 /**
  * Selección de a quién se le manda el PRIMER mensaje en una campaña de
@@ -90,7 +91,7 @@ export async function pickNextMarketingContact(campaignId: string): Promise<Mark
   const pending: any[] | null = exigir(
     await diferidosAlFinal(sinDiferidos(supabase
       .from("campaign_contacts")
-      .select(`id, contact_id, ${hayColumna ? "diferido_hasta, " : ""}contacts(full_name, phone, source, qualification_data)` as "*")
+      .select(`id, contact_id, queued_at, ${hayColumna ? "diferido_hasta, " : ""}contacts(full_name, phone, source, qualification_data)` as "*")
       .eq("campaign_id", campaignId)
       .eq("status", "pendiente")))
       .order("queued_at", { ascending: true })
@@ -172,7 +173,9 @@ export async function pickNextMarketingContact(campaignId: string): Promise<Mark
   candidates.sort((a, b) => {
     const rank = (p: string) => (p === "alta" ? 0 : 1);
     const diferido = (c: { row: any }) => Date.parse(c.row.diferido_hasta ?? "") || 0;
-    return diferido(a) - diferido(b) || rank(a.lead.priority) - rank(b.lead.priority) || (b.lead.lead_score ?? 0) - (a.lead.lead_score ?? 0);
+    // 26/12: un reintento de 131049 va detrás de quien nunca recibió nada, tenga el puntaje que tenga.
+    const reintento = (c: { row: any }) => Number(esTurnoDeReintento(c.row.queued_at));
+    return diferido(a) - diferido(b) || reintento(a) - reintento(b) || rank(a.lead.priority) - rank(b.lead.priority) || (b.lead.lead_score ?? 0) - (a.lead.lead_score ?? 0);
   });
 
   const best = candidates[0];

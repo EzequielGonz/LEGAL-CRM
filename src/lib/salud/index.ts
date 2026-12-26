@@ -5,6 +5,7 @@ import { getAutomationPause } from "@/lib/automation-pause";
 import { agentReadiness } from "@/lib/profiles";
 import { AREA_TO_RUBRO_ID, envPrefixForArea, RUBRO_IDS } from "@/lib/rubros";
 import { leerEstadoCalidad } from "@/lib/whatsapp/calidad-servidor";
+import { frenosSpamVigentes } from "@/lib/whatsapp/freno-spam-servidor";
 import { leerEstadoAvisos } from "@/lib/whatsapp/avisos-servidor";
 import { resumenPresupuesto } from "@/lib/presupuesto/servidor";
 import { consultarEstadosLineas } from "@/lib/whatsapp/estado-linea";
@@ -175,8 +176,14 @@ export async function leerSalud(ahora = new Date()): Promise<ItemSalud[]> {
   });
 
   // 11/12: Gemini sin crédito pasa a ser un ítem de Salud (antes, una franja aparte en Hoy y en Salud).
-  const [accesoLineas, perfilesSinLineaActiva, presupuestoGemini, iaSinCredito] = await Promise.all([accesoLineasP, perfilesSinLineaActivaP, presupuestoP, avisoCreditoVigente(ahora).catch(() => false)]);
+  const [accesoLineas, perfilesSinLineaActiva, presupuestoGemini, iaSinCredito, frenosSpam] = await Promise.all([accesoLineasP, perfilesSinLineaActivaP, presupuestoP, avisoCreditoVigente(ahora).catch(() => false), seguro(() => frenosSpamVigentes(ahora), {} as Awaited<ReturnType<typeof frenosSpamVigentes>>, "los frenos por spam")]);
+  // 26/12: líneas limitadas por spam en las últimas 24 h.
+  const frenoSpamLineas = Object.values(frenosSpam).map((f) => {
+    const slug = SLUG_POR_RUBRO[f.rubroId] ?? f.rubroId;
+    return { slug, nombre: PERFILES.find((p) => p.slug === slug)?.nombre ?? slug, linea: f.label, at: f.at, pausadas: f.pausadas ?? [] };
+  });
   const datos: DatosSalud = {
+    frenoSpamLineas,
     accesoLineas,
     perfilesSinLineaActiva,
     ahora,

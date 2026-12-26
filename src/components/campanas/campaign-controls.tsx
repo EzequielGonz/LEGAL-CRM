@@ -37,7 +37,7 @@ export function CampaignControls({
   // Un fallo (al lanzar o al pausar) se muestra aparte, con role="alert".
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showLive, setShowLive] = useState(false);
-  const [prep, setPrep] = useState<{ ready: boolean; missing: string[]; pausa_general: boolean; pause_reason: string | null } | null>(null);
+  const [prep, setPrep] = useState<{ ready: boolean; missing: string[]; pausa_general: boolean; pause_reason: string | null; aviso_spam?: string | null } | null>(null);
   const [pauseReason, setPauseReason] = useState("");
   const [askingPause, setAskingPause] = useState(false);
   // Lanzar o reanudar envía mensajes reales: siempre se confirma aparte (rediseño 17/10).
@@ -193,6 +193,8 @@ export function CampaignControls({
             onClick={() => {
               setListaCambio(false);
               setConfirmando(true);
+              // 26/12: la línea pudo frenarse por spam después de abrir la página.
+              loadPrep();
             }}
             disabled={loading || blocked || confirmando}
             aria-describedby={blocked ? `campana-falta-${campaignId}` : undefined}
@@ -221,6 +223,9 @@ export function CampaignControls({
           </p>
           {listaCambio && (
             <p role="alert" className="mt-2 font-semibold">La lista o la configuración cambió desde el cálculo. No se envió nada: revisá los números y confirmá de nuevo.</p>
+          )}
+          {prep?.aviso_spam && (
+            <p role="alert" className="mt-2 font-semibold">{prep.aviso_spam}</p>
           )}
           <ResumenParaConfirmar previa={previa} />
           <div className="mt-2 flex flex-wrap gap-2">

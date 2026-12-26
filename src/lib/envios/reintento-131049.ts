@@ -23,6 +23,8 @@
  *    pausa general los sigue aplicando el motor de campañas al enviar: acá solo se vuelve a la cola.
  *  - Campañas de la empresa (prefijo «Cerebro · »): lo que vuelve a la cola sale del mismo cupo de 100
  *    mensajes por día del perfil; si el perfil no tiene cupo hoy, esperan a otro día.
+ *  - 26/12: vuelve DETRÁS de quien nunca recibió nada (antes volvía con su lugar viejo y pasaba delante). No cambia
+ *    la prioridad por gravedad ni cuándo o cuántas veces se reintenta: solo su turno en la cola (`queued_at`).
  *  - Antibucle: es una vuelta a la cola por fila y por tanda, con el límite de arriba; no toca el reintento
  *    único del segundo intento por Wasender (segundo-intento.ts) ni las fallas transitorias de errores.ts.
  */
@@ -46,6 +48,21 @@ export const PREFIJO_REINTENTO_AUTOMATICO = "Vuelto a la cola solo a los 4 días
 
 /** Acción con la que se anota cada tanda en ops_change_log. */
 export const ACCION_REINTENTO_AUTOMATICO = "campana_reintento_131049_auto";
+
+/**
+ * La cola ordena por prioridad y después por `queued_at`. Para quedar también detrás de quien se sume después, el
+ * turno de un reintento se anota un año adelante (entre reintentos se respeta el orden en que vuelven).
+ */
+const ATRASO_DE_TURNO_MS = 365 * 86_400_000;
+
+export function turnoDeReintento(ahora: Date): string {
+  return new Date(ahora.getTime() + ATRASO_DE_TURNO_MS).toISOString();
+}
+
+/** ¿Está en la cola por un reintento? (para quien elige por otra cosa que el orden de la cola: Marketing). */
+export function esTurnoDeReintento(queuedAt: string | null | undefined, ahora = new Date()): boolean {
+  return Date.parse(queuedAt ?? "") > ahora.getTime();
+}
 
 export interface FilaLimitada {
   status: string | null;
