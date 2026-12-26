@@ -136,7 +136,6 @@ export async function FichaSection({
   // 12/11: estado real del chat, para que el «siguiente paso» no diga que no hay nada que hacer
   // cuando la persona escribió y la IA está apagada en esa conversación.
   const convId = (opp as any)?.conversation_id as string | null | undefined;
-  const chatParaJarvis = chatAbierto ?? convId;
   const [{ data: conv }, { data: ultimoMsj }, { data: ultimoEntranteMsj }] = convId
     ? await Promise.all([
         supabase.from("conversations").select("ai_enabled, channels(type)").eq("id", convId).maybeSingle(),
@@ -223,10 +222,8 @@ export async function FichaSection({
         <span className="block text-sm font-medium text-[var(--e-texto-2)]">Qué sigue</span>
         {paso.texto}
       </p>
-      {/* 19/12: pedido editable para Jarvis (revisar la captación o resumir para derivar); no envía nada solo. */}
-      {opp && chatParaJarvis && esSlugPerfil(slugPerfil) && !block?.detentionId && opp.capture_state !== "perdido" && opp.derivation_state !== "derivado" ? (
-        <AyudaChat perfil={slugPerfil} id={chatParaJarvis} accion={opp.capture_state === "captado" ? "derivar" : "revisar"} />
-      ) : null}
+      {/* 26/12: Jarvis lee la charla desde la ficha. Al lado del chat no se repite: ya está en el hilo. */}
+      {!chatAbierto && convId && esSlugPerfil(slugPerfil) ? <AyudaChat perfil={slugPerfil} id={convId} accion="revisar" /> : null}
       {block && block.detentionId && (
         <div className={`rounded-xl p-3 text-sm ${block.hardBlock ? "border border-[var(--e-error)]" : "border border-[var(--e-aviso)]"} bg-[var(--e-superficie-2)] text-[var(--e-texto)]`}>
           <p className="font-semibold">{block.motive === "motivo_no_confirmado" ? "Retenido para revisión" : "Contacto detenido"}: {block.label}</p>
