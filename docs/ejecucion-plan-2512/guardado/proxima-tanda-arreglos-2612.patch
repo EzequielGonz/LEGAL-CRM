@@ -1,0 +1,1324 @@
+diff --git a/src/app/api/appointments/[id]/mover/route.ts b/src/app/api/appointments/[id]/mover/route.ts
+index f031e4a2..c02c8c92 100644
+--- a/src/app/api/appointments/[id]/mover/route.ts
++++ b/src/app/api/appointments/[id]/mover/route.ts
+@@ -62,7 +62,7 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
+     // 25/12: igual que al elegir el día en Citas. Si no, el aviso rojo de la pregunta quedaba pegado.
+     await cerrarPreguntaDelDia(cita.id);
+     try {
+-      await programarTareasLlamada(cita.id);
++      await programarTareasLlamada(cita.id, { loPusoElEquipo: true });
+     } catch (err) {
+       console.error("[agenda] No se pudieron reprogramar los recordatorios de la llamada:", err);
+     }
+diff --git a/src/app/api/campaigns/[id]/destinatarios/[ccId]/route.ts b/src/app/api/campaigns/[id]/destinatarios/[ccId]/route.ts
+index 19a92ef5..b29a9784 100644
+--- a/src/app/api/campaigns/[id]/destinatarios/[ccId]/route.ts
++++ b/src/app/api/campaigns/[id]/destinatarios/[ccId]/route.ts
+@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
+ import { requireSession } from "@/lib/acceso/autorizacion";
+ import { respuestaErrorInterno } from "@/lib/error-publico";
+ import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
++import { pausarSiHabiaTerminado, sinLosQueLlegaron } from "@/lib/envios/volver-a-la-cola";
+ 
+ export const dynamic = "force-dynamic";
+ 
+@@ -27,16 +28,29 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
+   const supabase = createAdminClient();
+   const { data: row } = await supabase
+     .from("campaign_contacts")
+-    .select("id, campaign_id")
++    .select("id, campaign_id, message_id, campaigns(status)")
+     .eq("id", params.ccId)
+     .maybeSingle();
+   if (!row || row.campaign_id !== params.id) return NextResponse.json({ error: "Destinatario no encontrado" }, { status: 404 });
++  let deshacerPausa: (() => Promise<void>) | null = null;
++  if (accion === "reintentar") {
++    // 26/12: lo mismo que al volverlos todos juntos.
++    try {
++      if (!(await sinLosQueLlegaron(supabase, [row as { id: string; message_id: string | null }])).length) {
++        return NextResponse.json({ error: "Meta avisó después que sí le llegó: no vuelve a la cola.", code: "le_llego" }, { status: 409 });
++      }
++      deshacerPausa = await pausarSiHabiaTerminado(supabase, params.id, (row as unknown as { campaigns: { status: string } | null }).campaigns?.status ?? null);
++    } catch (e) {
++      return respuestaErrorInterno(e, "campaigns/[id]/destinatarios/[ccId]");
++    }
++  }
+   const { data, error } = await supabase.rpc("campaign_review_action", {
+     p_campaign_contact: params.ccId,
+     p_action: accion,
+     p_confirm_uncertain: body?.confirmar_incierto === true,
+     p_note: typeof body?.nota === "string" ? body.nota.slice(0, 300) : null,
+   });
++  if (error || data !== "ok") await deshacerPausa?.().catch(() => undefined);
+   if (error) return respuestaErrorInterno(error, "campaigns/[id]/destinatarios/[ccId]");
+   if (data === "requiere_confirmacion") {
+     return NextResponse.json(
+diff --git a/src/app/api/campaigns/[id]/reintentar-limitados/route.ts b/src/app/api/campaigns/[id]/reintentar-limitados/route.ts
+index e03f726f..85a6745b 100644
+--- a/src/app/api/campaigns/[id]/reintentar-limitados/route.ts
++++ b/src/app/api/campaigns/[id]/reintentar-limitados/route.ts
+@@ -7,6 +7,7 @@ import { controlPerfilCampana, perfilDelPedido } from "@/lib/campanas/perfil-cam
+ import { errorAlReintentar131049, esReintentable131049, puedeReintentarLimitados } from "@/lib/envios/freno-131049";
+ import { errorAlVolverEnBloque, recuperableEnBloque } from "@/lib/envios/espera-por-meta";
+ import { leerErrorGuardado } from "@/lib/envios/explicacion";
++import { pausarSiHabiaTerminado, sinLosQueLlegaron } from "@/lib/envios/volver-a-la-cola";
+ import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+ 
+ export const dynamic = "force-dynamic";
+@@ -46,18 +47,26 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
+   const permiso = puedeReintentarLimitados(campana as { status: string | null; archived_at: string | null });
+   if (!permiso.ok) return NextResponse.json({ error: permiso.motivo }, { status: 409 });
+ 
+-  if (cuerpo?.codigo !== undefined) return volverLosDeUnError(supabase, id, Number(cuerpo.codigo), perfil);
++  if (cuerpo?.codigo !== undefined) return volverLosDeUnError(supabase, campana as { id: string; status: string | null }, Number(cuerpo.codigo), perfil);
+ 
+   const { data: filas, error: errFilas } = await supabase
+     .from("campaign_contacts")
+-    .select("id, status, error")
++    .select("id, status, error, message_id")
+     .eq("campaign_id", id)
+     .eq("status", "fallo")
+     .ilike("error", "%131049%")
+     .limit(TANDA + 1);
+   if (errFilas) return respuestaErrorInterno(errFilas, "campaigns/[id]/reintentar-limitados");
+ 
+-  const candidatas = (filas ?? []).filter((f) => esReintentable131049(f as { status: string; error: unknown })).slice(0, TANDA);
++  const limitadas = ((filas ?? []) as { id: string; status: string; error: unknown; message_id: string | null }[]).filter((f) => esReintentable131049(f)).slice(0, TANDA);
++  let candidatas: typeof limitadas;
++  let deshacerPausa: (() => Promise<void>) | null = null;
++  try {
++    candidatas = await sinLosQueLlegaron(supabase, limitadas);
++    if (candidatas.length) deshacerPausa = await pausarSiHabiaTerminado(supabase, id, campana.status);
++  } catch (e) {
++    return respuestaErrorInterno(e, "campaigns/[id]/reintentar-limitados");
++  }
+   let vueltos = 0;
+   for (const f of candidatas) {
+     const { data: hecho, error } = await (supabase.from("campaign_contacts") as any)
+@@ -67,9 +76,9 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
+         claimed_at: null,
+         send_started_at: null,
+         send_uncertain: false,
+-        error: errorAlReintentar131049((f as { error: unknown }).error),
++        error: errorAlReintentar131049(f.error),
+       })
+-      .eq("id", (f as { id: string }).id)
++      .eq("id", f.id)
+       .eq("status", "fallo")
+       .select("id");
+     if (error) {
+@@ -79,6 +88,7 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
+     vueltos += Array.isArray(hecho) ? hecho.length : 0;
+   }
+ 
++  if (!vueltos) await deshacerPausa?.().catch((e) => console.error("[reintentar-limitados] la campaña quedó en pausa sin nadie en la cola:", e?.message ?? e));
+   if (vueltos > 0) {
+     const { error: errLog } = await (supabase.from("ops_change_log" as any) as any).insert({
+       actor: "panel",
+@@ -95,11 +105,12 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
+   return NextResponse.json({ ok: true, vueltos, quedan }, { headers: { "Cache-Control": "no-store" } });
+ }
+ 
+-async function volverLosDeUnError(supabase: ReturnType<typeof createAdminClient>, id: string, codigo: number, perfil: string | null) {
++async function volverLosDeUnError(supabase: ReturnType<typeof createAdminClient>, campana: { id: string; status: string | null }, codigo: number, perfil: string | null) {
++  const { id } = campana;
+   if (!Number.isInteger(codigo) || codigo < 0) return NextResponse.json({ error: "Error inválido" }, { status: 400 });
+   const { data, error } = await supabase
+     .from("campaign_contacts")
+-    .select("id, status, error, send_uncertain")
++    .select("id, status, error, send_uncertain, message_id")
+     .eq("campaign_id", id)
+     .eq("status", "revisar")
+     .eq("send_uncertain", false)
+@@ -107,7 +118,15 @@ async function volverLosDeUnError(supabase: ReturnType<typeof createAdminClient>
+     .order("id")
+     .limit(1_000);
+   if (error) return respuestaErrorInterno(error, "campaigns/[id]/reintentar-limitados");
+-  const suyas = ((data ?? []) as { id: string; status: string; error: unknown; send_uncertain: boolean | null }[]).filter((f) => recuperableEnBloque(f) && leerErrorGuardado(f.error).codigo === codigo);
++  const delError = ((data ?? []) as { id: string; status: string; error: unknown; send_uncertain: boolean | null; message_id: string | null }[]).filter((f) => recuperableEnBloque(f) && leerErrorGuardado(f.error).codigo === codigo);
++  let suyas: typeof delError;
++  let deshacerPausa: (() => Promise<void>) | null = null;
++  try {
++    suyas = await sinLosQueLlegaron(supabase, delError);
++    if (suyas.length) deshacerPausa = await pausarSiHabiaTerminado(supabase, id, campana.status);
++  } catch (e) {
++    return respuestaErrorInterno(e, "campaigns/[id]/reintentar-limitados");
++  }
+   let vueltos = 0;
+   for (let i = 0; i < suyas.length; i += 100) {
+     // La condición va también en la escritura: si justo llegó un «leído», esa persona ya no vuelve.
+@@ -117,12 +136,14 @@ async function volverLosDeUnError(supabase: ReturnType<typeof createAdminClient>
+       .eq("status", "revisar")
+       .select("id");
+     if (falla) {
++      if (!vueltos) await deshacerPausa?.().catch(() => undefined);
+       if (!vueltos) return respuestaErrorInterno(falla, "campaigns/[id]/reintentar-limitados");
+       console.error("[reintentar-limitados] se cortó a la mitad:", falla.message);
+       break;
+     }
+     vueltos += (hechas ?? []).length;
+   }
++  if (!vueltos) await deshacerPausa?.().catch((e) => console.error("[reintentar-limitados] la campaña quedó en pausa sin nadie en la cola:", e?.message ?? e));
+   if (vueltos) {
+     const { error: errLog } = await (supabase.from("ops_change_log" as any) as any).insert({
+       actor: "panel",
+diff --git a/src/components/inbox/conversation-thread.tsx b/src/components/inbox/conversation-thread.tsx
+index 9e40632e..547f7174 100644
+--- a/src/components/inbox/conversation-thread.tsx
++++ b/src/components/inbox/conversation-thread.tsx
+@@ -8,6 +8,7 @@ import { useDialogo } from "@/components/ui/use-dialogo";
+ import { EVENTO_ASISTENTE } from "@/lib/asistente/eventos";
+ import { LIMITE_HILO } from "@/lib/chat-mensajes";
+ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
++import { avisoOtroNumero } from "@/lib/inbox/otro-numero";
+ import { ventanaDelHilo, type VeredictoVentana } from "@/lib/inbox/ventana-24h";
+ import type { Area, Message } from "@/lib/supabase/database.types";
+ import { AreaBadge, PenalBadge, SourceBadge, StatusBadge } from "@/components/ui/badge";
+@@ -478,6 +479,7 @@ export function ConversationThread({
+   }
+ 
+   const visibles = messages.filter((m) => !m.duplicate_of);
++  const otroNumero = avisoOtroNumero(contact.phone, visibles);
+   // 4/12 · auditoría: aviso cuando pasaron más de 24 h del último mensaje de la persona.
+   // Se calcula en el navegador (después de montar) para que el servidor y el cliente no difieran por la hora.
+   const porLineaOficial = /oficial \(Meta\)/i.test(entroPor ?? "");
+@@ -695,6 +697,7 @@ export function ConversationThread({
+               </>
+             ) : (
+               <>
++                {otroNumero && <p role="note" className="mb-2 text-sm font-medium text-[var(--e-texto)] [overflow-wrap:anywhere]">{otroNumero}</p>}
+                 {archivo && (
+                   <p className="cc-adjunto mb-2 flex flex-wrap break-all items-center gap-2 text-sm text-[var(--e-texto-2)]">
+                     Adjunto: {archivo.name}
+diff --git a/src/lib/bases/mapping.ts b/src/lib/bases/mapping.ts
+index cdf2b833..6c991823 100644
+--- a/src/lib/bases/mapping.ts
++++ b/src/lib/bases/mapping.ts
+@@ -60,33 +60,40 @@ const ALIASES: Record<string, string[]> = {
+ };
+ 
+ /**
+- * Títulos que son un teléfono, del mejor al peor (26/12): primero los de celular, que es donde está WhatsApp; después los de
+- * teléfono, con los fijos atrás. Los que no son exactos cubren títulos largos («Teléfono de contacto», «Celular 2»).
++ * Un título que es el teléfono de la persona de la fila y nada más (26/12): «Celular», «Teléfono 2», «Tel. particular»,
++ * «Celular/WhatsApp». Entre estas columnas se puede elegir fila por fila; las demás pueden ser de otro.
+  */
++const ES_SU_TELEFONO =
++  /^((nro|numero|n)?(de)?)(telefonos?|phone|tel|celular(es)?|celu|cel|movil|whatsapp|wsp|wpp)(celular|movil|whatsapp|wsp|wpp|fijo|linea)?((de|del)?(contacto|particular|personal|principal|cliente|titular|paciente|afiliado))?\d{0,2}$/;
++/** Del mejor al peor: los de celular, que es donde está WhatsApp, y después los de teléfono, con los fijos atrás. */
+ const TITULOS_DE_TELEFONO: RegExp[] = [
+   /^((nro|numero)?(de)?)(celular|celu|cel)$|^telefonocelular$/,
+   /^((nro|numero)?(de)?)(whatsapp|wsp|wpp)$/,
+   /^(telefono)?movil$/,
+   /celular|whatsapp|movil/,
+-  /^(telefono|phone|tel|numerodetelefono|nrotelefono)$/,
++  /^(telefono|phone|tel|numerodetelefono|nrotelefono|nrodetelefono)$/,
+   /telefono(?!.*(fijo|linea))/,
+   /telefono/,
+ ];
+-/** Hablan del celular, pero no traen el número: «Automóvil», «Tiene WhatsApp», «Compañía de celular». */
+-const NO_ES_UN_TELEFONO = /automovil|^(tiene|usa|compania|operador|modelo|marca|plan)/;
++/** Hablan del celular, pero no traen el número: «Automóvil», «Tiene WhatsApp», «Fecha de WhatsApp», «Último WhatsApp». */
++const NO_ES_UN_TELEFONO = /automovil|^(tiene|usa|compania|operador|modelo|marca|plan)|fecha|enviad|hora|estado|ultim[oa](?!telefono|celular|movil)/;
+ /** Solo si no hay otra: «Número» suele ser la altura de la calle o un expediente, y las demás son el teléfono de otra persona. */
+-const ULTIMO_RECURSO = /^numero$|emergencia|referencia|familiar|conyuge|pareja|espos[ao]|madre|padre|hij[ao]|tutor|empresa|emplea|laboral|trabajo/;
++const ULTIMO_RECURSO =
++  /^numero$|emergencia|referencia|familiar|conyuge|pareja|espos[ao]|madre|padre|hij[ao]|tutor|empresa|emplea|laboral|trabajo|vendedor|asesor|contador|productor|gestor|agente|abogad/;
+ 
+ /** Las columnas de teléfono de un archivo, de la mejor a la peor. Pura. */
+ function columnasDeTelefono(titulos: readonly string[]): string[] {
+   const conocidas = titulos.flatMap((titulo) => {
+     const n = normalizeHeader(titulo);
+-    const orden = n === "numero" ? TITULOS_DE_TELEFONO.length : NO_ES_UN_TELEFONO.test(n) ? -1 : TITULOS_DE_TELEFONO.findIndex((r) => r.test(n));
+-    return orden < 0 ? [] : [{ titulo, orden, ultimo: ULTIMO_RECURSO.test(n) }];
++    const suyo = ES_SU_TELEFONO.test(n);
++    const lugar = n === "numero" ? TITULOS_DE_TELEFONO.length : NO_ES_UN_TELEFONO.test(n) ? -1 : TITULOS_DE_TELEFONO.findIndex((r) => r.test(n));
++    const orden = lugar < 0 && suyo ? TITULOS_DE_TELEFONO.length - 1 : lugar;
++    return orden < 0 ? [] : [{ titulo, orden, suyo, ultimo: ULTIMO_RECURSO.test(n) }];
+   });
+-  conocidas.sort((a, b) => a.orden - b.orden);
+-  const propias = conocidas.filter((c) => !c.ultimo);
+-  return (propias.length ? propias : conocidas.slice(0, 1)).map((c) => c.titulo);
++  // Uno que puede ser de otro («Celular vendedor») no le gana a ninguno que sea seguro de la persona.
++  conocidas.sort((a, b) => Number(b.suyo) - Number(a.suyo) || a.orden - b.orden);
++  const [mejor, ...resto] = conocidas.some((c) => !c.ultimo) ? conocidas.filter((c) => !c.ultimo) : conocidas;
++  return mejor ? [mejor, ...resto.filter((c) => c.suyo)].map((c) => c.titulo) : [];
+ }
+ 
+ const texto = (v: unknown): string | null => (v === undefined || v === null || String(v).trim() === "" ? null : String(v).trim());
+diff --git a/src/lib/campaigns.ts b/src/lib/campaigns.ts
+index c34f20a8..b63b4eb5 100644
+--- a/src/lib/campaigns.ts
++++ b/src/lib/campaigns.ts
+@@ -665,9 +665,6 @@ async function tickLocked(
+   const pacingUpdate = {
+     last_sent_at: now.toISOString(),
+     sent_in_batch: batchDone ? 0 : sentInBatchAfter,
+-    batch_paused_until: batchDone
+-      ? new Date(now.getTime() + batchPauseSeconds * 1000).toISOString()
+-      : null,
+     // Sorteamos ACÁ el tiempo de espera hasta el próximo mensaje (no un
+     // número fijo): así cada intervalo entre mensajes es distinto, dentro
+     // del rango configurado, simulando el ritmo irregular de una persona.
+@@ -685,6 +682,15 @@ async function tickLocked(
+       : randomInt(campaign.min_send_delay_seconds, campaign.max_send_delay_seconds),
+   };
+ 
++  const guardarRitmo = async () => {
++    await supabase.from("campaigns").update(pacingUpdate).eq("id", campaignId);
++    if (!batchDone) return;
++    // 26/12: la pausa entre tandas se escribe solo si se cumplió la tanda, y nunca acorta otra: mientras se enviaba pudo
++    // llegar el aviso de Meta que pone la campaña en espera, y se borraba.
++    const hasta = new Date(now.getTime() + batchPauseSeconds * 1000).toISOString();
++    await supabase.from("campaigns").update({ batch_paused_until: hasta }).eq("id", campaignId).or(`batch_paused_until.is.null,batch_paused_until.lt.${hasta}`);
++  };
++
+   let sendResult: any;
+   let envioWasender: Awaited<ReturnType<typeof enviarPorWasender>> | null = null;
+   try {
+@@ -707,7 +713,7 @@ async function tickLocked(
+     const failure = wa ? clasificarFallaWasender(err) : classifySendFailure(err);
+     const note = wa ? notaFallaWasender(failure) : failureNote(failure);
+     // Se hizo un intento real contra la API: cuenta para el ritmo.
+-    await supabase.from("campaigns").update(pacingUpdate).eq("id", campaignId);
++    await guardarRitmo();
+ 
+     // 26/12: el 131048 es de la línea. Se pausan sus campañas y la persona vuelve a la cola sin gastar intento.
+     if (!wa && failure.code === CODIGO_FRENO_SPAM && (await frenarAlEnviar(line!.id, supabase))) {
+@@ -819,7 +825,7 @@ async function tickLocked(
+   // se pudo guardar, el destinatario igual lo necesita. Nunca lanza ni envía.
+   if (!wa && !registrado) await reaplicarEstadosGuardados(messageId, supabase);
+ 
+-  await supabase.from("campaigns").update(pacingUpdate).eq("id", campaignId);
++  await guardarRitmo();
+ 
+   return { campaignId, action: "sent", detail: phone };
+ }
+diff --git a/src/lib/campanas/en-curso-frenada.ts b/src/lib/campanas/en-curso-frenada.ts
+index 90278386..bfcf486d 100644
+--- a/src/lib/campanas/en-curso-frenada.ts
++++ b/src/lib/campanas/en-curso-frenada.ts
+@@ -62,8 +62,10 @@ export async function frenadasEnCurso(
+     ),
+   ]);
+   const salida = new Map<string, Frenada>();
++  // 26/12: si la reanudaron antes, la anotación de la espera sigue pero la campaña ya no espera.
++  const sigueEsperando = (c: any) => c.batch_paused_until === undefined || (c.batch_paused_until !== null && new Date(c.batch_paused_until) > ahora);
+   enCurso.forEach((c, i) => {
+-    const f = enCursoFrenada(c, { lineas: opciones.lineas, pausaGeneral: !!pausa?.outboundPaused, falta: faltas[i], espera: esperas.get(c.id), hoy: diaDeSemana(ahora) });
++    const f = enCursoFrenada(c, { lineas: opciones.lineas, pausaGeneral: !!pausa?.outboundPaused, falta: faltas[i], espera: sigueEsperando(c) ? esperas.get(c.id) : null, hoy: diaDeSemana(ahora) });
+     if (f) salida.set(c.id, f);
+   });
+   return salida;
+diff --git a/src/lib/campanas/misma-plantilla.ts b/src/lib/campanas/misma-plantilla.ts
+index 72bce806..d4edbf7d 100644
+--- a/src/lib/campanas/misma-plantilla.ts
++++ b/src/lib/campanas/misma-plantilla.ts
+@@ -20,27 +20,54 @@ export function textoMismaPlantilla(campana: string | null, fecha: string): stri
+   return `No se envió: el ${fechaAR(fecha)} ya recibió este mismo mensaje${campana ? ` por la campaña «${campana}»` : " por otra campaña"}.`;
+ }
+ 
++const textoOtroMensaje = (campana: string | null, fecha: string): string =>
++  `No se envió: el ${fechaAR(fecha)} ya le llegó otro mensaje${campana ? ` por la campaña «${campana}»` : " por otra campaña"}, y este era un reintento.`;
++
+ /** ¿El motivo guardado es este? No es una falla: se cuidó de no escribirle dos veces. */
+-export const esMismaPlantilla = (error: string | null | undefined): boolean => /^No se envió: el .+ ya recibió este mismo mensaje por /.test(error ?? "");
+-
+-/** El motivo para no escribirle, o null si puede salir. Si no se puede leer, lanza `FallaDeBase`. */
+-export async function motivoMismaPlantilla(
+-  supabase: any,
+-  d: { contactoId: string; campanaId: string; plantillaId: string | null }
+-): Promise<string | null> {
+-  if (!d.plantillaId) return null;
+-  const otras = exigir<{ sent_at: string; campaigns: { name: string | null; template_id: string | null } | null }[] | null>(
+-    await supabase
+-      .from("campaign_contacts")
+-      .select("sent_at, campaigns(name, template_id)")
+-      .eq("contact_id", d.contactoId)
+-      .neq("campaign_id", d.campanaId)
+-      .in("status", LE_LLEGO)
+-      .gte("sent_at", desdeMismaPlantilla())
+-      .order("sent_at", { ascending: false })
+-      .limit(50),
+-    QUE_MISMA_PLANTILLA
+-  );
+-  const previa = (otras ?? []).find((o) => o.campaigns?.template_id === d.plantillaId);
+-  return previa ? textoMismaPlantilla(previa.campaigns?.name ?? null, previa.sent_at) : null;
++export const esMismaPlantilla = (error: string | null | undefined): boolean => /^No se envió: el .+ (?:ya recibió este mismo mensaje|ya le llegó otro mensaje) por /.test(error ?? "");
++
++/** La fila de una persona en una campaña, con lo que hace falta para decidir. */
++export interface FilaDeEnvio {
++  campaign_id: string;
++  status: string;
++  sent_at: string | null;
++  attempts?: number | null;
++  error?: string | null;
++  campaigns?: { name: string | null; template_id: string | null } | null;
++}
++export const COLUMNAS_DE_ENVIO = "campaign_id, status, sent_at, attempts, error, campaigns(name, template_id)";
++
++/** ¿Ya se le había querido escribir en esta campaña y volvió a la cola? Tomarla para enviar suma un intento: ese no cuenta. */
++export const yaSeIntento = (f: FilaDeEnvio): boolean =>
++  !!f.sent_at || (f.attempts ?? 0) > (f.status === "enviando" ? 1 : 0) || /^Vuelto a la cola/.test(f.error ?? "");
++
++/**
++ * Por qué no hay que escribirle a esta persona desde esta campaña, o null si puede salir. `propia` es su fila acá. Pura.
++ * - Con la misma plantilla, si le llegó por otra en los últimos días.
++ * - 26/12: si acá ya se intentó y volvió a la cola (Meta la limitó, faltó el pago), con cualquier plantilla que le haya
++ *   llegado después. Mientras esperaba entró en otra campaña y pudo contestar ahí: el inicio en frío ya no va. Si no quedó
++ *   la fecha del intento, cuenta lo de los últimos días.
++ */
++export function motivoParaNoRepetir(propia: FilaDeEnvio, otras: readonly FilaDeEnvio[], plantillaId: string | null, ahora = Date.now()): string | null {
++  const recientes = Date.parse(desdeMismaPlantilla(ahora));
++  const llegaron = otras
++    .filter((o) => o.campaign_id !== propia.campaign_id && o.sent_at && (LE_LLEGO as readonly string[]).includes(o.status))
++    .sort((a, b) => Date.parse(b.sent_at!) - Date.parse(a.sent_at!));
++  const misma = plantillaId ? llegaron.find((o) => o.campaigns?.template_id === plantillaId && Date.parse(o.sent_at!) >= recientes) : undefined;
++  if (misma) return textoMismaPlantilla(misma.campaigns?.name ?? null, misma.sent_at!);
++  if (!yaSeIntento(propia)) return null;
++  const desde = propia.sent_at ? Date.parse(propia.sent_at) : recientes;
++  const despues = llegaron.find((o) => Date.parse(o.sent_at!) > desde);
++  return despues ? textoOtroMensaje(despues.campaigns?.name ?? null, despues.sent_at!) : null;
++}
++
++/** Lo mismo para el motor, leyendo la base. Si no se puede leer, lanza `FallaDeBase`. */
++export async function motivoMismaPlantilla(supabase: any, d: { contactoId: string; campanaId: string; plantillaId: string | null }): Promise<string | null> {
++  const filas =
++    exigir<FilaDeEnvio[] | null>(
++      await supabase.from("campaign_contacts").select(COLUMNAS_DE_ENVIO).eq("contact_id", d.contactoId).order("sent_at", { ascending: false, nullsFirst: true }).limit(200),
++      QUE_MISMA_PLANTILLA
++    ) ?? [];
++  const propia = filas.find((f) => f.campaign_id === d.campanaId);
++  return propia ? motivoParaNoRepetir(propia, filas, d.plantillaId) : null;
+ }
+diff --git a/src/lib/campanas/previa-servidor.ts b/src/lib/campanas/previa-servidor.ts
+index abf23823..54c131bb 100644
+--- a/src/lib/campanas/previa-servidor.ts
++++ b/src/lib/campanas/previa-servidor.ts
+@@ -4,7 +4,7 @@ import { esTablaFaltante } from "@/lib/base/falta-tabla";
+ import { getAutomationPause } from "@/lib/automation-pause";
+ import { enviadosHoyDeCampana, enviadosHoyDeLineaMeta } from "@/lib/campaigns";
+ import { AREAS_DE_PERFIL_CAMPANA } from "@/lib/campanas/areas-perfil";
+-import { desdeMismaPlantilla, LE_LLEGO, textoMismaPlantilla } from "@/lib/campanas/misma-plantilla";
++import { COLUMNAS_DE_ENVIO, desdeMismaPlantilla, LE_LLEGO, motivoParaNoRepetir, yaSeIntento, type FilaDeEnvio } from "@/lib/campanas/misma-plantilla";
+ import { esHuella, huellaDePrevia, type ConfiguracionHuella } from "@/lib/campanas/previa-huella";
+ import {
+   contarParaElTope,
+@@ -93,6 +93,8 @@ interface FilaCola {
+   status: PersonaPrevia["estado"];
+   priority: number | null;
+   queued_at: string | null;
++  sent_at: string | null;
++  attempts: number | null;
+   error: string | null;
+   review_reason: string | null;
+   send_uncertain: boolean | null;
+@@ -187,7 +189,7 @@ function choqueDe(r: ReservaAjena | undefined, f: FilaCola, campaignId: string):
+   return { texto: r.libre_desde && !incierto ? `${texto} Se libera a las ${hora(new Date(r.libre_desde))}.` : texto, incierto };
+ }
+ 
+-const COLUMNAS_COLA = "id, contact_id, status, priority, queued_at, error, review_reason, send_uncertain, contacts(full_name, phone, rubro_id)";
++const COLUMNAS_COLA = "id, contact_id, status, priority, queued_at, sent_at, attempts, error, review_reason, send_uncertain, contacts(full_name, phone, rubro_id)";
+ 
+ /** La cola sin resolver. Sin la 0720 no existe `diferido_hasta`: se lee como antes. */
+ async function leerCola(s: Db, campaignId: string): Promise<FilaCola[]> {
+@@ -226,27 +228,24 @@ async function enOtrasCampanas(s: Db, contactIds: string[], campaignId: string |
+   return agrupar(filas, (f) => f.contact_id);
+ }
+ 
+-/** A quiénes ya les llegó esta plantilla por otra campaña (26/12), con el motivo que escribe el motor. Solo campañas de Meta, como él. */
+-async function yaLesLlego(s: Db, contactIds: string[], c: { id: string; template_id: string | null }): Promise<Map<string, string>> {
+-  const plantilla = c.template_id;
+-  if (!plantilla) return new Map();
+-  const filas = await porTandas(contactIds, (ids) =>
+-    todas<{ contact_id: string; sent_at: string; campaigns: { name: string } | null }>("ver quiénes ya recibieron este mensaje", (d, h) =>
+-      s
+-        .from("campaign_contacts")
+-        .select("id, contact_id, sent_at, campaigns!inner(name, template_id)")
+-        .in("contact_id", ids)
+-        .neq("campaign_id", c.id)
+-        .eq("campaigns.template_id", plantilla)
+-        .in("status", LE_LLEGO)
+-        .gte("sent_at", desdeMismaPlantilla())
+-        .order("id")
+-        .range(d, h)
+-    )
+-  );
+-  const ultima = new Map<string, (typeof filas)[number]>();
+-  for (const f of filas) if ((ultima.get(f.contact_id)?.sent_at ?? "") < f.sent_at) ultima.set(f.contact_id, f);
+-  return new Map([...ultima].map(([id, f]) => [id, textoMismaPlantilla(f.campaigns?.name ?? null, f.sent_at)]));
++/** A quiénes el motor no les va a escribir porque ya les llegó por otra campaña (26/12), con su mismo motivo. Solo campañas de Meta, como él. */
++async function yaLesLlego(s: Db, pendientes: FilaCola[], c: { id: string; template_id: string | null }): Promise<Map<string, string>> {
++  const propias = pendientes.map((f): FilaDeEnvio & { contact_id: string } => ({ campaign_id: c.id, contact_id: f.contact_id, status: f.status, sent_at: f.sent_at, attempts: f.attempts, error: f.error }));
++  // A quien ya se le había intentado le importa cualquier plantilla; al resto, solo la misma.
++  const deNuevo = new Set(propias.filter(yaSeIntento).map((f) => f.contact_id));
++  const otras = (ids: string[], misma: boolean) =>
++    porTandas(ids, (tanda) =>
++      todas<FilaDeEnvio & { contact_id: string }>("ver quiénes ya recibieron este mensaje", (d, h) => {
++        const q = s.from("campaign_contacts").select(`id, contact_id, ${misma ? COLUMNAS_DE_ENVIO.replace("campaigns(", "campaigns!inner(") : COLUMNAS_DE_ENVIO}` as "*").in("contact_id", tanda).neq("campaign_id", c.id).in("status", LE_LLEGO);
++        return (misma ? q.eq("campaigns.template_id", c.template_id!).gte("sent_at", desdeMismaPlantilla()) : q).order("id").range(d, h) as never;
++      })
++    );
++  const [iguales, todasLasSuyas] = await Promise.all([
++    c.template_id ? otras(propias.filter((f) => !deNuevo.has(f.contact_id)).map((f) => f.contact_id), true) : [],
++    otras([...deNuevo], false),
++  ]);
++  const de = agrupar([...iguales, ...todasLasSuyas], (f) => f.contact_id);
++  return new Map(propias.flatMap((f) => { const motivo = motivoParaNoRepetir(f, de.get(f.contact_id) ?? [], c.template_id); return motivo ? [[f.contact_id, motivo] as const] : []; }));
+ }
+ 
+ /** Otras colas activas del mismo perfil en las que está cada ficha: campañas, recontactos y seguimientos. */
+@@ -467,7 +466,7 @@ export async function leerPreviaDeCampana(campaignId: string, opciones: { ahora?
+   const [topes, colas, recibieron] = await Promise.all([
+     topesPorContacto(s, pendientes, porTelefono),
+     otrasColas(s, pendientes.flatMap(delPerfil), campaignId),
+-    proveedorDe(c) === "meta" ? yaLesLlego(s, ids, c) : new Map<string, string>(),
++    proveedorDe(c) === "meta" ? yaLesLlego(s, pendientes, c) : new Map<string, string>(),
+   ]);
+ 
+   const personas = cola.map((f): PersonaPrevia => {
+diff --git a/src/lib/campanas/previa.ts b/src/lib/campanas/previa.ts
+index e00ecf17..c56fcf75 100644
+--- a/src/lib/campanas/previa.ts
++++ b/src/lib/campanas/previa.ts
+@@ -30,7 +30,7 @@ export const MOTIVOS_PREVIA = {
+   falta_dato: { grupo: "excluidos", titulo: "Falta un dato de la plantilla", explicacion: "El mensaje no sale con un espacio vacío. Completá el dato y volvé a calcular." },
+   reserva_incierta: { grupo: "excluidos", titulo: "Teléfono tomado por un envío sin confirmar", explicacion: "No se sabe si el mensaje de ese otro envío salió. Esperan hasta que alguien lo resuelva: en cada persona dice cómo." },
+   reserva_activa: { grupo: "excluidos", titulo: "Teléfono tomado por otro envío", explicacion: "Otro envío ya tomó ese número. Esperan y, con la campaña en curso, salen después si todavía corresponde.", vuelveSolo: true },
+-  ya_recibio: { grupo: "excluidos", titulo: "Ya recibieron este mensaje", explicacion: `Les llegó por otra campaña con la misma plantilla hace menos de ${DIAS_MISMA_PLANTILLA} días. No se les repite.` },
++  ya_recibio: { grupo: "excluidos", titulo: "Ya les llegó por otra campaña", explicacion: `Les llegó esta misma plantilla hace menos de ${DIAS_MISMA_PLANTILLA} días, o acá Meta los había rechazado y después les llegó otra. No se les repite.` },
+   diferido: { grupo: "excluidos", titulo: "Esperan un rato por otro envío", explicacion: "Coincidieron con otro envío al mismo número. Con la campaña en curso, salen solos desde la hora indicada, si todavía corresponde.", vuelveSolo: true },
+   campana_archivada: { grupo: "excluidos", titulo: "Campaña archivada", explicacion: "Mientras esté archivada no sale nada." },
+   pausa_general: { grupo: "excluidos", titulo: "Pausa general activa", explicacion: "No sale ningún envío automático hasta que se levante la pausa." },
+@@ -70,7 +70,7 @@ export interface PersonaPrevia {
+   fallidos: number;
+   /** Otro envío tiene reservado el teléfono: el motivo escrito y si no se sabe si aquel salió. */
+   conflicto: { texto: string; incierto: boolean } | null;
+-  /** Ya le llegó esta misma plantilla por otra campaña: el motivo que escribe el motor. */
++  /** Ya le llegó por otra campaña: el motivo que escribe el motor. */
+   yaRecibio: string | null;
+   /** Solo si el motor la difirió y la espera no pasó: la hora desde la que la vuelve a mirar, ya escrita. */
+   diferidoHasta: string | null;
+diff --git a/src/lib/citas/llamada-reglas.ts b/src/lib/citas/llamada-reglas.ts
+index 1f588d6d..3896be04 100644
+--- a/src/lib/citas/llamada-reglas.ts
++++ b/src/lib/citas/llamada-reglas.ts
+@@ -326,18 +326,28 @@ export function repiteLaLlamada(texto: string, inicio: Date): boolean {
+ const PUEDE_SER_OTRO_PLAN =
+   /\b(?:complic|cambi|otr[oa]|mejor|despues|antes|luego|quiza|capaz|tal vez|avis|trabaj|viaj|ocupad|turno|reprogram|posterg|mover|pasar|dej[ae]l|cancel|suspend|arrepent|resolv|resuelt|consegui|contrat|sabado|domingo|semana|hoy|manana|noche|mediodia|temprano)/;
+ 
++/** Se despide o agradece: «hasta mañana» o «gracias por avisar» no hablan del día de la llamada. */
++const SALUDO =
++  /\b(?:hasta (?:manana|luego|pronto|entonces)|nos vemos|buen(?:os|as|a)? (?:dias?|tardes?|noches?|semana|finde|fin de semana)|que (?:tengas|tengan|pases|descanses)(?: (?:un|una))?(?: (?:lind[oa]|buen|buena|hermos[oa]))?(?: (?:dia|tarde|noche|semana|finde|fin de semana))?|gracias por (?:avisar(?:me)?|el aviso|todo))\b/g;
++
+ /**
+  * Lo que escribió, ¿puede cambiar la llamada que ya está confirmada? (26/12) Nombra otro día, una hora u otra franja, dice que
+  * no o insinúa otro plan. «Dale, nos vemos el lunes» (si es el lunes) o «¿quién me llama?» no la cambian: el recordatorio
+  * sigue. Ante la duda, sí: es peor recordarle un día que ya no va. Pura.
+  */
+-export function puedeCambiarLaLlamada(texto: string, inicio: Date): boolean {
++export function puedeCambiarLaLlamada(texto: string, inicio: Date, now = new Date()): boolean {
+   if (soloAcusaRecibo(texto) || repiteLaLlamada(texto, inicio)) return false;
+   const deManana = new Date(inicio.getTime() - 3 * 3600 * 1000).getUTCHours() < 12;
+-  const t = normalizar(texto);
+-  const sinFranja = t.replace(LA_MANANA, " ");
++  const t = normalizar(texto).replace(SALUDO, " ").trim();
++  // Era solo un saludo.
++  if (!/[a-z0-9ñ]/.test(t) && /[a-zñ]/.test(normalizar(texto))) return false;
++  // «Mañana» u «hoy» nombran el día de la llamada si es ese.
++  const faltan = [0, 1].find((n) => sumarDias(partesAR(now).fecha, n) === partesAR(inicio).fecha);
++  const esElDia = faltan === 0 ? /\bhoy\b/g : faltan === 1 ? /(?<!pasado )\bmanana\b/g : null;
++  const conFranja = t.replace(LA_MANANA, " ");
++  const sinFranja = esElDia ? conFranja.replace(esElDia, " ") : conFranja;
+   if (!/[a-zñ]/.test(t) || DESCARTA.test(t) || PUEDE_SER_OTRO_PLAN.test(sinFranja) || sinFranja.search(CON_HORA) >= 0) return true;
+-  if (sinFranja !== t && !deManana) return true;
++  if (conFranja !== t && !deManana) return true;
+   if (/\btarde\b/.test(t) && deManana) return true;
+   return DIA_PALABRA.some(([re, dia]) => dia !== diaDe(inicio) && re.test(t));
+ }
+diff --git a/src/lib/citas/llamada.ts b/src/lib/citas/llamada.ts
+index 6be91b63..e649da5c 100644
+--- a/src/lib/citas/llamada.ts
++++ b/src/lib/citas/llamada.ts
+@@ -62,6 +62,8 @@ const YA_HUBO_CONTACTO = ["contactado_por_profesional", "avanzo", "operacion_con
+ 
+ /** Marca de la tarea que sale en lugar de la pregunta: la persona ya dijo el día al aceptar y solo se le confirma. */
+ const CONFIRMA_EL_DIA = "Confirma el día que dijo al aceptar";
++/** Marca de los recordatorios cuando el día lo eligió alguien del equipo: que haya escrito no los frena (26/12). */
++const DIA_DEL_EQUIPO = "El día lo puso el equipo";
+ 
+ type Admin = ReturnType<typeof createAdminClient>;
+ 
+@@ -151,7 +153,7 @@ export async function crearLlamadaDeCaptado(input: { opportunityId: string; acep
+  * Programa (o reprograma) las tareas de una llamada según su horario actual.
+  * La pregunta del día solo se crea una vez; los recordatorios se rehacen.
+  */
+-export async function programarTareasLlamada(citaId: string, opts: { now?: Date; pregunta?: boolean; confirmaElDia?: boolean } = {}) {
++export async function programarTareasLlamada(citaId: string, opts: { now?: Date; pregunta?: boolean; confirmaElDia?: boolean; loPusoElEquipo?: boolean } = {}) {
+   const s = createAdminClient();
+   const now = opts.now ?? new Date();
+   const { data: cita } = await (s.from("appointments") as any)
+@@ -188,7 +190,8 @@ export async function programarTareasLlamada(citaId: string, opts: { now?: Date;
+     const antes = previa(kind);
+     // Una tarea tomada por la cola no se toca; una ya enviada o programada para el mismo momento, tampoco.
+     if (antes?.status === "enviando") continue;
+-    if (at && antes && Date.parse(antes.scheduled_at) === at.getTime() && (antes.status === "enviada" || antes.status === "programada")) continue;
++    const marca = opts.loPusoElEquipo ? DIA_DEL_EQUIPO : null;
++    if (at && antes && Date.parse(antes.scheduled_at) === at.getTime() && (antes.status === "enviada" || (antes.status === "programada" && !marca))) continue;
+     if (at) {
+       const { error } = await (s.from("cita_tareas") as any).upsert(
+         {
+@@ -196,7 +199,7 @@ export async function programarTareasLlamada(citaId: string, opts: { now?: Date;
+           kind,
+           scheduled_at: at.toISOString(),
+           status: "programada",
+-          status_reason: null,
++          status_reason: marca,
+           claim_token: null,
+           claimed_at: null,
+           message_id: null,
+@@ -240,12 +243,14 @@ export async function cambiarLlamada(input: {
+   const s = createAdminClient();
+   const now = input.now ?? new Date();
+   const { data: cita } = await (s.from("appointments") as any)
+-    .select("id, kind, status, starts_at, opportunity_id")
++    .select("id, kind, status, starts_at, llamada_estado, opportunity_id")
+     .eq("id", input.citaId)
+     .maybeSingle();
+   if (!cita || cita.kind !== "llamada" || !ABIERTAS.includes(cita.status)) return null;
+   const actual = new Date(cita.starts_at);
+-  const inicio = instanteLlamada(now, input.dia ?? diaDe(actual), input.franja ?? franjaDe(actual));
++  // 26/12: «dale, el martes» con la llamada puesta el martes a las 16:30 la confirma: no la corre a la hora fija de la franja.
++  const esLaMisma = input.actor === "ia" && cita.llamada_estado === "confirmado" && actual > now && (input.dia ?? diaDe(actual)) === diaDe(actual) && (input.franja ?? franjaDe(actual)) === franjaDe(actual);
++  const inicio = esLaMisma ? actual : instanteLlamada(now, input.dia ?? diaDe(actual), input.franja ?? franjaDe(actual));
+   const { error } = await (s.from("appointments") as any)
+     .update({
+       starts_at: inicio.toISOString(),
+@@ -256,7 +261,7 @@ export async function cambiarLlamada(input: {
+     .eq("id", cita.id);
+   if (error) throw new Error(`No se pudo cambiar la llamada: ${error.message}`);
+   await cerrarPreguntaDelDia(cita.id, now);
+-  await programarTareasLlamada(cita.id, { now });
++  await programarTareasLlamada(cita.id, { now, loPusoElEquipo: input.actor === "operador" });
+   if (cita.opportunity_id) {
+     await logOpportunityEvent({
+       opportunityId: cita.opportunity_id,
+@@ -295,7 +300,7 @@ export async function atenderRespuestaLlamada(input: { conversationId: string; b
+   // o un «dale, nos vemos el lunes» no lo cambian.
+   const paraUnaPersona = async () => {
+     // Con el día sin confirmar no hace falta tocarlos: ya no salen.
+-    if (cita.llamada_estado !== "a_confirmar" && (input.ilegible || puedeCambiarLaLlamada(texto, new Date(cita.starts_at)))) await cancelarRecordatorios(s, cita.id, "Escribió y lo ve una persona", now);
++    if (cita.llamada_estado !== "a_confirmar" && (input.ilegible || puedeCambiarLaLlamada(texto, new Date(cita.starts_at), now))) await cancelarRecordatorios(s, cita.id, "Escribió y lo ve una persona", now);
+     return false;
+   };
+   // Solo respuestas cortas: un mensaje largo («el lunes me despidieron…») lo ve una persona. Igual un audio.
+@@ -380,7 +385,9 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrarTare
+   const s = createAdminClient();
+   const confirmaElDia = t.kind === "llamada_pregunta" && String(t.status_reason ?? "").startsWith(CONFIRMA_EL_DIA);
+   // Si se corre a otro horario, la marca sigue: cuando salga, sigue siendo la confirmación y no la pregunta.
+-  const cerrar: Cerrar = (status, reason, extra) => cerrarTarea(status, confirmaElDia && status === "programada" ? `${CONFIRMA_EL_DIA}. ${reason ?? ""}`.trim() : reason, extra);
++  const delEquipoElDia = String(t.status_reason ?? "").startsWith(DIA_DEL_EQUIPO);
++  const marca = confirmaElDia ? CONFIRMA_EL_DIA : delEquipoElDia ? DIA_DEL_EQUIPO : null;
++  const cerrar: Cerrar = (status, reason, extra) => cerrarTarea(status, marca && status === "programada" ? `${marca}. ${reason ?? ""}`.trim() : reason, extra);
+   // 25/12: una lectura que falló no es «no hay»: el mensaje queda programado y se intenta en el próximo latido.
+   const reintentar = async (que: string) => {
+     console.error(`[citas] Tarea ${t.id}: no se pudo leer ${que}; se reintenta`);
+@@ -450,12 +457,23 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrarTare
+     await cerrar("a_revisar", MOTIVO_SIN_CHAT);
+     return { action: "a_revisar", detail: "canal_sin_envio" };
+   }
+-  // 26/12: si alguien del equipo ya le escribió desde que se agendó, lo está coordinando: el sistema no escribe encima.
+-  const { data: delEquipo, error: errorEquipo } = await s.from("messages").select("id").eq("conversation_id", conv.id).eq("sender_type", "admin").is(SIN_PRESUPUESTO_SOLO, null).gt("created_at", cita.created_at).limit(1);
+-  if (errorEquipo) return reintentar("si el equipo ya le escribió");
+-  if (delEquipo?.length) {
+-    await cerrar("cancelada", "Ya le escribió alguien del equipo");
+-    return { action: "cancelada", detail: "lo_tomo_una_persona" };
++  // 26/12: si alguien del equipo ya le escribió desde que se agendó, lo está coordinando: el sistema no escribe encima. Salvo
++  // que el día lo haya puesto el equipo: ahí el recordatorio es el de ese día. Un mensaje que no llegó a salir no cuenta.
++  if (!delEquipoElDia) {
++    const { data: delEquipo, error: errorEquipo } = await s
++      .from("messages")
++      .select("id")
++      .eq("conversation_id", conv.id)
++      .eq("sender_type", "admin")
++      .is(SIN_PRESUPUESTO_SOLO, null)
++      .or("delivery_status.is.null,delivery_status.neq.fallido")
++      .gt("created_at", cita.created_at)
++      .limit(1);
++    if (errorEquipo) return reintentar("si el equipo ya le escribió");
++    if (delEquipo?.length) {
++      await cerrar("cancelada", "Ya le escribió alguien del equipo");
++      return { action: "cancelada", detail: "lo_tomo_una_persona" };
++    }
+   }
+   if (confirmaElDia) {
+     // Entre que aceptó y ahora escribió otra cosa («mejor dejalo»): lo ve una persona, no se le confirma encima.
+diff --git a/src/lib/delivery-status.ts b/src/lib/delivery-status.ts
+index 900e2a9b..cd77c128 100644
+--- a/src/lib/delivery-status.ts
++++ b/src/lib/delivery-status.ts
+@@ -165,6 +165,13 @@ async function marcarCampana(supabase: Db, e: Estado): Promise<void> {
+     desde.push("revisar");
+     Object.assign(update, { error: null, review_reason: null, send_uncertain: false });
+   }
++  // 26/12: si ya había vuelto a la cola por la falla de este mismo mensaje, le llegó: no se le manda otra vez.
++  if (e.estado === "entregado" || e.estado === "leido") {
++    comprobar(
++      await supabase.from("campaign_contacts").update({ status: enCampana(e.estado), error: null, review_reason: null } as any).eq("message_id", e.wamid).eq("status", "pendiente"),
++      "sacar de la cola a quien sí le llegó"
++    );
++  }
+   if (e.estado === "fallido") {
+     update.error = e.errors ? JSON.stringify(e.errors).slice(0, 1000) : "Meta informó que no se pudo entregar.";
+   }
+diff --git a/src/lib/envios/no-les-llego.ts b/src/lib/envios/no-les-llego.ts
+index c04d77bc..9185d015 100644
+--- a/src/lib/envios/no-les-llego.ts
++++ b/src/lib/envios/no-les-llego.ts
+@@ -1,5 +1,6 @@
+ import type { ErrorBase } from "@/lib/base/resultado";
+ import { historialDeEnvios, type HistorialDeEnvios } from "@/lib/envios/desenlace";
++import { llegaronIgual } from "@/lib/envios/volver-a-la-cola";
+ import { sigueSiendoSuNumero } from "@/lib/phone";
+ import { createAdminClient } from "@/lib/supabase/admin";
+ 
+@@ -42,6 +43,14 @@ export async function aQuienesNoLesLlego(ids: readonly string[]): Promise<{ sinE
+   if (alMirar) return { sinEntrega, error: alMirar };
+   for (const c of conOtros as { contact_id: string }[]) personas.delete(c.contact_id);
+ 
++  // 26/12: Meta a veces dice que falló y después que se entregó o se leyó. A esos les llegó.
++  try {
++    const llegaron = await llegaronIgual(s, [...personas.values()].flatMap((p) => p.fallidos.map((m) => m.external_message_id)));
++    for (const [id, p] of personas) if (p.fallidos.some((m) => llegaron.has(m.external_message_id ?? ""))) personas.delete(id);
++  } catch (e) {
++    return { sinEntrega, error: { message: (e as Error)?.message ?? "no se pudo leer" } as ErrorBase };
++  }
++
+   // Si después le corrigieron el teléfono, que el viejo no tuviera WhatsApp no dice nada del nuevo: se mira a cuál fue.
+   const aComprobar = new Map([...personas.values()].filter((p) => historialDeEnvios(p.fallidos) !== "no_le_llego").flatMap((p) => p.fallidos.map((m) => [m.external_message_id ?? "", { m, telefono: p.telefono }] as const)));
+   aComprobar.delete("");
+diff --git a/src/lib/envios/reintento-131049-servidor.ts b/src/lib/envios/reintento-131049-servidor.ts
+index 759c71a8..7de3a4db 100644
+--- a/src/lib/envios/reintento-131049-servidor.ts
++++ b/src/lib/envios/reintento-131049-servidor.ts
+@@ -11,6 +11,7 @@
+ import { createAdminClient } from "@/lib/supabase/admin";
+ import { getAutomationPause } from "@/lib/automation-pause";
+ import { motivoFrenoAutomatico } from "@/lib/whatsapp/freno-spam-servidor";
++import { sinLosQueLlegaron } from "@/lib/envios/volver-a-la-cola";
+ import { ARNES } from "@/lib/oficina/empresa/arnes";
+ import type { Slug } from "@/lib/alcance";
+ import { consumoHoyDelPerfil, PREFIJO_CAMPANA_CEREBRO } from "@/lib/cerebro/manos/linea-servidor";
+@@ -43,6 +44,7 @@ export interface ResumenReintento131049 {
+ interface FilaLeida extends FilaLimitada {
+   id: string;
+   campaign_id: string;
++  message_id?: string | null;
+ }
+ 
+ interface CampanaLeida {
+@@ -73,7 +75,7 @@ export async function reintentarLimitadosSolos(ahora: Date = new Date()): Promis
+   // las de campañas que nunca entran no ocupan la lectura de cada tanda.
+   const { data, error } = await db
+     .from("campaign_contacts")
+-    .select("id, campaign_id, status, error, sent_at, send_started_at, attempts, campaigns!inner(id)")
++    .select("id, campaign_id, status, error, sent_at, send_started_at, attempts, message_id, campaigns!inner(id)")
+     .is("campaigns.archived_at", null)
+     .eq("campaigns.proveedor", "meta")
+     .in("campaigns.status", ["en_curso", "pausada", "finalizada"])
+@@ -85,7 +87,8 @@ export async function reintentarLimitadosSolos(ahora: Date = new Date()): Promis
+     .order("send_started_at", { ascending: true })
+     .limit(LECTURA);
+   if (error) throw new Error(`limitados por Meta: ${error.message}`);
+-  const filas = ((data ?? []) as FilaLeida[]).filter((f) => esElegibleReintento131049(f, ahora));
++  // 26/12: a quien Meta avisó después que sí le llegó no se le repite.
++  const filas = await sinLosQueLlegaron(db, ((data ?? []) as FilaLeida[]).filter((f) => esElegibleReintento131049(f, ahora)));
+   if (!filas.length) return vacio;
+ 
+   // Campañas de esas filas, en el orden de su fila más vieja.
+diff --git a/src/lib/envios/volver-a-la-cola.ts b/src/lib/envios/volver-a-la-cola.ts
+new file mode 100644
+index 00000000..327bbb13
+--- /dev/null
++++ b/src/lib/envios/volver-a-la-cola.ts
+@@ -0,0 +1,50 @@
++/** Lo que hay que mirar antes de volver a alguien a la cola de una campaña (26/12). No envía nada. */
++import { exigir } from "@/lib/base/resultado";
++import type { createAdminClient } from "@/lib/supabase/admin";
++
++type Db = ReturnType<typeof createAdminClient>;
++type LeLlego = "entregado" | "leido";
++/** Los ids de Meta son largos y viajan en la dirección de la consulta. */
++const IDS_DE_META = 80;
++
++/** Meta a veces avisa que un mensaje falló y después que se entregó o se leyó: a esos les llegó. Lanza si no se puede leer. */
++export async function llegaronIgual(s: Db, wamids: readonly (string | null | undefined)[]): Promise<Map<string, LeLlego>> {
++  const ids = [...new Set(wamids.filter((w): w is string => !!w))];
++  const llegaron = new Map<string, LeLlego>();
++  for (let i = 0; i < ids.length; i += IDS_DE_META) {
++    const avisos = exigir(
++      await s.from("message_status_events").select("external_message_id, status").in("status", ["entregado", "leido"]).in("external_message_id", ids.slice(i, i + IDS_DE_META)),
++      "comprobar a quiénes sí les llegó"
++    ) as { external_message_id: string; status: LeLlego }[] | null;
++    for (const a of avisos ?? []) if (llegaron.get(a.external_message_id) !== "leido") llegaron.set(a.external_message_id, a.status);
++  }
++  return llegaron;
++}
++
++/** Separa a quienes sí les llegó, les corrige el estado y devuelve a los demás. */
++export async function sinLosQueLlegaron<T extends { id: string; status?: string | null; message_id?: string | null }>(s: Db, filas: readonly T[]): Promise<T[]> {
++  const llegaron = await llegaronIgual(s, filas.map((f) => f.message_id));
++  for (const estado of ["entregado", "leido"] as const) {
++    const suyas = filas.filter((f) => llegaron.get(f.message_id ?? "") === estado).map((f) => f.id);
++    for (let i = 0; i < suyas.length; i += 100) {
++      exigir(
++        await (s.from("campaign_contacts") as any).update({ status: estado, error: null, review_reason: null, send_uncertain: false }).in("id", suyas.slice(i, i + 100)).in("status", ["fallo", "revisar", "pendiente"]).select("id"),
++        "corregir a quienes sí les llegó"
++      );
++    }
++  }
++  return filas.filter((f) => !llegaron.has(f.message_id ?? ""));
++}
++
++/**
++ * Una campaña terminada a la que vuelve gente queda en pausa: así sale cuando alguien la reanuda, como dice la pantalla. Si
++ * seguía «finalizada», el reintento automático de los limitados la reabría y salía sola. Devuelve cómo dejarla como estaba,
++ * por si al final no volvió nadie; null si no hizo falta.
++ */
++export async function pausarSiHabiaTerminado(s: Db, campaignId: string, status: string | null): Promise<(() => Promise<void>) | null> {
++  if (status !== "finalizada") return null;
++  const poner = async (de: string, a: string, extra: Record<string, unknown>) =>
++    exigir(await (s.from("campaigns") as any).update({ status: a, ...extra }).eq("id", campaignId).eq("status", de).select("id"), "dejar la campaña en pausa");
++  await poner("finalizada", "pausada", { pause_reason: "Había terminado y una persona volvió gente a la cola: sale cuando la reanudes.", paused_at: new Date().toISOString() });
++  return async () => void (await poner("pausada", "finalizada", { pause_reason: null, paused_at: null }));
++}
+diff --git a/src/lib/inbound.ts b/src/lib/inbound.ts
+index 6647c004..1810ccd1 100644
+--- a/src/lib/inbound.ts
++++ b/src/lib/inbound.ts
+@@ -239,6 +239,7 @@ export async function handleInboundMessage({
+       insertedId: inserted?.id,
+       lineId,
+       aiReadable: legible,
++      esAudio: messageType === "audio",
+       now,
+       channelType,
+       metadata,
+@@ -361,6 +362,7 @@ async function afterInboundSaved({
+   insertedId,
+   lineId,
+   aiReadable,
++  esAudio,
+   now: nowParam,
+   channelType,
+   metadata,
+@@ -379,6 +381,7 @@ async function afterInboundSaved({
+   insertedId: string | undefined;
+   lineId: string | null;
+   aiReadable: boolean;
++  esAudio?: boolean;
+ }): Promise<InboundResult> {
+   await anotarEntrante({ supabase, area, contact, conversation, insertedId, lineId, metadata });
+ 
+@@ -561,9 +564,9 @@ async function afterInboundSaved({
+     // se corre la cita y se le confirma; no hace falta una persona para eso.
+     // 25/12: «mañana» de un mensaje que llegó otro día no es mañana: lo coordina una persona.
+     const otroDia = !!recibidoAt && fechaAR(recibidoAt) !== fechaAR(nowParam ?? new Date()) && /\b(hoy|ma[nñ]ana)\b/i.test(body ?? "");
+-    // 26/12: un audio o un mensaje viejo también pasan por acá: los ve una persona y el recordatorio no sale. Una reacción
+-    // o un sticker no.
+-    if (!desiste && !sinTurno) {
++    // 26/12: un audio o un mensaje viejo también pasan por acá: los ve una persona y el recordatorio no sale. Una reacción,
++    // un sticker o una foto o un PDF sin texto no: no dicen nada del día.
++    if (!desiste && !sinTurno && (aiReadable || esAudio)) {
+       try {
+         if (await atenderRespuestaLlamada({ conversationId: conversation.id, body: typeof body === "string" ? body : "", ilegible: !aiReadable || otroDia, now: nowParam ?? new Date() })) {
+           result.respuesta = { responder: false, motivo: "captado_mensaje_posterior" };
+diff --git a/src/lib/inbox/otro-numero.ts b/src/lib/inbox/otro-numero.ts
+new file mode 100644
+index 00000000..6ba0e94b
+--- /dev/null
++++ b/src/lib/inbox/otro-numero.ts
+@@ -0,0 +1,18 @@
++import { sigueSiendoSuNumero } from "@/lib/phone";
++
++interface MensajeDelHilo {
++  direction: string;
++  metadata?: unknown;
++}
++
++/**
++ * Si la persona escribió por última vez desde un número que no es el de su ficha, lo que se le contesta sale a ese: Meta solo
++ * deja contestar donde escribió. Devuelve el texto que lo avisa arriba del cuadro (26/12), o null. `mensajes`, del más
++ * viejo al más nuevo. Pura.
++ */
++export function avisoOtroNumero(telefonoDeLaFicha: string | null | undefined, mensajes: readonly MensajeDelHilo[]): string | null {
++  const ultimo = mensajes.findLast((m) => m.direction === "entrante");
++  const numero = (ultimo?.metadata as { desde_numero?: unknown } | null | undefined)?.desde_numero;
++  if (typeof numero !== "string" || !numero || sigueSiendoSuNumero(telefonoDeLaFicha, numero)) return null;
++  return `Escribió desde el +${numero.replace(/\D/g, "")}, que no es el de la ficha: tu respuesta le llega ahí.`;
++}
+diff --git a/src/lib/phone.ts b/src/lib/phone.ts
+index 86ed5664..6d93fddf 100644
+--- a/src/lib/phone.ts
++++ b/src/lib/phone.ts
+@@ -111,12 +111,16 @@ function deOtroPais(texto: string, cifras: string): string | null {
+  */
+ export function telefonoEscrito(raw: string | null | undefined): PhoneNormalizationResult {
+   const original = raw ?? "";
++  if (FECHA_Y_HORA.test(original)) return { phone: null, confidence: "revisar", original };
+   const texto = comoLoEscribieron(original);
+   const partes = texto.split(/[^\d\s()+.-]+|\s-\s/).filter((p) => /\d/.test(p));
+   const completo = partes.map(leerUnTelefono).find(estaCompleto);
+   return { ...(completo ?? leerUnTelefono(texto)), original };
+ }
+ 
++/** «2026-12-20 15:30» o «20/12/2026 15:30»: juntando las cifras parecía un teléfono (26/12). */
++const FECHA_Y_HORA = /^\s*\d{1,4}[-/.]\d{1,2}[-/.]\d{2,4}[\sT,]+\d{1,2}:\d\d/;
++
+ const CIENTIFICO = /^\s*(\d)(?:[.,](\d+))?e\+?(\d{1,2})\s*$/i;
+ 
+ /**
+diff --git a/tests/integracion/arreglos-envios-2612.int.test.ts b/tests/integracion/arreglos-envios-2612.int.test.ts
+new file mode 100644
+index 00000000..16ed9bbd
+--- /dev/null
++++ b/tests/integracion/arreglos-envios-2612.int.test.ts
+@@ -0,0 +1,162 @@
++// 26/12 (revisión aparte de la próxima tanda) · Volver gente a la cola no le repite el mensaje a quien sí le llegó ni hace
++// salir solo lo de una campaña terminada, y la espera por Meta no se borra ni se muestra de más. Datos inventados, Meta simulado.
++import test, { after, before } from "node:test";
++import assert from "node:assert/strict";
++import { RedSimulada, SIN_PAUSA, db, esperarApi, fijarPausa, pedido, prepararSesionDePrueba } from "./soporte/entorno";
++import { EN_HORARIO, crearCampana, estadoDestinatarios } from "./soporte/campanas";
++import { POST as decidir } from "@/app/api/campaigns/[id]/destinatarios/[ccId]/route";
++import { POST as volver } from "@/app/api/campaigns/[id]/reintentar-limitados/route";
++import { frenadasEnCurso } from "@/lib/campanas/en-curso-frenada";
++import { tickAllActiveCampaigns, tickCampaign } from "@/lib/campaigns";
++import { applyDeliveryStatus } from "@/lib/delivery-status";
++import { aQuienesNoLesLlego } from "@/lib/envios/no-les-llego";
++import { reintentarLimitadosSolos } from "@/lib/envios/reintento-131049-servidor";
++
++(process.env as Record<string, string>).NODE_ENV = "test";
++
++let red: RedSimulada;
++before(async () => {
++  red = new RedSimulada();
++  await esperarApi();
++  await prepararSesionDePrueba();
++  await fijarPausa(SIN_PAUSA);
++});
++after(() => red.restaurar());
++
++const ok = async (p: PromiseLike<{ data: any; error: any }>) => {
++  const r = await p;
++  if (r.error) throw new Error(r.error.message);
++  return r.data;
++};
++const campana = (id: string) => ok(db().from("campaigns").select("*").eq("id", id).single());
++const poner = (id: string, datos: Record<string, unknown>) => ok(db().from("campaigns").update(datos as never).eq("id", id).select("id"));
++const fila = (ccId: string, datos: Record<string, unknown>) => ok(db().from("campaign_contacts").update(datos as never).eq("id", ccId).select("id"));
++const llamar = async (ruta: any, camino: string, params: Record<string, string>, cuerpo: Record<string, unknown>) => {
++  const r = await ruta(pedido(`http://local/api/campaigns/${camino}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ perfil: "agencia_0km", ...cuerpo }) }), { params: Promise.resolve(params) });
++  return { estado: r.status, ...(await r.json()) };
++};
++const rescate = (id: string, cuerpo: Record<string, unknown> = {}) => llamar(volver, `${id}/reintentar-limitados`, { id }, cuerpo);
++const reintentar = (id: string, ccId: string) => llamar(decidir, `${id}/destinatarios/${ccId}`, { id, ccId }, { accion: "reintentar" });
++const hace = (dias: number) => new Date(Date.now() - dias * 86_400_000).toISOString();
++const enviosA = (tel: string) => red.envios.filter((e) => JSON.stringify(e).includes(tel)).length;
++
++/** Una campaña que ya le salió a todos, con lo que Meta fue avisando de cada uno, en orden. */
++async function salidaCon(nombre: string, ...avisos: (number | "delivered" | "read")[][]) {
++  const c = await crearCampana(nombre, avisos.length);
++  for (const _ of avisos) assert.equal((await tickCampaign(c.campaignId, { now: EN_HORARIO })).action, "sent");
++  const estados = await estadoDestinatarios(c.campaignId);
++  const avisar = async (i: number, aviso: number | "delivered" | "read") => {
++    const id = estados.get(c.destinatarios[i].ccId)!.message_id;
++    const timestamp = String(Math.floor(Date.now() / 1000));
++    await applyDeliveryStatus(typeof aviso === "string" ? { id, status: aviso, timestamp } : { id, status: "failed", timestamp, recipient_id: c.destinatarios[i].phone, errors: [{ code: aviso, title: "rechazo de prueba" }] });
++  };
++  for (const [i, suyos] of avisos.entries()) for (const a of suyos) await avisar(i, a);
++  const estado = async () => { const f = await estadoDestinatarios(c.campaignId); return c.destinatarios.map((d) => f.get(d.ccId)!.status).join(" "); };
++  return { ...c, avisar, estado };
++}
++
++test("3: a una campaña terminada vuelve gente y no sale sola, ni cuando el reintento automático reabre las que tienen limitados", async () => {
++  const c = await crearCampana("terminada", 2);
++  const [limitada, delPago] = c.destinatarios;
++  await fila(limitada.ccId, { status: "fallo", error: JSON.stringify([{ code: 131049 }]), sent_at: hace(5), send_started_at: hace(5), attempts: 1 });
++  await fila(delPago.ccId, { status: "revisar", error: "Error 131042 · Problema de pago", sent_at: hace(6), send_started_at: hace(6), attempts: 1 });
++  await poner(c.campaignId, { status: "finalizada", finished_at: hace(5) });
++
++  assert.equal((await rescate(c.campaignId, { codigo: 131042 })).vueltos, 1);
++  const quieta = await campana(c.campaignId);
++  assert.equal(quieta.status, "pausada");
++  assert.match(quieta.pause_reason, /Había terminado y una persona volvió gente a la cola/);
++
++  const antes = red.envios.length;
++  await reintentarLimitadosSolos();
++  await tickAllActiveCampaigns();
++  assert.equal((await campana(c.campaignId)).status, "pausada");
++  assert.equal(red.envios.length, antes, "nadie la reanudó: no sale nada");
++});
++
++test("3: por el botón de los limitados y de a una pasa lo mismo, y si no volvió nadie queda terminada", async () => {
++  const c = await crearCampana("terminada dos", 2);
++  const [limitada, delPago] = c.destinatarios;
++  await fila(limitada.ccId, { status: "fallo", error: JSON.stringify([{ code: 131049 }]), sent_at: hace(1), attempts: 1 });
++  await fila(delPago.ccId, { status: "revisar", error: "Error 131042 · Problema de pago", send_uncertain: true, sent_at: hace(1), attempts: 1 });
++  await poner(c.campaignId, { status: "finalizada" });
++
++  assert.equal((await rescate(c.campaignId, { codigo: 131042 })).vueltos, 0, "la incierta no vuelve en bloque");
++  assert.equal((await campana(c.campaignId)).status, "finalizada");
++  assert.equal((await reintentar(c.campaignId, delPago.ccId)).estado, 409, "pide confirmarlo");
++  const igual = await campana(c.campaignId);
++  assert.deepEqual([igual.status, igual.pause_reason, igual.paused_at], ["finalizada", null, null]);
++
++  assert.equal((await rescate(c.campaignId)).vueltos, 1);
++  assert.equal((await campana(c.campaignId)).status, "pausada");
++
++  await poner(c.campaignId, { status: "finalizada" });
++  await fila(delPago.ccId, { send_uncertain: false });
++  assert.equal((await reintentar(c.campaignId, delPago.ccId)).estado, 200);
++  assert.equal((await campana(c.campaignId)).status, "pausada");
++});
++
++test("5: a quien Meta avisó que falló y después que se entregó o se leyó no se lo vuelve a la cola: se corrige y sigue", async () => {
++  const c = await salidaCon("falló y llegó", [131042], [131042, "delivered"], [131042, "read"]);
++  // Como quedaban antes de que los avisos tardíos se tomaran en cuenta.
++  for (const d of c.destinatarios) await fila(d.ccId, { status: "revisar", error: "Error 131042 · Problema de pago", send_uncertain: false });
++  await poner(c.campaignId, { status: "pausada" });
++  assert.equal((await reintentar(c.campaignId, c.destinatarios[1].ccId)).code, "le_llego");
++  assert.equal((await rescate(c.campaignId, { codigo: 131042 })).vueltos, 1);
++  assert.equal(await c.estado(), "pendiente entregado leido");
++});
++
++test("5: ya había vuelto a la cola y Meta avisa que la leyó: sale de la cola y no se le repite", async () => {
++  const c = await salidaCon("volvió y la leyó", [131042], [131042]);
++  await poner(c.campaignId, { status: "pausada" });
++  assert.equal((await rescate(c.campaignId, { codigo: 131042 })).vueltos, 2);
++  await c.avisar(0, "read");
++  await c.avisar(1, "delivered");
++  assert.equal(await c.estado(), "leido entregado");
++  const antes = red.envios.length;
++  await poner(c.campaignId, { status: "en_curso", batch_paused_until: null, last_sent_at: null });
++  await tickCampaign(c.campaignId, { now: EN_HORARIO });
++  assert.equal(red.envios.length, antes);
++  assert.equal(enviosA(c.destinatarios[0].phone), 1);
++});
++
++test("5: con un aviso de que le llegó, cuenta como contactada aunque el mensaje figure rechazado", async () => {
++  const c = await salidaCon("cuenta como contactada", [131042], [131042, "read"]);
++  const estados = await estadoDestinatarios(c.campaignId);
++  for (const d of c.destinatarios) await ok(db().from("messages").update({ delivery_status: "fallido", delivery_error: [{ code: 131042 }] } as never).eq("external_message_id", estados.get(d.ccId)!.message_id).select("id"));
++  const { sinEntrega, error } = await aQuienesNoLesLlego(c.destinatarios.map((d) => d.contactId));
++  assert.equal(error, null);
++  assert.deepEqual([...sinEntrega.keys()], [c.destinatarios[0].contactId]);
++});
++
++test("4: el aviso de pago que llega mientras el motor termina no se borra, y al reanudar antes deja de decir que espera", async (t) => {
++  const c = await crearCampana("espera que no se borra", 3);
++  // El motor guarda el ritmo después de enviar: justo antes entra el aviso de Meta y la campaña queda en espera.
++  const s = db();
++  const espera = new Date(Date.now() + 10 * 60_000).toISOString();
++  const real = globalThis.fetch;
++  let entro = false;
++  t.mock.method(globalThis, "fetch", async (url: any, init?: any) => {
++    const r = await real(url, init);
++    if (!entro && /graph\.facebook/.test(String(url)) && /messages/.test(String(url))) {
++      entro = true;
++      await s.from("campaigns").update({ batch_paused_until: espera } as never).eq("id", c.campaignId);
++      await s.from("system_settings").upsert({ key: `espera_meta:${c.campaignId}`, value: { codigo: 131042, veces: 1, at: new Date().toISOString(), hasta: espera } } as never, { onConflict: "key" });
++    }
++    return r;
++  });
++  assert.equal((await tickCampaign(c.campaignId, { now: EN_HORARIO })).action, "sent");
++  assert.ok(entro);
++  const quieta = await campana(c.campaignId);
++  assert.equal(Date.parse(quieta.batch_paused_until), Date.parse(espera));
++  assert.match((await frenadasEnCurso([quieta], db() as never)).get(c.campaignId)?.texto ?? "", /problema de pago/);
++
++  // Con la tanda cumplida tampoco la acorta.
++  await poner(c.campaignId, { batch_size: 1, batch_pause_seconds: 60, batch_paused_until: null, last_sent_at: null, sent_in_batch: 0 });
++  entro = false;
++  assert.equal((await tickCampaign(c.campaignId, { now: EN_HORARIO })).action, "sent");
++  assert.equal(Date.parse((await campana(c.campaignId)).batch_paused_until), Date.parse(espera));
++
++  await poner(c.campaignId, { batch_paused_until: null });
++  assert.doesNotMatch((await frenadasEnCurso([await campana(c.campaignId)], db() as never)).get(c.campaignId)?.texto ?? "", /pago/, "reanudada: ya no espera");
++});
+diff --git a/tests/integracion/arreglos-llamada-2612.int.test.ts b/tests/integracion/arreglos-llamada-2612.int.test.ts
+new file mode 100644
+index 00000000..3f5f8979
+--- /dev/null
++++ b/tests/integracion/arreglos-llamada-2612.int.test.ts
+@@ -0,0 +1,104 @@
++// 26/12 (revisión aparte de la próxima tanda) · Los recordatorios de la llamada de un captado: no se caen por un saludo ni por
++// una foto, respetan el día que puso el equipo, y confirmar el día no corre la hora. Datos inventados, Meta simulado.
++import test, { after, before } from "node:test";
++import assert from "node:assert/strict";
++
++import { RedSimulada, SIN_PAUSA, crearContacto, crearConversacion, db, esperarApi, fijarPausa, pedido, prepararSesionDePrueba, sql } from "./soporte/entorno";
++import { POST as mover } from "@/app/api/appointments/[id]/mover/route";
++import { registrarCaptacion } from "@/lib/captacion";
++import { ensureOpportunity } from "@/lib/opportunities";
++import { ejecutarCitaTareasVencidas } from "@/lib/citas";
++import { handleInboundMessage } from "@/lib/inbound";
++import { programarTareasLlamada } from "@/lib/citas/llamada";
++
++let red: RedSimulada;
++before(async () => {
++  red = new RedSimulada();
++  await esperarApi();
++  await prepararSesionDePrueba();
++  await fijarPausa(SIN_PAUSA);
++});
++after(() => red.restaurar());
++
++const DIA = 86_400_000;
++/** Un martes a las 16:30 de Argentina, a más de tres días. */
++function martes1630(): Date {
++  const t = new Date(Date.now() + 4 * DIA);
++  while (t.getUTCDay() !== 2) t.setTime(t.getTime() + DIA);
++  return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate(), 19, 30));
++}
++async function captada(inicio = martes1630()) {
++  const c = await crearContacto({ area: "civil", rubroId: "11111111-1111-1111-1111-111111111111" });
++  const conv = await crearConversacion(c.id, { area: "civil", type: "whatsapp" });
++  const opp = (await ensureOpportunity({ contactId: c.id, conversationId: conv })).id;
++  sql(`insert into public.messages (conversation_id, sender_type, direction, body) values ('${conv}', 'prospecto', 'entrante', 'Hola')`);
++  await registrarCaptacion({ opportunityId: opp, actor: "operador", aceptacion: true, evidencia: "Aceptó la llamada por teléfono" });
++  const cita = sql(`select id from public.appointments where opportunity_id = '${opp}' and kind = 'llamada'`);
++  sql(`update public.appointments set starts_at = '${inicio.toISOString()}', ends_at = '${new Date(inicio.getTime() + 900_000).toISOString()}', llamada_estado = 'confirmado', status = 'confirmada' where id = '${cita}'`);
++  await programarTareasLlamada(cita);
++  return { phone: c.phone as string, conv, cita };
++}
++const escribe = (phone: string, body: string, extra: Record<string, unknown> = {}) =>
++  handleInboundMessage({ area: "civil", channelType: "whatsapp", externalUserId: phone, phone, body, externalMessageId: `wamid.prueba.${Math.random()}`, ...extra } as never);
++const recordatorios = (cita: string) => sql(`select string_agg(status, ',' order by kind) from public.cita_tareas where appointment_id = '${cita}' and kind <> 'llamada_pregunta'`);
++const delEquipo = (conv: string, estado: string | null = null) =>
++  sql(`insert into public.messages (conversation_id, sender_type, direction, body, delivery_status) values ('${conv}', 'admin', 'saliente', 'Te llamo yo', ${estado ? `'${estado}'` : "null"})`);
++/** Corre el recordatorio del día anterior a su hora y dice cómo quedó. */
++async function recordar(cita: string, inicio: Date) {
++  const ahora = new Date(inicio.getTime() - DIA);
++  sql(`update public.cita_tareas set scheduled_at = '${new Date(ahora.getTime() + 60 * DIA).toISOString()}' where status = 'programada'`);
++  sql(`update public.cita_tareas set scheduled_at = '${new Date(ahora.getTime() - 60_000).toISOString()}' where appointment_id = '${cita}' and kind = 'recordatorio_dia_antes'`);
++  await ejecutarCitaTareasVencidas({ clock: () => ahora } as any);
++  return (await db().from("cita_tareas").select("status, status_reason").eq("appointment_id", cita).eq("kind", "recordatorio_dia_antes").single()).data as { status: string; status_reason: string | null };
++}
++
++test("8: si el equipo escribió y después movió el día, los recordatorios del día nuevo salen", async () => {
++  const a = await captada();
++  delEquipo(a.conv);
++  const nuevo = new Date(martes1630().getTime() + 2 * DIA);
++  const r = await mover(pedido(`http://local/api/appointments/${a.cita}/mover`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ perfil: "juridico", starts_at: nuevo.toISOString() }) }), { params: Promise.resolve({ id: a.cita }) });
++  assert.equal(r.status, 200, JSON.stringify(await r.clone().json()));
++  assert.equal(recordatorios(a.cita), "programada,programada");
++  const t = await recordar(a.cita, nuevo);
++  assert.doesNotMatch(t.status_reason ?? "", /Ya le escribió alguien del equipo/);
++  assert.notEqual(t.status, "cancelada", JSON.stringify(t));
++});
++
++test("8: un mensaje del equipo que no llegó a salir no frena el recordatorio; uno que salió, sí", async () => {
++  const inicio = martes1630();
++  const a = await captada(inicio);
++  delEquipo(a.conv, "fallido");
++  assert.notEqual((await recordar(a.cita, inicio)).status, "cancelada");
++  const b = await captada(inicio);
++  delEquipo(b.conv, "enviado");
++  assert.deepEqual(await recordar(b.cita, inicio), { status: "cancelada", status_reason: "Ya le escribió alguien del equipo" });
++});
++
++test("9: despedirse o agradecer no le saca los recordatorios a una llamada confirmada", async () => {
++  for (const frase of ["Dale, hasta mañana", "Gracias por avisar", "Buenas noches", "Genial, que tengas un buen día"]) {
++    const a = await captada();
++    await escribe(a.phone, frase);
++    assert.equal(recordatorios(a.cita), "programada,programada", frase);
++  }
++});
++
++test("10: una foto o un PDF sin texto no cambian el día; un audio sí lo ve una persona", async () => {
++  for (const [messageType, body, queda] of [["image", "[Imagen recibida]", "programada,programada"], ["document", "[Documento recibido: lunes.pdf]", "programada,programada"], ["audio", "[Audio recibido]", "cancelada,cancelada"]] as const) {
++    const a = await captada();
++    await escribe(a.phone, body, { messageType, aiReadable: false });
++    assert.equal(recordatorios(a.cita), queda, messageType);
++  }
++});
++
++test("la hora que puso el equipo: «dale, el martes» la confirma y no la corre a la fija de la franja", async () => {
++  const inicio = martes1630();
++  for (const frase of ["dale, el martes", "el martes a la tarde"]) {
++    const a = await captada(inicio);
++    await escribe(a.phone, frase);
++    assert.equal(Date.parse(sql(`select starts_at from public.appointments where id = '${a.cita}'`)), inicio.getTime(), frase);
++    assert.equal(recordatorios(a.cita), "programada,programada", frase);
++  }
++  const b = await captada(inicio);
++  await escribe(b.phone, "mejor el jueves");
++  assert.notEqual(Date.parse(sql(`select starts_at from public.appointments where id = '${b.cita}'`)), inicio.getTime(), "otro día sí la mueve");
++});
+diff --git a/tests/unitarias/arreglos-envios-2612.test.ts b/tests/unitarias/arreglos-envios-2612.test.ts
+new file mode 100644
+index 00000000..27a3a38d
+--- /dev/null
++++ b/tests/unitarias/arreglos-envios-2612.test.ts
+@@ -0,0 +1,45 @@
++// 26/12 (revisión aparte de la próxima tanda): a nadie le llega dos veces ni en frío cuando ya está hablando. Meta simulado, datos inventados.
++import test from "node:test";
++import assert from "node:assert/strict";
++import { tickCampaign } from "@/lib/campaigns";
++import { reintentarLimitadosSolos } from "@/lib/envios/reintento-131049-servidor";
++import { esMismaPlantilla, motivoParaNoRepetir, type FilaDeEnvio } from "@/lib/campanas/misma-plantilla";
++import { ANA, BETO, montar } from "./soporte/campana-falsa";
++
++const hace = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
++const DIA = 1440;
++
++for (const [caso, status] of [["y contestó", "respondio"], ["aunque no contestó", "entregado"]] as const) {
++  test(`1: limitada en una campaña, le llegó por otra ${caso}: el reintento de la primera no sale`, async (t) => {
++    const m = montar(t, { proveedor: "meta" });
++    const c = m.base.filas("campaigns")[0];
++    m.base.filas("campaign_contacts").splice(m.base.filas("campaign_contacts").findIndex((x) => x.id === BETO.destinatarioId), 1);
++    Object.assign(c, { status: "finalizada" });
++    Object.assign(m.destinatario(ANA.destinatarioId), { status: "fallo", error: JSON.stringify([{ code: 131049 }]), sent_at: hace(5 * DIA), send_started_at: hace(5 * DIA), attempts: 1 });
++    m.base.filas("campaigns").push({ ...c, id: "nueva", name: "nueva", status: "en_curso", template_id: "otra-plantilla" });
++    m.base.filas("campaign_contacts").push({ id: "cc-nueva", campaign_id: "nueva", contact_id: ANA.contactId, status, sent_at: hace(2 * DIA), send_started_at: hace(2 * DIA), message_id: "wamid.nueva" });
++    await reintentarLimitadosSolos();
++    await tickCampaign(m.campaignId, { now: m.now });
++    assert.equal(m.envios.filter((e) => e.para === ANA.telefono).length, 0);
++    const fila = m.destinatario(ANA.destinatarioId);
++    assert.equal(fila.status, "fallo");
++    assert.match(String(fila.error), /ya le llegó otro mensaje por la campaña «nueva», y este era un reintento/);
++    assert.ok(esMismaPlantilla(String(fila.error)), "en la lista no figura como falla");
++  });
++}
++
++test("1: la regla mira solo lo que llegó después del intento, y a quien no se le intentó lo deja como estaba", () => {
++  const ahora = Date.parse("2026-12-26T15:00:00Z");
++  const propia = (d: Partial<FilaDeEnvio> = {}): FilaDeEnvio => ({ campaign_id: "a", status: "pendiente", sent_at: null, attempts: 0, error: null, ...d });
++  const otra = (dia: string, d: Partial<FilaDeEnvio> = {}): FilaDeEnvio => ({ campaign_id: "b", status: "entregado", sent_at: `2026-12-${dia}T12:00:00+00:00`, campaigns: { name: "B", template_id: "p2" }, ...d });
++  const motivo = (p: FilaDeEnvio, ...o: FilaDeEnvio[]) => motivoParaNoRepetir(p, o, "p1", ahora);
++  assert.equal(motivo(propia(), otra("24")), null, "otra plantilla y sin intento previo: sale");
++  assert.match(motivo(propia(), otra("24", { campaigns: { name: "B", template_id: "p1" } }))!, /ya recibió este mismo mensaje por la campaña «B»/);
++  const intentada = propia({ sent_at: "2026-12-20T12:00:00+00:00", attempts: 1 });
++  assert.match(motivo(intentada, otra("24"))!, /el 24\/12.* ya le llegó otro mensaje/);
++  assert.equal(motivo(intentada, otra("18")), null, "le había llegado antes de este intento");
++  assert.equal(motivo(intentada, otra("24", { status: "fallo" })), null, "lo rechazado no llegó");
++  assert.equal(motivo(propia({ status: "enviando", attempts: 1 }), otra("24")), null, "tomarla para enviar no es un intento previo");
++  assert.ok(motivo(propia({ status: "enviando", attempts: 2 }), otra("24")));
++  assert.ok(motivo(propia({ error: "Vuelto a la cola por una persona. Antes: x" }), otra("24")), "sin fecha del intento, cuentan los últimos días");
++});
+diff --git a/tests/unitarias/arreglos-llamada-y-chat-2612.test.ts b/tests/unitarias/arreglos-llamada-y-chat-2612.test.ts
+new file mode 100644
+index 00000000..4a6c1a76
+--- /dev/null
++++ b/tests/unitarias/arreglos-llamada-y-chat-2612.test.ts
+@@ -0,0 +1,52 @@
++// 26/12 (revisión aparte, puntos 7 y 9). Datos inventados.
++import test from "node:test";
++import assert from "node:assert/strict";
++import Module from "node:module";
++import * as React from "react";
++import { renderToStaticMarkup } from "react-dom/server";
++import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
++import { puedeCambiarLaLlamada } from "@/lib/citas/llamada-reglas";
++
++// El JSX se compila en modo clásico dentro de las pruebas, y Node no sabe leer hojas de estilo.
++(globalThis as { React?: unknown }).React = React;
++(Module as unknown as { _extensions: Record<string, unknown> })._extensions[".css"] = () => {};
++const { ConversationThread } = require("../../src/components/inbox/conversation-thread") as typeof import("../../src/components/inbox/conversation-thread");
++
++// Lunes 28/12/2026, 11:00 de Argentina. La llamada, el martes 29 a las 10.
++const LUNES = new Date("2026-12-28T14:00:00Z");
++const MARTES_10 = new Date("2026-12-29T13:00:00Z");
++const JUEVES_10 = new Date("2026-12-31T13:00:00Z");
++
++test("9: un saludo o el día que ya tiene no cambian la llamada", () => {
++  for (const t of ["dale, hasta mañana", "gracias por avisar", "buenas noches", "buen día", "nos vemos, buena semana", "que tengas un lindo día", "mañana entonces", "dale, mañana hablamos"]) {
++    assert.equal(puedeCambiarLaLlamada(t, MARTES_10, LUNES), false, t);
++  }
++  assert.equal(puedeCambiarLaLlamada("dale, hoy hablamos", MARTES_10, MARTES_10), false, "hoy, el mismo día");
++  assert.equal(puedeCambiarLaLlamada("dale, hasta mañana", JUEVES_10, LUNES), false, "es una despedida");
++});
++
++test("9: lo que sí puede ser otro plan sigue yendo a una persona", () => {
++  for (const t of ["mañana trabajo", "mañana a la noche", "mañana a la tarde", "mañana no puedo", "pasado mañana", "hoy", "después te aviso", "buenas noches, mejor el jueves", "gracias por avisar pero se me complica", "hasta el jueves"]) {
++    assert.equal(puedeCambiarLaLlamada(t, MARTES_10, LUNES), true, t);
++  }
++  assert.equal(puedeCambiarLaLlamada("mañana entonces", JUEVES_10, LUNES), true, "mañana no es el día de la llamada");
++});
++
++const mensaje = (id: string, direction: string, metadata: unknown) => ({ id, conversation_id: "chat", direction, sender_type: direction === "entrante" ? "prospecto" : "admin", body: "Hola", message_type: "text", metadata, created_at: new Date(Date.now() - 60_000 * (10 - Number(id))).toISOString() });
++const pintar = (phone: string | null, ...mensajes: unknown[]) => {
++  const router = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} } as never;
++  const contact = { id: "persona", full_name: "Persona de prueba", phone, email: null, area: "civil" as const, status: "nuevo", source: "whatsapp", qualification_data: {} };
++  const e = React.createElement(ConversationThread, { conversationId: "chat", aiEnabled: false, contact, initialMessages: mensajes as never });
++  return renderToStaticMarkup(React.createElement(AppRouterContext.Provider, { value: router }, e));
++};
++
++test("7: si escribió desde un número que no es el de la ficha, arriba del cuadro dice adónde le llega la respuesta", () => {
++  const viejo = { desde_numero: "5491100000001" };
++  const html = pintar("5491100000002", mensaje("1", "entrante", viejo), mensaje("2", "saliente", null));
++  assert.match(html, /Escribió desde el \+5491100000001, que no es el de la ficha: tu respuesta le llega ahí\./);
++  assert.ok(html.indexOf("que no es el de la ficha") < html.indexOf('aria-label="Mensaje"'), "antes del cuadro");
++  const nada = /que no es el de la ficha/;
++  assert.doesNotMatch(pintar("5491100000001", mensaje("1", "entrante", viejo)), nada, "es el de la ficha");
++  assert.doesNotMatch(pintar("5491100000002", mensaje("1", "entrante", viejo), mensaje("2", "entrante", null)), nada, "después escribió desde el nuevo");
++  assert.doesNotMatch(pintar("5491100000002", mensaje("1", "entrante", null)), nada);
++});
+diff --git a/tests/unitarias/arreglos-planillas-2612.test.ts b/tests/unitarias/arreglos-planillas-2612.test.ts
+new file mode 100644
+index 00000000..cbfff5fd
+--- /dev/null
++++ b/tests/unitarias/arreglos-planillas-2612.test.ts
+@@ -0,0 +1,50 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++import { detectColumns } from "@/lib/bases/mapping";
++import { checkRow } from "@/lib/bases/validate";
++import { filasAObjetos } from "@/lib/bases/parse-file";
++import { telefonoEscrito } from "@/lib/phone";
++
++// 26/12 (revisión aparte, puntos 2 y 6): el teléfono de otra persona o una fecha no pasan por el del prospecto. Todo inventado.
++const propuesta = (...titulos: string[]) => detectColumns(titulos).phone;
++const OTROS = ["vendedor", "vendedora", "asesor", "contador", "productor", "gestor", "agente", "abogado", "de la sucursal"];
++
++test("2: «Teléfono» le gana al celular de otra persona, esté antes o después", () => {
++  for (const de of OTROS) {
++    assert.equal(propuesta("Nombre", "Teléfono", `Celular ${de}`), "Teléfono", de);
++    assert.equal(propuesta(`WhatsApp ${de}`, "Tel.", "Nombre"), "Tel.", de);
++  }
++  assert.equal(propuesta("Teléfono", "Celular 2"), "Celular 2", "el segundo celular de la misma persona sí");
++});
++
++test("2: un fijo, un teléfono vacío o uno que no se entiende no se cambian por el de otra persona", () => {
++  for (const de of OTROS) {
++    for (const [suyo, queda] of [["011 4567-0101", "5491145670101"], ["", null], ["no tiene", null]] as const) {
++      assert.equal(checkRow({ Nombre: "ANA PRUEBA", Teléfono: suyo, [`Teléfono ${de}`]: "11 6789-0199", [`Celular ${de}`]: "11 6789-0198" }, 1).phone, queda, `${de}: ${suyo}`);
++    }
++  }
++});
++
++test("2: entre los de la misma persona se sigue eligiendo el que sirve en cada fila", () => {
++  for (const otro of ["Celular 2", "Teléfono 2", "Tel. particular", "Celular de contacto", "WhatsApp"]) {
++    assert.equal(checkRow({ Teléfono: "011 4567-0101", [otro]: "11 6789-0101" }, 1).phone, "5491167890101", otro);
++  }
++});
++
++test("6: una fecha, un estado o una hora de WhatsApp no son el teléfono", () => {
++  for (const titulo of ["Fecha de WhatsApp", "Último WhatsApp", "WhatsApp enviado", "Hora WhatsApp", "Estado WhatsApp", "Fecha último celular"]) {
++    assert.equal(propuesta(titulo, "Teléfono"), "Teléfono", titulo);
++    assert.equal(propuesta("Nombre", titulo), null, titulo);
++  }
++  assert.equal(propuesta("Nombre", "Último teléfono"), "Último teléfono");
++  assert.equal(checkRow({ Nombre: "ANA PRUEBA", "Fecha de WhatsApp": "2026-12-20 15:30", Teléfono: "11 6789-0101" }, 1).phone, "5491167890101");
++});
++
++test("6: una fecha con hora no se lee como un número de teléfono", () => {
++  for (const fecha of ["2026-12-20 15:30", "2026-12-20T15:30:00.000Z", "20/12/2026 15:30", "20/12/2026 15:30:00", "23-12-26 11:45", "2/11/2026, 09:05"]) {
++    assert.equal(telefonoEscrito(fecha).phone, null, fecha);
++  }
++  for (const tel of ["11 6789-0101", "011-15-6789-0101", "+54 9 11 6789-0101", "11.6789.0101"]) assert.ok(telefonoEscrito(tel).phone, tel);
++  // Un archivo con solo una fecha con hora arriba no la toma por la fila de una persona.
++  assert.equal(filasAObjetos([["Exportado", "20/12/2026 15:30"], ["Nombre", "Teléfono"], ["ANA PRUEBA", "11 6789-0101"]])[0].Nombre, "ANA PRUEBA");
++});
