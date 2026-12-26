@@ -7,6 +7,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { validarEleccionWasender } from "@/lib/wasender/campanas";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { ENTRENAMIENTO } from "@/lib/campanas/entrenamiento";
+import { rechazoPorCosas } from "@/app/api/campaigns/control-de-perfil";
 
 /**
  * Crea una campaña (siempre en borrador). Si viene `base_id` (toda una
@@ -49,6 +50,20 @@ export async function POST(request: Request) {
   if (!name || !channel_id) {
     return NextResponse.json({ error: "Faltan campos requeridos" }, { status: 400 });
   }
+
+  // 25/12: todo lo que se nombra (canal, base, línea, rol y plantilla) tiene que ser del perfil que pide.
+  const ajeno = await rechazoPorCosas(
+    request,
+    [
+      ["channels", channel_id],
+      ["imported_bases", base_id || (Array.isArray(contact_ids) && contact_ids.length > 0 ? body.origen_base_id : null)],
+      porWasender ? ["wasender_lineas", body.wasender_line_id] : ["profile_lines", line_id],
+      ["wasender_plantillas", porWasender && body.wasender_rotar_inicio !== true ? body.wasender_plantilla_id : null],
+      ["agent_roles", agent_role_id],
+    ],
+    body
+  );
+  if (ajeno) return ajeno;
 
   const supabase = createAdminClient();
 

@@ -6,6 +6,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { preparacionWasender, proveedorDe } from "@/lib/wasender/campanas";
 import { avisoAlReanudarPorSpam } from "@/lib/envios/freno-spam";
 import { frenosSpamVigentes } from "@/lib/whatsapp/freno-spam-servidor";
+import { rechazoPorCosas } from "@/app/api/campaigns/control-de-perfil";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,8 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const ajeno = await rechazoPorCosas(request, [["campaigns", params.id]]);
+  if (ajeno) return ajeno;
   const supabase = createAdminClient();
   const { data: campaign } = await supabase
     .from("campaigns")
