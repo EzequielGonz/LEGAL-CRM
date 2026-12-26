@@ -26,7 +26,9 @@ import { consultarCriterio } from "@/lib/seguimiento/criterio-servidor";
 import { motivoNoInsistir } from "@/lib/seguimiento/criterio";
 import { frenaPorTopeVerificado as frenaPorTope, TEXTO_TOPE } from "@/lib/contacto/tope";
 import { contactBlockReason } from "@/lib/detention";
-import { DETALLE_SIN_LEER, esFallaDeBase, exigir } from "@/lib/base/resultado";
+import { anotar, DETALLE_SIN_LEER, esFallaDeBase, exigir } from "@/lib/base/resultado";
+import { areaCanalCampana, canalWhatsAppDeArea, type CanalCampana } from "@/lib/campanas/canal-whatsapp";
+import { findOrCreateConversation } from "@/lib/contacts";
 import { PREFIJO_DIFERIDO, reservarEnvio, textoConflicto } from "@/lib/campanas/reserva-telefono";
 import { perfilDeArea } from "@/lib/navegacion";
 import {
@@ -533,11 +535,36 @@ async function reservarTelefono(supabase: Db, task: any, token: string, clock: (
   return { taskId: task.id, action: "pendiente", detail: motivo };
 }
 
+/**
+ * 26/12: el seguimiento sale por WhatsApp. Si la charla de la tarea es de otro canal (una red o el formulario), el
+ * mensaje queda en el hilo de WhatsApp del área donde entra la respuesta. null: la charla ya es de WhatsApp.
+ */
+async function canalAparte(supabase: Db, conversation: any, areaLinea: string, proveedor: "meta" | "wasender"): Promise<CanalCampana | null> {
+  const tipo = conversation.channels?.type as string | undefined;
+  if (!tipo || tipo === "whatsapp") return null;
+  return canalWhatsAppDeArea(supabase, areaCanalCampana(conversation.area, areaLinea, proveedor));
+}
+
+/** El hilo donde queda lo que sale; si falta, se abre. null: no se pudo, no sale nada y la tarea queda pendiente. */
+async function hiloDelEnvio(supabase: Db, task: any, token: string, canal: { id: string; area: Area } | null, clock: () => Date): Promise<string | null> {
+  if (!canal) return task.conversation_id;
+  try {
+    return (await findOrCreateConversation({ contactId: task.contact_id, channelId: canal.id, area: canal.area })).id as string;
+  } catch (err: any) {
+    // La tarea ya está reservada: cualquier falla la devuelve, así no queda como envío incierto sin haber salido.
+    console.error(`[seguimiento] tarea ${task.id}: no se pudo abrir el hilo de WhatsApp:`, err?.message ?? err);
+    await release(supabase, task.id, token, "pendiente", SIN_HILO, { at: new Date(reintentoDelRecontacto(task, clock()).scheduled_at), offsetHours: null });
+    return null;
+  }
+}
+
+const SIN_HILO = `No se pudo abrir el chat de WhatsApp: ${DETALLE_SIN_LEER}.`;
+
 /** Cierre de un contacto enviado: tarea, conversación y estados de la oportunidad. Igual para Meta y Wasender. */
-async function cerrarEnviada(supabase: Db, task: any, token: string, messageId: string, externalId: string | null, sentAt: string) {
+async function cerrarEnviada(supabase: Db, task: any, token: string, messageId: string, externalId: string | null, sentAt: string, hiloId: string) {
   const id = task.id as string;
   await finish(supabase, id, token, "enviada", null, { messageId, externalId, sentAt });
-  await supabase.from("conversations").update({ last_message_at: sentAt }).eq("id", task.conversation_id);
+  await supabase.from("conversations").update({ last_message_at: sentAt }).eq("id", hiloId);
   await setOpportunityState({
     opportunityId: task.opportunity_id,
     dimension: "seguimiento",
@@ -642,7 +669,7 @@ async function cancelarRecontacto(supabase: Db, task: any, motivo: string, opts:
 async function processTaskWasender(
   supabase: Db,
   task: any,
-  conversation: { id: string; area: Area },
+  conversation: { id: string; area: Area; channels?: { type: string } | null },
   contact: { id: string; full_name: string | null; phone: string },
   lineaId: string,
   timing: { base: Date; scheduledAt: Date; targetHours: number },
@@ -656,6 +683,11 @@ async function processTaskWasender(
   if (!prep.ok) {
     await markPending(supabase, task, prep.reason);
     return { taskId: id, action: "pendiente", detail: prep.reason };
+  }
+  const aparte = await canalAparte(supabase, conversation, prep.linea.area, "wasender");
+  if (aparte && !aparte.ok) {
+    await markPending(supabase, task, aparte.motivo, reintentoDelRecontacto(task, clock()));
+    return { taskId: id, action: "pendiente", detail: aparte.motivo };
   }
   // 13/11: el bot decide si corresponde y, por Wasender, redacta el mensaje.
   // Si no pudo decidir, sale la plantilla de respaldo (la regla ya limita plazos y cantidad).
@@ -712,6 +744,9 @@ async function processTaskWasender(
   const third = decideAtExecution(timing, atSend, fresh.calendar);
   if (third.action !== "enviar") return applyTiming(supabase, task, third, token);
 
+  const hiloId = await hiloDelEnvio(supabase, task, token, aparte, clock);
+  if (!hiloId) return { taskId: id, action: "pendiente", detail: SIN_HILO };
+
   let envio: Awaited<ReturnType<typeof enviarPorWasender>>;
   try {
     envio = await enviarPorWasender({ lineaId: prep.linea.id, to: contact.phone, body: texto, plantilla: redactadoPorBot ? undefined : prep.plantilla?.nombre }, { supabase });
@@ -736,7 +771,7 @@ async function processTaskWasender(
     const { data: msg } = await insertMessageRow(
       supabase,
       {
-        conversation_id: task.conversation_id,
+        conversation_id: hiloId,
         sender_type: "agente_ia",
         direction: "saliente",
         body: texto,
@@ -761,15 +796,15 @@ async function processTaskWasender(
   // detalle del resultado. Nunca se lanza: el envío no se repite.
   const marcarLinea = async () => {
     try {
-      exigir(await (supabase.from("conversations") as any).update({ wasender_line_id: prep.linea.id }).eq("id", task.conversation_id), "marcar la línea de Wasender en la conversación");
+      exigir(await (supabase.from("conversations") as any).update({ wasender_line_id: prep.linea.id }).eq("id", hiloId), "marcar la línea de Wasender en la conversación");
       return true;
     } catch (err: any) {
-      console.error(`[seguimiento] tarea ${id}, conversación ${task.conversation_id}, mensaje ${messageId}: ${err?.message ?? err}`);
+      console.error(`[seguimiento] tarea ${id}, conversación ${hiloId}, mensaje ${messageId}: ${err?.message ?? err}`);
       return false;
     }
   };
   const lineaMarcada = (await marcarLinea()) || (await marcarLinea());
-  await cerrarEnviada(supabase, task, token, messageId, externalId, sentAt);
+  await cerrarEnviada(supabase, task, token, messageId, externalId, sentAt, hiloId);
   return { taskId: id, action: "enviada", detail: `contacto ${task.step} por Wasender${lineaMarcada ? "" : " (no se pudo marcar la línea en la conversación)"}` };
 }
 
@@ -782,7 +817,7 @@ async function processTask(supabase: Db, task: any, now: Date, calendar: Contact
   // Datos para el envío.
   const { data: conversation, error: errConversacion } = await supabase
     .from("conversations")
-    .select("id, area, line_id, contact_id, contacts(id, full_name, phone)")
+    .select("id, area, line_id, contact_id, contacts(id, full_name, phone), channels(type)")
     .eq("id", task.conversation_id)
     .maybeSingle();
   if (errConversacion) {
@@ -825,6 +860,12 @@ async function processTask(supabase: Db, task: any, now: Date, calendar: Contact
     return { taskId: id, action: "pendiente", detail: lineCheck.reason };
   }
   const line = lineCheck.line;
+  const aparte = await canalAparte(supabase, conversation, line.area, "meta");
+  if (aparte && !aparte.ok) {
+    // Corre su hora: una pendiente que no se destraba sola no puede quedar tapando al resto.
+    await markPending(supabase, task, aparte.motivo, reintentoDelRecontacto(task, clock()));
+    return { taskId: id, action: "pendiente", detail: aparte.motivo };
+  }
 
   // 22/11: recontacto de las 72 h por plantilla de Meta. Fuera de la ventana de 24 h el contacto 2
   // sale con la plantilla de recontacto del rubro (y si no hay, no sale nada). Con el rubro apagado,
@@ -986,6 +1027,9 @@ async function processTask(supabase: Db, task: any, now: Date, calendar: Contact
   const third = decideAtExecution(timing, atSend, fresh.calendar);
   if (third.action !== "enviar") return applyTiming(supabase, task, third, token);
 
+  const hiloId = await hiloDelEnvio(supabase, task, token, aparte, clock);
+  if (!hiloId) return { taskId: id, action: "pendiente", detail: SIN_HILO };
+
   // Envío.
   const template = check.resolved.template;
   let externalId: string | null = null;
@@ -1030,7 +1074,7 @@ async function processTask(supabase: Db, task: any, now: Date, calendar: Contact
   let messageId: string | null = null;
   for (let i = 0; i < SAVE_RETRIES && !messageId; i++) {
     const { data: msg } = await insertMessageRow(supabase, {
-        conversation_id: task.conversation_id,
+        conversation_id: hiloId,
         sender_type: "agente_ia",
         direction: "saliente",
         body: body || `[Plantilla ${template.name}]`,
@@ -1054,7 +1098,9 @@ async function processTask(supabase: Db, task: any, now: Date, calendar: Contact
     await finish(supabase, id, token, "a_revisar", note, { externalId });
     return { taskId: id, action: "a_revisar", detail: note };
   }
-  await cerrarEnviada(supabase, task, token, messageId, externalId, sentAt);
+  // El hilo de WhatsApp queda asociado a la línea, así las respuestas manuales salen por la misma.
+  if (aparte) await anotar(supabase.from("conversations").update({ line_id: line.id }).eq("id", hiloId).is("line_id", null), `asociar la conversación ${hiloId} a su línea`);
+  await cerrarEnviada(supabase, task, token, messageId, externalId, sentAt, hiloId);
   return { taskId: id, action: "enviada", detail: `contacto ${task.step}` };
 }
 

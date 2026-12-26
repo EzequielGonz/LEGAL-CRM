@@ -14,6 +14,8 @@
  *  - Se guardan los datos de cada fase (necesidad, servicios, precios,
  *    plazos) para automatizar después.
  */
+import { canalWhatsAppDeArea } from "@/lib/campanas/canal-whatsapp";
+import { findOrCreateConversation } from "@/lib/contacts";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getProfile } from "@/lib/profiles";
 import { RUBRO_IDS } from "@/lib/rubros";
@@ -542,16 +544,24 @@ async function enviarDocumento(budget: any, conv: any, quien: "sistema" | "equip
   return { guardado, extras, extrasFallidos };
 }
 
+/** 26/12: quien solo escribió por una red y dejó su teléfono no tiene hilo de WhatsApp: se abre antes de mandarle. */
+async function abrirHiloWhatsApp(contactId: string): Promise<string | null> {
+  const s = createAdminClient();
+  const contacto = exigir(await s.from("contacts").select("phone").eq("id", contactId).maybeSingle(), "leer el teléfono del contacto");
+  if (!(contacto as { phone?: string | null } | null)?.phone) return null;
+  const canal = await canalWhatsAppDeArea(s, "marketing");
+  if (!canal.ok) throw new PresupuestoError("No se pudo comprobar el canal de WhatsApp de Marketing. Probá de nuevo en un momento.", 503);
+  return (await findOrCreateConversation({ contactId, channelId: canal.id, area: "marketing" })).id as string;
+}
+
 async function conversacionDe(budget: any) {
   const s = createAdminClient();
-  let convId = budget.conversation_id as string | null;
-  if (!convId) {
-    const data = exigir(
-      await s.from("conversations").select("id").eq("contact_id", budget.contact_id).eq("area", "marketing").order("last_message_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
-      "buscar la conversación del presupuesto"
-    );
-    convId = (data as any)?.id ?? null;
-  }
+  // 26/12: sale por WhatsApp, así que queda en su hilo de WhatsApp aunque el pedido haya entrado por una red.
+  const hiloWa = exigir(
+    await s.from("conversations").select("id, channels!inner(type)").eq("contact_id", budget.contact_id).eq("area", "marketing").eq("channels.type", "whatsapp").limit(1).maybeSingle(),
+    "buscar la conversación del presupuesto"
+  );
+  const convId = (hiloWa as { id?: string } | null)?.id ?? (await abrirHiloWhatsApp(budget.contact_id)) ?? (budget.conversation_id as string | null);
   if (!convId) throw new PresupuestoError("No hay conversación de WhatsApp con este contacto.", 409);
   const conv = exigir(
     await s

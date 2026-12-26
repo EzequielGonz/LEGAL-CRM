@@ -29,6 +29,7 @@ import { motivoMismaPlantilla, QUE_MISMA_PLANTILLA } from "@/lib/campanas/misma-
 import { PREFIJO_DIFERIDO, reservarEnvio, textoConflicto } from "@/lib/campanas/reserva-telefono";
 import { taparTelefono, taparTelefonosEnObjeto } from "@/lib/privacidad/registros";
 import { pausarPorCalidadMeta } from "@/lib/whatsapp/calidad-servidor";
+import { asegurarCanalCampana } from "@/lib/campanas/canal-whatsapp";
 import { reordenarPendientesPorGravedad } from "@/lib/campaign-recipients";
 
 // El horario vive en src/lib/horario.ts (sin dependencias, se prueba solo); se
@@ -432,6 +433,11 @@ async function tickLocked(
     }
   }
 
+  // 26/12: el hilo tiene que ser el de WhatsApp de la línea. Se mira antes de reservar a nadie; si la campaña quedó
+  // guardada con otro canal se corrige, y si no hay uno correcto no sale nada.
+  const canal = await asegurarCanalCampana(supabase, campaign, wa ? wa.linea : line);
+  if (!canal.ok) return { campaignId, action: "not_running", detail: canal.motivo };
+
   // 12/11 (solo Wasender): unos segundos al azar antes de enviar, para que los
   // mensajes no salgan siempre en el segundo 00 de cada minuto.
   if (wa && process.env.NODE_ENV !== "test") {
@@ -717,8 +723,8 @@ async function tickLocked(
   try {
     const conversation = await findOrCreateConversation({
       contactId: claim.contact_id,
-      channelId: campaign.channel_id,
-      area: campaign.area,
+      channelId: canal.id,
+      area: canal.area,
     });
     // La conversación queda asociada a la línea por la que salió el envío,
     // así las respuestas manuales salen por la misma línea.
@@ -892,7 +898,7 @@ export async function launchCampaign(campaignId: string): Promise<TickResult> {
   if (campaign.archived_at) throw new Error("La campaña está archivada: recuperala antes de lanzarla.");
   const { data: full, error: errFull } = await supabase
     .from("campaigns")
-    .select("area, line_id, message_template_name, template_id, proveedor, wasender_line_id, wasender_plantilla_id, wasender_rotar_inicio" as any)
+    .select("id, area, channel_id, line_id, message_template_name, template_id, proveedor, wasender_line_id, wasender_plantilla_id, wasender_rotar_inicio" as any)
     .eq("id", campaignId)
     .single();
   // 19/12: sin la fila completa no se sabe por qué proveedor sale (antes una falla se tomaba como Meta).
@@ -908,6 +914,9 @@ export async function launchCampaign(campaignId: string): Promise<TickResult> {
   const live = await confirmTemplateLive(readiness.template.template.id, readiness.line);
   if (!live.ok) throw new CampaignNotReadyError([live.message ?? "No se pudo confirmar la plantilla en Meta"]);
   }
+  // 26/12: recién con todo listo se corrige el canal de una campaña ya creada (o se frena con el motivo).
+  const canal = await asegurarCanalCampana(supabase, full as any);
+  if (!canal.ok) throw new CampaignNotReadyError([canal.motivo]);
 
   // 22/11: en Jurídico, al lanzar o reanudar, lo que falta enviar se ordena por gravedad (los más
   // graves primero). Solo cambia la prioridad de los pendientes: nunca reenvía ni duplica. Si no se
