@@ -12,10 +12,12 @@ actualizado: 2026-12-26
 | Paso del corte | Estado |
 | --- | --- |
 | Errores tanda 3 (10 puntos) y formulario web que no pierde consultas | Unido (`bd638c35`): 310 de integración y 4.810 unitarias sin fallas |
-| Línea apagada: sale por la línea nueva activa del mismo rubro (orden 44) | En el taller, con revisor. Sin esto no se publica |
-| Campañas de Jurídico guardadas en el hilo de Instagram desde el 22/12, y lo que Codex dejó resuelto en la PC | En el taller |
+| Línea apagada: sale por la línea nueva activa del mismo rubro (orden 44) | En el taller, en su corrección final. Sin esto no se publica |
+| Campañas de Jurídico guardadas en el hilo de Instagram desde el 22/12 | Unido (`85e38aec`): lo que sale por WhatsApp queda en el chat de WhatsApp, y las campañas mal guardadas se corrigen solas al reanudarlas. Reparar los chats viejos espera el OK del dueño: `docs/ejecucion-plan-2512/reparar-hilos-instagram.md` |
+| Un captado que pide que no le escriban | Unido (`15f11ea0`): queda de baja y se frenan los avisos de la llamada |
+| Controles sobre lo unido (`01f656cb`, 04:10) | 334 de integración y 4.872 unitarias sin fallas; laboratorio 217 de 217 (sobre `403f4804`); volver atrás, ensayado |
 | Base real contra la copia de pruebas | Idénticas: 134 tablas y las funciones de envío (solo lectura, 25/12 22:55). `PRUEBAS_SIN_PENDIENTES=1` arma una base igual |
-| Qué pasa en el panel real al publicar (primer latido, gente, gasto, vuelta atrás, accesos) | Revisado contra una base igual y con conteos de la real: no dispara campañas, formularios ni citas viejas, no suma gasto y el latido pesa menos (180 consultas contra 250). Encontró y ya se arregló: iba a cerrar de golpe 38 chats que dijeron «ahora no», y «no tengo abogado» se leía como «tengo abogado» (también en lo publicado; en la base real, ningún caso en 120 días) |
+| Qué pasa en el panel real al publicar (primer latido, gente, gasto, vuelta atrás, accesos) | Revisado contra una base igual y con conteos de la real: no dispara campañas, formularios ni citas viejas, no suma gasto y el latido pesa menos (180 consultas contra 250). Encontró y ya se arregló: iba a cerrar de golpe 38 chats que dijeron «ahora no», y «no tengo abogado» se leía como «tengo abogado» (también en lo publicado; en la base real, ningún caso en 120 días). Un segundo revisor sumó: «ya tengo abogado, dejen de escribirme» queda como baja y «tengo un abogado y no me contesta» no se cierra |
 | La misma persona en dos campañas con la misma plantilla: 127 de VITA, 159 de Coberturas y 258 de Marketing | Arreglado en el motor, sin tocar la base: no se repite antes de 14 días |
 | Freno automático cuando Meta frena una línea por spam | En el taller. Tiene que ir en el corte |
 | Integración completa sobre una base igual a la real | 310 pruebas: solo fallan las 55 que exigen las tablas nuevas, revisadas una por una. Ninguna rotura |
