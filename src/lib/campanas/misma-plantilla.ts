@@ -26,19 +26,18 @@ export async function motivoMismaPlantilla(
   ahora = Date.now()
 ): Promise<string | null> {
   if (!d.plantillaId) return null;
-  const previa = exigir<{ sent_at: string; campaigns: { name: string | null } | null } | null>(
+  const otras = exigir<{ sent_at: string; campaigns: { name: string | null; template_id: string | null } | null }[] | null>(
     await supabase
       .from("campaign_contacts")
-      .select("sent_at, campaigns!inner(name, template_id)")
+      .select("sent_at, campaigns(name, template_id)")
       .eq("contact_id", d.contactoId)
       .neq("campaign_id", d.campanaId)
-      .eq("campaigns.template_id", d.plantillaId)
       .in("status", LE_LLEGO)
       .gte("sent_at", new Date(ahora - DIAS_MISMA_PLANTILLA * 86_400_000).toISOString())
       .order("sent_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+      .limit(50),
     QUE_MISMA_PLANTILLA
   );
+  const previa = (otras ?? []).find((o) => o.campaigns?.template_id === d.plantillaId);
   return previa ? textoMismaPlantilla(previa.campaigns?.name ?? null, previa.sent_at) : null;
 }

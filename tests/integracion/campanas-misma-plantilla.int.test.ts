@@ -72,7 +72,7 @@ test("si no se puede leer, no envía ni cierra a la persona", async () => {
   const original = globalThis.fetch;
   globalThis.fetch = (async (input: any, init?: any) => {
     const url = decodeURIComponent(String(input?.url ?? input));
-    if (url.includes("/campaign_contacts") && url.includes("campaigns!inner(name,template_id)")) return new Response(JSON.stringify({ message: "corte de prueba", code: "XX000" }), { status: 500, headers: { "content-type": "application/json" } });
+    if (url.includes("/campaign_contacts") && url.includes("campaigns(name,template_id)")) return new Response(JSON.stringify({ message: "corte de prueba", code: "XX000" }), { status: 500, headers: { "content-type": "application/json" } });
     return original(input, init);
   }) as typeof fetch;
   try {
