@@ -63,7 +63,9 @@ insert into t_caso values
   ('arch',   24, 8,    true,  'en_conversacion', 'ia',              null, null),
   ('det',    25, 40,   false, 'perdido',         'ia',              'no_quiere_mensajes', 'detencion'),
   -- Pidió hablar con alguien y no tiene chat.
-  ('sinchat',26, 6,    false, 'en_conversacion', 'requiere_humano', 'pide_persona', 'comercial');
+  ('sinchat',26, 6,    false, 'en_conversacion', 'requiere_humano', 'pide_persona', 'comercial'),
+  -- Solo Jurídico: consulta penal que entró por la línea de Civil (área civil, contacto marcado). Captado por derivar.
+  ('linea',  27, 12,   true,  'captado',         'ia',              null, null);
 
 -- Los de «pide» tienen exactamente 60 letras, para probar el corte en pantalla.
 create temp table t_texto (slug text, caso text, nombre text, dice text, resp text, primary key (slug, caso)) on commit drop;
@@ -94,6 +96,7 @@ insert into t_texto values
   ('juridico','arch','Marcelo Ojeda Ejemplo','Te mando la foto del telegrama','Recibido, lo miramos.'),
   ('juridico','det','Carina Luján Demo','No me escriban más','Entendido, no te escribimos más.'),
   ('juridico','sinchat','Emanuel Bustos Inventado','Quiero hablar con una persona por una causa penal',null),
+  ('juridico','linea','Teresa Galván Ficticia','Sí, que me llame el abogado: a mi hijo lo citaron de la fiscalía','Listo, le paso tus datos al equipo penal.'),
 
   ('marketing','cap1','Panadería La Espiga de Ensayo','Sí, mandame el presupuesto y coordinamos para arrancar con las redes','Genial, coordinamos el siguiente paso.'),
   ('marketing','cap2','Gimnasio Fuerza Ficticia','Dale, avancemos con el sitio web','Perfecto, te contacta el equipo.'),
@@ -195,12 +198,13 @@ from t_rubro r cross join t_caso c join t_texto t on t.slug = r.slug and t.caso 
 -- Solo lo que entra en esta corrida se completa después: lo ya sembrado no se toca.
 create temp table t_nuevo (contact_id uuid primary key) on commit drop;
 with ins as (
-  insert into public.contacts (id, area, full_name, phone, phone_original, source, first_channel_id, status, rubro_id, created_at, updated_at)
+  insert into public.contacts (id, area, full_name, phone, phone_original, source, first_channel_id, status, rubro_id, qualification_data, created_at, updated_at)
   select p.contact_id, p.area::public.area_type, p.nombre, p.tel, p.tel,
          (case when p.con_chat then 'organico_whatsapp' else 'landing' end)::public.source_type,
          (select id from public.channels ch where ch.area = p.area::public.area_type and ch.type = (case when p.con_chat then 'whatsapp' else 'landing' end)::public.channel_type limit 1),
          (case when p.captura = 'captado' then 'calificado' when p.atencion = 'requiere_humano' then 'requiere_atencion_humana' else 'calificando' end)::public.conversation_status,
-         p.rubro_id, pg_temp.hace(p.ult_h + 30), pg_temp.hace(p.ult_h)
+         p.rubro_id, case when p.caso = 'linea' then '{"rama": "penal", "rol_penal": "familiar", "estado_de_la_causa": "citación recibida"}'::jsonb else '{}'::jsonb end,
+         pg_temp.hace(p.ult_h + 30), pg_temp.hace(p.ult_h)
   from t_p p order by p.slug, p.n
   on conflict do nothing
   returning id
