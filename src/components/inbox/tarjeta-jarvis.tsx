@@ -272,7 +272,7 @@ function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enH
               <li key={i}>
                 {s.que}:{" "}
                 {alIrAlMensaje ? (
-                  <button type="button" title="Ir al mensaje" onClick={() => alIrAlMensaje(s.cita.mensajeId)} className={`tactil rounded text-left underline underline-offset-2 ${FOCO}`}>
+                  <button type="button" title="Ir al mensaje" onClick={() => alIrAlMensaje(s.cita.mensajeId)} className={`ja-cita tactil rounded text-left underline underline-offset-2 ${FOCO}`}>
                     «{s.cita.texto}»
                   </button>
                 ) : (
