@@ -5,6 +5,7 @@ window.pantallas = ({ T }) => {
   const W = 2100, H = 1155, w = 1400, h = 770;
   const MARFIL = '#f6ead6', APAGADO = '#c3b49e', BRONCE = '#d39a62', MENTA = '#8de4c8';
   const FUENTE = '"Inter Tight", Arial, sans-serif';
+  const ver = (v) => (v == null ? '—' : v); // sin dato no es cero
   const quieto = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
   // ---------- utilidades ----------
@@ -199,7 +200,7 @@ window.pantallas = ({ T }) => {
     [[n.captados, ['Captados', 'sin derivar'], 62], [n.esperan, ['Esperan', 'respuesta'], 716]].forEach(([valor, rot, x], k) => {
       placa(c, x, 278, 622, 232, 22, tarjeta, { pinta: () => luz(c, x + 120, 260, 420, 'rgba(255,230,195,.11)') });
       if (k === 1) relleno(c, x + 22, 300, 12, 188, 6, acento);
-      const ancho = texto(c, valor, x + 62, 463, 212, k === 1 ? acento : MARFIL, 800, 270);
+      const ancho = texto(c, ver(valor), x + 62, 463, 212, k === 1 ? acento : MARFIL, 800, 270);
       const tx = x + 62 + Math.max(ancho, 130) + 34;
       texto(c, rot[0], tx, 384, 66, MARFIL, 650, x + 596 - tx);
       texto(c, rot[1], tx, 456, 66, MARFIL, 650, x + 596 - tx);
@@ -207,21 +208,32 @@ window.pantallas = ({ T }) => {
 
     // curva de la semana
     placa(c, 62, 536, 1276, 188, 22, tarjeta, {});
-    texto(c, 'Escribieron', 96, 616, 50, MARFIL, 650);
-    texto(c, 'en la semana', 96, 674, 46, APAGADO, 500);
-    const d = n.dias, max = Math.max(...d, 1), min = Math.min(...d), x0 = 440, x1 = 1292;
-    const p = d.map((v, k) => [x0 + (x1 - x0) * k / (d.length - 1), 696 - (v - min) / (max - min || 1) * 126]);
-    const trazo = () => {
-      c.beginPath(); c.moveTo(p[0][0], p[0][1]);
-      for (let k = 1; k < p.length; k++) { const m = (p[k - 1][0] + p[k][0]) / 2; c.bezierCurveTo(m, p[k - 1][1], m, p[k][1], p[k][0], p[k][1]); }
-    };
-    trazo(); c.lineTo(x1, 724); c.lineTo(x0, 724); c.closePath();
-    c.save(); c.globalAlpha = .34; c.fillStyle = degrade(c, 0, 560, 0, 724, [acento, 'rgba(0,0,0,0)']); c.fill(); c.restore();
-    c.lineCap = 'round';
-    c.save(); c.translate(0, 6); trazo(); c.strokeStyle = 'rgba(0,0,0,.5)'; c.lineWidth = 15; c.stroke(); c.restore();
-    trazo(); c.strokeStyle = acento; c.lineWidth = 13; c.stroke();
-    const [ux, uy] = p[p.length - 1];
-    c.fillStyle = MARFIL; c.beginPath(); c.arc(ux, uy, 17, 0, 7); c.fill();
+    if (n.dias) {
+      texto(c, 'Escribieron', 96, 616, 50, MARFIL, 650);
+      texto(c, 'en la semana', 96, 674, 46, APAGADO, 500);
+      const d = n.dias, max = Math.max(...d, 1), min = Math.min(...d), x0 = 440, x1 = 1292;
+      const p = d.map((v, k) => [x0 + (x1 - x0) * k / (d.length - 1), 696 - (v - min) / (max - min || 1) * 126]);
+      const trazo = () => {
+        c.beginPath(); c.moveTo(p[0][0], p[0][1]);
+        for (let k = 1; k < p.length; k++) { const m = (p[k - 1][0] + p[k][0]) / 2; c.bezierCurveTo(m, p[k - 1][1], m, p[k][1], p[k][0], p[k][1]); }
+      };
+      trazo(); c.lineTo(x1, 724); c.lineTo(x0, 724); c.closePath();
+      c.save(); c.globalAlpha = .34; c.fillStyle = degrade(c, 0, 560, 0, 724, [acento, 'rgba(0,0,0,0)']); c.fill(); c.restore();
+      c.lineCap = 'round';
+      c.save(); c.translate(0, 6); trazo(); c.strokeStyle = 'rgba(0,0,0,.5)'; c.lineWidth = 15; c.stroke(); c.restore();
+      trazo(); c.strokeStyle = acento; c.lineWidth = 13; c.stroke();
+      const [ux, uy] = p[p.length - 1];
+      c.fillStyle = MARFIL; c.beginPath(); c.arc(ux, uy, 17, 0, 7); c.fill();
+    } else { // la semana en dos barras: los que escribieron y, de ellos, cuántos quedaron captados
+      const sem = n.semana || {}, tope = Math.max(sem.escribieron || 0, sem.captados || 0, 1);
+      texto(c, 'Esta semana', 96, 645, 50, APAGADO, 500, 290);
+      [['escribieron', sem.escribieron, MARFIL], ['captados', sem.captados, acento]].forEach(([rot, v, color], k) => {
+        const y = 560 + k * 80;
+        texto(c, ver(v), 520, y + 50, 58, color, 750, 120, 'right');
+        texto(c, rot, 544, y + 48, 44, MARFIL, 500);
+        barra(c, 840, y + 14, 452, 36, (v || 0) / tope, color);
+      });
+    }
 
     // reflejo del vidrio
     c.fillStyle = degrade(c, 0, 0, w * .7, h, ['rgba(255,240,220,.07)', 'rgba(255,240,220,0)', 'rgba(255,240,220,0)']);
@@ -279,7 +291,7 @@ window.pantallas = ({ T }) => {
     minuto = dosCifras(d.getHours()) + ':' + dosCifras(d.getMinutes());
     limpiar();
     const c = P;
-    const total = N.reduce((s, n) => s + n.esperan, 0);
+    const leidos = N.filter((n) => n.esperan != null), total = leidos.length ? leidos.reduce((s, n) => s + n.esperan, 0) : null;
     texto(c, minuto, 100, 340, 330, MARFIL, 700, 800);
     const fecha = d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', '');
     texto(c, fecha.charAt(0).toUpperCase() + fecha.slice(1), 112, 425, 58, APAGADO, 500, 780);
@@ -289,19 +301,19 @@ window.pantallas = ({ T }) => {
         luz(c, 1150, 40, 700, 'rgba(255,205,140,.2)');
       }
     });
-    const an = texto(c, total, 1020, 362, 300, MENTA, 800, 380);
+    const an = texto(c, ver(total), 1020, 362, 300, MENTA, 800, 380);
     const tx = 1020 + an + 48;
     texto(c, total === 1 ? 'persona espera' : 'personas esperan', tx, 250, 90, MARFIL, 700, 1990 - tx);
     texto(c, 'respuesta', tx, 352, 90, MARFIL, 700, 1990 - tx);
 
-    const max = Math.max(...N.map((n) => n.esperan), 1);
+    const max = Math.max(...N.map((n) => n.esperan || 0), 1);
     N.forEach((n, i) => {
       const y = 492 + i * 156;
       placa(c, 76, y, 1948, 140, 24, 'rgba(38,33,29,1)', { sombra: 22, canto: .2 });
       ficha(c, i, 100, y + 14, 112);
       texto(c, n.corto, 252, y + 94, 68, MARFIL, 650, 500);
-      barra(c, 790, y + 45, 980, 50, n.esperan / max, n.tinta);
-      texto(c, n.esperan, 1976, y + 112, 118, n.tinta, 800, 190, 'right');
+      barra(c, 790, y + 45, 980, 50, (n.esperan || 0) / max, n.tinta);
+      texto(c, ver(n.esperan), 1976, y + 112, 118, n.tinta, 800, 190, 'right');
     });
     ultima = hoy; marcar(0);
   }
@@ -334,7 +346,7 @@ window.pantallas = ({ T }) => {
       const bh = Math.min(56, ph * .38);
       barra(c, 770, y + (ph - bh) / 2, 900, bh, (Math.abs(parseFloat(f.valor)) || 0) / max, n.tinta);
       const tam = Math.min(132, ph * .84);
-      texto(c, f.valor, 1984, y + ph / 2 + tam * .36, tam, n.tinta, 800, 280, 'right');
+      texto(c, ver(f.valor), 1984, y + ph / 2 + tam * .36, tam, n.tinta, 800, 280, 'right');
     });
     if (hayNota) {
       fuente(c, 54, 500);

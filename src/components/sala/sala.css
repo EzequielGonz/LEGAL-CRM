@@ -1,0 +1,185 @@
+/*
+ * Portada como sala (26/12, orden 59). Materiales de la muestra aprobada: madera con canto y sombra de apoyo, bronce
+ * cepillado para la acción principal y chapas oscuras sobre los escritorios. La luz viene de arriba a la izquierda.
+ */
+.sv {
+  --marfil: #f6ead6; --suave: #d3c5b0; --bronce: #e0ab72;
+  /* Los menús y avisos del panel que se abren acá toman la misma madera. */
+  --e-texto: #f6ead6; --e-texto-2: #e6d8c2; --e-texto-3: #d3c5b0; --e-superficie: #2a1d16; --e-superficie-2: #37271d; --e-superficie-3: #463224;
+  --e-borde: #6b4e38; --e-control: #a1805f; --e-foco: #ffd59d; --e-error: #ffb4a3; --e-aviso: #ffd08a; --e-info: #b9d3f2; --e-ok: #9fe0bd;
+  position: fixed; inset: 0; overflow: hidden; color-scheme: dark; color: var(--marfil); font-family: var(--font-sans), Arial, sans-serif; font-size: 16px; line-height: 24px;
+  background: #0d0c0c url(/sala/noche.webp) 50% 50% / cover;
+}
+body:has(> .sv), html:has(.sv) { background: #0d0c0c; }
+html:has(.sv) .ayuda-flotante { display: none; }
+.sv[data-foto="dia"] { background-image: url(/sala/dia.webp); }
+.sv [hidden] { display: none !important; }
+.sv h1, .sv h2, .sv p, .sv ul { margin: 0; padding: 0; }
+.sv ul { list-style: none; }
+.sv h1, .sv h2 { font-weight: 600; line-height: 1.1; text-wrap: balance; color: var(--marfil); }
+.sv-corto, .sv-solo-cel { display: none; }
+.sv :is(a, button, input):focus-visible { outline: 3px solid var(--e-foco); outline-offset: 3px; }
+
+/* La escena aparece sobre su propia foto, en el mismo encuadre. */
+.sv-escena { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 300ms ease-out; }
+.sv[data-estado="3d"] .sv-escena { opacity: 1; }
+.sv[data-vista="lista"] .sv-escena { opacity: 0; }
+.sv-velo { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(#0a0808c4, #0a080800 18%, #0a080800 56%, #0a0808e0); }
+.sv[data-vista="lista"] .sv-velo, .sv[data-estado="sin-3d"][data-abierto] .sv-velo { background: #0b0807b0; }
+
+.sv-boton {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 16px; border-radius: 10px; cursor: pointer;
+  color: var(--marfil); font: 600 14px/20px var(--font-sans), Arial, sans-serif; text-align: center; border: 1px solid #0b0908;
+  background: linear-gradient(#3b2b22, #2a1e18); box-shadow: inset 0 1px 0 #ffe2bb3d, inset 0 -2px 0 #0006, 0 2px 3px #000a, 0 8px 18px #0005; transition: transform 100ms ease-out;
+}
+.sv-boton:active { transform: translateY(1px); }
+.sv-boton[aria-pressed="true"], .sv-boton[aria-expanded="true"] { background: linear-gradient(#1d1511, #2c201a); box-shadow: inset 0 3px 6px #000b, inset 0 -1px 0 #ffe2bb2e; color: var(--bronce); }
+.sv-bronce {
+  color: #24160b; border-color: #5b3816; text-shadow: 0 1px 0 #ffe9c878;
+  background: repeating-linear-gradient(91deg, #fff0 0 1px, #5a2f0c14 1px 2px, #fff0 2px 5px), linear-gradient(#f3c993, #d79a5a 55%, #bd7f42);
+  box-shadow: inset 0 1px 0 #fff3dccc, inset 0 -2px 1px #6d3f1580, 0 2px 3px #000b, 0 10px 22px #0007;
+}
+@media (hover: hover) and (pointer: fine) {
+  .sv-boton:hover { background: linear-gradient(#4a372b, #35261e); }
+  .sv-bronce:hover { background: repeating-linear-gradient(91deg, #fff0 0 1px, #5a2f0c14 1px 2px, #fff0 2px 5px), linear-gradient(#ffdcad, #e3a968 55%, #c98b4d); }
+}
+.sv-madera {
+  color: var(--marfil); border: 1px solid #0a0706; border-radius: 16px; background: url(/sala/veta.webp), linear-gradient(150deg, #46301f, #2a1b13 60%, #1e130d); background-blend-mode: soft-light;
+  box-shadow: inset 0 1px 0 #ffdcae66, inset 1px 0 0 #ffdcae1f, inset 0 -2px 0 #0008, 0 2px 4px #000c, 0 26px 60px #000b;
+}
+
+.sv-cabeza { position: absolute; z-index: 3; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 8px; padding: 16px clamp(16px, 3vw, 40px); }
+.sv-marca { font-size: 18px; font-weight: 600; white-space: nowrap; }
+.sv .sv-reloj { margin-right: auto; padding-left: 12px; color: var(--suave); font-variant-numeric: tabular-nums; min-height: 24px; }
+.sv-ver-decisiones { display: none; }
+.sv:has(.dd-columna) .sv-ver-decisiones { display: inline-flex; }
+.sv:has(.dd-tarjeta) .sv-ver-decisiones::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--bronce); box-shadow: 0 0 8px #ffb45d; }
+.sv[data-abierto] .sv-ver-decisiones { display: none; }
+.sv[data-vista="lista"] .sv-decisiones { left: auto; right: clamp(16px, 3vw, 40px); top: 72px; max-height: calc(100dvh - 96px); z-index: 4; }
+
+.sv-mas { position: fixed; inset: 72px clamp(16px, 3vw, 40px) auto auto; width: min(320px, calc(100vw - 32px)); max-height: calc(100dvh - 88px); overflow: auto; padding: 12px; }
+.sv-mas:popover-open { animation: sv-entra 200ms ease-out; }
+.sv-mas :is(a, button) { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 8px; background: none; color: var(--marfil); font: 500 16px/24px var(--font-sans), Arial, sans-serif; text-align: left; cursor: pointer; }
+.sv-mas :is(a, button):hover { background: #ffdcae1f; }
+.sv-mas [aria-pressed="true"] { color: var(--bronce); }
+.sv-mas [aria-pressed="true"]::after { content: "✓"; margin-left: auto; }
+.sv-ajustes { border-top: 1px solid #0009; box-shadow: 0 1px 0 #ffdcae1c inset; margin-top: 8px; padding-top: 8px; }
+.sv ul.sv-ajustes { margin-top: 8px; padding-top: 8px; }
+
+/* De día el ventanal es claro: el saludo lleva su sombra detrás. */
+.sv-saludo { position: absolute; z-index: 0; isolation: isolate; pointer-events: none; left: clamp(16px, 3vw, 40px); top: 88px; max-width: 430px; text-shadow: 0 2px 14px #000c, 0 1px 2px #000; }
+.sv-saludo::before { content: ""; position: absolute; z-index: -1; inset: -120px -130px -80px -60px; background: radial-gradient(closest-side, #0a0705e6, #0a0705c2 55%, #0a070500); }
+.sv-saludo h1 { font-size: clamp(28px, 3.1vw, 44px); }
+.sv-saludo p { margin-top: 8px; }
+.sv-saludo .sv-chico { font-size: 14px; line-height: 20px; color: var(--suave); }
+.sv-avisos { position: absolute; z-index: 4; top: 76px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; width: min(560px, calc(100% - 32px)); pointer-events: none; }
+.sv-avisos p { pointer-events: auto; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 8px 16px; border-radius: 12px; font-size: 14px; background: #1d1511f2; border: 1px solid #6b4e38; box-shadow: 0 12px 26px #000a; }
+
+/* «Depende de vos»: sola en la computadora cuando hay algo; con el botón, siempre. */
+.sv-decisiones { position: absolute; z-index: 2; left: clamp(16px, 3vw, 40px); top: 272px; bottom: 32px; width: 300px; height: max-content; max-height: calc(100dvh - 304px); display: none; overflow: hidden; }
+.sv-decisiones[data-ver="si"]:has(.dd-columna) { display: flex; }
+.sv-decisiones .dd-columna { flex: 1; max-height: none; border: 0; background: none; box-shadow: none; }
+.sv-decisiones .dd-boton--si { color: #24160b; border-color: #5b3816; background: linear-gradient(#f3c993, #d79a5a 55%, #bd7f42); box-shadow: inset 0 1px 0 #fff3dccc, 0 2px 3px #000b; }
+.sv-decisiones .dd-tarjeta { background: #150d0980; border-color: #0a0706; box-shadow: inset 0 2px 5px #0009, 0 1px 0 #ffdcae2e; }
+
+.sv-puestos { position: absolute; z-index: 1; inset: 0; pointer-events: none; }
+.sv-puestos > div { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.sv-chapa {
+  pointer-events: auto; position: absolute; left: 0; bottom: 0; transform: translateX(-50%); display: grid; grid-template-columns: 36px auto; gap: 0 12px; align-items: center; white-space: nowrap; width: max-content; padding: 8px 16px 8px 8px; border-radius: 12px;
+  color: var(--marfil); border: 1px solid #0b0908; background: linear-gradient(#2b211bf5, #181210f5); box-shadow: inset 0 1px 0 #ffe2bb52, 0 3px 4px #000a, 0 12px 26px #000a; font-size: 16px; line-height: 20px;
+}
+.sv-chapa::after { content: ""; position: absolute; left: 50%; top: 100%; width: 2px; height: var(--hilo, 16px); background: linear-gradient(var(--t), #0000); }
+.sv-chapa:hover { background: linear-gradient(#3b2c23, #221915); }
+.sv-chapa img { width: 36px; height: 36px; border-radius: 8px; grid-row: span 2; box-shadow: 0 1px 3px #000c; object-fit: contain; background: #14100e; }
+.sv-chapa b { font-weight: 600; }
+.sv-chapa span { font-size: 14px; font-weight: 500; color: var(--t); }
+/* Mientras no hay 3D al que engancharse, los cuatro van en fila sobre la foto. */
+.sv:not([data-estado="3d"]) .sv-puestos { inset: auto clamp(16px, 3vw, 40px) calc(var(--jv, 136px) + 56px); display: grid; grid-template-columns: repeat(4, minmax(0, 220px)); justify-content: center; gap: 12px; }
+.sv:not([data-estado="3d"]) .sv-puestos > div { position: static; width: auto; height: auto; }
+.sv:not([data-estado="3d"]) .sv-chapa { position: relative; transform: none; width: 100%; white-space: normal; }
+.sv:not([data-estado="3d"]) .sv-chapa::after { display: none; }
+/* El sello de VITA necesita el azul y el realce de la marca para leerse. */
+.sv [data-n="juridico"] > img { background: #1b2c4d; filter: brightness(1.35) saturate(1.15); }
+
+.sv-ficha { position: absolute; z-index: 2; right: clamp(16px, 3vw, 40px); top: 50%; transform: translateY(-50%); width: min(380px, calc(100% - 32px)); max-height: calc(100dvh - 96px); overflow: auto; padding: 16px 24px 16px; animation: sv-entra 300ms ease-out backwards; }
+.sv-ficha-arriba { display: flex; align-items: center; gap: 8px; }
+.sv-ficha-arriba > :first-child { margin-right: auto; }
+.sv-ficha-arriba .tactil { color: var(--marfil); }
+.sv-ficha-logo { display: block; width: 64px; height: 64px; border-radius: 14px; margin: 16px 0 12px; box-shadow: 0 2px 3px #000c, 0 10px 20px #0009; object-fit: contain; background: #14100e; }
+.sv-ficha h2 { font-size: 30px; }
+.sv ul.sv-cifras { margin: 12px 0 16px; border-top: 1px solid #0009; box-shadow: 0 1px 0 #ffdcae1c inset; }
+.sv-cifras li { border-bottom: 1px solid #0009; box-shadow: 0 1px 0 #ffdcae1c; }
+.sv-cifras a { display: flex; align-items: center; gap: 16px; min-height: 52px; padding: 4px 8px; border-radius: 8px; color: var(--marfil); }
+.sv-cifras a:hover, .sv-directo a:hover { background: #ffdcae1f; }
+.sv-cifras b { min-width: 44px; font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--t); }
+.sv-entrar { width: 100%; min-height: 52px; font-size: 18px; }
+.sv-directo { display: flex; flex-wrap: wrap; justify-content: space-between; margin: 8px -8px 0; }
+.sv-directo a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; border-radius: 8px; font-size: 14px; font-weight: 500; color: var(--e-texto-2); }
+
+.sv-jarvis { position: absolute; z-index: 1; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(690px, calc(100% - 32px)); }
+.sv-ideas { display: flex; gap: 8px; justify-content: center; margin-bottom: 12px; }
+.sv-ideas .sv-boton { font-weight: 500; }
+.sv-pedido { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 15px; border: 1px solid #070504; background: linear-gradient(#120d0b, #1f1713); box-shadow: inset 0 3px 8px #000c, 0 1px 0 #ffdcae3d, 0 14px 34px #000a; }
+.sv-pedido svg { width: 30px; height: 30px; flex: none; fill: none; stroke: var(--bronce); stroke-width: 3; stroke-linecap: round; }
+.sv .sv-pedido input { flex: 1; min-width: 0; min-height: 44px; padding: 0 4px; border: 0; border-radius: 6px; background: none; box-shadow: none; color: var(--marfil); font: 500 16px/24px var(--font-sans), Arial, sans-serif; }
+.sv .sv-pedido input::placeholder { color: #c4b49d; opacity: 1; }
+.sv-dice { padding: 16px 20px; margin-bottom: 12px; animation: sv-entra 300ms ease-out backwards; }
+.sv-dice > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.sv ul.sv-pared { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 8px; color: var(--e-texto-2); }
+.sv-pared b { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--bronce); }
+/* Con 3D, las cifras están en la pared; acá quedan para el lector de pantalla. */
+.sv[data-estado="3d"]:not([data-vista="lista"]) .sv-pared { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.sv-aviso-jarvis { padding: 12px 16px; font-size: 14px; }
+.sv p.sv-aviso-jarvis { padding: 12px 16px; margin-bottom: 12px; }
+.sv-aviso-jarvis a { text-decoration: underline; text-underline-offset: 3px; }
+
+.sv-lista { position: absolute; inset: 76px 0 188px; overflow: auto; display: grid; align-content: safe center; justify-items: center; padding: 12px clamp(16px, 3vw, 40px); }
+.sv-lista h2 { font-size: 32px; margin-bottom: 16px; width: min(100%, 1180px); }
+.sv-lista ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; width: min(100%, 1180px, calc((100dvh - 400px) * 1.72)); }
+.sv-lista a { display: block; padding: 7px 7px 0; border-radius: 12px; color: var(--marfil); background: linear-gradient(160deg, #8d6440, #3a271a 22%, #1c1512 78%, #5b3f29); box-shadow: inset 0 1px 0 #ffe2bb8c, inset 0 0 0 1px #0008, 0 2px 3px #000b, 0 18px 30px #000a; transition: transform 150ms ease-out; }
+.sv-lista a:hover { transform: translateY(-3px); }
+.sv-lista canvas { display: block; width: 100%; aspect-ratio: 700 / 385; border-radius: 6px; box-shadow: 0 0 0 1px #000; }
+.sv-lista a > span { display: block; padding: 8px 8px 12px; font-weight: 600; }
+
+@keyframes sv-entra { from { opacity: 0; translate: 0 12px; } }
+@media (prefers-reduced-motion: reduce) { .sv *, .sv *::before, .sv *::after { animation: none; transition: none; } }
+.sv[data-quieto] :is(.sv-ficha, .sv-dice, .sv-mas, .sv-escena, .dd-tarjeta) { animation: none; transition: none; }
+
+@media (min-width: 1380px) and (min-height: 700px) {
+  .sv:not([data-vista="lista"]) .sv-decisiones:not([data-ver="no"]):has(.dd-tarjeta) { display: flex; }
+  /* Sin 3D la fila de negocios arranca donde termina «Depende de vos». */
+  .sv:not([data-estado="3d"]):has(.sv-decisiones:not([data-ver="no"]) .dd-tarjeta) .sv-puestos { left: 372px; }
+}
+@media (max-width: 1379px) { .sv-decisiones { left: auto; right: clamp(16px, 3vw, 40px); top: 72px; width: min(360px, calc(100% - 32px)); max-height: calc(100dvh - 96px); z-index: 4; } }
+@media (max-height: 780px) and (min-width: 900px) { .sv-lista ul { grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; } .sv-lista h2 { width: 100%; } }
+
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .sv { background-image: url(/sala/noche-alta.webp); }
+  .sv[data-foto="dia"] { background-image: url(/sala/dia-alta.webp); }
+  .sv-largo { display: none; } .sv-corto { display: inline; } .sv-solo-cel { display: list-item; }
+  .sv-cabeza { padding: 12px 16px; } .sv-cabeza .sv-boton { padding: 8px 12px; } .sv-reloj, .sv-buscar { display: none; } .sv .sv-marca { margin-right: auto; font-size: 16px; }
+  .sv-mas { top: 64px; right: 16px; }
+  .sv-saludo { top: 72px; right: 16px; }
+  .sv .sv-puestos.sv-puestos { inset: auto 16px 164px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .sv .sv-puestos.sv-puestos > div { position: static; width: auto; height: auto; transform: none !important; }
+  .sv .sv-chapa.sv-chapa { position: relative; transform: none; width: 100%; min-height: 56px; white-space: normal; }
+  .sv .sv-chapa.sv-chapa::after { display: none; }
+  .sv-jarvis { bottom: 16px; }
+  .sv-ideas { justify-content: space-between; gap: 4px; } .sv-ideas .sv-boton { padding: 8px 10px; }
+  .sv-ficha { right: 16px; left: 16px; width: auto; top: auto; bottom: 16px; transform: none; padding: 12px 16px; max-height: calc(100dvh - 80px); }
+  .sv-ficha-logo { float: left; width: 48px; height: 48px; margin: 12px 12px 4px 0; } .sv-ficha h2 { font-size: 24px; padding-top: 20px; } .sv ul.sv-cifras { clear: both; margin: 12px 0; } .sv-cifras a { min-height: 48px; }
+  .sv-lista { inset: 68px 0 140px; align-content: start; } .sv-lista ul { grid-template-columns: minmax(0, 1fr); width: 100%; } .sv-lista h2 { font-size: 28px; }
+}
+@media (max-width: 480px) { .sv:has(.dd-columna):not([data-abierto]) .sv-marca { display: none; } .sv:has(.dd-columna):not([data-abierto]) .sv-cabeza .sv-boton { flex: 1; } }
+@media (max-width: 350px) { .sv-marca { display: none; } .sv-cabeza .sv-boton { flex: 1; } .sv-ideas .sv-boton { padding: 8px 6px; } .sv-chapa { padding: 6px; gap: 0 8px; grid-template-columns: 28px auto; } .sv-chapa img { width: 28px; height: 28px; } }
+/* Celular acostado y mucho zoom. */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  .sv-cabeza { padding: 8px 16px; } .sv-saludo { top: 60px; max-width: 300px; } .sv-saludo h1 { font-size: 22px; } .sv-saludo p { font-size: 14px; line-height: 20px; margin-top: 4px; }
+  .sv .sv-puestos.sv-puestos { inset: auto 16px 92px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .sv .sv-puestos.sv-puestos > div { position: static; width: auto; height: auto; transform: none !important; }
+  .sv .sv-chapa.sv-chapa { position: relative; transform: none; width: 100%; white-space: normal; padding: 6px 8px; }
+  .sv .sv-chapa.sv-chapa::after { display: none; }
+  .sv-ideas { display: none; } .sv-jarvis { bottom: 12px; } .sv-dice { max-height: calc(100dvh - 140px); overflow: auto; }
+  .sv-ficha { top: 62px; bottom: 10px; transform: none; max-height: none; padding: 12px 16px; } .sv-ficha-logo { float: left; width: 44px; height: 44px; margin: 12px 12px 4px 0; } .sv-ficha h2 { font-size: 22px; padding-top: 20px; } .sv ul.sv-cifras { clear: both; margin: 8px 0; display: grid; grid-template-columns: repeat(3, 1fr); } .sv-cifras a { flex-direction: column; align-items: flex-start; gap: 0; min-height: 44px; font-size: 14px; line-height: 20px; }
+  .sv-lista { inset: 60px 0 84px; align-content: start; } .sv-lista h2 { font-size: 22px; margin-bottom: 8px; } .sv-lista ul { width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+}

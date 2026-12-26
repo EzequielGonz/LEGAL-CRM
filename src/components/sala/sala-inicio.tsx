@@ -1,0 +1,574 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { LogoutButton } from "@/components/acceso/logout-button";
+import { abrirBuscador, verRecorrido } from "@/components/ayuda/eventos";
+import { EditarPerfil, MenuAcciones, usePerfilesEnVivo, type MarcaTarjeta } from "@/components/perfiles/perfil-selector";
+import { CLAVE_3D, CLAVE_VISTA, useMotor } from "@/components/sala/usar-motor";
+import { pareceDatoPersonal } from "@/lib/bandeja-claude";
+import type { ResumenCifras } from "@/lib/cartera-servidor";
+import { textoDeAntes, type CifrasEnPantalla } from "@/lib/cifras/anterior";
+import { avisoTextoLargo } from "@/lib/jarvis/largo";
+import { temaDe, type SlugPerfil } from "@/lib/marca";
+import { hrefDeAviso, hrefDeCifra } from "@/lib/perfil-accesos";
+import { destinoConPerfil, enlaceDePerfil } from "@/lib/perfil-ruta";
+import type { PerfilStats } from "@/lib/perfiles-stats";
+import { IDEAS, ideaDePregunta, negociosDeSala, respuestaDeIdea, saludo, textoEsperan, type ClaveIdea, type NegocioSala } from "@/lib/portada/sala";
+import { tieneClaves } from "@/lib/seguridad/claves";
+import "./sala.css";
+
+export interface PrimeraLectura {
+  perfiles: PerfilStats[];
+  cifras: Record<string, ResumenCifras | null>;
+}
+/** Qué hay abierto. Va en el historial: «atrás» lo cierra y volver de un chat lo encuentra como estaba. */
+type Abierto = { negocio: number } | { idea: ClaveIdea } | null;
+
+const VACIO: PerfilStats[] = [];
+/** Lo que entra cómodo en una dirección; más largo se escribe en Jarvis completo. */
+const MAX_PEDIDO = 1500;
+const ACCESOS = [
+  { href: "/resumen", texto: "Resumen de todo" },
+  { href: "/asistente", texto: "Jarvis completo" },
+  { href: "/oficina", texto: "Oficina" },
+  { href: "/cerebro", texto: "Cerebro" },
+  { href: "/claude", texto: "Claude" },
+  { href: "/laboratorio", texto: "Laboratorio de bots" },
+  { href: "/perfiles/detalle", texto: "Detalle de los negocios" },
+  { href: "/perfiles/detalle#central", texto: "Buscar en la memoria con IA" },
+  { href: "/perfiles/detalle#empresa", texto: "Actividad de la empresa" },
+];
+
+function leerPreferencia(clave: string): string | null {
+  try {
+    return localStorage.getItem(clave);
+  } catch {
+    return null;
+  }
+}
+function guardarPreferencia(clave: string, valor: string) {
+  try {
+    localStorage.setItem(clave, valor);
+  } catch {
+    /* sin almacenamiento: vale para esta visita */
+  }
+}
+const esPrimeraVez = () => {
+  try {
+    const vista = sessionStorage.getItem(CLAVE_VISTA) === "1";
+    sessionStorage.setItem(CLAVE_VISTA, "1");
+    return !vista;
+  } catch {
+    return false;
+  }
+};
+const listaDe = (n: NegocioSala, que: "esperan" | "sin_derivar" | "escribieron") => (que === "escribieron" ? hrefDeCifra(n.slug, "escribieron") : hrefDeAviso(n.slug, que));
+
+/**
+ * Portada del panel como sala (26/12, orden 59). Los cuatro negocios son escritorios con sus cifras de verdad; se usa
+ * desde el primer momento sobre una foto y el 3D entra después, en el mismo lugar. Sin 3D no se pierde nada.
+ */
+export function SalaInicio({
+  lectura,
+  marcas: marcasIniciales,
+  marcasSinLeer,
+  destino,
+  hora,
+  decisiones,
+}: {
+  lectura: Promise<PrimeraLectura>;
+  marcas: Partial<Record<SlugPerfil, MarcaTarjeta>>;
+  marcasSinLeer: boolean;
+  /** Pantalla que pidió perfil (?next=): elegir un negocio la abre en ese negocio. */
+  destino: string | null;
+  /** Hora de Argentina al abrir, para el saludo y la foto. */
+  hora: number;
+  decisiones: ReactNode;
+}) {
+  const router = useRouter();
+  const mundo = useRef<HTMLElement>(null);
+  const chapas = useRef<(HTMLDivElement | null)[]>([]);
+  const cuadros = useRef<(HTMLCanvasElement | null)[]>([]);
+  const caja = useRef<HTMLElement>(null);
+  const campo = useRef<HTMLInputElement>(null);
+
+  const { perfiles, setPerfiles, aviso, avisoError, pausar, cifras: vivas, datosViejos, reintentar } = usePerfilesEnVivo<Record<string, ResumenCifras | null>>(VACIO, { cifras: {} });
+  const [primeras, setPrimeras] = useState<PrimeraLectura["cifras"]>({});
+  const [leyendo, setLeyendo] = useState(true);
+  const [marcas, setMarcas] = useState(marcasIniciales);
+  const [abierto, setAbierto] = useState<Abierto>(null);
+  const [lista, setLista] = useState(false);
+  const [quieto, setQuieto] = useState(false);
+  const [verDecisiones, setVerDecisiones] = useState<boolean | null>(null);
+  const [editando, setEditando] = useState(false);
+  const [avisoJarvis, setAvisoJarvis] = useState("");
+  const [reloj, setReloj] = useState("");
+
+  useEffect(() => {
+    let sigue = true;
+    lectura.then(
+      (d) => {
+        if (!sigue) return;
+        setPerfiles((antes) => (antes.length ? antes : d.perfiles));
+        setPrimeras(d.cifras);
+      },
+      () => {} // la consulta periódica ya lo está pidiendo de nuevo
+    );
+    return () => {
+      sigue = false;
+    };
+  }, [lectura, setPerfiles]);
+  useEffect(() => {
+    if (perfiles.length || datosViejos) setLeyendo(false);
+  }, [perfiles, datosViejos]);
+
+  const negocios = useMemo(() => {
+    const c: Record<string, CifrasEnPantalla | null> = {};
+    for (const p of perfiles) c[p.id] = vivas?.[p.id] ?? primeras[p.id] ?? null;
+    return negociosDeSala(perfiles, c, marcas);
+  }, [perfiles, vivas, primeras, marcas]);
+  const logos = useMemo(() => Object.fromEntries(Object.entries(marcas).map(([s, m]) => [s, m?.logo])), [marcas]);
+  const { estado, motor } = useMotor({ mundo, negocios, logos, quieto });
+  const sala = motor?.sala ?? null;
+
+  const elegido = abierto && "negocio" in abierto ? abierto.negocio : null;
+  const idea = abierto && "idea" in abierto ? abierto.idea : null;
+  const respuesta = useMemo(() => (idea ? respuestaDeIdea(idea, negocios) : null), [idea, negocios]);
+  const dicho = saludo(negocios, hora, leyendo);
+  const antes = perfiles.map((p) => p.deAntes).filter((x): x is string => !!x).sort()[0];
+
+  // Preferencias, reloj y direcciones viejas (/perfiles#central y #empresa viven ahora en el detalle).
+  useEffect(() => {
+    if (window.location.hash === "#central" || window.location.hash === "#empresa") return window.location.replace(`/perfiles/detalle${window.location.hash}`); // router.replace no llega a tiempo en la primera carga
+    setLista(leerPreferencia("sala-lista") === "1");
+    setQuieto(leerPreferencia("sala-quieta") === "1" || matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const marcar = () => setReloj(new Date().toLocaleString("es-AR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hour12: false }));
+    marcar();
+    const cada = setInterval(marcar, 10_000);
+    const guardado = (window.history.state as { sala?: Abierto } | null)?.sala;
+    if (guardado) setAbierto(guardado);
+    return () => clearInterval(cada);
+  }, []);
+
+  // «Atrás» cierra lo abierto en vez de salir de la página.
+  useEffect(() => {
+    const alVolver = (e: PopStateEvent) => setAbierto((e.state as { sala?: Abierto } | null)?.sala ?? null);
+    window.addEventListener("popstate", alVolver);
+    return () => window.removeEventListener("popstate", alVolver);
+  }, []);
+  const abrir = useCallback((que: NonNullable<Abierto>) => {
+    const previo = window.history.state as { sala?: Abierto } | null;
+    window.history[previo?.sala ? "replaceState" : "pushState"]({ ...previo, sala: que }, "");
+    setAvisoJarvis("");
+    setAbierto(que);
+  }, []);
+  const cerrar = useCallback(() => {
+    if ((window.history.state as { sala?: Abierto } | null)?.sala) window.history.back();
+    else setAbierto(null);
+  }, []);
+  useEffect(() => {
+    if (!abierto) return;
+    const alSalir = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open], [popover]:popover-open, [role=dialog]")) cerrar();
+    };
+    window.addEventListener("keydown", alSalir);
+    return () => window.removeEventListener("keydown", alSalir);
+  }, [abierto, cerrar]);
+
+  // El foco acompaña: entra a lo que se abrió y vuelve al escritorio o a la caja de Jarvis.
+  const previo = useRef<Abierto>(null);
+  useEffect(() => {
+    const de = previo.current;
+    previo.current = abierto;
+    if (abierto) caja.current?.querySelector<HTMLElement>("[data-foco]")?.focus({ preventScroll: true });
+    else if (de && "negocio" in de) (lista ? cuadros.current[de.negocio]?.closest("a") : chapas.current[de.negocio]?.querySelector("a"))?.focus({ preventScroll: true });
+    else if (de) campo.current?.focus({ preventScroll: true });
+    // Solo cuando se abre o se cierra algo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abierto]);
+
+  // Al llegar el 3D: la primera vez de la sesión se entra desde afuera y se prenden las luces; después ya está ahí.
+  const entro = useRef(false);
+  useEffect(() => {
+    if (!sala) return void (entro.current = false);
+    sala.anclas.splice(0, sala.anclas.length, ...chapas.current.filter((c): c is HTMLDivElement => !!c));
+    const primera = esPrimeraVez() && !quieto;
+    sala.luz(primera ? 0 : 1, true);
+    sala.luz(1);
+    entro.current = true;
+    void sala.ir(sala.vista.general, primera ? 2600 : 1);
+    // `quieto` se mira solo al entrar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sala]);
+
+  // La cámara va a lo que está abierto.
+  const quieta = useRef(true);
+  useEffect(() => {
+    if (!sala) return;
+    sala.pausar(lista);
+    if (quieta.current && !abierto) return; // recién llegada: la lleva el efecto de arriba
+    quieta.current = false;
+    const angosto = window.innerWidth <= 760 || window.innerWidth <= window.innerHeight;
+    if (elegido !== null) {
+      sala.correr(angosto ? 0 : 0.13, angosto ? 0.24 : 0);
+      void sala.ir(() => sala.vista.puesto(elegido), 1500);
+    } else if (idea) {
+      sala.correr(0, window.innerHeight < 720 ? 0.15 : 0.1);
+      void sala.ir(sala.vista.pared, 1500);
+    } else {
+      sala.correr(0);
+      void sala.ir(sala.vista.general, 1300);
+    }
+  }, [sala, abierto, elegido, idea, lista]);
+
+  useEffect(() => {
+    if (!motor) return;
+    if (respuesta) motor.Pared.respuesta(respuesta.pared);
+    else motor.Pared.hoy();
+    motor.sala?.repintar();
+  }, [motor, respuesta, negocios, reloj]);
+
+  // La lista muestra las mismas pantallas de los escritorios.
+  useEffect(() => {
+    if (!motor || !lista) return;
+    cuadros.current.forEach((c, i) => {
+      const de = motor.pantallas[i + 1];
+      if (!c || !de) return;
+      c.width = de.width;
+      c.height = de.height;
+      c.getContext("2d")?.drawImage(de, 0, 0);
+    });
+  }, [motor, lista, negocios]);
+
+  const resaltar = (i: number, si: boolean) => {
+    motor?.Puesto.dibujar(i, si);
+    motor?.sala?.repintar();
+  };
+  const entrada = (n: NegocioSala) => (destino ? destinoConPerfil(destino, n.slug) : `/panel/${n.slug}`);
+
+  function pedir(e: FormEvent) {
+    e.preventDefault();
+    const t = campo.current?.value.trim() ?? "";
+    if (!t) return campo.current?.focus();
+    const directa = ideaDePregunta(t);
+    if (directa) {
+      if (campo.current) campo.current.value = "";
+      return abrir({ idea: directa });
+    }
+    const largo = avisoTextoLargo(t, MAX_PEDIDO);
+    if (largo) return setAvisoJarvis(largo);
+    // El pedido viaja en la dirección: con datos de una persona o una clave, se escribe directo allá.
+    if (tieneClaves(t) || pareceDatoPersonal(t)) return setAvisoJarvis("Ese pedido tiene datos de una persona o una clave. Abrí Jarvis completo y escribilo ahí.");
+    router.push(`/asistente?pedido=${encodeURIComponent(t)}`);
+  }
+
+  const n = elegido === null ? null : negocios[elegido];
+  const p = n ? (perfiles.find((x) => temaDe(x.slug) === n.slug) ?? null) : null;
+  const logoDe = (x: NegocioSala) => marcas[x.slug]?.logo ?? `/logos/${x.slug}-panel.png`;
+  const cifra = (v: number | null) => (v === null ? "—" : v.toLocaleString("es-AR"));
+
+  return (
+    <main ref={mundo} id="perfiles" className="sv" data-estado={estado} data-vista={lista ? "lista" : "sala"} data-quieto={quieto || undefined} data-abierto={elegido !== null ? "negocio" : idea ? "jarvis" : undefined} data-foto={hora >= 7 && hora < 19 ? "dia" : "noche"}>
+      <div className="sv-velo" aria-hidden="true" />
+
+      <header className="sv-cabeza">
+        <p className="sv-marca">Panel central</p>
+        <p className="sv-reloj">{reloj}</p>
+        <button type="button" className="sv-boton sv-ver-decisiones" aria-expanded={verDecisiones ?? undefined} aria-controls="sv-decisiones" onClick={() => setVerDecisiones((v) => !(v ?? document.getElementById("sv-decisiones")?.checkVisibility()))}>
+          <span className="sv-largo">Depende de vos</span>
+          <span className="sv-corto">Decisiones</span>
+        </button>
+        <button type="button" className="sv-boton sv-buscar" onClick={abrirBuscador} aria-keyshortcuts="Control+K Meta+K">
+          Buscar
+        </button>
+        <button
+          type="button"
+          className="sv-boton"
+          aria-pressed={lista}
+          onClick={() => {
+            guardarPreferencia("sala-lista", lista ? "" : "1");
+            setLista(!lista);
+            setVerDecisiones(null);
+          }}
+        >
+          <span className="sv-largo">Ver como lista</span>
+          <span className="sv-corto">Lista</span>
+        </button>
+        <button type="button" className="sv-boton" popoverTarget="sv-mas">
+          Más
+        </button>
+      </header>
+
+      <div id="sv-mas" popover="auto" className="sv-madera sv-mas">
+        <nav aria-label="Más pantallas">
+          <ul>
+            {ACCESOS.map((a) => (
+              <li key={a.href}>
+                <Link href={a.href} prefetch={false}>
+                  {a.texto}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <ul className="sv-ajustes">
+          <li className="sv-solo-cel">
+            <button type="button" popoverTarget="sv-mas" onClick={abrirBuscador}>
+              Buscar
+            </button>
+          </li>
+          <li>
+            <button
+              type="button"
+              aria-pressed={quieto}
+              onClick={() => {
+                guardarPreferencia("sala-quieta", quieto ? "" : "1");
+                setQuieto(!quieto);
+              }}
+            >
+              Quitar movimiento
+            </button>
+          </li>
+          {estado === "sin-3d" ? (
+            <li>
+              <button
+                type="button"
+                onClick={() => {
+                  guardarPreferencia(CLAVE_3D, "si");
+                  window.location.reload();
+                }}
+              >
+                Probar el 3D igual
+              </button>
+            </li>
+          ) : null}
+          <li>
+            <button type="button" popoverTarget="sv-mas" onClick={verRecorrido}>
+              Ver recorrido
+            </button>
+          </li>
+          <li>
+            <LogoutButton className="sv-salir" />
+          </li>
+        </ul>
+      </div>
+
+      {elegido === null && !idea && !lista ? (
+        <section className="sv-saludo" aria-live="polite">
+          <h1>
+            <span className="font-serif">{destino ? "¿Con qué negocio seguís?" : dicho.titulo}</span>
+          </h1>
+          <p>{destino ? `Elegí uno para abrir ${destino.split("?")[0]}.` : dicho.texto}</p>
+          {antes && !datosViejos ? <p className="sv-chico">{textoDeAntes(antes)}</p> : null}
+        </section>
+      ) : (
+        <h1 className="sr-only">Panel central</h1>
+      )}
+
+      <div className="sv-avisos">
+        {aviso ? <p role={avisoError ? "alert" : "status"}>{aviso}</p> : null}
+        {datosViejos ? (
+          <p role="status">
+            {datosViejos}{" "}
+            <button type="button" className="sv-boton" onClick={reintentar}>
+              Reintentar
+            </button>
+          </p>
+        ) : null}
+        {marcasSinLeer ? <p role="status">No se pudieron leer los nombres y logos propios: se ven los de siempre.</p> : null}
+      </div>
+
+      <div id="sv-decisiones" className="sv-madera sv-decisiones" data-ver={verDecisiones === null ? undefined : verDecisiones ? "si" : "no"} hidden={elegido !== null || !!idea} onClickCapture={() => setVerDecisiones(true)}>
+        {decisiones}
+      </div>
+
+      <nav aria-label="Tus cuatro negocios" className="sv-puestos" hidden={lista || elegido !== null || !!idea}>
+        {negocios.map((x, i) => (
+          <div
+            key={x.slug}
+            ref={(e) => {
+              chapas.current[i] = e;
+            }}
+          >
+            <Link
+              href={entrada(x)}
+              prefetch={false}
+              className="sv-chapa"
+              data-n={x.slug}
+              style={{ ["--t" as string]: x.tinta }}
+              aria-label={`${x.nombre}: ${textoEsperan(x.esperan, leyendo).toLowerCase()}${x.esperan ? " respuesta" : ""}`}
+              onClick={(e) => {
+                if (destino || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                abrir({ negocio: i });
+              }}
+              onPointerEnter={() => resaltar(i, true)}
+              onPointerLeave={() => resaltar(i, false)}
+              onFocus={() => resaltar(i, true)}
+              onBlur={() => resaltar(i, false)}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={logoDe(x)} alt="" width={36} height={36} />
+              <b>{x.corto}</b>
+              <span>{textoEsperan(x.esperan, leyendo)}</span>
+            </Link>
+          </div>
+        ))}
+      </nav>
+
+      <section className="sv-lista" hidden={!lista || elegido !== null || !!idea} aria-labelledby="sv-lista-t">
+        <h2 id="sv-lista-t" className="font-serif">
+          Tus cuatro negocios
+        </h2>
+        <ul>
+          {negocios.map((x, i) => (
+            <li key={x.slug}>
+              <Link href={entrada(x)} prefetch={false} aria-label={`Abrir ${x.nombre}. Esperan respuesta: ${cifra(x.esperan)}. Captados sin derivar: ${cifra(x.captados)}.`}>
+                <canvas
+                  ref={(e) => {
+                    cuadros.current[i] = e;
+                  }}
+                  hidden={!motor}
+                />
+                {motor ? null : (
+                  <span className="sv-lista-texto">
+                    {textoEsperan(x.esperan, leyendo)} · {cifra(x.captados)} sin derivar
+                  </span>
+                )}
+                <span>Abrir {x.corto}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {n ? (
+        <aside ref={caja} className="sv-madera sv-ficha" data-n={n.slug} style={{ ["--t" as string]: n.tinta }} aria-labelledby="sv-ficha-t">
+          <div className="sv-ficha-arriba">
+            <button type="button" className="sv-boton" onClick={cerrar}>
+              {lista ? "Volver a la lista" : "Volver a la sala"}
+            </button>
+            {p ? (
+              <>
+                <button type="button" className="sv-boton" onClick={() => setEditando(true)}>
+                  Editar
+                </button>
+                <MenuAcciones p={p} onPausar={() => void pausar(p)} />
+              </>
+            ) : null}
+          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={logoDe(n)} alt="" width={64} height={64} className="sv-ficha-logo" />
+          <h2 id="sv-ficha-t" className="font-serif">
+            {n.nombre}
+          </h2>
+          <ul className="sv-cifras">
+            {(
+              [
+                ["esperan", n.esperan, n.esperan === 1 ? "espera respuesta" : "esperan respuesta"],
+                ["sin_derivar", n.captados, n.captados === 1 ? "captado sin derivar" : "captados sin derivar"],
+                ["escribieron", n.semana.escribieron, n.semana.escribieron === 1 ? "escribió esta semana" : "escribieron esta semana"],
+              ] as const
+            ).map(([que, v, texto]) => (
+              <li key={que}>
+                <Link href={listaDe(n, que)} prefetch={false}>
+                  <b>{cifra(v)}</b>
+                  <span>
+                    {texto}
+                    {v === null ? <span className="sr-only">, sin dato</span> : null}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <Link href={`/panel/${n.slug}`} prefetch={false} className="sv-boton sv-bronce sv-entrar" data-foco>
+            Entrar a {n.corto}
+          </Link>
+          <nav aria-label={`Ir directo en ${n.nombre}`} className="sv-directo">
+            <Link href={`/conversaciones?perfil=${n.slug}`} prefetch={false}>
+              Chats
+            </Link>
+            <Link href={`/contactos?perfil=${n.slug}`} prefetch={false}>
+              Contactos
+            </Link>
+            <Link href={enlaceDePerfil(n.slug, "campanas")} prefetch={false}>
+              Campañas
+            </Link>
+            <Link href={enlaceDePerfil(n.slug, "estadisticas")} prefetch={false}>
+              Resultados
+            </Link>
+          </nav>
+        </aside>
+      ) : null}
+
+      <section className="sv-jarvis" aria-label="Jarvis" hidden={elegido !== null}>
+        {respuesta ? (
+          <section ref={caja} className="sv-madera sv-dice" aria-label="Respuesta de Jarvis">
+            <p role="status">{respuesta.dice}</p>
+            <ul className="sv-pared" aria-label={respuesta.pared.titulo}>
+              {respuesta.pared.filas.map((f) => (
+                <li key={f.etiqueta}>
+                  {f.etiqueta} <b>{cifra(f.valor)}</b>
+                </li>
+              ))}
+            </ul>
+            <div>
+              {respuesta.abrir ? (
+                <Link href={listaDe(negocios[respuesta.abrir.negocio], respuesta.abrir.que)} prefetch={false} className="sv-boton sv-bronce" data-foco>
+                  {respuesta.abrir.texto}
+                </Link>
+              ) : null}
+              <button type="button" className="sv-boton" onClick={cerrar} data-foco={respuesta.abrir ? undefined : ""}>
+                {lista ? "Volver a la lista" : "Volver a la sala"}
+              </button>
+            </div>
+          </section>
+        ) : (
+          <div className="sv-ideas">
+            {IDEAS.map((x) => (
+              <button key={x.clave} type="button" className="sv-boton" aria-label={x.texto} onClick={() => abrir({ idea: x.clave })}>
+                <span className="sv-largo">{x.texto}</span>
+                <span className="sv-corto">{x.breve}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {avisoJarvis ? (
+          <p role="alert" className="sv-madera sv-aviso-jarvis">
+            {avisoJarvis}{" "}
+            <Link href="/asistente" prefetch={false}>
+              Abrir Jarvis completo
+            </Link>
+          </p>
+        ) : null}
+        <form className="sv-pedido" onSubmit={pedir}>
+          <svg viewBox="0 0 40 40" aria-hidden="true">
+            <path d="M6 32V20a14 14 0 0 1 28 0v12M13 32V20a7 7 0 0 1 14 0v12M20 19v13" />
+          </svg>
+          <label className="sr-only" htmlFor="sv-campo">
+            Pedile algo a Jarvis
+          </label>
+          <input id="sv-campo" ref={campo} placeholder="Pedile algo a Jarvis" autoComplete="off" onChange={() => avisoJarvis && setAvisoJarvis("")} />
+          <button type="submit" className="sv-boton sv-bronce">
+            Pedir
+          </button>
+        </form>
+      </section>
+
+      {editando && p && n ? (
+        <EditarPerfil
+          p={p}
+          marca={marcas[n.slug] ?? { nombre: n.nombre, logo: null, acento: null }}
+          onCerrar={() => setEditando(false)}
+          onGuardado={(m, interno) => {
+            setMarcas((v) => ({ ...v, [n.slug]: m }));
+            setPerfiles((v) => v.map((x) => (x.id === p.id ? { ...x, name: interno || x.name } : x)));
+            router.refresh();
+          }}
+        />
+      ) : null}
+    </main>
+  );
+}

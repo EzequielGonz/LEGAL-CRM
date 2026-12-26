@@ -27,6 +27,7 @@ const AJUSTE_DE_ALTO = `
 @media (max-width: 767px) {
   .marco-panel main .marco-inbox:has(.cc-marco-chat) { height: calc(100dvh - 4.5rem - ${ALTO_FRANJA}px) !important; }
 }
+.sv.sv { top: ${ALTO_FRANJA}px; }
 .cl-pagina.cl-pagina { min-height: calc(100dvh - ${ALTO_FRANJA}px); }
 .cl-pagina .cl, .cl-pagina .cl-centro { height: calc(100dvh - ${ALTO_FRANJA}px); }
 @media (min-width: 900px) { .cl-pagina .cl-lado { height: calc(100dvh - ${ALTO_FRANJA}px); } }
