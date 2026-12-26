@@ -9,6 +9,9 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logOpportunityEvent } from "@/lib/opportunities";
 import { exigir } from "@/lib/base/resultado";
+import { deudaEnTuChat, DIAS_NIVEL_3, type MensajeDeChatTuyo } from "@/lib/chats/prioritarios";
+import { enTandas, leerTodasLasPaginas } from "@/lib/cifras/paginar";
+import { MARCA_PRESUPUESTO_AL_ESCRIBIR } from "@/lib/marketing/presupuestos";
 import { decidirCaida, type DatosCaida, type DecisionCaida } from "./caidos";
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -97,6 +100,43 @@ export async function aplicarCaida(supabase: Db, f: FilaCandidata, decision: Ext
   return true;
 }
 
+/** Un presupuesto sale con la ventana de 24 h abierta: con un día y pico más entra lo que escribió la persona. */
+const DIAS_DE_MENSAJES = DIAS_NIVEL_3 + 1.5;
+
+/**
+ * Chats que no pueden caer (26/12): los que atendés vos y todavía le deben algo a la persona (`deudaEnTuChat`), aunque
+ * lo último sea nuestro: tu mensaje no salió, o salió solo el presupuesto y nadie contestó lo que preguntó. Son los
+ * que muestra Prioritarios y con su mismo plazo: después de 30 días vuelven a la regla de siempre. Si una tanda no se
+ * puede leer, sus chats tampoco caen en esta vuelta.
+ */
+async function chatsQueNoCaen(supabase: Db, chats: string[], ahora: Date): Promise<Set<string>> {
+  const desde = new Date(ahora.getTime() - DIAS_DE_MENSAJES * 24 * 3_600_000).toISOString();
+  const partes = await Promise.all(
+    enTandas(chats, 100).map(async (tanda) => {
+      try {
+        const { filas, completa } = await leerTodasLasPaginas<MensajeDeChatTuyo>(
+          (inicio, fin) =>
+            (supabase.from("messages") as any)
+              .select(`conversation_id, direction, sender_type, origin, delivery_status, created_at, body, al_escribir:metadata->>${MARCA_PRESUPUESTO_AL_ESCRIBIR}, campana:metadata->>campaign_id, conversations!inner(ai_enabled)`)
+              .in("conversation_id", tanda)
+              .eq("conversations.ai_enabled", false)
+              .is("duplicate_of", null)
+              .gte("created_at", desde)
+              .order("id", { ascending: true })
+              .range(inicio, fin),
+          { tope: 20_000 }
+        );
+        if (!completa) throw new Error("demasiados mensajes para leerlos enteros");
+        return tanda.filter((id) => deudaEnTuChat(filas.filter((m) => m.conversation_id === id)));
+      } catch (err: any) {
+        console.error(`[caidos] no se pudo leer si se les debe una respuesta; ${tanda.length} chats no caen en esta vuelta:`, err?.message ?? err);
+        return tanda;
+      }
+    })
+  );
+  return new Set(partes.flat());
+}
+
 /** Clave de `system_settings`: desde cuándo corre el motor. La escribe la limpieza al terminar. */
 export const CLAVE_CAIDOS = "caidos_automaticos";
 
@@ -116,9 +156,13 @@ export async function cerrarCaidos(opts: { ahora?: Date; maximo?: number } = {})
   const filas = await leerCandidatas(supabase, ahora, opts.maximo ?? 300);
   let caidas = 0;
   let sinEnviar = 0;
-  for (const f of filas) {
+  const porCaer = filas.flatMap((f) => {
     const d = decidirCaida(datosDeFila(f, ahora));
-    if (!d.caer) continue;
+    return d.caer ? [{ f, d }] : [];
+  });
+  const noCaen = await chatsQueNoCaen(supabase, [...new Set(porCaer.flatMap(({ f }) => f.conversation_id ?? []))], ahora);
+  for (const { f, d } of porCaer) {
+    if (f.conversation_id && noCaen.has(f.conversation_id)) continue;
     try {
       if (await aplicarCaida(supabase, f, d, ahora)) {
         caidas++;
