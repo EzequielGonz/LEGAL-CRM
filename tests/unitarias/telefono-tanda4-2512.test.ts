@@ -64,14 +64,14 @@ test("carga: un teléfono sin código de área o con varios números no termina 
   assert.equal(checkRow({ Telefono: "11 3333-4444 / 11 5555-6666" }, 1).phone, "5491133334444");
 });
 
-test("formulario: si el teléfono no se entiende se pide de nuevo, y no se guarda nada", async (t) => {
+test("formulario: se pide de nuevo solo si la página sabe mostrar el motivo", async (t) => {
   for (const mal of ["15-3333-4444", "3333-4444", "11 3333-444", "hola"]) assert.deepEqual(telefonoDeFormulario(mal), { error: TEXTO_TELEFONO_INVALIDO }, mal);
   assert.deepEqual(telefonoDeFormulario("0351 15 123-4567"), { phone: "5493511234567" });
   const { pedidos } = fetchFalso(t);
   const r = await POST(
     new Request("https://prueba.invalid/api/landing?perfil=marketing", {
       method: "POST",
-      body: JSON.stringify({ nombre: "Persona de Prueba", telefono: "15-3333-4444", tipo: "Consulta" }),
+      body: JSON.stringify({ nombre: "Persona de Prueba", telefono: "15-3333-4444", tipo: "Consulta", puede_corregir: true }),
     })
   );
   assert.equal(r.status, 400);
