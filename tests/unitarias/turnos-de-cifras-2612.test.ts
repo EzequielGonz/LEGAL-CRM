@@ -120,3 +120,14 @@ test("una lectura colgada suelta su lugar y la que espera sigue", async () => {
   await assert.rejects(colgada, /no contestó a tiempo/);
   assert.equal(await otra, "bien");
 });
+
+test("las cifras de un negocio pasan antes que las campañas que esperan, sin cortar la que está corriendo", async () => {
+  const conTurno = crearTurnos(1);
+  const orden: string[] = [];
+  const una = (nombre: string, antes = false) => conTurno(async () => {
+    orden.push(nombre);
+    await pausa(1);
+  }, { antes });
+  await Promise.all([una("campaña 1"), una("campaña 2"), una("campaña 3"), una("negocio", true)]);
+  assert.deepEqual(orden, ["campaña 1", "negocio", "campaña 2", "campaña 3"]);
+});
