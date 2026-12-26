@@ -1,7 +1,7 @@
-From 04f9a3317a03ca1b0dd4058ae1e47ee5efff26be Mon Sep 17 00:00:00 2001
+From 9baf94f8d1ebb1edb93ad1a188a08b6adf15497c Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 12:53:42 +0000
-Subject: [PATCH 1/2] Lote 5A: compradores, derivaciones, importe y cobro (base
+Subject: [PATCH 1/3] Lote 5A: compradores, derivaciones, importe y cobro (base
  y servidor)
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -29,7 +29,7 @@ Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
  src/lib/captacion/index.ts                    |   29 +-
  src/lib/captacion/lista.ts                    |   63 +-
  src/lib/cifras/servidor.ts                    |    2 +-
- src/lib/citas/llamada.ts                      |   32 +-
+ src/lib/citas/llamada.ts                      |   40 +-
  src/lib/derivaciones/compradores-servidor.ts  |  239 ++++
  src/lib/derivaciones/lectura.ts               |  259 ++++
  src/lib/derivaciones/ruta.ts                  |   33 +
@@ -44,7 +44,7 @@ Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
  .../etapa4-derivaciones-servidor.test.ts      |   77 ++
  tests/unitarias/soporte/rubros-rutas-resto.ts |    6 +
  tests/unitarias/soporte/rubros-todas.ts       |   10 +-
- 31 files changed, 3973 insertions(+), 45 deletions(-)
+ 31 files changed, 3976 insertions(+), 50 deletions(-)
  create mode 100644 docs/ejecucion-plan-2512/migraciones/0736_compradores.sql
  create mode 100644 docs/ejecucion-plan-2512/migraciones/0737_derivaciones.sql
  create mode 100644 docs/ejecucion-plan-2512/migraciones/0738_cargos_y_cobros.sql
@@ -1782,7 +1782,7 @@ index 3f9e97fa..da8201a6 100644
            opportunityId: opp.id,
            dimension: "captacion",
 diff --git a/src/lib/asistente/catalogo.ts b/src/lib/asistente/catalogo.ts
-index 240a4a8e..f62065d5 100644
+index dc3399e2..788ed915 100644
 --- a/src/lib/asistente/catalogo.ts
 +++ b/src/lib/asistente/catalogo.ts
 @@ -526,14 +526,14 @@ export const CATALOGO: readonly OperacionPanel[] = [
@@ -2068,16 +2068,16 @@ index 635e56ae..8e467556 100644
  
  /** Envuelve una ruta que cambia a quién hay que responder: si sale bien, olvida las cifras guardadas. */
 diff --git a/src/lib/citas/llamada.ts b/src/lib/citas/llamada.ts
-index 21cfd59e..120ee432 100644
+index 6be91b63..cef4442d 100644
 --- a/src/lib/citas/llamada.ts
 +++ b/src/lib/citas/llamada.ts
-@@ -395,15 +395,27 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrarTare
-     await cerrar("cancelada", "El día ya está confirmado");
-     return { action: "cancelada", detail: "confirmado" };
+@@ -416,20 +416,30 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrarTare
+     await cerrar("cancelada", "El día todavía no está confirmado");
+     return { action: "cancelada", detail: "sin_confirmar" };
    }
 -  // 25/12: si ya no está captado (por ejemplo, se cerró como perdido), nadie lo va a llamar.
 -  if (cita.opportunity_id) {
--    const { data: opp, error: errorOpp } = await s.from("opportunities").select("capture_state").eq("id", cita.opportunity_id).maybeSingle();
+-    const { data: opp, error: errorOpp } = await s.from("opportunities").select("capture_state, post_derivation_state").eq("id", cita.opportunity_id).maybeSingle();
 +  // 25/12: si ya no está captado (por ejemplo, se cerró como perdido), nadie lo va a llamar. Plano 05, 3.4: tampoco
 +  // si el caso derivado ya se cerró o se perdió. Se mira acá y de nuevo justo antes de mandar.
 +  const frenoDelCaso = async () => {
@@ -2088,6 +2088,11 @@ index 21cfd59e..120ee432 100644
 -      await cerrar("cancelada", "La persona ya no está captada");
 -      return { action: "cancelada", detail: "no_captado" };
 -    }
+-    // 26/12: con el resultado ya cargado, alguien habló con la persona: no se le recuerda una llamada que no corresponde.
+-    if (YA_HUBO_CONTACTO.includes(opp.post_derivation_state ?? "")) {
+-      await cerrar("cancelada", "Ya hay un resultado cargado");
+-      return { action: "cancelada", detail: "con_resultado" };
+-    }
 -  }
 +    const derivado = opp?.derivation_state === "derivado";
 +    const motivo =
@@ -2097,7 +2102,10 @@ index 21cfd59e..120ee432 100644
 +          ? { razon: "El caso ya está cerrado", detail: "caso_cerrado" }
 +          : derivado && opp.post_derivation_state === "no_avanzo"
 +            ? { razon: "El caso se perdió", detail: "caso_perdido" }
-+            : null;
++            : // 26/12: con el resultado ya cargado, alguien habló con la persona: no se le recuerda una llamada que no corresponde.
++              YA_HUBO_CONTACTO.includes(opp.post_derivation_state ?? "")
++              ? { razon: "Ya hay un resultado cargado", detail: "con_resultado" }
++              : null;
 +    if (!motivo) return null;
 +    await cerrar("cancelada", motivo.razon);
 +    return { action: "cancelada" as const, detail: motivo.detail };
@@ -2107,7 +2115,7 @@ index 21cfd59e..120ee432 100644
    const { data: conv, error: errorConv } = await (s.from("conversations") as any)
      .select("id, area, contact_id, line_id, contacts(full_name, phone), channels(type), profile_lines(credential_key, active)")
      .eq("id", t.conversation_id ?? cita.conversation_id)
-@@ -469,6 +481,10 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrarTare
+@@ -507,6 +517,10 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrarTare
      return reintentar("la línea del chat");
    }
  
@@ -4371,10 +4379,10 @@ index f5e5766f..b41ee09c 100644
 +  assert.deepEqual(pedidosA, [JUR.id, JUR.id, JUR.id, JUR.id]);
 +});
 diff --git a/tests/unitarias/etapa0-entorno-rutas.test.ts b/tests/unitarias/etapa0-entorno-rutas.test.ts
-index dc52b6a9..623d1ea3 100644
+index 49ff29bd..137abbde 100644
 --- a/tests/unitarias/etapa0-entorno-rutas.test.ts
 +++ b/tests/unitarias/etapa0-entorno-rutas.test.ts
-@@ -157,6 +157,12 @@ const LIBRE: Record<string, string> = {
+@@ -158,6 +158,12 @@ const LIBRE: Record<string, string> = {
    "adjuntos/[id]/guardar": SOLO_DATOS,
    "audios/[messageId]/texto": SOLO_DATOS,
    "bandeja-claude": SOLO_DATOS,
@@ -4488,7 +4496,7 @@ index 73ab0829..9f91141c 100644
    "agentes/biblioteca",
    "agentes/comparar",
 diff --git a/tests/unitarias/soporte/rubros-todas.ts b/tests/unitarias/soporte/rubros-todas.ts
-index 9a3ad32c..bd9399e9 100644
+index 6da126e2..a3638548 100644
 --- a/tests/unitarias/soporte/rubros-todas.ts
 +++ b/tests/unitarias/soporte/rubros-todas.ts
 @@ -4,6 +4,7 @@
@@ -4534,10 +4542,10 @@ index 9a3ad32c..bd9399e9 100644
 2.43.0
 
 
-From 86911466d5e84280ecfc1ca01b17074212235258 Mon Sep 17 00:00:00 2001
+From 3f620d07eac1269f7295554fc9cbcfebef355fe4 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:29:00 +0000
-Subject: [PATCH 2/2] Lote 5A: segunda vuelta de correcciones, en curso
+Subject: [PATCH 2/3] Lote 5A: segunda vuelta de correcciones, en curso
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
@@ -4751,7 +4759,7 @@ index 8de0ff81..9cfdc829 100644
    }
    return porOpp;
 diff --git a/src/lib/citas/index.ts b/src/lib/citas/index.ts
-index c6e41006..a3ac5907 100644
+index bbad9ed2..6adea148 100644
 --- a/src/lib/citas/index.ts
 +++ b/src/lib/citas/index.ts
 @@ -191,8 +191,9 @@ async function cerrar(id: string, token: string, status: string, reason: string
@@ -4776,10 +4784,10 @@ index c6e41006..a3ac5907 100644
    }
  
 diff --git a/src/lib/citas/llamada.ts b/src/lib/citas/llamada.ts
-index 120ee432..f379ab74 100644
+index cef4442d..6ed6873e 100644
 --- a/src/lib/citas/llamada.ts
 +++ b/src/lib/citas/llamada.ts
-@@ -481,9 +481,19 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrarTare
+@@ -517,9 +517,19 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrarTare
      return reintentar("la línea del chat");
    }
  
@@ -5036,6 +5044,39 @@ index 7b7171f1..f9e4d0b1 100644
 +    /check constraint/,
 +  );
 +});
+-- 
+2.43.0
+
+
+From d18ca090a65db140760df7a825c0a546f313d0a5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 17:53:23 +0000
+Subject: [PATCH 3/3] =?UTF-8?q?Lote=205A=20encima=20de=20la=20pr=C3=B3xima?=
+ =?UTF-8?q?=20tanda:=20el=20motivo=20del=20freno=20dice=20que=20el=20caso?=
+ =?UTF-8?q?=20ya=20est=C3=A1=20cerrado?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ tests/integracion/captacion-2612-llamada.int.test.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/tests/integracion/captacion-2612-llamada.int.test.ts b/tests/integracion/captacion-2612-llamada.int.test.ts
+index 965a9428..86976453 100644
+--- a/tests/integracion/captacion-2612-llamada.int.test.ts
++++ b/tests/integracion/captacion-2612-llamada.int.test.ts
+@@ -106,7 +106,7 @@ test("captacion-12: con la operación ya cerrada no salen los recordatorios", as
+   confirmar(a.cita);
+   sql(`update public.opportunities set derivation_state = 'derivado', derived_at = now(), derived_by = 'operador', post_derivation_state = 'operacion_concretada', post_derivation_at = now(), post_derivation_source = 'operador' where id = '${a.opp}'`);
+   for (const kind of ["recordatorio_dia_antes", "recordatorio_1h"]) {
+-    assert.equal((await correr(a.cita, kind)).status_reason, "Ya hay un resultado cargado", kind);
++    assert.equal((await correr(a.cita, kind)).status_reason, "El caso ya está cerrado", kind);
+   }
+   assert.equal(red.enviosA(a.phone).length, 0);
+ });
 -- 
 2.43.0
 

@@ -1,8 +1,8 @@
 # Próxima tanda: líneas por QR y envíos (26/12)
 
-No va en la publicación de esta noche. `proxima-tanda-2612.patch`: 43 commits. Se aplica con `git am` sobre el corte de esta noche: `cee64d30` más, en este orden, `graves-de-lineas`, `turno-cedido`, `freno-automatico` y `freno-y-rescate`. Entra sin choques. Los dos archivos que tocan las dos tandas (`campaigns.ts` y `ai-agent/rescate.ts`) se cambian en tramos distintos.
+No va en la publicación de esta noche. `proxima-tanda-2612.patch`: 42 commits. **Cerrada a cambios nuevos** (Dirección, 15:00): lo que sigue va en parches aparte, encima. Se aplica con `git am` sobre el corte de esta noche: `cee64d30` más, en este orden, `graves-de-lineas`, `turno-cedido`, `freno-automatico` y `freno-y-rescate`. Entra sin choques. Los dos archivos que tocan las dos tandas (`campaigns.ts` y `ai-agent/rescate.ts`) se cambian en tramos distintos.
 
-**Estado (26/12, 15:00):** implementado y probado encima del corte de esta noche (`c1dfc91b`); nada publicado. 5.351 unitarias y 616 de integración sin fallas, con tipos, estilo y compilación bien. Los dos últimos commits entraron después: se repitieron tipos, sus unitarias y las de integración que los tocan (303 de citas y llamadas, 77 del bot), sin fallas. La compilación se repitió con el primero de los dos.
+**Estado (26/12, 15:00):** implementado y probado encima del corte de esta noche (`c1dfc91b`); nada publicado. 5.351 unitarias y 616 de integración sin fallas, con tipos, estilo y compilación bien. El último commit entró después: se repitieron tipos, compilación, sus unitarias y las 303 de citas y llamadas, sin fallas.
 
 **Base de datos:** trae una migración, `0741_cifras_por_campana.sql`, solo como archivo. Sin aplicarla el panel anda igual y las cifras viejas siguen como hoy. Aplicarla necesita el OK del dueño.
 
@@ -98,7 +98,6 @@ Lo publica Velocidad con `freno-automatico-2612.patch`. `freno-por-spam-taller-2
 | Pregunta o recordatorio por un canal que no manda nada | Queda para una persona con el motivo. Antes figuraba «enviada» |
 | Recordatorio de la llamada | No sale con el día sin confirmar, ni si lo que contestó puede cambiar el día, ni si alguien del equipo ya le escribió o cargó un resultado. Una pregunta o «dale, nos vemos el lunes» no lo frenan |
 | Acepta en dos mensajes seguidos | Recibe la respuesta |
-| Contestador de otro negocio con un saludo corto | Si la IA decide callar, ya no se le pasa a una persona y el bot queda prendido. En 30 días, 17 de los 40 chats pasados por una respuesta vacía eran eso |
 
 Quedan sin corregir las preguntas viejas que ya figuran enviadas sin haber salido.
 
@@ -120,3 +119,11 @@ Ficha, Hoy e Incidencias se vieron en el laboratorio, en PC y en celular, sin er
 ## Qué no se comprobó
 
 Nada con Meta ni con Wasender de verdad, ni con una base de miles de filas en producción. Las líneas por QR siguen desconectadas.
+
+## Con una base igual a la de producción (26/12, 15:30)
+
+Las 21 pruebas de integración nuevas o cambiadas, sin la 0720 a la 0723 ni la 0741: 149 casos bien. Fallan cinco que ya dependían de la reserva de teléfonos (0720): cuatro de la previa y la del envío incierto. Las dos de cifras necesitan la 0741.
+
+Encima va `proxima-tanda-pruebas-2612.patch`, que cambia **solo dos pruebas**: la del latido en pausa fallaba si corría justo en punto o a la media, y las dos de cifras ahora avisan que falta la 0741 en vez de fallar.
+
+**Orden para aplicar:** `proxima-tanda` → `proxima-tanda-pruebas` → `silencio-ante-contestador` → `lote-05a-en-curso`. Comprobado: entran los cuatro sin choques.
