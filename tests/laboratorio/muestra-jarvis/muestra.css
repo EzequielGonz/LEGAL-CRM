@@ -13,7 +13,6 @@ html, body { height: 100%; margin: 0; }
 .mj-chat { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .mj-volver { display: none; min-height: 44px; padding: 0 16px; border: 0; background: transparent; color: var(--e-texto); font: inherit; font-size: 0.875rem; font-weight: 500; text-align: left; }
 .mj-ficha { display: grid; gap: 8px; margin: 0; }
-.mj-ficha div { padding: 10px 12px; border: 1px solid var(--e-borde); border-radius: 12px; }
 .mj-ficha dt { color: var(--e-texto-2); }
 .mj-ficha dd { margin: 0; font-weight: 600; }
 @media (max-width: 767px) {

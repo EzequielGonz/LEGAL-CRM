@@ -20,9 +20,9 @@ function Ficha({ id, avisarle }: { id: string; avisarle: (t: string) => void }) 
     <div className="space-y-3 text-sm">
       <h3 className="text-base font-semibold text-[var(--e-texto)]">{persona.nombre}</h3>
       <dl className="mj-ficha">
-        <div><dt>Etapa</dt><dd>{etapaDe(estado)}</dd></div>
-        <div><dt>Motivo</dt><dd>{persona.motivo}</dd></div>
-        <div><dt>De dónde vino</dt><dd>Escribió por su cuenta</dd></div>
+        <div className="min-w-0 rounded-xl border border-[var(--e-borde)] px-3 py-2"><dt>Etapa</dt><dd>{etapaDe(estado)}</dd></div>
+        <div className="min-w-0 rounded-xl border border-[var(--e-borde)] px-3 py-2"><dt>Motivo</dt><dd>{persona.motivo}</dd></div>
+        <div className="min-w-0 rounded-xl border border-[var(--e-borde)] px-3 py-2"><dt>De dónde vino</dt><dd>Escribió por su cuenta</dd></div>
       </dl>
       {estado.captado && !estado.derivado ? (
         <Boton

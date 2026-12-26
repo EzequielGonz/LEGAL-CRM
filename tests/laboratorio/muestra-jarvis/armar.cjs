@@ -26,8 +26,10 @@ const esbuild = require(dirEsbuild);
   panel = panel.replace(/@font-face\{[^}]*\}/g, (regla) => (/U\+00(00|\?\?)/i.test(regla) || !/unicode-range/.test(regla) ? regla : ""));
   panel = panel.replace(/url\(\/_next\/static\/media\/([^)]+)\)/g, (_, f) => (cache[f] ??= `url(data:font/woff2;base64,${fs.readFileSync(path.join(compilado, ".next/static/media", f)).toString("base64")})`));
   panel = panel.replace(/url\("?\/texturas\/([^)"]+)"?\)/g, 'url("texturas/$1")');
+  panel = panel.replace(/url\("?\/sala\/veta\.webp"?\)/g, 'url("texturas/veta.webp")');
   fs.writeFileSync(path.join(salida, "panel.css"), panel);
   fs.cpSync(path.join(raiz, "public/texturas"), path.join(salida, "texturas"), { recursive: true });
+  fs.copyFileSync(path.join(raiz, "public/sala/veta.webp"), path.join(salida, "texturas/veta.webp"));
   // Las clases que ponen las tipografías en <html>.
   const clases = [...new Set([...panel.matchAll(/\.(__variable_\w+)/g)].map((m) => m[1]))].join(" ");
   fs.writeFileSync(path.join(salida, "index.html"), `<!DOCTYPE html>
