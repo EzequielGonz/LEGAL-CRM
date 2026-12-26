@@ -71,8 +71,9 @@ async function medir(accion) {
   }
 }
 
-const PERFIL = 'main a[href^="/panel/"]';
-const CIFRAS = "main .perfil-pc-cifra";
+const PERFIL = "main .sv-chapa";
+// 26/12: el inicio es la sala; la cifra de cada negocio va en su chapa.
+const CIFRAS = 'main .sv-chapa[aria-label*="espera"], main .sv-chapa[aria-label*="al día"], main .sv-chapa[aria-label*="sin dato"]';
 const CHAT = 'main a[href^="/inbox/"]';
 const MENSAJE = '[role=log][aria-label="Mensajes"] .cc-burbuja';
 const CHATS_DE_PERFIL = 'main a[href="/conversaciones?perfil=juridico"]';
@@ -113,13 +114,14 @@ async function vuelta(navegador, vista, sesion, i, anotar) {
     // Una tarjeta con «—» (lectura fallida o fuera de tope) no es un éxito rápido: cuenta como fallida.
     const cifras = await medir(async () => {
       await visible(CIFRAS);
-      const sinDato = await p.locator(`${CIFRAS} .pm-cifra__valor`).filter({ hasText: /^—$/ }).count();
+      const sinDato = await p.locator('main .sv-chapa[aria-label*="sin dato"]').count();
       if (sinDato) throw new Error(`cifras sin dato: ${sinDato}`);
     });
     guardar("cifras", cache, cifras.ms === null ? cifras : { ms: Math.round(performance.now() - pedidoEn) });
 
     // Cambiar de pantalla con la actualización de Perfiles en curso.
     await estado;
+    await p.locator('main .sv-chapa[data-n="juridico"]').click();
     guardar("salir-de-perfiles", cache, await medir(async () => {
       await p.locator(CHATS_DE_PERFIL).first().click();
       await visible(CHAT);
