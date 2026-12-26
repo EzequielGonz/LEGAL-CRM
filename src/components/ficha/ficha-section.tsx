@@ -63,6 +63,8 @@ export async function FichaSection({
   fullHref?: string;
   /** 19/12: el chat que está a la vista (puede ser otro canal del mismo contacto); lo usa el botón «con IA». */
   chatAbierto?: string;
+  /** 25/12: panel que se abre al entrar (`?panel=derivar`). Todavía sin efecto: lo implementa el lote 5B. */
+  panelInicial?: "derivar" | null;
 }) {
   const supabase = createClient();
   // Una sola lectura del contacto (Promise.resolve la ejecuta una vez): la usan la ficha y la lectura del Excel.

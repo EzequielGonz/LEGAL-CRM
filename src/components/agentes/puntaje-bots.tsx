@@ -1,5 +1,6 @@
 import { getProfileMetrics } from "@/lib/metrics";
 import { puntajeBot } from "@/lib/agentes/puntaje";
+import { conTope } from "@/lib/cifras/memoria";
 import { BotonAsistente } from "@/components/asistente/boton-asistente";
 
 const COLOR_NIVEL: Record<string, string> = {
@@ -17,7 +18,9 @@ const COLOR_NIVEL: Record<string, string> = {
  * «Más opciones».
  */
 export async function PuntajeBots({ rubroId }: { rubroId: string }) {
-  const p = puntajeBot(await getProfileMetrics(rubroId));
+  // 26/12: si las cifras no llegan, no se afirma «0 conversaciones».
+  const m = await conTope(getProfileMetrics(rubroId), 5_000, null);
+  const p = puntajeBot(m);
   const valor = p.puntaje ?? 0;
   const radio = 52;
   const vuelta = 2 * Math.PI * radio;
@@ -42,7 +45,7 @@ export async function PuntajeBots({ rubroId }: { rubroId: string }) {
           <p className="d-kicker">Cómo viene el bot</p>
           <p className="mt-0.5 text-2xl font-semibold text-slate-950">{p.etiqueta}</p>
           <p className="mt-1 text-sm text-slate-600">
-            {p.conversaciones} conversaciones · {p.captados} captados. Calculado con resultados reales del perfil.
+            {m ? `${p.conversaciones} conversaciones · ${p.captados} captados. Calculado con resultados reales del perfil.` : "No se pudieron leer las cifras. No quiere decir que esté en cero: recargá en unos segundos."}
           </p>
           {p.componentes.length > 0 && (
             <ul className="mt-4 grid gap-2.5 sm:grid-cols-2">

@@ -82,7 +82,8 @@ test("conTope: si la consulta tarda más que el tope, devuelve el respaldo", asy
 test("cifras únicas: Hoy, Resumen, Perfiles, Activos y Chats leen la misma lista", async () => {
   const { readFileSync } = await import("node:fs");
   const usa = (p: string) => assert.match(readFileSync(p, "utf8"), /leerQuienesEsperan\(/, `${p} usa la lista única`);
-  for (const p of ["src/components/inicio/tablero-hoy.tsx", "src/lib/resumen/lista.ts", "src/lib/perfiles-stats.ts", "src/components/cartera/vista-cartera.tsx", "src/app/api/inbox/route.ts", "src/app/hoy/responder/page.tsx"]) usa(p);
+  for (const p of ["src/components/inicio/tablero-hoy.tsx", "src/lib/resumen/lista.ts", "src/lib/perfiles-stats.ts", "src/components/cartera/vista-cartera.tsx", "src/app/api/inbox/route.ts", "src/lib/chats/prioritarios.ts"]) usa(p);
+  // /hoy/responder ahora redirige a Chats (lote 4F): la lista la leen el grupo y `/api/inbox`, ya contados arriba.
   // Activos ya no manda a recargar Hoy: abre la lista.
   const activos = readFileSync("src/components/cartera/vista-cartera.tsx", "utf8");
   assert.ok(!activos.includes("cola=responder#hoy-cola"));

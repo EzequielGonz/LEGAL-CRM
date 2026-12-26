@@ -85,7 +85,12 @@ export interface ColasHoy {
  * su último mensaje. Si la función todavía no existe, se vuelve a la lectura de antes (21 días). Ante cualquier otra falla, error.
  */
 export async function ultimosMensajesDe(ids: string[]): Promise<MensajeDeCola[]> {
-  if (!ids.length) return [];
+  // 25/12: la API devuelve 1.000 filas por vez como mucho y no avisa: con más chats juntos, al resto le faltaba su
+  // último mensaje y la cifra salía mal.
+  return (await Promise.all(enTandas([...new Set(ids)], 500).map(ultimosDeLaTanda))).flat();
+}
+
+async function ultimosDeLaTanda(ids: string[]): Promise<MensajeDeCola[]> {
   const s = createAdminClient();
   const r = await (s as any).rpc("conversation_last_messages", { p_ids: ids }).then(
     (x: any) => x,
@@ -160,10 +165,10 @@ export async function colasDeHoy(rubroId: string, areas: string[]): Promise<Cola
   const conBot = new Set(((convs ?? []) as any[]).filter((c) => c.ai_enabled).map((c) => c.id as string));
   const margen = Date.now() - GRACIA_BOT_MIN * 60_000;
   const lista: ChatDeCola[] = candidatos.filter((c) => !(conBot.has(c.id) && c.last_message_at && Date.parse(c.last_message_at) > margen));
-  const excluidos = new Set<string>(
-    ((opps ?? []) as any[]).filter((o) => o.attention_category === "detencion" || o.capture_state === "perdido").map((o) => o.conversation_id as string)
-  );
-  const oppDe = new Map(((opps ?? []) as any[]).map((o) => [o.conversation_id as string, o]));
+  // 25/12: los candidatos ya vienen sin perdidas; si el chat tiene otra oportunidad perdida, no tapa a la abierta.
+  const excluidos = new Set<string>(((opps ?? []) as any[]).filter((o) => o.attention_category === "detencion").map((o) => o.conversation_id as string));
+  const oppDe = new Map<string, any>();
+  for (const o of (opps ?? []) as any[]) if (o.capture_state !== "perdido" && oppDe.get(o.conversation_id)?.capture_state !== "captado") oppDe.set(o.conversation_id as string, o);
   const nombreDe = new Map<string, string | null>();
   for (const o of (opps0 ?? []) as any[]) if (o.contact_id) nombreDe.set(o.contact_id as string, (o.contacts?.full_name as string | null) ?? null);
   // 05/12: sin el recorte a 60: la cifra «Esperan respuesta» es el largo de esta lista y tiene que ser completa.

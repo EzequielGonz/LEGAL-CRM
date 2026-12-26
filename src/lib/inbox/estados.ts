@@ -29,8 +29,14 @@ export function mergeDeliveryUpdates<T extends { id: string; delivery_status?: s
   return { list: changed ? list : prev, changed };
 }
 
-/** Une lo que ya se ve con lo que trajo el polling: estados actualizados y mensajes nuevos al final. */
-export function mergePoll<T extends { id: string; delivery_status?: string | null; delivery_status_at?: string | null }>(
+/**
+ * Cuánto para atrás del último mensaje se vuelve a pedir (26/12). Lo que mandamos se guarda con la hora de antes de
+ * llamar a WhatsApp: si la persona escribe mientras sale, el nuestro llega después con una hora anterior.
+ */
+export const SOLAPE_SONDEO_MS = 2 * 60_000;
+
+/** Une lo que ya se ve con lo que trajo el polling: estados actualizados y los mensajes que faltan, cada uno en su hora. */
+export function mergePoll<T extends { id: string; created_at?: string; delivery_status?: string | null; delivery_status_at?: string | null }>(
   prev: T[],
   nuevos: T[],
   updates: DeliveryUpdate[]
@@ -38,7 +44,11 @@ export function mergePoll<T extends { id: string; delivery_status?: string | nul
   const { list } = mergeDeliveryUpdates(prev, updates);
   const known = new Set(list.map((m) => m.id));
   const extra = nuevos.filter((m) => !known.has(m.id));
-  return extra.length ? [...list, ...extra] : list;
+  if (!extra.length) return list;
+  const hora = (m: T) => Date.parse(m.created_at ?? "") || 0;
+  const todos = [...list, ...extra];
+  // `sort` respeta el orden de los que tienen la misma hora.
+  return extra.some((m) => hora(m) < hora(list[list.length - 1] ?? m)) ? todos.sort((a, b) => hora(a) - hora(b)) : todos;
 }
 
 /** Texto de un audio que se pasó a texto después de que el mensaje ya estaba en pantalla (13/11). */

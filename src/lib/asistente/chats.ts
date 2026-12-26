@@ -12,6 +12,7 @@ import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { referenciaDeChat } from "@/lib/inbox/atencion";
 import { slugDeRubro } from "@/lib/rubros";
 import { exigir } from "@/lib/base/resultado";
+import { DEVUELTO_AL_ASISTENTE } from "@/lib/atencion/chat";
 
 interface Ctx {
   slug: string;
@@ -174,7 +175,7 @@ export async function ejecutarAccionChat(a: { tipo: string; rubro_id: string; pa
       );
       return { tomado: true };
     case "soltar_chat":
-      exigir(await s.from("conversations").update({ ai_enabled: true, status: "en_conversacion" }).eq("id", (conv as any).id), "No se pudo devolver el chat al bot");
+      exigir(await s.from("conversations").update({ ...DEVUELTO_AL_ASISTENTE, status: "en_conversacion" }).eq("id", (conv as any).id), "No se pudo devolver el chat al bot");
       return { devuelto_al_bot: true };
     case "marcar_captado": {
       const r = await registrarCaptacion({ opportunityId: String(p.opportunity_id), actor: "operador", aceptacion: true, evidencia: String(p.evidencia ?? ""), prueba: { cita: String(p.evidencia ?? "") || null, basis: "operador" } });

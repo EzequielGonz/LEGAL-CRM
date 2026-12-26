@@ -11,6 +11,7 @@ import { RUBRO_IDS } from "@/lib/rubros";
 import { FILTRO_POSIBLE_CLIENTE, filtroRetenidosDelPerfil } from "@/lib/definiciones/retenidos";
 import { rutaDePerfil } from "@/lib/perfil-ruta";
 import { enlaceEsperan } from "@/lib/cifras";
+import { FallaDeBase, contarSiExiste } from "@/lib/base/resultado";
 import type { SlugPerfil } from "@/lib/marca";
 
 export interface Falla {
@@ -48,11 +49,11 @@ export function armarFallas(slug: SlugPerfil, c: { fallidos24h: number; seguimie
 }
 
 /** Mensajes salientes fallidos de un perfil en las últimas 24 horas. Una sola cuenta: la usan Salud y Hoy. */
-export async function contarFallidos24h(areas: string[], ahora: Date = new Date()): Promise<number> {
+export async function contarFallidos24h(areas: string[], ahora: Date = new Date()): Promise<number | null> {
   const s = createAdminClient();
   const desde = new Date(ahora.getTime() - 24 * 3_600_000).toISOString();
   const r: any = await (s.from("messages") as any).select("id, conversations!inner(area)", { count: "exact", head: true }).eq("direction", "saliente").eq("delivery_status", "fallido").gte("created_at", desde).in("conversations.area", areas);
-  return r.error ? 0 : r.count ?? 0;
+  return r.error ? null : r.count ?? 0;
 }
 
 /**
@@ -72,16 +73,23 @@ export async function contarFallidos24hDeCampana(campaignId: string, ahora: Date
   return r.error ? null : r.count ?? 0;
 }
 
-export async function leerFallas(slug: SlugPerfil, ahora: Date = new Date()): Promise<Falla[]> {
+/**
+ * 26/12: un conteo que no se pudo leer ya no cuenta 0 («todo bien»): lanza, y Salud dice que no pudo leer las fallas.
+ * Con `loQueSePueda` (los avisos al dueño) sigue con las que sí leyó, para no callar las demás.
+ */
+export async function leerFallas(slug: SlugPerfil, ahora: Date = new Date(), { loQueSePueda = false }: { loQueSePueda?: boolean } = {}): Promise<Falla[]> {
   const s = createAdminClient();
   const rubroId = RUBRO_IDS[slug];
   const desde = new Date(ahora.getTime() - 24 * 3_600_000).toISOString();
-  const cuenta = async (q: PromiseLike<{ count: number | null; error: unknown }>) => {
+  const cuenta = async (q: PromiseLike<{ count: number | null; error: any }>) => {
     const r = await q;
-    return r.error ? 0 : r.count ?? 0;
+    return loQueSePueda && r.error ? 0 : contarSiExiste(r, "contar las fallas");
   };
   const [fallidos24h, seguimientos, bot24h, archivos, retenidos, audios24h, wasender24h, mensajesDeCita] = await Promise.all([
-    contarFallidos24h(AREAS[slug], ahora),
+    contarFallidos24h(AREAS[slug], ahora).then((n) => {
+      if (n === null && !loQueSePueda) throw new FallaDeBase("contar los mensajes que no salieron", {});
+      return n ?? 0;
+    }),
     cuenta((s.from("followup_tasks") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).in("status", ["fallida", "a_revisar", "conflicto", "pendiente"])),
     cuenta((s.from("agent_turn_logs") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("resultado", "error").gte("created_at", desde)),
     cuenta((s.from("message_attachments") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).in("status", ["pendiente", "error"])),
@@ -106,4 +114,38 @@ export async function leerFallas(slug: SlugPerfil, ahora: Date = new Date()): Pr
     ),
   ]);
   return armarFallas(slug, { fallidos24h, seguimientos, bot24h, archivos, retenidos, audios24h, wasender24h, mensajesDeCita });
+}
+
+/** `null` = no se pudo leer. */
+export interface FallasDelSistema {
+  asistente: number | null;
+  audios: number | null;
+  porQr: number | null;
+}
+
+/**
+ * Las fallas del sistema de las últimas 24 horas para Chats › Incidencias (25/12). A diferencia de `leerFallas`, una
+ * lectura fallida es `null` y no 0. Del asistente cuenta solo los turnos que terminaron en error: `error` también
+ * viene escrito cuando calló a propósito (contestador automático) o cuando contestó con el aviso del tope, y eso no
+ * es una falla. Tiene que tener chat: pasar un audio a texto se anota con el mismo uso, sin chat, y ya cuenta en `audios`.
+ */
+export async function leerFallasDelSistema(slug: SlugPerfil, ahora: Date = new Date()): Promise<FallasDelSistema> {
+  const s = createAdminClient();
+  const rubroId = RUBRO_IDS[slug];
+  const desde = new Date(ahora.getTime() - 24 * 3_600_000).toISOString();
+  const cuenta = async (q: PromiseLike<{ count: number | null; error: unknown }>) => {
+    try {
+      const r = await q;
+      // Sin error y sin cantidad tampoco se sabe: en un pedido sin cuerpo, el cliente puede perder el error.
+      return r.error ? null : r.count;
+    } catch {
+      return null;
+    }
+  };
+  const [asistente, audios, porQr] = await Promise.all([
+    cuenta((s.from("agent_turn_logs") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("uso", "conversacion").not("conversation_id", "is", null).eq("resultado", "error").gte("created_at", desde)),
+    cuenta((s.from("messages") as any).select("id, conversations!inner(area)", { count: "exact", head: true }).eq("audio_texto_estado", "error").gte("audio_texto_at", desde).in("conversations.area", AREAS[slug])),
+    cuenta((s.from("wasender_eventos" as any) as any).select("id, wasender_lineas!inner(rubro_id)", { count: "exact", head: true }).eq("resultado", "error").gte("created_at", desde).eq("wasender_lineas.rubro_id", rubroId)),
+  ]);
+  return { asistente, audios, porQr };
 }

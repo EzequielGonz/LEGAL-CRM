@@ -14,7 +14,9 @@
  * fuera de la lista (22P02 en enumerados, 23514 en restricciones `check`).
  *
  * No imita todo Postgres: sin disparadores, sin valores por defecto (salvo `id`, `created_at` y `porDefecto`)
- * y sin permisos. Un filtro sobre una tabla embebida no está simulado: responde error y queda en `sinSimular`.
+ * y sin permisos. Un filtro sobre una tabla embebida (`conversations.channels.type`, también con alias y con `or`)
+ * vale solo al leer y, como PostgREST, saca la fila de arriba únicamente si la relación lleva `!inner`. Si la relación
+ * no está en el `select`, o se escribe con un filtro así, responde error y queda en `sinSimular`.
  * Lo que dependa de eso se carga a mano o se prueba en `tests/integracion`.
  */
 import { randomUUID } from "node:crypto";
@@ -172,6 +174,22 @@ function cumpleLogico(fila: Fila, tipo: "or" | "and", grupo: string): Logico {
   return items.includes(null) ? null : !decide;
 }
 
+const esLogico = (k: string) => /^(not\.)?(or|and)$/.test(k);
+/** `relacion.columna` (o `relacion.or`): filtra la tabla embebida, no la fila. */
+const esEmbebido = (k: string) => k.includes(".") && !esLogico(k);
+
+type Filtros = [string, string][];
+
+/** Los filtros de la propia fila; los de sus tablas embebidas los aplica `proyectar`. */
+function cumpleTodos(fila: Fila, filtros: Filtros): boolean {
+  return filtros.every(([k, v]) => {
+    if (esEmbebido(k)) return true;
+    if (!esLogico(k)) return cumple(fila, k, v) === true;
+    const r = cumpleLogico(fila, k.endsWith("or") ? "or" : "and", v);
+    return k.startsWith("not.") ? r === false : r === true;
+  });
+}
+
 const RESERVADOS = new Set(["select", "order", "limit", "offset", "on_conflict", "columns"]);
 
 const RELACION = /^(?:([a-z_0-9]+):)?([a-z_0-9]+)((?:![a-z_0-9]+)*)\((.*)\)$/i;
@@ -206,6 +224,15 @@ function revisarSelect(esquema: Record<string, EsquemaTabla>, tabla: string, sel
   return null;
 }
 
+/** La tabla embebida a la que apunta un filtro y su columna; null si esa relación no está en el `select`. */
+function embebida(select: string, k: string): { tabla: string; columna: string } | null {
+  const [nombre, ...resto] = k.split(".");
+  const columna = resto.join(".");
+  const m = partes(select).map((item) => item.match(RELACION)).find((x) => x && (x[1] ?? x[2]) === nombre);
+  if (!m) return null;
+  return esEmbebido(columna) ? embebida(m[4], columna) : { tabla: m[2], columna };
+}
+
 /** Los filtros simples de un parámetro, abriendo los grupos `or` / `and`. */
 function hojas(k: string, v: string): [string, string][] {
   if (!/^(not\.)?(or|and)$/.test(k)) return [[k, v]];
@@ -223,13 +250,29 @@ function revisarLectura(esquema: Record<string, EsquemaTabla>, tabla: string, ur
     const r = revisarSelect(esquema, tabla, select);
     if (r) return r;
   }
+  const filtros = [...url.searchParams].filter(([k]) => !RESERVADOS.has(k) && !/\.(order|limit|offset)$/.test(k));
+  for (const [k, v] of filtros.filter(([k]) => esEmbebido(k))) {
+    const e = embebida(select ?? "", k);
+    const r = e && revisarFiltro(esquema, e.tabla, e.columna, v);
+    if (r) return r;
+  }
   const def = esquema[tabla];
   if (!def) return null;
   for (const orden of partes(url.searchParams.get("order") ?? "")) {
     const base = orden.split(".")[0].split(/->>?/)[0];
     if (!orden.includes("(") && !def.columnas.includes(base)) return sinColumna(tabla, base);
   }
-  for (const [k, v] of [...url.searchParams].filter(([k]) => !RESERVADOS.has(k)).flatMap(([k, v]) => hojas(k, v))) {
+  for (const [k, v] of filtros.filter(([k]) => !esEmbebido(k))) {
+    const r = revisarFiltro(esquema, tabla, k, v);
+    if (r) return r;
+  }
+  return null;
+}
+
+function revisarFiltro(esquema: Record<string, EsquemaTabla>, tabla: string, parametro: string, valor: string): Rechazo | null {
+  const def = esquema[tabla];
+  if (!def) return null;
+  for (const [k, v] of hojas(parametro, valor)) {
     const base = k.split(/->>?/)[0];
     if (!def.columnas.includes(base)) return sinColumna(tabla, base);
     const validos = def.enumerados?.[k];
@@ -260,7 +303,8 @@ function revisarEscritura(esquema: Record<string, EsquemaTabla>, tabla: string, 
 /** `conversations` → `conversation_id`, `opportunities` → `opportunity_id`. */
 const clave = (tabla: string) => `${tabla.replace(/ies$/, "y").replace(/s$/, "")}_id`;
 
-function proyectar(tablas: Record<string, Fila[]>, tabla: string, fila: Fila, select: string | null): Fila | null {
+/** Lo pedido de una fila, o null si le falta una relación `!inner`. `filtros`: los de sus tablas embebidas, sin abrir. */
+function proyectar(tablas: Record<string, Fila[]>, tabla: string, fila: Fila, select: string | null, filtros: Filtros): Fila | null {
   if (!select) return { ...fila };
   const items = partes(select);
   const salida: Fila = items.includes("*") ? { ...fila } : {};
@@ -274,13 +318,15 @@ function proyectar(tablas: Record<string, Fila[]>, tabla: string, fila: Fila, se
       continue;
     }
     const [, alias, relacion, marcas, adentro] = m;
-    const filas = tablas[relacion] ?? [];
+    const prefijo = `${alias ?? relacion}.`;
+    const suyos = filtros.filter(([k]) => k.startsWith(prefijo)).map(([k, v]): [string, string] => [k.slice(prefijo.length), v]);
+    const filas = (tablas[relacion] ?? []).filter((f) => cumpleTodos(f, suyos));
     let valor: unknown;
     if (clave(relacion) in fila) {
       const hija = filas.find((f) => f.id === fila[clave(relacion)]);
-      valor = hija ? proyectar(tablas, relacion, hija, adentro) : null;
+      valor = hija ? proyectar(tablas, relacion, hija, adentro, suyos) : null;
     } else {
-      valor = filas.filter((f) => f[clave(tabla)] === fila.id).map((f) => proyectar(tablas, relacion, f, adentro));
+      valor = filas.filter((f) => f[clave(tabla)] === fila.id).map((f) => proyectar(tablas, relacion, f, adentro, suyos)).filter(Boolean);
     }
     if (marcas.includes("!inner") && (valor === null || (Array.isArray(valor) && !valor.length))) return null;
     salida[alias ?? relacion] = valor;
@@ -319,9 +365,12 @@ export function baseMemoria(t: TestContext, opciones: OpcionesMemoria = {}): Bas
 
     const rechazar = (r: Rechazo) => json(r.status, { code: r.code, message: r.message });
 
-    // `relacion.columna=...` filtra la tabla embebida: ignorarlo haría pasar pruebas que no deberían.
-    // (El orden y el tope de una relación embebida sí se ignoran.)
-    const embebido = [...url.searchParams.keys()].find((k) => k.includes(".") && !/^not\.(or|and)$/.test(k) && !/\.(order|limit|offset)$/.test(k));
+    // El orden y el tope de una relación embebida se ignoran; un filtro que no se puede aplicar, no: haría pasar
+    // pruebas que no deberían.
+    const select = url.searchParams.get("select");
+    const filtros = [...url.searchParams].filter(([k]) => !RESERVADOS.has(k) && !/\.(order|limit|offset)$/.test(k));
+    const lectura = metodo === "GET" || metodo === "HEAD";
+    const embebido = filtros.map(([k]) => k).find((k) => esEmbebido(k) && (!lectura || !embebida(select ?? "", k)));
     if (embebido) {
       sinSimular.push(`${tabla}?${embebido}`);
       return json(400, { code: "PRUEBA_NO_SIMULADO", message: `Filtro sobre tabla embebida no simulado: ${tabla}?${embebido}` });
@@ -331,18 +380,10 @@ export function baseMemoria(t: TestContext, opciones: OpcionesMemoria = {}): Bas
     if (malaLectura) return rechazar(malaLectura);
 
     const filas = (tablas[tabla] ??= []);
-    const filtros = [...url.searchParams].filter(([k]) => !RESERVADOS.has(k) && (!k.includes(".") || /^not\.(or|and)$/.test(k)));
-    const coincide = (f: Fila) =>
-      filtros.every(([k, v]) => {
-        const logico = k.match(/^(not\.)?(or|and)$/);
-        if (!logico) return cumple(f, k, v) === true;
-        const r = cumpleLogico(f, logico[2] as "or" | "and", v);
-        return logico[1] ? r === false : r === true;
-      });
+    const coincide = (f: Fila) => cumpleTodos(f, filtros);
 
     const responder = (lista: Fila[], status: number, total: number) => {
-      const select = url.searchParams.get("select");
-      const out = lista.map((f) => proyectar(tablas, tabla, f, select)).filter(Boolean) as Fila[];
+      const out = lista.map((f) => proyectar(tablas, tabla, f, select, filtros)).filter(Boolean) as Fila[];
       const extra: Record<string, string> = preferir.includes("count=") ? { "content-range": `0-${Math.max(out.length - 1, 0)}/${total}` } : {};
       if (metodo === "HEAD") return new Response(null, { status: 200, headers: extra });
       if (unObjeto) {
@@ -352,8 +393,9 @@ export function baseMemoria(t: TestContext, opciones: OpcionesMemoria = {}): Bas
       return json(status, out, extra);
     };
 
-    if (metodo === "GET" || metodo === "HEAD") {
-      let lista = filas.filter(coincide);
+    if (lectura) {
+      // Lo que cae por un `!inner` tampoco cuenta ni ocupa lugar en la página.
+      let lista = filas.filter((f) => coincide(f) && proyectar(tablas, tabla, f, select, filtros));
       const orden = url.searchParams.get("order");
       if (orden) {
         const criterios = partes(orden).map((o) => o.split("."));

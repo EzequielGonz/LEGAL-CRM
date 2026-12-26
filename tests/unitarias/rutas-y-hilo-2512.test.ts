@@ -64,7 +64,8 @@ for (const [nombre, ruta, tabla, cuerpo] of [
 }
 
 const paginas: [string, () => Promise<unknown>][] = [
-  ["chat de Jurídico", () => require("../../src/app/(dashboard)/inbox/[id]/page").default({ params: Promise.resolve({ id: ID }) })],
+  // La página de Jurídico devuelve la misma vista que las otras (`HiloChat`): se la ejecuta para ver qué hace.
+  ["chat de Jurídico", async () => { const vista = await require("../../src/app/(dashboard)/inbox/[id]/page").default({ params: Promise.resolve({ id: ID }) }); return vista.type(vista.props); }],
   ["chat de los otros perfiles", () => require("../../src/components/inbox/hilo-chat").HiloChat({ id: ID, slug: "marketing" })],
 ];
 for (const [nombre, abrir] of paginas) {

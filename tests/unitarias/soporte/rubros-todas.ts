@@ -87,6 +87,7 @@ export const RUTAS_CONOCIDAS: string[] = [
   "cerebro/preguntar",
   "cerebro/tareas",
   "cerebro/universo",
+  "chats/grupos",
   "claude-code/estado",
   "claude-code/mensaje",
   "claude-code/sesiones",
