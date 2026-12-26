@@ -12,15 +12,15 @@ actualizado: 2026-12-26
 | Paso del corte | Estado |
 | --- | --- |
 | Errores tanda 3 (10 puntos) y formulario web que no pierde consultas | Unido (`bd638c35`): 310 de integración y 4.810 unitarias sin fallas |
-| Línea apagada: sale por la línea nueva activa del mismo rubro (orden 44) | En el taller, en su corrección final. Sin esto no se publica |
+| Línea apagada: sale por la línea nueva activa del mismo rubro (orden 44) | Unido (`61fd9177`). En la base real no hay ningún seguimiento atado a una línea apagada: publicar no dispara una tanda. Un chat de Penal espera: necesita una migración |
 | Campañas de Jurídico guardadas en el hilo de Instagram desde el 22/12 | Unido (`85e38aec`): lo que sale por WhatsApp queda en el chat de WhatsApp, y las campañas mal guardadas se corrigen solas al reanudarlas. Reparar los chats viejos espera el OK del dueño: `docs/ejecucion-plan-2512/reparar-hilos-instagram.md` |
 | Un captado que pide que no le escriban | Unido (`15f11ea0`): queda de baja y se frenan los avisos de la llamada |
-| Controles sobre lo unido (`01f656cb`, 04:10) | 334 de integración y 4.872 unitarias sin fallas; laboratorio 217 de 217 (sobre `403f4804`); volver atrás, ensayado |
+| Controles sobre todo lo unido (`b15ba5d3`, 04:24) | 355 de integración y 4.902 unitarias sin fallas, tipos y estilo en cero. Volver atrás, ensayado |
 | Base real contra la copia de pruebas | Idénticas: 134 tablas y las funciones de envío (solo lectura, 25/12 22:55). `PRUEBAS_SIN_PENDIENTES=1` arma una base igual |
 | Qué pasa en el panel real al publicar (primer latido, gente, gasto, vuelta atrás, accesos) | Revisado contra una base igual y con conteos de la real: no dispara campañas, formularios ni citas viejas, no suma gasto y el latido pesa menos (180 consultas contra 250). Encontró y ya se arregló: iba a cerrar de golpe 38 chats que dijeron «ahora no», y «no tengo abogado» se leía como «tengo abogado» (también en lo publicado; en la base real, ningún caso en 120 días). Un segundo revisor sumó: «ya tengo abogado, dejen de escribirme» queda como baja y «tengo un abogado y no me contesta» no se cierra |
 | La misma persona en dos campañas con la misma plantilla: 127 de VITA, 159 de Coberturas y 258 de Marketing | Arreglado en el motor, sin tocar la base: no se repite antes de 14 días |
-| Freno automático cuando Meta frena una línea por spam | En el taller. Tiene que ir en el corte |
-| Integración completa sobre una base igual a la real | 310 pruebas: solo fallan las 55 que exigen las tablas nuevas, revisadas una por una. Ninguna rotura |
+| Freno automático cuando Meta frena una línea por spam | Unido (`e8821983`): el primer rechazo por spam pausa todas las campañas de esa línea, avisa una vez y las reanuda el dueño. Quien chocó vuelve a la cola sin gastar intento |
+| Integración completa sobre una base igual a la real | Solo fallan las 55 que exigen las tablas nuevas, revisadas una por una. Ninguna rotura (repetido sobre `b15ba5d3`) |
 | Carga de bases: el 25/12 a las 10:00 una de 1.502 filas de Jurídico se cortó dos veces por tiempo | Arreglado: tandas que se achican solas, plazo propio y un archivo cortado ya no queda trabado. Las dos bases a medias (`89b28041` y `efeab4d7`) son el mismo archivo, que entró entero en el tercer intento: sus 1.502 personas están cargadas. No falta cargar nada. Se lanza reanudando `5041d032` (1.321 pendientes) y `59a3a1d1` (1.170), pausadas por el error del canal, después de publicar ese arreglo |
 | Tres mejoras del motor (solo actúan con la 0720) | En curso, no frenan |
 | Bandeja nueva | Fuera de este corte |
@@ -28,7 +28,7 @@ actualizado: 2026-12-26
 | Equipo (sesión) | Rama | En qué está |
 | --- | --- | --- |
 | **Dirección** (`session_01FuLgniAdapnW5nx2Rao9k5`) | `claude/epic-mendel-0i3lia` | Une, prueba y manda a revisar. El dueño habla ahí |
-| **Taller** (`session_01FuLgnkFV6CJSicrYwarvGz`) | la misma | Orden 44, canal equivocado de Jurídico, líneas y mensajes de Codex, auditoría extrema y la prueba real de las 8. Le quedan 7 fallas de pantalla y 6 gastos que no se cuentan |
+| **Taller** (`session_01FuLgnkFV6CJSicrYwarvGz`) | la misma | Entregó todo lo del corte. A las 8 reanuda las dos de VITA y la `f91506f1` de Marketing. Después: 60 hallazgos de la auditoría (16 graves), 7 fallas de pantalla y 6 gastos que no se cuentan |
 | **Errores confirmados** (`session_01FuLgnmtAW5cx3m5cVR85cs`) | `claude/errores-confirmados-2512` | Tandas 1 a 4 unidas, con los 10 puntos de la 3 cerrados. Libre |
 | **Bandeja nueva**, plano 04 (`session_01FuLgnjU2cgYcgpxQZDqf75`) | `claude/bandeja-nueva-2512` | Lotes 4A a 4F escritos y corregidos, **sin unir**. Dueña de `conversation-list.tsx` y del hilo del chat |
 | **Pruebas y controles** (`session_01FuLgnkrqMB38gTCK3a7Hzp`) | `claude/pruebas-controles-2512` | Separación de rubros unida en casi todas las rutas. Faltan campañas, seguimiento y asistente |
