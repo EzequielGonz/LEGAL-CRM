@@ -9,9 +9,15 @@ import { after, before, test, type TestContext } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 
 import { POST } from "@/app/api/jarvis/mensaje/route";
+import { GET } from "@/app/api/jarvis/modelos/route";
 import { invalidateSessionVersionCache, SESSION_COOKIE, signSession } from "@/lib/acceso/session";
 import { olvidarSinBase } from "@/lib/jarvis/historial-servidor";
-import { charlaDe, idsDelEnvio } from "@/lib/jarvis/pedido-cliente";
+import { ACEPTA_PARTES, avanzar, charlaDe, idsDelEnvio, leerRespuesta, type EnVivo } from "@/lib/jarvis/pedido-cliente";
+import { modelosParaElegir } from "@/lib/jarvis/modelos-servidor";
+import { textoDePaso } from "@/lib/jarvis/por-partes";
+import { crearLectorDeEventos, lineaDeEvento, type EventoTurno } from "@/lib/jarvis/turno";
+import { DECLARACIONES_JARVIS_TODOS } from "@/lib/asistente/motor";
+import { marcarCreditoIAOk } from "@/lib/ia/credito-servidor";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { porPartesGemini } from "./soporte/por-partes";
 
@@ -55,7 +61,9 @@ function red(t: TestContext, o: { sinMigracion?: boolean; gemini?: () => Respons
     const cuerpo = typeof crudo === "string" && crudo ? JSON.parse(crudo) : null;
     if (url.hostname === "generativelanguage.googleapis.com") {
       alModelo.push(cuerpo);
-      return porPartesGemini((await o.gemini?.()) ?? json({ candidates: [{ content: { role: "model", parts: [{ text: `Respuesta ${alModelo.length}` }] } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 } }));
+      const r = await o.gemini?.();
+      if (r?.headers.has("x-armado")) return r;
+      return porPartesGemini(r ?? json({ candidates: [{ content: { role: "model", parts: [{ text: `Respuesta ${alModelo.length}` }] } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 } }));
     }
     assert.equal(url.hostname, "base.prueba", `salió a la red: ${url}`);
     const tabla = url.pathname.replace("/rest/v1/", "");
@@ -79,10 +87,12 @@ function red(t: TestContext, o: { sinMigracion?: boolean; gemini?: () => Respons
       return json(new Headers(init?.headers ?? pide?.headers).get("accept")?.includes("pgrst.object") ? fila : [fila]);
     }
     if (tabla === "jarvis_pedidos" && o.sinMigracion) return json({ code: "PGRST205", message: "Could not find it in the schema cache" }, 404);
-    if (tabla.startsWith("rpc/")) return json(tabla === "rpc/gasto_claude_resumen" ? 0 : true);
+    if (tabla.startsWith("rpc/")) return json(tabla === "rpc/gasto_claude_resumen" ? 0 : tabla === "rpc/gasto_gemini_resumen" ? [] : true);
     return json([], 200, { "content-range": "*/0" });
   }) as typeof fetch;
-  t.after(() => {
+  t.after(async () => {
+    // Un 402 simulado se recuerda 15 minutos en la memoria del proceso.
+    await marcarCreditoIAOk();
     globalThis.fetch = antes.fetch;
     deLaPrueba = null;
     process.env = antes.env;
@@ -90,10 +100,18 @@ function red(t: TestContext, o: { sinMigracion?: boolean; gemini?: () => Respons
   return { alModelo };
 }
 
-async function pedir(cuerpo: Record<string, unknown>) {
+async function llamar(cuerpo: Record<string, unknown>, extra: Record<string, string> = {}) {
   const cookie = `${SESSION_COOKIE}=${await signSession({ v: 1, iat: Math.floor(Date.now() / 1000), sid: "prueba" })}`;
-  const r = await POST(new Request("http://panel.prueba/api/jarvis/mensaje", { method: "POST", headers: { "content-type": "application/json", cookie, origin: "http://panel.prueba", host: "panel.prueba" }, body: JSON.stringify({ alcance: "perfil", perfil: "juridico", ruta: "/hoy?perfil=juridico", ...cuerpo }) }));
+  return POST(new Request("http://panel.prueba/api/jarvis/mensaje", { method: "POST", headers: { "content-type": "application/json", cookie, origin: "http://panel.prueba", host: "panel.prueba", ...extra }, body: JSON.stringify({ alcance: "perfil", perfil: "juridico", ruta: "/hoy?perfil=juridico", ...cuerpo }) }));
+}
+async function pedir(cuerpo: Record<string, unknown>) {
+  const r = await llamar(cuerpo);
   return { status: r.status, cuerpo: await r.json() };
+}
+/** Por partes: todos los eventos, tal como salieron. */
+async function eventosDe(r: Response): Promise<EventoTurno[]> {
+  assert.match(r.headers.get("content-type") ?? "", /application\/x-ndjson/, `${r.status} ${await r.clone().text()}`);
+  return crearLectorDeEventos()(await r.text());
 }
 const digo = (texto: string) => [{ rol: "usuario", texto }];
 const mensajesDe = async (charlaId: string) => (await db.query<{ rol: string; texto: string; estado: string }>("select rol, texto, estado from asistente_charla_mensajes where charla_id = $1 and reemplazado_at is null order by id", [charlaId])).rows;
@@ -204,4 +222,134 @@ test("seguir un pedido cortado: el mensaje no se repite y la respuesta nueva ree
   assert.equal(dos.cuerpo.texto, "Ahora sí");
   assert.equal(JSON.stringify(alModelo.at(-1).contents).split("Terminá esto").length, 2);
   assert.deepEqual((await mensajesDe(uno.cuerpo.charlaId)).map((m) => [m.rol, m.texto]), [["usuario", "Terminá esto"], ["asistente", "Ahora sí"]]);
+});
+
+// ---------------------------------------------------------------- por partes (plano 02 · 3.5)
+
+const POR_PARTES = { accept: ACEPTA_PARTES };
+const dice = (parts: unknown[]) => ({ candidates: [{ content: { role: "model", parts } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 } });
+/** Varios pedazos de Gemini en una sola respuesta. */
+const pedazos = (...ps: unknown[][]) => new Response(ps.map((p) => `data: ${JSON.stringify(dice(p))}\n\n`).join(""), { status: 200, headers: { "content-type": "text/event-stream", "x-armado": "1" } });
+
+test("por partes: el texto llega en pedazos y «fin» trae lo mismo que la ruta de siempre", async (t) => {
+  red(t, { gemini: () => pedazos([{ text: "Hola, " }], [{ text: "todo en orden." }]) });
+  const deSiempre = await pedir({ turnoId: randomUUID(), mensajes: digo("Contame algo") });
+  const turnoId = randomUUID();
+  const ev = await eventosDe(await llamar({ turnoId, mensajes: digo("Contame algo") }, POR_PARTES));
+  const [inicio, ...resto] = ev;
+  assert.ok(inicio.tipo === "inicio" && inicio.turnoId === turnoId && inicio.charlaId && inicio.modelo.proveedor === "gemini");
+  assert.deepEqual(resto.map((e) => (e.tipo === "texto" ? e.agrega : e.tipo)), ["Hola, ", "todo en orden.", "fin"]);
+  const fin = ev.at(-1)!;
+  assert.ok(fin.tipo === "fin");
+  assert.equal(fin.respuesta.texto, "Hola, todo en orden.");
+  assert.deepEqual(Object.keys(fin.respuesta).sort(), Object.keys(deSiempre.cuerpo).sort());
+  assert.equal(fin.respuesta.charlaId, inicio.charlaId);
+  assert.deepEqual((await mensajesDe(inicio.charlaId)).map((m) => m.texto), ["Contame algo", "Hola, todo en orden."]);
+});
+
+test("por partes: el preámbulo antes de una herramienta se saca y se dice qué está haciendo", async (t) => {
+  let n = 0;
+  red(t, { gemini: () => (++n === 1 ? pedazos([{ text: "Dame un segundo…" }, { functionCall: { name: "estado_lineas", args: {} } }]) : pedazos([{ text: "Listo." }])) });
+  const ev = await eventosDe(await llamar({ mensajes: digo("¿Cómo están las líneas?") }, POR_PARTES));
+  assert.deepEqual(ev.map((e) => e.tipo), ["inicio", "texto", "descartar", "paso", "texto", "fin"]);
+  assert.equal((ev[3] as { texto: string }).texto, "Mirando las líneas");
+  const visto = ev.reduce<EnVivo | null>((v, e) => avanzar(v, e), null);
+  assert.equal(visto!.texto, "Listo.");
+});
+
+test("por partes: si el modelo se cae a mitad, lo escrito se descarta y contesta por reglas", async (t) => {
+  let n = 0;
+  red(t, { gemini: () => (++n === 1 ? pedazos([{ text: "Voy leyendo" }, { functionCall: { name: "estado_lineas", args: {} } }]) : json({ error: { code: 400, message: "no", status: "INVALID_ARGUMENT" } }, 400)) });
+  const ev = await eventosDe(await llamar({ mensajes: digo("¿Cómo venimos?") }, POR_PARTES));
+  const fin = ev.at(-1)!;
+  assert.ok(fin.tipo === "fin" && fin.respuesta.sinIA === true);
+  assert.equal(ev.slice(0, -1).reduce<EnVivo | null>((v, e) => avanzar(v, e), null)!.texto, "");
+});
+
+test("por partes: lo que se rechaza antes de empezar conserva su código y no llama al modelo", async (t) => {
+  const { alModelo } = red(t);
+  const uno = await pedir({ turnoId: randomUUID(), mensajes: digo("De Jurídico") });
+  const llamadas = alModelo.length;
+  for (const [cuerpo, codigo] of [[{ mensajes: [] }, 400], [{ perfil: "marketing", ruta: "/hoy?perfil=marketing", turnoId: randomUUID(), charlaId: uno.cuerpo.charlaId, mensajes: digo("Desde otro negocio") }, 404]] as const) {
+    const r = await llamar(cuerpo, POR_PARTES);
+    assert.equal(r.status, codigo);
+    assert.match(r.headers.get("content-type") ?? "", /application\/json/);
+  }
+  assert.equal(alModelo.length, llamadas);
+});
+
+test("por partes: cerrar la pestaña a mitad no corta el turno; la respuesta queda guardada", async (t) => {
+  const espera: { seguir?: () => void } = {};
+  red(t, { gemini: async () => (await new Promise<void>((ok) => (espera.seguir = ok)), pedazos([{ text: "Terminé igual" }])) });
+  const turnoId = randomUUID();
+  const r = await llamar({ turnoId, mensajes: digo("Me voy") }, POR_PARTES);
+  const lector = r.body!.getReader();
+  const [inicio] = crearLectorDeEventos()(new TextDecoder().decode((await lector.read()).value));
+  assert.ok(inicio.tipo === "inicio" && inicio.charlaId);
+  await lector.cancel();
+  for (let i = 0; i < 100 && !espera.seguir; i++) await new Promise((ok) => setTimeout(ok, 10));
+  espera.seguir!();
+  let guardados: string[] = [];
+  for (let i = 0; i < 100 && guardados.length < 2; i++) {
+    await new Promise((ok) => setTimeout(ok, 20));
+    guardados = (await mensajesDe(inicio.charlaId)).map((m) => m.texto);
+  }
+  assert.deepEqual(guardados, ["Me voy", "Terminé igual"]);
+});
+
+const enPartes = (trozos: string[], roto = false) =>
+  new Response(new ReadableStream({ start: (c) => (trozos.forEach((x) => c.enqueue(new TextEncoder().encode(x))), roto ? c.error(new Error("red")) : c.close()) }), { headers: { "content-type": "application/x-ndjson; charset=utf-8" } });
+
+test("la pantalla: lee por partes, lee lo de siempre y dice cuando se cortó", async () => {
+  const inicio = lineaDeEvento({ tipo: "inicio", charlaId: "c1", turnoId: "t1", modelo: { id: "x", nombre: "X", proveedor: "x" } });
+  const texto = lineaDeEvento({ tipo: "texto", agrega: "Hola" });
+  const vistos: string[] = [];
+  const bien = await leerRespuesta(enPartes([inicio, texto, lineaDeEvento({ tipo: "fin", respuesta: { texto: "Hola" } })]), (v) => vistos.push(v.texto));
+  assert.deepEqual([bien.ok, bien.data.texto, bien.vivo?.charlaId, vistos.at(-1)], [true, "Hola", "c1", "Hola"]);
+  const entera = await leerRespuesta(json({ error: "No" }, 404), () => assert.fail("no hay partes"));
+  assert.deepEqual([entera.ok, entera.status, entera.data.error, entera.vivo], [false, 404, "No", null]);
+  for (const roto of [true, false]) {
+    const mal = await leerRespuesta(enPartes([inicio, texto], roto), () => {});
+    assert.equal(mal.ok, false);
+    assert.match(mal.data.error, /Se cortó la conexión/);
+  }
+});
+
+test("los pasos nunca muestran el nombre interno de una herramienta", () => {
+  for (const d of DECLARACIONES_JARVIS_TODOS as { name: string }[]) assert.doesNotMatch(textoDePaso([d.name]), /_|^$/, d.name);
+  assert.equal(textoDePaso(["listar_campanas", "opciones_campana", "estado_lineas"]), "Leyendo las campañas · Mirando las líneas");
+});
+
+// ---------------------------------------------------------------- elegir el modelo (plano 02 · 3.4)
+
+test("la lista de modelos pide sesión y no trae nada de ningún negocio ni claves", async (t) => {
+  red(t);
+  assert.equal((await GET(new Request("http://panel.prueba/api/jarvis/modelos"))).status, 401);
+  const cookie = `${SESSION_COOKIE}=${await signSession({ v: 1, iat: Math.floor(Date.now() / 1000), sid: "prueba" })}`;
+  const r = await GET(new Request("http://panel.prueba/api/jarvis/modelos", { headers: { cookie } }));
+  assert.equal(r.status, 200);
+  const cuerpo = await r.json();
+  assert.equal(cuerpo.porDefecto, "automatico");
+  for (const m of cuerpo.modelos) assert.deepEqual(Object.keys(m).sort(), ["admite", "disponible", "gasto", "id", "leePersonas", "motivo", "nombre", "nota", "proveedor"]);
+});
+
+test("Gemini elegido a mano: contesta y dice quién; uno que no existe da 409 sin gastar", async (t) => {
+  const { alModelo } = red(t);
+  const [gemini] = (await modelosParaElegir()).filter((m) => m.id.startsWith("gemini:"));
+  assert.ok(gemini.disponible, String(gemini.motivo));
+  const r = await pedir({ modelo: gemini.id, mensajes: digo("Hola") });
+  assert.equal(r.cuerpo.modelo.proveedor, "gemini");
+  const llamadas = alModelo.length;
+  const mal = await pedir({ modelo: "claude:inventado", turnoId: randomUUID(), mensajes: digo("Hola") });
+  assert.deepEqual([mal.status, mal.cuerpo.code, alModelo.length], [409, "modelo", llamadas]);
+});
+
+test("Gemini elegido a mano y caído: no pasa solo a Claude, que gasta más; lo dice", async (t) => {
+  red(t, { gemini: () => json({ error: { code: 503, message: "overloaded", status: "UNAVAILABLE" } }, 503) });
+  const [gemini] = await modelosParaElegir();
+  // Con la clave puesta podría relevar: si lo intentara, la red de la prueba frena la salida y no estaría este aviso.
+  process.env.ANTHROPIC_API_KEY = "x";
+  const r = await pedir({ modelo: gemini.id, mensajes: digo("Hola") });
+  assert.equal(r.cuerpo.sinIA, true);
+  assert.match(r.cuerpo.texto, /No pasé a Claude solo porque gasta más/);
 });

@@ -5,7 +5,7 @@
 import { claude } from "./cliente";
 import { avisoDeCorte } from "./mensajes";
 import { costoClaudeUsd, type OrigenGastoClaude } from "./precios";
-import { aConversacion, aHerramientas, correrBucle } from "@/lib/asistente/bucle";
+import { aConversacion, aHerramientas, correrBucle, type AvanceBucle } from "@/lib/asistente/bucle";
 import { conectorClaude } from "@/lib/ia/conectores/claude";
 import { ErrorConversar } from "@/lib/ia/conectores/tipos";
 import { anotarGastoClaude } from "@/lib/presupuesto/llamada";
@@ -20,6 +20,7 @@ export interface OpcionesBucleClaude {
   alCosto?: (usd: number) => void;
   /** 25/12: antes de cada vuelta nueva, ¿lo gastado en este turno todavía deja seguir? */
   frenar?: () => Error | null;
+  avance?: AvanceBucle;
 }
 
 export async function bucleConHerramientasClaude(
@@ -62,6 +63,7 @@ export async function bucleConHerramientasClaude(
         opciones.alCosto?.(u.costoUsd ?? 0);
       },
       frenar: opciones.frenar,
+      ...opciones.avance,
     });
     await anotar(r.texto && r.corte !== "rechazo" ? "enviado" : "sin_texto", r.corte === "rechazo" ? "refusal" : null);
     return r.corte === "rechazo" ? (avisoDeCorte("refusal") ?? "") : r.texto;

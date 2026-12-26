@@ -36,7 +36,7 @@ import { leerQuienesEsperan } from "@/lib/cifras/servidor";
 import { cifrasDeEspera } from "@/lib/cifras";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
 import { historialLiviano, motivoDePausaLegible, PLAZOS_JARVIS, plazoDeIntento, textoSinRespuesta, type ParcialesJarvis } from "@/lib/jarvis/sin-ia";
-import { aConversacion, aHerramientas, correrBucle } from "@/lib/asistente/bucle";
+import { aConversacion, aHerramientas, correrBucle, type AvanceBucle } from "@/lib/asistente/bucle";
 import { conectorGemini } from "@/lib/ia/conectores/gemini";
 import { bucleConHerramientasClaude } from "@/lib/claude/bucle";
 import { contextoDelCerebro } from "@/lib/cerebro/nucleo/contexto-servidor";
@@ -496,7 +496,8 @@ async function bucleConHerramientas(
   /** 25/12 (REL-9): antes de cada vuelta nueva, ¿el gasto de este turno todavía entra? */
   frenar?: () => Error | null,
   /** 25/12: con el relevo, cada intento tiene solo el tiempo que queda de la ruta. */
-  totalMs?: number
+  totalMs?: number,
+  avance?: AvanceBucle
 ): Promise<string> {
   const r = await correrBucle({
     conversar: conectorGemini({ cliente: gemini(), modelo: identificadorModelo(), precio: null }),
@@ -507,6 +508,7 @@ async function bucleConHerramientas(
     totalMs,
     alUso,
     frenar,
+    ...avance,
   });
   return r.texto;
 }
@@ -649,6 +651,8 @@ export interface OpcionesJarvis {
   retomar?: GuardadoJarvis | null;
   /** Permiso del turno calculado con la charla entera; sin él se arma con los mensajes recibidos. */
   permiso?: PermisoTurno;
+  /** 26/12: para mostrar la respuesta mientras se escribe. */
+  avance?: AvanceBucle;
 }
 
 /** Arreglos 06/12: en «Los cuatro perfiles», el pedido de código también puede ser de todo el panel («todos»). */
@@ -865,6 +869,7 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
         contador.sumarUsd(usd);
       },
       frenar: contador.frenar,
+      avance: opciones.avance,
     };
     texto = opciones.claude
       ? // Con Claude no se llama a `alUso`: su gasto va a claude_gasto y `registrarGastoJarvis` no anota nada de Gemini.
@@ -881,7 +886,8 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
         contador.sumar({ entrada: u.entrada, salida: u.salida });
       },
       contador.frenar,
-      totalMs
+      totalMs,
+      opciones.avance
     );
     // Sin texto y sin nada guardado no hay respuesta: es una falla más, y la puede tomar el otro modelo.
     if (!texto && propuestas.length === 0 && borradores.length === 0 && pedidos === 0) throw new RespuestaVaciaError(opciones.claude ? "Claude" : "Gemini");

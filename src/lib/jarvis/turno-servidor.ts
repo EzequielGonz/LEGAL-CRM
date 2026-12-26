@@ -111,15 +111,17 @@ export async function guardarRespuesta(t: TurnoAbierto, o: { respuesta: Respuest
   }
 }
 
+const AVISO_A_MANO = "El modelo que elegiste no pudo responder. No pasé a Claude solo porque gasta más: elegí otro o «Automático».";
+
 /** Corre el pedido con su relevo. Lanza `RelevoAgotadoError` si ningún proveedor pudo. */
-export function correrTurno(t: TurnoAbierto, o: { inicial: MotorTurno; /** Clave, tope y crédito de Gemini, que controla la ruta. */ descarteDeGemini: () => Promise<CausaRespaldo | null>; restanteMs: () => number; responder: (motor: MotorTurno, retomar: GuardadoJarvis | null) => Promise<RespuestaJarvis> }) {
+export function correrTurno(t: TurnoAbierto, o: { inicial: MotorTurno; /** Clave, tope y crédito de Gemini, que controla la ruta. */ descarteDeGemini: () => Promise<CausaRespaldo | null>; restanteMs: () => number; /** Eligió el modelo a mano: el relevo no pasa solo a uno más caro. */ aMano?: boolean; responder: (motor: MotorTurno, retomar: GuardadoJarvis | null) => Promise<RespuestaJarvis> }) {
   return correrConRelevo<RespuestaJarvis, GuardadoJarvis["propuestas"][number], GuardadoJarvis["borradores"][number]>({
     inicial: o.inicial,
     retomar: t.retomar,
     responder: o.responder,
     descarteDeGemini: o.descarteDeGemini,
     // Lo guardado no frena el relevo: pasa con su identificador. Lo incierto sí, y lo decide `decidirRelevo`.
-    prepararClaude: ({ causa, restanteMs }) => prepararRespaldo({ causa, yaEsClaude: false, hayGuardado: false, restanteMs }),
+    prepararClaude: async ({ causa, restanteMs }) => o.aMano ? { usar: false, motivo: "elegido a mano", aviso: AVISO_A_MANO } : prepararRespaldo({ causa, yaEsClaude: false, hayGuardado: false, restanteMs }),
     guardadoDelError: (err) => parcialesDelError(err),
     alFallar: (proveedor, err) => {
       console.error(`[jarvis] ${proveedor === "gemini" ? "Gemini" : "Claude"} no pudo responder:`, (err as Error)?.message ?? err);

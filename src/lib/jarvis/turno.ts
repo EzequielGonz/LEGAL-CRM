@@ -28,12 +28,15 @@ export type EventoTurno =
   | { tipo: "inicio"; charlaId: string | null; turnoId: string; modelo: ModeloUsado }
   | { tipo: "paso"; texto: string }
   | { tipo: "texto"; agrega: string }
+  /** Lo escrito hasta acá no era la respuesta (un «dame un segundo…» antes de leer el panel): se saca de la pantalla. */
+  | { tipo: "descartar" }
   /** El texto parcial del modelo anterior se descarta. */
   | { tipo: "cambio_de_modelo"; de: ModeloUsado; a: ModeloUsado | null; motivo: string }
   | { tipo: "tarjeta"; tarjeta: TarjetaJarvis }
   | { tipo: "propuesta"; propuesta: Propuesta }
   | { tipo: "pedido"; pedido: PedidoVisto }
-  | { tipo: "fin"; respuesta: RespuestaTurno }
+  /** Lo mismo que devuelve la ruta sin partes: la respuesta más `charlaId`, `pedido`, `restricciones` y los avisos. */
+  | { tipo: "fin"; respuesta: Partial<RespuestaTurno> & Record<string, unknown> }
   | { tipo: "error"; error: string; reintentable: boolean };
 
 export const TIPO_POR_PARTES = "application/x-ndjson";

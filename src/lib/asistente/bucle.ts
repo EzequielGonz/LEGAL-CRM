@@ -33,6 +33,9 @@ export interface PedidoBucle {
   alUsar?: (nombres: string[]) => void;
 }
 
+/** Para mostrar la respuesta mientras se escribe. */
+export type AvanceBucle = Pick<PedidoBucle, "alTexto" | "alDescartar" | "alUsar">;
+
 export interface ResultadoBucle {
   /** Vacío: no contestó, o se terminaron las vueltas. */
   texto: string;

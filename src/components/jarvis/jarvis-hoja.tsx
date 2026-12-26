@@ -25,7 +25,7 @@ import { ACEPTA_ADJUNTOS } from "@/lib/jarvis/adjuntos";
 import { MAX_MENSAJE_JARVIS, avisoTextoLargo, cajaTrasEnviar } from "@/lib/jarvis/largo";
 import { AYUDA_ALCANCE, ETIQUETA_ALCANCE, claveCharla } from "@/lib/jarvis/alcance";
 import { JvBorrador } from "@/components/jarvis/jv-borrador";
-import { idsDelEnvio, lecturaDePedido, limitesDe } from "@/lib/jarvis/pedido-cliente";
+import { ACEPTA_PARTES, idsDelEnvio, lecturaDePedido, leerRespuesta, limitesDe, type EnVivo } from "@/lib/jarvis/pedido-cliente";
 import { LimitesVigentes } from "@/components/jarvis/limites-vigentes";
 import { InterruptorClaude } from "@/components/ia/interruptor-claude";
 import { motorParaEnviar } from "@/components/ia/preferencia-claude";
@@ -105,6 +105,8 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
   const [escribiendo, setEscribiendo] = useState(false);
   const [texto, setTexto] = useState("");
   const [pensando, setPensando] = useState(false);
+  /** Lo que va escribiendo mientras contesta (26/12). */
+  const [enVivo, setEnVivo] = useState<EnVivo | null>(null);
   const [listo, setListo] = useState(false);
   const [vozOk, setVozOk] = useState(false);
   const [escuchando, setEscuchando] = useState(false);
@@ -147,9 +149,9 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
   const parte = datosParte?.parte ?? null;
   const pendientes = datosParte?.pendientes ?? [];
 
-  const estadoOrbe: EstadoOrbe = escuchando ? "escuchando" : pensando ? "pensando" : hablando || escribiendo ? "hablando" : "reposo";
+  const estadoOrbe: EstadoOrbe = escuchando ? "escuchando" : enVivo?.texto ? "hablando" : pensando ? "pensando" : hablando || escribiendo ? "hablando" : "reposo";
   const quien = alcance === "todos" ? ETIQUETA_ALCANCE.todos.toLowerCase() : nombrePerfil;
-  const textoEstado = sinRed ? "Sin conexión" : escuchando ? "Te escucho…" : pensando ? "Pensando…" : hablando ? "Hablando…" : pendientes.length > 0 ? `${pendientes.length === 1 ? "Una cosa espera" : `${pendientes.length} cosas esperan`} tu OK` : `Listo · ${quien}`;
+  const textoEstado = sinRed ? "Sin conexión" : escuchando ? "Te escucho…" : enVivo?.texto ? "Escribiendo…" : pensando ? "Pensando…" : hablando ? "Hablando…" : pendientes.length > 0 ? `${pendientes.length === 1 ? "Una cosa espera" : `${pendientes.length} cosas esperan`} tu OK` : `Listo · ${quien}`;
 
   useEffect(() => {
     // 06/12: la charla se guarda por perfil y alcance: lo de «Los cuatro perfiles» no vuelve en «Este perfil».
@@ -220,6 +222,18 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
     if (mensajes.length === 0 && !pensando) return;
     ultimo.current?.scrollIntoView({ block: "end", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }, [mensajes, pensando]);
+  // Acompaña lo que se escribe. Si la persona sube a leer, no se la baja hasta que vuelva al final.
+  const acompanar = useRef(true);
+  const altura = useRef(0);
+  const alDesplazar = (e: React.UIEvent<HTMLDivElement>) => {
+    const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
+    if (scrollHeight - scrollTop - clientHeight < 80) acompanar.current = true;
+    else if (scrollTop < altura.current) acompanar.current = false;
+    altura.current = scrollTop;
+  };
+  useEffect(() => {
+    if (enVivo && acompanar.current) ultimo.current?.scrollIntoView({ block: "end" });
+  }, [enVivo]);
 
   const anotar = useCallback(
     (p: Propuesta) => {
@@ -252,10 +266,12 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
       setAdjuntos([]);
       setAvisoAdjunto(null);
       setPensando(true);
+      acompanar.current = true;
+      let quedoEn: string | undefined;
       try {
         const res = await fetch("/api/jarvis/mensaje", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", Accept: ACEPTA_PARTES },
           body: JSON.stringify({
             alcance,
             ...(slug ? { perfil: slug } : {}),
@@ -271,28 +287,32 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
             ...baratoParaEnviar(),
           }),
         });
-        const data = await res.json().catch(() => ({}));
-        if (res.status === 404 && ids.charlaId) {
+        const { ok, status, data, vivo } = await leerRespuesta(res, setEnVivo);
+        quedoEn = vivo?.charlaId;
+        if (status === 404 && ids.charlaId) {
           // Se archivó en otra pestaña: el próximo envío empieza una charla nueva, con lo que ya se ve acá.
           setMensajes((m) => m.map((x) => ({ ...x, charlaId: undefined })));
           throw new Error("Esa charla ya no está disponible. Mandalo de nuevo y sigo en una nueva.");
         }
-        if (!res.ok) throw new Error(data?.error ?? "No pude responder.");
+        if (!ok) throw new Error(data?.error ?? "No pude responder.");
         const descartados = Number(data?.adjuntosDescartados) || 0;
         const textoRespuesta =
           descartados > 0 ? `${data.texto}\n\n(${descartados === 1 ? "Un adjunto no llegó" : `${descartados} adjuntos no llegaron`}: entre imágenes y PDF el máximo es 3 MB por mensaje. Mandalos en otro mensaje.)` : data.texto;
         const conAviso = data.avisoCharla ? `${textoRespuesta}\n\n(${data.avisoCharla})` : textoRespuesta;
         const respuesta: MensajeJarvis = { rol: "jarvis", texto: conAviso, propuestas: data.propuestas ?? [], enlaces: data.enlaces ?? [], borradores: data.borradores ?? [], tarjetas: data.tarjetas ?? [], ...lecturaDePedido(data, limpio), ...(data.charlaId ? { charlaId: data.charlaId } : {}) };
+        // Si ya se vio escribirse, no se escribe otra vez.
+        const animar = !vivo?.texto;
         setMensajes((m) => {
-          setNuevo(m.length);
+          setNuevo(animar ? m.length : null);
           return [...m, respuesta];
         });
-        setEscribiendo(true);
+        setEscribiendo(animar);
         if (leerVoz) hablar(String(data.texto ?? ""), () => setHablando(true), () => setHablando(false));
       } catch (e) {
-        setMensajes((m) => [...m, { rol: "jarvis", texto: (e as Error).message, error: true }]);
+        setMensajes((m) => [...m, { rol: "jarvis", texto: (e as Error).message, error: true, ...(quedoEn ? { charlaId: quedoEn } : {}) }]);
       } finally {
         setPensando(false);
+        setEnVivo(null);
       }
     },
     [mensajes, pensando, leyendo, adjuntos, alcance, slug, rutaEnviada, objeto, leerVoz]
@@ -458,7 +478,7 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
 
         <div className="jv-modo-cuerpo">
           <div className="jv-modo-principal">
-            <div className="jv-modo-scroll">
+            <div className="jv-modo-scroll" onScroll={alDesplazar}>
               {alcance === "perfil" && slug ? (
                 <JvBento parte={parte} tablero={tablero} errorTablero={errorTablero} hrefEsperan={enlaceEsperan(slug)} perfilNombre={nombrePerfil} />
               ) : (
@@ -516,7 +536,19 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
                       </div>
                     </div>
                   ))}
-                  {pensando && (
+                  {pensando && enVivo?.texto && (
+                    // Oculto para lectores de pantalla: la respuesta se lee entera cuando termina.
+                    <div className="jv-fila" ref={ultimo} aria-hidden="true" data-parte="en-vivo">
+                      <span className="jv-fila-avatar" />
+                      <div className="jv-burbuja jv-burbuja-jarvis">
+                        <p className="jv-burbuja-texto">
+                          {enVivo.texto}
+                          <span className="jv-cursor" />
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                  {pensando && !enVivo?.texto && (
                     <div className="jv-pensando2" ref={ultimo}>
                       <span className="jv-pensando-ondas" aria-hidden="true">
                         <i />
@@ -525,7 +557,7 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
                         <i />
                         <i />
                       </span>
-                      Jarvis está pensando
+                      {enVivo?.paso ?? "Jarvis está pensando"}
                     </div>
                   )}
                 </div>
