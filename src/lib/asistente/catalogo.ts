@@ -1274,6 +1274,9 @@ export function operacionPorClave(clave: string): OperacionPanel | null {
  * toda ruta del panel esté en el catálogo, en una herramienta propia o acá.
  */
 export const FUERA_DEL_CATALOGO: Record<string, string> = {
+  "jarvis/anotacion": "Botón «Anotar / Descartar» de Jarvis (26/12): lo confirma el dueño en persona y solo escribe en la bitácora del Cerebro; un asistente no se confirma a sí mismo.",
+  "jarvis/charlas/[id]": "Renombrar, fijar o archivar una charla de Jarvis (26/12): lo hace el dueño en persona; nada se borra y no toca el panel.",
+  "jarvis/chat/[id]": "Tarjeta de Jarvis adentro de un chat (26/12): lee la charla cuando una persona la pide y sugiere; no envía, no cambia estados ni guarda nada.",
   "admin/reprocesar-retenidos": "Reprocesamiento masivo de eventos retenidos por firma inválida (21/12): operación técnica de mantenimiento que dispara el dueño o Claude a mano tras cambiar el secreto de Meta; un asistente no puede reinyectar eventos.",
   decisiones: "Tilde o cruz de la columna «Depende de vos» (20/12, Ola 1): la decisión es del dueño en persona; un asistente no puede decidir por él. Solo queda registrada: no aplica nada (orden 32).",
   "claude/chat": "Chat de la pantalla Claude (11/12, ORDENES 19; 12/12 con Gemini): conversación de los dueños con Claude, aparte de Jarvis; consulta el panel solo en lectura, no lo cambia y gasta del tope de Claude (y de Gemini, hasta USD 3 al mes).",

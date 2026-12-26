@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import type { SlugPerfil } from "@/lib/marca";
 import type { ParteDelDia } from "@/lib/jarvis/parte";
-import { EVENTO_ASISTENTE, type Propuesta } from "@/lib/asistente/eventos";
+import { EVENTO_ASISTENTE, leerApertura, type Propuesta } from "@/lib/asistente/eventos";
 import { acusarBorrador, tomarBorrador, type Borrador } from "@/lib/cerebro/traspaso";
 import { guardarAbierto, guardarParteCache, guardarUltimaVisita, leerParteCache, leerParteCerrado, leerUltimaVisita } from "@/components/jarvis/almacen";
 import { OrbeVivo } from "@/components/jarvis/jv-orbe-vivo";
@@ -98,7 +98,10 @@ export function Jarvis({ slug, nombrePerfil }: { slug: SlugPerfil; nombrePerfil:
   }, []);
 
   useEffect(() => {
-    const alEvento = (e: Event) => abrir((e as CustomEvent<string | null>).detail);
+    const alEvento = (e: Event) => {
+      e.preventDefault(); // atendido: `abrirAsistente` no lleva a otra pantalla
+      abrir(leerApertura((e as CustomEvent).detail).texto);
+    };
     const alTeclado = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "j") {
         e.preventDefault();

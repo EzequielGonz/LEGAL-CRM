@@ -16,7 +16,21 @@ const ETIQUETAS: Record<TareaChat, string> = {
  * con un pedido ya escrito que se puede editar. No manda nada: el pedido queda en la entrada de Jarvis
  * hasta que el dueño lo envía, y le pide no enviar mensajes ni cambiar estados.
  */
-export function AyudaChat({ perfil, id, accion }: { perfil: SlugPerfil; id: string; accion: TareaChat }) {
+export interface PropsAyudaChat {
+  perfil: SlugPerfil;
+  id: string;
+  accion: TareaChat;
+  /** Lo del hilo abierto. En la ficha no hay hilo y no viene. */
+  estado?: { ventanaCerrada: boolean; ultimoMensajeId: string | null };
+  /** Suma el texto al cuadro de escribir. Nunca lo manda. */
+  alUsarTexto?: (texto: string) => void;
+  /** Lleva al mensaje de una cita. */
+  alIrAlMensaje?: (mensajeId: string) => void;
+  /** Lleva al saludo con plantilla (ventana cerrada). */
+  alVerSaludo?: () => void;
+}
+
+export function AyudaChat({ perfil, id, accion }: PropsAyudaChat) {
   const pedido = pedidoDeChat(perfil, id, accion);
   if (!pedido) return null;
   return (

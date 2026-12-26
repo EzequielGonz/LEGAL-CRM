@@ -13,7 +13,7 @@ import { useDialogo } from "@/components/ui/use-dialogo";
  * bot?», «que el bot sea más breve»). Lo que cambia algo vuelve como
  * propuesta con «Confirmar»: nada se ejecuta sin ese clic.
  */
-import { EVENTO_ASISTENTE, abrirAsistente, textoResultado, type Propuesta } from "@/lib/asistente/eventos";
+import { EVENTO_ASISTENTE, abrirAsistente, leerApertura, textoResultado, type Propuesta } from "@/lib/asistente/eventos";
 export { EVENTO_ASISTENTE, abrirAsistente, textoResultado, type Propuesta };
 const EVENTO = EVENTO_ASISTENTE;
 
@@ -175,8 +175,9 @@ export function AsistentePanel({ slug }: { slug: SlugPerfil }) {
 
   useEffect(() => {
     const abrir = (e: Event) => {
+      e.preventDefault();
       setAbierto(true);
-      const t = (e as CustomEvent<string | null>).detail;
+      const t = leerApertura((e as CustomEvent).detail).texto;
       if (t) setTexto(t);
       window.setTimeout(() => entrada.current?.focus(), 50);
     };
