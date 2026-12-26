@@ -296,7 +296,7 @@
 .czf .cz-neu {
   display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 16px 4px 8px;
   border-radius: 12px; font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer;
-  color: var(--pc-t, #ecebe7);
+  color: #ecebe7; /* 25/12: fijo, porque el fondo del botón es oscuro en los dos temas */
   background: linear-gradient(145deg, rgb(32 33 38), rgb(21 22 26));
   border: 1px solid var(--e-aro);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 10px 22px -14px rgb(0 0 0 / 0.85);
@@ -314,3 +314,23 @@
 
 /* 11/12 (auditoría de interfaz): el verde de «ok» en claro daba 3,6:1 sobre la tarjeta; un paso más oscuro, 5,2:1. */
 html:not([data-modo="oscuro"]) .czf-estado[data-estado="ok"] { color: rgb(4 120 87); }
+
+/* 25/12 (accesibilidad): en claro, las secciones del Cerebro seguían con los colores oscuros de «.cz» y el texto
+   casi no se leía. Pasan a los del tema; los acentos, un paso más oscuros (4,5:1 o más sobre la tarjeta). */
+html[data-modo="claro"] .cz.czf {
+  color-scheme: light;
+  --bg: rgb(var(--d-fondo)); --bg2: rgb(var(--d-tarjeta-2)); --card: rgb(var(--d-tarjeta)); --card2: rgb(var(--d-tarjeta-2)); --line: var(--d-linea-fuerte);
+  --fg: var(--d-texto); --muted: var(--d-texto-2); --dim: var(--d-texto-2); --oro-t: #714d0c; --box: #714d0c;
+  --green: #17663f; --amber: #7a4a00; --red: #a3271f; --cyan: #0b5f69; --vita: #714d0c; --cob: #14624c; --auto: #1a5a99; --mkt: #a13c06;
+  --e-aro-fuerte: #805b15; --e-foco: #805b15; /* anillo de foco: 3:1 o más */
+}
+html[data-modo="claro"] .czf .cz-rfilter button[aria-pressed="true"] { color: var(--d-texto); }
+html[data-modo="claro"] .czf .cz-tag.urg { background: #fbe9e7; }
+html[data-modo="claro"] .czf :is(.cz-resp small, .cz-apr small, .cz-dec-fecha) { color: #714d0c; }
+html[data-modo="claro"] .czf :is(input, textarea)::placeholder { color: var(--d-texto-2); opacity: 1; }
+html[data-modo="claro"] .czf-cifras dd span[data-flecha="sube"] { color: var(--green); }
+html[data-modo="claro"] .czf-cifras dd span[data-flecha="baja"] { color: var(--red); }
+html[data-modo="claro"] .czf .cz-acceso { background: var(--card); }
+
+/* 25/12: enlaces de texto con 44 px para el dedo. */
+.czf .cz-link { min-height: 44px; display: inline-flex; align-items: center; }

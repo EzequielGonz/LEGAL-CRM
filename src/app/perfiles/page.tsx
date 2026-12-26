@@ -103,7 +103,7 @@ export default async function PerfilesPage(props: { searchParams: Promise<{ next
         </div>
         {/* 22/11: el asistente general vive en /asistente (Jarvis) y el laboratorio de bots en /laboratorio; nada se borró. */}
         <div className="mt-8 flex items-center justify-center gap-6 text-sm">
-          <LogoutButton className="escena-gris" />
+          <LogoutButton className="escena-gris inline-flex min-h-11 items-center" />
         </div>
       </main>
     </div>
