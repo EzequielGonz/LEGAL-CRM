@@ -24,7 +24,7 @@
 }
 
 .ja-nogal {
-  background: linear-gradient(rgb(255 244 225 / 0.08), rgb(20 12 7 / 0.3)), #3a261c url("/texturas/nogal.webp");
+  background: linear-gradient(rgb(255 244 225 / 0.07), rgb(20 12 7 / 0.38)), #3a261c url("/texturas/nogal.webp") 0 0 / 1024px 160px;
   box-shadow: 0 1px 0 #d39a62, 0 6px 14px rgb(0 0 0 / 0.5);
 }
 
@@ -36,9 +36,12 @@
   box-shadow: 0 0 0 1px #000, 0 4px 8px rgb(0 0 0 / 0.6), 0 0 16px rgb(141 228 200 / 0.35);
 }
 .ja-lente::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; border: 2px solid #8de4c8; opacity: 0; }
+/* Lo que cuenta: menta = lista; menta con onda = leyendo; ámbar = espera tu OK; apagada = sin conexión. */
+.ja-lente[data-estado="espera_ok"] { background: radial-gradient(circle at 36% 30%, #fffaf0 0 6%, #ffcf7d 22%, #a8640f 54%, #2b1503 72%); box-shadow: 0 0 0 1px #000, 0 4px 8px rgb(0 0 0 / 0.6), 0 0 16px rgb(255 190 90 / 0.45); }
+.ja-lente[data-estado="sin_conexion"] { background: radial-gradient(circle at 36% 30%, #cfc9c0 0 5%, #7d776f 22%, #3b3733 54%, #141211 72%); box-shadow: 0 0 0 1px #000, 0 4px 8px rgb(0 0 0 / 0.6); }
 /* La onda sale solo mientras trabaja. */
 @media (prefers-reduced-motion: no-preference) {
-  .ja-lente--piensa::after { animation: ja-onda 1.2s ease-out infinite; }
+  .ja-lente[data-estado="leyendo"]::after { animation: ja-onda 1.2s ease-out infinite; }
 }
 @keyframes ja-onda { from { opacity: 0.9; transform: scale(0.8); } 60%, to { opacity: 0; transform: scale(1.25); } }
 
@@ -55,7 +58,7 @@ html[data-modo] .jv-aparato .pm-boton--primario {
 }
 /* `:not(#papel)` solo suma peso: la hoja global viste los campos con reglas muy específicas. */
 .jv-aparato :is(.ja-papel, [data-parte="recordar"] input[type="text"]):not(#papel) {
-  color: #211a13 !important; background: #f4ebda url("/texturas/papel.webp") !important; border: 1px solid #0c0a09 !important; border-radius: var(--e-radio-control);
+  color: #211a13 !important; background: #f4ebda url("/texturas/papel.webp") 0 0 / 192px !important; border: 1px solid #0c0a09 !important; border-radius: var(--e-radio-control);
   box-shadow: inset 0 2px 4px rgb(70 45 20 / 0.35), 0 1px 0 rgb(255 244 225 / 0.18);
 }
 .jv-aparato :is(.ja-papel, [data-parte="recordar"] input[type="text"], .jv-texto2):not(#papel)::placeholder { color: #665541; opacity: 1; }
@@ -74,7 +77,10 @@ html[data-modo] .jv-aparato .pm-boton--primario {
 .ja-motivo { margin: 2px 0 0; color: var(--e-texto-2); }
 .ja-frena { margin: 0 0 8px; padding: 8px 12px; border-radius: 8px; background: #2a1d12; box-shadow: inset 3px 0 0 var(--e-aviso); font-weight: 600; }
 .ja-teclas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 8px; }
-.ja-ancho { width: 100%; }
+.ja-ancho, .ja-principal > * { width: 100%; }
+.ja-principal { margin-top: 10px; }
+.ja-otras { display: flex; flex-wrap: wrap; gap: 0 4px; margin-left: -10px; }
+html[data-modo] .jv-aparato .ja-otras .pm-boton { --fondo: transparent; --sobre: rgb(255 244 225 / 0.08); --borde: transparent; --borde-sobre: transparent; --relieve: 0 0 transparent; --relleno: 10px; --tinta: var(--e-texto-2); text-decoration: underline; text-decoration-color: #7d5733; text-underline-offset: 4px; }
 @media (prefers-reduced-motion: no-preference) {
   .ja-tarjeta { animation: ja-llega 200ms ease-out; }
   .ja-cuerpo > section { animation: ja-llega 200ms ease-out backwards; }
@@ -85,6 +91,12 @@ html[data-modo] .jv-aparato .pm-boton--primario {
 body:has([data-parte="tarjeta-jarvis"]:not([hidden])) .jv-orbe2 { display: none; }
 /* En la ficha va en su lugar. En el chat tiene pantalla propia; en PC ocupa la columna de la ficha, al lado de la charla. */
 .ja-tarjeta[data-lugar="ficha"] { width: 100%; margin-top: 12px; }
+.ja-tarjeta[data-lugar="ficha"][aria-modal] { position: fixed; inset: 0; z-index: calc(var(--z-hoja, 60) + 1); margin: 0; border-radius: 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+/* El botón que la abre es del mismo material: un solo dorado, el bronce. */
+html[data-modo] .marco-panel .pm-boton.ja-boton {
+  --fondo: linear-gradient(#3a332d, #211d1a); --sobre: linear-gradient(#463e37, #2a2521); --tinta: #f6ead6; --borde: #c99360; --borde-sobre: #f0c794;
+  --relieve: inset 0 1px 0 rgb(255 244 225 / 0.2); font-weight: 600;
+}
 .ja-tarjeta[data-lugar="chat"] { position: absolute; inset: 0; z-index: 9; visibility: visible; }
 .cc-marco-chat:has([data-lugar="chat"]:not([hidden])) :is(.cc-cabecera-chat, .cc-hilo, .cc-compositor) { visibility: hidden; }
 /* Con «reducir movimiento» la hoja global deja una transición mínima en todo: por un cuadro la charla seguía escondida y no recibía el foco. */
@@ -111,12 +123,24 @@ body:has([data-parte="tarjeta-jarvis"]:not([hidden])) .jv-orbe2 { display: none;
 }
 .jv-aparato .jv-modo-nombre { font-size: 1.125rem; }
 .jv-aparato .jv-modo-nombre * { font: inherit; border: 0; padding: 0; background: none; box-shadow: none; color: var(--e-texto); }
-.jv-aparato .jv-modo-estado { color: #e6d6bf; text-shadow: 0 1px 2px #000; }
-.jv-aparato .jv-sec-titulo { font-size: 0.875rem; letter-spacing: 0; text-transform: none; color: var(--e-oro-texto); }
-.jv-aparato .jv-form2 { background: #f4ebda url("/texturas/papel.webp"); border-color: #0c0a09; box-shadow: inset 0 2px 4px rgb(70 45 20 / 0.35), 0 1px 0 rgb(255 244 225 / 0.18); }
+.jv-aparato .jv-modo-estado { white-space: normal; color: #e6d6bf; text-shadow: 0 1px 2px #000; }
+.jv-aparato .jv-alcance { margin-top: 10px; padding-top: 0; }
+.jv-aparato :is(.jv-alcance-titulo, .jv-sec-titulo) { font-size: 0.875rem; letter-spacing: 0; text-transform: none; color: var(--e-oro-texto); }
+.jv-aparato .jv-form2 { background: #f4ebda url("/texturas/papel.webp") 0 0 / 192px; border-color: #0c0a09; box-shadow: inset 0 2px 4px rgb(70 45 20 / 0.35), 0 1px 0 rgb(255 244 225 / 0.18); }
 .jv-aparato .jv-form2:focus-within { border-color: #0c0a09; box-shadow: 0 0 0 2px var(--e-foco); }
 .jv-aparato .jv-texto2:not(#papel) { color: #211a13 !important; }
+.jv-linea { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; }
+.jv-opciones summary { display: inline-flex; align-items: center; min-height: 44px; border-radius: 8px; cursor: pointer; font-size: 0.875rem; font-weight: 600; color: var(--e-oro-texto); }
+.jv-opciones[open] { flex: 1 0 100%; }
+.jv-opciones > div { display: grid; gap: 8px; justify-items: start; padding-bottom: 8px; }
+.jv-aparato .icl-rotulo { text-align: left; }
 .jv-aparato .icl-switch { border-color: #0c0a09; background: #121010; color: var(--e-texto); }
 .jv-aparato .icl-nota { color: var(--e-texto-2); }
 .jv-aparato .icl-on .icl-pista { background: #1f6b58; }
 .ja-lente--chica { width: 20px; height: 20px; border-width: 2px; box-shadow: 0 0 0 1px #000; }
+
+/* Celular: primero la charla. El alcance queda en un renglón y sin su título a la vista. */
+html[data-jarvis="entera"] .jv-alcance { margin-top: 0; padding: 8px 12px; }
+html[data-jarvis="entera"] .jv-alcance-titulo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+html[data-jarvis="entera"] .jv-alcance-opcion { min-height: 44px; padding-block: 4px; justify-content: center; }
+html[data-jarvis="entera"] .jv-modo-pie { gap: 4px; padding-top: 6px; }

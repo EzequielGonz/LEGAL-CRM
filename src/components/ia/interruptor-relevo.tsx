@@ -1,6 +1,6 @@
 "use client";
 /**
- * «Si Gemini falla, seguir con Claude» en la lectura de chats (26/12). Apagado hasta que el dueño lo prenda: gasta del
+ * «Si no puede leer, probar con el más capaz»: si Gemini falla sigue con Claude, en la lectura de chats (26/12). Apagado hasta que el dueño lo prenda: gasta del
  * crédito de Claude, dentro de su tope. Se guarda en este navegador.
  */
 import { useEffect, useId, useState } from "react";
@@ -34,10 +34,10 @@ export function InterruptorRelevo() {
         <span className="icl-pista" aria-hidden="true">
           <span className="icl-bola" />
         </span>
-        <span className="icl-rotulo">Si Gemini falla, seguir con Claude</span>
+        <span className="icl-rotulo">Si no puede leer, probar con el más capaz</span>
       </button>
       <span id={idNota} className="icl-nota">
-        {prendido ? "Prendido: gasta del crédito de Claude, dentro de su tope." : "Apagado: solo lee Gemini."}
+        {prendido ? "Prendido: gasta más, dentro del tope del mes." : "Apagado: no gasta de más."}
       </span>
     </div>
   );

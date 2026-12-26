@@ -58,7 +58,7 @@ const mensajesDe = (id) => sql(`select count(*) from messages where conversation
       const ultimo = sql(`select id from messages where conversation_id = '${id}' and direction = 'entrante' order by created_at desc limit 1`);
       const cita = sql(`select left(body, 40) from messages where id = '${ultimo}'`);
       await p.route("**/api/jarvis/chat/*", (r) =>
-        r.fulfill({ json: { lectura: { ...real.lectura, aviso: null, leidoA: new Date().toISOString(), resumen: "Pregunta por el servicio y contó su situación.", senales: [{ que: "Lo último que dijo", cita: { texto: cita, mensajeId: ultimo } }], falta: ["confirmar el horario"], paso: real.lectura.pasos.includes("responder") ? "responder" : real.lectura.paso, respuesta: "Hola, ¿te sirve que hablemos mañana a las 16?", fraseRecordatorio: "llamar mañana 16 h" } } }),
+        r.fulfill({ json: { lectura: { ...real.lectura, aviso: null, leidoA: new Date().toISOString(), resumen: "Pregunta por el servicio y contó su situación.", senales: [{ que: "Lo último que dijo", cita: { texto: cita, mensajeId: ultimo } }], falta: ["confirmar el horario"], respuesta: "Hola, ¿te sirve que hablemos mañana a las 16?", fraseRecordatorio: "llamar mañana 16 h" } } }),
       );
       await tarjeta.getByRole("button", { name: "Releer" }).click();
       await tarjeta.getByText("Pregunta por el servicio").waitFor();
@@ -96,7 +96,7 @@ const mensajesDe = (id) => sql(`select count(*) from messages where conversation
       ok(`${v}: el recordatorio viene escrito y no se guarda solo`, (await tarjeta.getByRole("textbox", { name: "Qué hay que hacer y cuándo" }).inputValue()) === "llamar mañana 16 h" && !pedidos.includes("/api/recordatorios"));
       await tarjeta.getByRole("button", { name: "Mañana 9:00" }).click();
       ok(`${v}: la tecla deja la frase escrita`, (await tarjeta.getByRole("textbox", { name: "Qué hay que hacer y cuándo" }).inputValue()) === "Retomar la charla mañana 9 h");
-      ok(`${v}: el relevo a Claude está a la vista y apagado`, (await tarjeta.getByRole("switch", { name: "Si Gemini falla, seguir con Claude" }).getAttribute("aria-checked")) === "false");
+      ok(`${v}: el relevo a Claude está a la vista y apagado`, (await tarjeta.getByRole("switch", { name: "Si no puede leer, probar con el más capaz" }).getAttribute("aria-checked")) === "false");
       await tarjeta.getByRole("button", { name: "Cerrar" }).press("Escape");
       ok(`${v}: Escape cierra y el foco vuelve al botón`, !(await tarjeta.isVisible()) && (await boton.evaluate((e) => document.activeElement === e)));
       ok(`${v}: no salió ningún mensaje`, mensajesDe(id) === antes && !pedidos.some((x) => /\/messages|\/plantilla/.test(x)), pedidos.join(" "));

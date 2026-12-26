@@ -101,6 +101,15 @@ export function pasosPermitidos(e: EstadoDelChat): Paso[] {
   return pasos;
 }
 
+/**
+ * Lo que el modelo puede elegir. Con un trámite pendiente no elige: a un captado sin derivar le toca «Derivar», aunque
+ * también se le pueda contestar.
+ */
+export function pasosElegibles(e: EstadoDelChat): Paso[] {
+  const pasos = pasosPermitidos(e);
+  return pasos[0] === "derivar" || pasos[0] === "marcar_captado" ? [pasos[0]] : pasos;
+}
+
 const junto = (t: string) => t.replace(/\s+/g, " ").trim();
 
 /** La cita tal como la escribió la persona, o null si no está en ningún mensaje suyo. */
@@ -163,8 +172,9 @@ const lista = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 export function validarLectura(crudo: unknown, mensajes: readonly MensajeLeible[], e: EstadoDelChat): LecturaChat {
   const c = (crudo && typeof crudo === "object" ? crudo : {}) as Record<string, unknown>;
   const pasos = pasosPermitidos(e);
-  const elegido = pasos.find((p) => p === c.paso);
-  const paso = elegido ?? pasos[0];
+  const elegibles = pasosElegibles(e);
+  const elegido = elegibles.find((p) => p === c.paso);
+  const paso = elegido ?? elegibles[0];
   const senales = lista(c.senales).flatMap((s) => {
     const o = (s && typeof s === "object" ? s : {}) as Record<string, unknown>;
     const que = texto(o.que, 160);

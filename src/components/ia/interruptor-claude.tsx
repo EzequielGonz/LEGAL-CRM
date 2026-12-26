@@ -14,7 +14,7 @@ import { ESFUERZOS, NOMBRE_ESFUERZO, type Esfuerzo } from "@/lib/claude/modelos"
 import { useEstadoClaude, usePreferenciaClaude } from "./preferencia-claude";
 import "./interruptor-claude.css";
 
-export function InterruptorClaude({ ambito, compacto = false, ayuda, className = "" }: { ambito: AmbitoIA; compacto?: boolean; ayuda?: string; className?: string }) {
+export function InterruptorClaude({ ambito, compacto = false, sencillo = false, ayuda, className = "" }: { ambito: AmbitoIA; compacto?: boolean; /** Con palabras de persona, sin nombres de modelos. */ sencillo?: boolean; ayuda?: string; className?: string }) {
   const [pref, setPref] = usePreferenciaClaude(ambito);
   const prendido = pref.usar === "claude";
   const [estado] = useEstadoClaude(prendido);
@@ -34,14 +34,14 @@ export function InterruptorClaude({ ambito, compacto = false, ayuda, className =
         aria-checked={prendido}
         className="icl-switch"
         onClick={() => setPref({ ...pref, usar: prendido ? "gemini" : "claude" })}
-        title={prendido ? "Apagar: vuelve a responder Gemini" : "Prender: responde Claude"}
+        title={sencillo ? undefined : prendido ? "Apagar: vuelve a responder Gemini" : "Prender: responde Claude"}
       >
         <span className="icl-pista" aria-hidden="true">
           <span className="icl-bola" />
         </span>
-        <span className="icl-rotulo">Usar Claude</span>
+        <span className="icl-rotulo">{sencillo ? "Más capaz, gasta más" : "Usar Claude"}</span>
       </button>
-      {prendido && estado?.hayClave && modelos.length > 0 ? (
+      {!sencillo && prendido && estado?.hayClave && modelos.length > 0 ? (
         <span className="icl-opciones">
           <label className="sr-only" htmlFor={`${id}-m`}>
             Modelo de Claude
@@ -70,10 +70,10 @@ export function InterruptorClaude({ ambito, compacto = false, ayuda, className =
           ) : null}
         </span>
       ) : null}
-      {prendido && !estado ? <span className="icl-nota" role="status">Consultando Claude…</span> : null}
+      {prendido && !estado ? <span className="icl-nota" role="status">{sencillo ? "Fijándome si está disponible…" : "Consultando Claude…"}</span> : null}
       {aviso ? (
         <span className="icl-nota icl-aviso" role="status">
-          {aviso} Mientras tanto responde Gemini.
+          {sencillo ? "Ahora no está disponible: contesta el de siempre." : `${aviso} Mientras tanto responde Gemini.`}
         </span>
       ) : prendido && ayuda ? (
         <span className="icl-nota">{ayuda}</span>

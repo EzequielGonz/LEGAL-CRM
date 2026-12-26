@@ -10,7 +10,7 @@ import { contactBlockReason } from "@/lib/detention";
 import { ErrorConversar } from "@/lib/ia/conectores/tipos";
 import { cerrarReserva, conversar, elegirModelo, type CierreModelo } from "@/lib/ia/generar";
 import { TAREAS_CHAT } from "@/lib/inbox/atencion";
-import { NOMBRE_PASO, aceptacionDeLaCharla, pasosPermitidos, queSePuedeEscribir, validarLectura, type EstadoDelChat, type LecturaChat, type MensajeLeible } from "@/lib/jarvis/lectura-chat";
+import { NOMBRE_PASO, aceptacionDeLaCharla, pasosElegibles, queSePuedeEscribir, validarLectura, type EstadoDelChat, type LecturaChat, type MensajeLeible } from "@/lib/jarvis/lectura-chat";
 import type { ModeloUsado } from "@/lib/jarvis/turno";
 import { esSlugPerfil, marcaDe, type SlugPerfil } from "@/lib/marca";
 import { esUuid } from "@/lib/rutas/comprobar";
@@ -162,7 +162,7 @@ function fechaCorta(iso: string | number | undefined): string {
 }
 
 function instrucciones(tarea: TareaLectura, perfil: SlugPerfil, e: EstadoDelChat): string {
-  const pasos = pasosPermitidos(e).map((paso) => `"${paso}" (${NOMBRE_PASO[paso]})`);
+  const pasos = pasosElegibles(e).map((paso) => `"${paso}" (${NOMBRE_PASO[paso]})`);
   const responder = queSePuedeEscribir(e) === "texto";
   return [
     "Sos Jarvis, el asistente interno de un panel comercial. Leés una charla de WhatsApp y le contás a quien atiende qué pasó y qué sigue. Vos no le escribís a nadie.",

@@ -13,6 +13,7 @@ import { pedidoParaPreguntar } from "@/lib/inbox/atencion";
 import { NOMBRE_PASO, momentosParaRecordar, type Paso } from "@/lib/jarvis/lectura-chat";
 import type { LecturaDeChat, TareaLectura } from "@/lib/jarvis/lectura-chat-servidor";
 import type { SlugPerfil } from "@/lib/marca";
+import { useDialogo } from "@/components/ui/use-dialogo";
 import { fichaDe } from "@/lib/navegacion";
 
 export interface PropsTarjetaJarvis {
@@ -46,6 +47,17 @@ const hora = (iso: string) => new Date(iso).toLocaleTimeString("es-AR", { timeZo
 export function TarjetaJarvis(props: PropsTarjetaJarvis) {
   const { lectura, cargando, error, novedad, oculta } = props;
   const titulo = useRef<HTMLHeadingElement>(null);
+  // En la ficha del celular ocupa la pantalla: la barra de abajo le tapaba los botones.
+  const [chico, setChico] = useState(false);
+  useEffect(() => {
+    const m = window.matchMedia("(max-width: 767px)");
+    const medir = () => setChico(m.matches);
+    medir();
+    m.addEventListener("change", medir);
+    return () => m.removeEventListener("change", medir);
+  }, []);
+  const pantalla = !props.enHilo && chico;
+  const dialogo = useDialogo<HTMLElement>(pantalla && !oculta, props.alCerrar);
   const idTitulo = useId();
   const alTitulo = () => titulo.current?.focus({ preventScroll: true });
   useEffect(() => {
@@ -59,11 +71,14 @@ export function TarjetaJarvis(props: PropsTarjetaJarvis) {
   return (
     <section
       id={props.idTarjeta}
+      ref={dialogo}
+      role={pantalla ? "dialog" : undefined}
+      aria-modal={pantalla || undefined}
       hidden={oculta}
       data-parte="tarjeta-jarvis"
       aria-labelledby={idTitulo}
       onKeyDown={(e) => {
-        if (e.key !== "Escape") return;
+        if (e.key !== "Escape" || pantalla) return;
         e.stopPropagation();
         props.alCerrar();
       }}
@@ -71,7 +86,7 @@ export function TarjetaJarvis(props: PropsTarjetaJarvis) {
       className="jv-aparato ja-tarjeta"
     >
       <header data-parte="encabezado" className="ja-cabeza ja-nogal">
-        <Lente piensa={cargando !== null} />
+        <Lente estado={cargando ? "leyendo" : error ? "sin_conexion" : "lista"} />
         <div className="min-w-0 flex-1">
           <h3 id={idTitulo} ref={titulo} tabIndex={-1} className={`rounded ${FOCO}`}>
             Jarvis
@@ -108,7 +123,7 @@ const Releer = () => (
   </svg>
 );
 
-function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enHilo, ventanaCerrada, nombre, alPedir, alSalir, alUsarTexto, alIrAlMensaje, alVerSaludo }: PropsTarjetaJarvis & { lectura: LecturaDeChat }) {
+function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enHilo, ventanaCerrada, alPedir, alSalir, alUsarTexto, alIrAlMensaje, alVerSaludo }: PropsTarjetaJarvis & { lectura: LecturaDeChat }) {
   const [respuesta, setRespuesta] = useState(lectura.respuesta ?? "");
   /** La frase con la que se abre el recordatorio; null: cerrado. */
   const [recordando, setRecordando] = useState<string | null>(null);
@@ -118,7 +133,8 @@ function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enH
   const chat = `${listaDeChats(perfil)}/${conversationId}`;
   const ficha = fichaDe(lectura.contactId, perfil);
   const conRespuesta = lectura.respuesta !== null && !ventanaCerrada;
-  const variante = (p: Paso) => (lectura.paso === p ? "primario" : "secundario");
+  /** Una sola acción principal: la del próximo paso. Lo demás va abajo y más chico. */
+  const variante = (p: Paso) => (lectura.paso === p ? "primario" : "fantasma");
   const preguntar = () => {
     const pedido = pedidoParaPreguntar(perfil, conversationId);
     if (!pedido) return;
@@ -154,8 +170,19 @@ function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enH
     }
   }
 
+  /** En la ficha ya se está donde se marca: lleva a ese botón, que pide la frase con la que aceptó. */
+  function irAMarcar() {
+    const b = document.querySelector<HTMLElement>('[data-accion="captar"]');
+    if (!b) return setAviso("Se marca en esta ficha, en «Marcar como captado».");
+    alSalir();
+    window.requestAnimationFrame(() => {
+      b.scrollIntoView({ block: "center" });
+      b.focus({ preventScroll: true });
+    });
+  }
+
   const pasarPersona = (
-    <Boton variante={variante("pasar_a_persona")} cargando={pasando} onClick={pasarAPersona}>
+    <Boton key="pasar_a_persona" variante={variante("pasar_a_persona")} cargando={pasando} onClick={pasarAPersona}>
       {NOMBRE_PASO.pasar_a_persona}
     </Boton>
   );
@@ -170,13 +197,14 @@ function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enH
           </Link>
         );
       case "marcar_captado":
-        // En la ficha ya se está donde se marca.
-        return !enHilo ? (
-          <span key={p}>Se marca acá mismo, en la ficha.</span>
-        ) : (
+        return enHilo ? (
           <Link key={p} href={ficha} className={clasesBoton(variante(p))}>
             {NOMBRE_PASO.marcar_captado}
           </Link>
+        ) : (
+          <Boton key={p} variante={variante(p)} onClick={irAMarcar}>
+            {NOMBRE_PASO.marcar_captado}
+          </Boton>
         );
       case "plantilla":
         if (alVerSaludo)
@@ -192,12 +220,16 @@ function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enH
             {NOMBRE_PASO.plantilla}
           </Link>
         );
+      case "pasar_a_persona":
+        return pasarPersona;
       default:
         return null;
     }
   };
 
-  const acciones = lectura.pasos.map(boton).filter(Boolean);
+  // «Responder» se hace con «Pasar al mensaje», abajo del texto.
+  const principal = boton(lectura.paso);
+  const otras = lectura.pasos.filter((p) => p !== lectura.paso).map(boton).filter(Boolean);
 
   return (
     <>
@@ -216,7 +248,7 @@ function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enH
                     «{s.cita.texto}»
                   </button>
                 ) : (
-                  <q>{s.cita.texto}</q>
+                  <span>«{s.cita.texto}»</span>
                 )}
               </li>
             ))}
@@ -233,10 +265,9 @@ function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enH
         <h4>Próximo paso</h4>
         <p className="ja-paso">{NOMBRE_PASO[lectura.paso]}</p>
         <p className="ja-motivo">{lectura.porQue}</p>
-        {acciones.length || lectura.paso === "pasar_a_persona" ? (
-          <div data-parte="acciones" className="mt-2 flex flex-wrap gap-2">
-            {acciones}
-            {lectura.paso === "pasar_a_persona" ? pasarPersona : null}
+        {principal ? (
+          <div data-parte="acciones" className="ja-principal">
+            {principal}
           </div>
         ) : null}
       </section>
@@ -248,7 +279,7 @@ function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enH
           </label>
           <textarea id={idRespuesta} rows={4} value={respuesta} readOnly={novedad} onChange={(e) => setRespuesta(e.target.value)} className={`ja-papel w-full px-3 py-2 text-base ${FOCO}`} />
           {novedad ? null : alUsarTexto ? (
-            <Boton className="ja-ancho mt-2" variante={lectura.paso === "responder" || lectura.paso === "esperar" ? "primario" : "secundario"} deshabilitado={!respuesta.trim()} onClick={() => alUsarTexto(respuesta.trim())}>
+            <Boton className="ja-ancho mt-2" variante={lectura.paso === "responder" ? "primario" : "secundario"} deshabilitado={!respuesta.trim()} onClick={() => alUsarTexto(respuesta.trim())}>
               Pasar al mensaje
             </Boton>
           ) : (
@@ -279,12 +310,15 @@ function Lectura({ lectura, perfil, conversationId, novedad, cargando, nota, enH
       ) : null}
 
       <section data-parte="mas" className="space-y-2">
-        <div className="flex flex-wrap gap-2">
-          {lectura.paso !== "pasar_a_persona" && lectura.pasos.includes("pasar_a_persona") ? pasarPersona : null}
-          <Boton cargando={cargando === "derivar"} onClick={() => alPedir("derivar")}>
+        <h4>Otras acciones</h4>
+        <div className="ja-otras">
+          {otras}
+          <Boton variante="fantasma" cargando={cargando === "derivar"} onClick={() => alPedir("derivar")}>
             Resumen para derivar
           </Boton>
-          <Boton onClick={preguntar}>Preguntarle más{nombre ? ` sobre ${nombre.split(" ")[0]}` : ""}</Boton>
+          <Boton variante="fantasma" onClick={preguntar}>
+            Preguntarle más
+          </Boton>
         </div>
         {nota ? (
           <div className="space-y-2">

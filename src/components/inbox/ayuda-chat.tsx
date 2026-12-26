@@ -108,7 +108,7 @@ function AyudaDeUnChat({ perfil, id, nombre, estado, alUsarTexto, alIrAlMensaje,
           id={idBoton}
           variante="secundario"
           tamano="sm"
-          className="tactil"
+          className="tactil ja-boton"
           data-tutorial="jarvis"
           icono={<Lente className="ja-lente--chica" />}
           aria-expanded={abierta}

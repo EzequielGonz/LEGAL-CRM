@@ -13,7 +13,7 @@ import { Icono } from "@/components/ui/icono-seccion";
 import { guardarCacheSesion, guardarCharla, guardarHechos, guardarParteCerrado, leerCacheSesion, leerCharla, leerHechos, type MensajeJarvis } from "@/components/jarvis/almacen";
 import { JvConfirmar } from "@/components/jarvis/jv-confirmar";
 import { JvBento } from "@/components/jarvis/jv-bento";
-import { Lente } from "@/components/jarvis/lente";
+import { Lente, useSinRed } from "@/components/jarvis/lente";
 import type { EstadoOrbe } from "@/components/jarvis/jv-orbe-vivo";
 import { Cartel } from "@/components/jarvis/jv-cartel";
 import { TarjetaResultado, TextoVivo } from "@/components/jarvis/jv-resultado";
@@ -138,6 +138,7 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
   /** Lo que se le manda al servidor: con el objeto sacado, tampoco va adentro de la dirección. */
   const rutaEnviada = abierto && !objeto ? rutaSinObjeto(ruta, abierto.id) : ruta;
 
+  const sinRed = useSinRed();
   const { pantalla } = pantallaDeRuta(ruta);
   const sugerencias = sugerenciasDe(pantalla, nombrePerfil);
   const acciones = todasLasAcciones(pantalla);
@@ -148,7 +149,7 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
 
   const estadoOrbe: EstadoOrbe = escuchando ? "escuchando" : pensando ? "pensando" : hablando || escribiendo ? "hablando" : "reposo";
   const quien = alcance === "todos" ? ETIQUETA_ALCANCE.todos.toLowerCase() : nombrePerfil;
-  const textoEstado = escuchando ? "Te escucho…" : pensando ? "Pensando…" : hablando ? "Hablando…" : `Listo · ${NOMBRE_PANTALLA[pantalla]} · ${quien}`;
+  const textoEstado = sinRed ? "Sin conexión" : escuchando ? "Te escucho…" : pensando ? "Pensando…" : hablando ? "Hablando…" : pendientes.length > 0 ? `${pendientes.length === 1 ? "Una cosa espera" : `${pendientes.length} cosas esperan`} tu OK` : `Listo · ${quien}`;
 
   useEffect(() => {
     // 06/12: la charla se guarda por perfil y alcance: lo de «Los cuatro perfiles» no vuelve en «Este perfil».
@@ -391,7 +392,7 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
           </button>
         )}
         <header className="jv-modo-cabeza ja-nogal">
-          <Lente piensa={estadoOrbe !== "reposo"} className="jv-modo-orbe" />
+          <Lente estado={sinRed ? "sin_conexion" : estadoOrbe !== "reposo" ? "leyendo" : pendientes.length > 0 ? "espera_ok" : "lista"} className="jv-modo-orbe" />
           <div className="jv-modo-id">
             <Cartel como="h2" id="jv-modo-titulo" texto="*Jarvis*" className="jv-modo-nombre" />
             <p className="jv-modo-estado" role="status" aria-live="polite">
@@ -436,7 +437,7 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
             {(["perfil", "todos"] as const).map((a) => (
               <label key={a} className="jv-alcance-opcion" data-activa={alcance === a ? "1" : undefined}>
                 <input type="radio" name="jv-alcance" value={a} checked={alcance === a} disabled={pensando} onChange={() => cambiarAlcance(a)} className="jv-alcance-radio" />
-                <span className="jv-alcance-nombre">{a === "perfil" ? `${ETIQUETA_ALCANCE.perfil} · ${nombrePerfil}` : ETIQUETA_ALCANCE.todos}</span>
+                <span className="jv-alcance-nombre">{a === "perfil" ? nombrePerfil : ETIQUETA_ALCANCE.todos}</span>
                 <span className="jv-alcance-ayuda">{AYUDA_ALCANCE[a]}</span>
               </label>
             ))}
@@ -454,7 +455,7 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
                 <JvBento parte={parte} tablero={tablero} errorTablero={errorTablero} hrefEsperan={enlaceEsperan(slug)} perfilNombre={nombrePerfil} />
               ) : (
                 // 06/12: en «Los cuatro perfiles» no se muestra el estado de un solo perfil (cada rubro separado).
-                <p className="jv-nota-chica">El estado del día es de cada perfil. Para verlo, {slug ? `elegí «${ETIQUETA_ALCANCE.perfil}»` : "entrá a un negocio"}.</p>
+                <p className="jv-nota-chica">El estado del día es de cada perfil. Para verlo, {slug ? `elegí «${nombrePerfil}»` : "entrá a un negocio"}.</p>
               )}
 
               <section className="jv-charla" aria-labelledby="jv-charla-t">
@@ -563,8 +564,7 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
                   {avisoLargo}
                 </p>
               )}
-              <InterruptorClaude ambito="jarvis" compacto className="jv-claude" />
-              <InterruptorBarato compacto className="jv-claude" />
+              <div className="jv-linea">
               <p className="jv-mirando">
                 <span>
                   Mirando: {alcance === "todos" ? ETIQUETA_ALCANCE.todos : nombrePerfil}
@@ -576,6 +576,14 @@ export function JarvisHoja({ slug, nombrePerfil, activa, lugar, enfocarAlMontar,
                   </button>
                 )}
               </p>
+              <details className="jv-opciones">
+                <summary>Opciones</summary>
+                <div>
+                  <InterruptorClaude ambito="jarvis" compacto sencillo />
+                  <InterruptorBarato compacto sencillo />
+                </div>
+              </details>
+              </div>
               <form
                 className={escuchando ? "jv-form2 jv-form2-escucha" : "jv-form2"}
                 onSubmit={(e) => {

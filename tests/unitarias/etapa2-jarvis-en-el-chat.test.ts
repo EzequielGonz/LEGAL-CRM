@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AyudaChat } from "@/components/inbox/ayuda-chat";
-import { momentosParaRecordar } from "@/lib/jarvis/lectura-chat";
+import { momentosParaRecordar, validarLectura, type EstadoDelChat } from "@/lib/jarvis/lectura-chat";
 import { interpretarRecordatorio } from "@/lib/recordatorios/reglas";
 import { PASOS } from "@/lib/tutorial/pasos";
 import { TarjetaJarvis, type PropsTarjetaJarvis } from "@/components/inbox/tarjeta-jarvis";
@@ -107,7 +107,8 @@ test("un chat de otro negocio da 404 sin leer nada ni gastar", async () => {
 test("lee la charla con sus botones: estado, paso permitido, audio transcripto y modelo liviano", async () => {
   const { l, visto } = await leer();
   assert.equal(l.ventana, "abierta");
-  assert.equal(l.paso, "responder");
+  // Pidió que lo llamen: el trámite va antes que contestarle.
+  assert.equal(l.paso, "marcar_captado");
   assert.equal(l.respuesta, "¿Te sirve mañana a las 16?");
   assert.equal(l.contactId, CONTACTO);
   assert.equal(l.opportunityId, OPP);
@@ -179,7 +180,7 @@ test("si Gemini falla no se pasa a Claude: el relevo viene apagado y está a la 
   assert.equal(l.modelo, null);
   assert.equal(l.aviso, AVISO_SIN_LECTURA);
   assert.match(readFileSync("src/app/api/jarvis/chat/[id]/route.ts", "utf8"), /relevo: relevo === true/);
-  assert.match(tarjeta(), /role="switch" aria-checked="false"[^>]*>.*Si Gemini falla, seguir con Claude/);
+  assert.match(tarjeta(), /role="switch" aria-checked="false"[^>]*>.*Si no puede leer, probar con el más capaz/);
 });
 
 test("con el relevo prendido: un solo intento más con otro modelo, y la reserva se cierra siempre", async () => {
@@ -313,4 +314,42 @@ test("el tutorial señala el botón de Jarvis del chat y de la ficha", () => {
   const deJarvis = Object.values(PASOS).flat().filter((p) => p.donde[0] === '[data-tutorial="jarvis"]');
   assert.ok(deJarvis.length >= 2);
   for (const p of deJarvis) assert.match(p.texto, /Tocá «Jarvis».*No le manda nada/);
+});
+
+test("un captado sin derivar: la propuesta es «Derivar» aunque el modelo elija contestar, con su propio motivo", async () => {
+  const { l, visto } = await leer({ captado: true, modelo: [JSON.stringify({ paso: "responder", porQue: "Hay que contestarle", respuesta: "Hola" })] });
+  assert.equal(l.paso, "derivar");
+  assert.equal(l.porQue, "Ya está captado y todavía no se derivó.");
+  assert.match(visto.pedidos[0].sistema, /"paso": uno de "derivar" \(Derivar\)\. Ningún otro/);
+});
+
+test("paso, motivo y botón son la misma acción, y hay una sola principal, en cada estado", () => {
+  const casos: [Partial<EstadoDelChat>, string][] = [
+    [{ captado: true, puedeDerivar: true }, "Derivar"],
+    [{ captado: true, puedeDerivar: true, ventana: "cerrada" }, "Derivar"],
+    [{ captado: true, puedeDerivar: true, detenido: "Tiene un reclamo abierto" }, "Derivar"],
+    [{ acepto: { texto: "llámenme", mensajeId: "m3" } }, "Marcar captado"],
+    [{ ventana: "cerrada" }, "Retomar con plantilla"],
+    [{}, "Pasar al mensaje"],
+  ];
+  const base: EstadoDelChat = { detenido: null, ventana: "abierta", captado: false, derivado: false, puedeDerivar: false, ultimoEs: "persona", acepto: null };
+  for (const enHilo of [true, false]) {
+    for (const [cambio, boton] of casos) {
+      const e = { ...base, ...cambio };
+      const l = { ...LECTURA, ...validarLectura({ paso: "responder", respuesta: "Hola, ¿cómo estás?" }, [], e), leidoA: LECTURA.leidoA, ventana: e.ventana, detenido: e.detenido };
+      const html = tarjeta({ lectura: l, enHilo, ventanaCerrada: e.ventana !== "abierta", alVerSaludo: enHilo ? () => {} : undefined });
+      const principales = [...html.matchAll(/<(?:button|a)[^>]*pm-boton--primario[^>]*>(?:<span[^>]*><\/span>)?([^<]*)/g)].map((m) => m[1]);
+      assert.deepEqual(principales, [boton], `${enHilo ? "chat" : "ficha"} · ${boton}`);
+      if (boton !== "Pasar al mensaje") assert.match(html, new RegExp(`class="ja-paso">${boton}<`));
+    }
+  }
+});
+
+test("la lente cuenta su estado y las citas van entre «»", () => {
+  assert.match(tarjeta(), /data-estado="lista"/);
+  assert.match(tarjeta({ cargando: "leer" }), /data-estado="leyendo"/);
+  assert.match(tarjeta({ lectura: null, error: { tarea: "leer", texto: "No" } }), /data-estado="sin_conexion"/);
+  const ficha = tarjeta({ enHilo: false });
+  assert.match(ficha, /«llámenme mañana»/);
+  assert.doesNotMatch(ficha, /<q>/);
 });
