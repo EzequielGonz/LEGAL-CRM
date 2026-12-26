@@ -60,7 +60,7 @@ Etapa 2 del plan de Codex (páginas 5, 17 a 21 y 29). Base revisada: commit `cb1
 
 **Proveedores conectados de verdad.** Gemini, Claude y un camino optativo por Vertex (`src/lib/agentes/vertex.ts:104`). No hay conexión del panel con Codex ni OpenCode. **Cupo gratis:** no pude comprobar ninguno desde el código. OpenCode usa modelos con cupo gratis en la PC (orden 38), pero no está conectado al panel.
 
-**Qué dejó hecho la ola 1** (contrastado el 25/12 a las 23 con `dd82bea3`; la 0721 y la 0722 están escritas y sin aplicar). Este plano se apoya en eso y no lo repite:
+**Qué dejó hecho la ola 1** (contrastado el 25/12 a las 23 con `bd638c35`; la 0721 y la 0722 están escritas y sin aplicar). Este plano se apoya en eso y no lo repite:
 
 | Pieza | Dónde | Qué cambia en este plano |
 |---|---|---|

@@ -59,7 +59,7 @@ Además, `AsistentePanel` (`asistente-panel.tsx:164`) y `ModosClaude` ya no los 
 
 ### 2.3 Qué dejó hecho la ola 1
 
-Contrastado el 25/12 a las 23 con `dd82bea3`. La 0721 está escrita y sin aplicar. Acá se usa; no se rehace.
+Contrastado el 25/12 a las 23 con `bd638c35`. La 0721 está escrita y sin aplicar. Acá se usa; no se rehace.
 
 | Ya anda en el código | Dónde |
 |---|---|

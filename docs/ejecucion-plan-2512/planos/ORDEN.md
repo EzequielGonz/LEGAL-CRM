@@ -4,7 +4,7 @@ Un solo orden para todos (25/12, 13:30 AR). Suma 01, 02, 07 y 08 al orden que ya
 
 ## Orden
 
-La ola 1 ya está integrada (`dd82bea3`). Lo de la misma fila puede correr a la vez.
+La ola 1 ya está integrada (`bd638c35`). Lo de la misma fila puede correr a la vez.
 
 | Paso | Lotes | Quién espera a quién |
 |---|---|---|
@@ -12,8 +12,8 @@ La ola 1 ya está integrada (`dd82bea3`). Lo de la misma fila puede correr a la 
 | 2 | 1A 1B · 2-0 · 4A 4B 4C 4D 4E · 7A | |
 | 3 | 1D 1G · 2B 2C 2D 2F · 4F · 5A · 7B 7P · 8A 8B | 5A, 7P, 8A y 8B, a 2-0 por el catálogo |
 | 4 | 1C · 2A · 3-0 · 4G · 5B 5C 5D 5E 5F · 8C | 8C, a 1A |
-| 5 | 1E 1F · 2E1 · 3A 3E · 5G · 8E | 8E, a 7U |
-| 6 | 1H · 2E2 2H · 3C 3D · 8F | 2H, a 4D |
+| 5 | 1E 1F · 2E1 2H · 3A 3E · 5G · 8E | 8E, a 7U; 2H, a 2F, 2A y 4D (no a 2E1) |
+| 6 | 1H · 2E2 · 3C 3D · 8F | |
 | 7 | 1I · 2J · 3B | 2J, a 1H, 2B, 2E1, 3D, 3E, 5D y 8E |
 | 8 | 2G · 3F | |
 | 9 | 3G | |
@@ -147,4 +147,4 @@ El 03 y el 06 no usan ninguna: la 0740 y la 0741 quedan libres. La 0742 y la 074
 
 - **Comprobado con un programa,** sobre las listas de archivos y las dependencias de los ocho planos: no hay círculos, y todo archivo compartido tiene turno. El programa lee los documentos; un archivo que un plano no nombró no lo ve.
 - **Comprobado a mano:** `asistente-catalogo` exige un renglón por cada ruta que escribe. Faltaba en 07 y 08.
-- **Sin comprobar:** no se corrieron pruebas ni se consultó la base. El 25/12 a las 23 se contrastaron 01, 02 y 08 con `dd82bea3`, leyendo el código: qué está hecho y qué falta, en `PENDIENTE.md`.
+- **Sin comprobar:** no se corrieron pruebas ni se consultó la base. El 25/12 a las 23 se contrastaron 01, 02 y 08 con `bd638c35`, leyendo el código: qué está hecho y qué falta, en `PENDIENTE.md`.

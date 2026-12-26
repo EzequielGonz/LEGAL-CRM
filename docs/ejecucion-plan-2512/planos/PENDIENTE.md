@@ -1,6 +1,6 @@
 # Qué piden los planos 01, 02 y 08 y todavía no está
 
-Contrastado el 25/12 a las 23 con `dd82bea3`, leyendo el código. No se corrieron pruebas ni se consultó la base. **Nada de esto está publicado.** El detalle de cada lote está en su plano y los turnos, en `ORDEN.md`.
+Contrastado el 25/12 a las 23 con `bd638c35`, leyendo el código. No se corrieron pruebas ni se consultó la base. **Nada de esto está publicado.** El detalle de cada lote está en su plano y los turnos, en `ORDEN.md`.
 
 ## Lo que falta, por valor para el dueño
 
@@ -8,7 +8,7 @@ Primero lo que ayuda a contestar y vender; después, lo que le saca trabajo de e
 
 | # | Qué gana | Cómo está hoy | Lote | Espera a |
 |---|---|---|---|---|
-| 1 | **Jarvis adentro de cada chat:** resumen, próximo paso, respuesta lista para editar, recordatorio y derivar | El botón abre el Jarvis general con un texto, y solo con la ventana de 24 h abierta | 2F, 2H | 2-0; 2H, a 2E1 y a unir la bandeja nueva |
+| 1 | **Jarvis adentro de cada chat:** resumen, próximo paso, respuesta lista para editar, recordatorio y derivar | El botón abre el Jarvis general con un texto, y solo con la ventana de 24 h abierta | 2F, 2H | 2-0, 2A y unir la bandeja nueva |
 | 2 | **Aprobar en la Oficina hace algo:** todo lo aprobado deja un paso siguiente, y lo ya hecho se rescata sin pedirlo de nuevo | Aprobar guarda la decisión y nada más | 1E | 1C y 2-0 |
 | 3 | **La Oficina no se frena si falta Claude** | Lo que hace Gemini espera un repaso que solo da Claude, y el turno de la empresa no abre sin su clave | 1-0, 1A, 1B, 1D, 1G, 1C, 1F | — |
 | 4 | **Saber qué campaña, texto o publicación trae captados y cierres** | Se ve por campaña, con cuentas que se pueden pisar. La tabla de piezas no la llena nadie | 8-0, 8A, 8E | 8E, a 7U y 8C |
@@ -25,7 +25,7 @@ Primero lo que ayuda a contestar y vender; después, lo que le saca trabajo de e
 | 15 | **Cambios de código con cualquier proveedor,** una sola preview y publicación atada a la versión revisada y probada | Los hace el agente de Claude; el camino de publicación es el de antes | 1D, 1E | 1A y 1B |
 | 16 | **La página de la Empresa autónoma dice qué existe y qué falta,** con los permisos en vivo | Texto fijo | 8D | — |
 
-**Lo más corto para que se note:** 2-0, 2F y 2H (punto 1) necesitan antes 2E1. Si se quiere el punto 1 solo, 2H puede ir sin 2E1: pierde únicamente «Preguntarle más», que hasta entonces abre el Jarvis de hoy.
+**Lo más corto para el punto 1:** 1-0 → 1B y 2-0 → 2C y 2A → 2F y 2H. No hace falta esperar a la Oficina ni a que Jarvis esté en todo el panel. Trae de paso los puntos 6 y 11.
 
 ## Lo que ya hizo la ola 1 y salió de los planos
 
