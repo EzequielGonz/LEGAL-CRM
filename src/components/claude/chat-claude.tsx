@@ -1345,6 +1345,7 @@ export function ChatClaude({ hayClave, inicio = INICIO_VACIO }: { hayClave: bool
           <input
             ref={archivoInput}
             type="file"
+            aria-label="Adjuntar imágenes, PDF o documentos"
             className="sr-only"
             tabIndex={-1}
             multiple
