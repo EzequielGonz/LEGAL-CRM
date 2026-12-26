@@ -985,7 +985,7 @@ const CASOS = [
   {
     n: 21, tanda: "filas", titulo: "Contestó hace 8 días en un chat tuyo: sigue en Prioritarios, al final y con su antigüedad",
     correr: porVista(["pc", "nota", "cel"], async () => {
-      const URGENTES = /^(Captado: volvió|Pide hablar|Consulta de|Te contestó: lo|Nadie le contestó|Tu mensaje no salió|Te escribió y salió)/;
+      const URGENTES = /^(Captado: volvió|Pide hablar|Consulta de|Te contestó: lo|Nadie le contestó|Tu mensaje no salió|Contestale: solo salió|Solo salió el presupuesto)/;
       for (const slug of SLUGS) {
         await irLista(slug, "?grupo=prioritarios");
         const filas = await leerFilas();

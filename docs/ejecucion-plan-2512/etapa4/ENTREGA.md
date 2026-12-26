@@ -1,6 +1,6 @@
 # Etapa 4 · Chats: qué incluye
 
-Rama `claude/bandeja-nueva-2512`. **Sin publicar.** No entró en el corte del 26/12.
+Rama `claude/bandeja-nueva-2512`. **Publicada el 26/12 a las 07:21** (`bcf0fa74`). El arreglo del presupuesto con una pregunta está en la rama, sin publicar (`INFORME.md`).
 
 ## Qué vas a ver distinto al abrir Chats
 
