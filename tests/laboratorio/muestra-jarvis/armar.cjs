@@ -12,7 +12,7 @@ const esbuild = require(dirEsbuild);
   fs.mkdirSync(salida, { recursive: true });
   const r = await esbuild.build({
     entryPoints: [path.join(__dirname, "muestra.tsx")], bundle: true, outfile: path.join(salida, "muestra.js"), format: "iife", target: "es2022", jsx: "automatic", charset: "utf8", legalComments: "none", metafile: true,
-    define: { "process.env.NODE_ENV": '"production"', "process.env": "{}" },
+    define: { "window.location": "__lugar", "window.history": "__historia", "process.env.NODE_ENV": '"production"', "process.env": "{}" },
     alias: { "next/link": path.join(__dirname, "falsos/link.tsx"), "next/navigation": path.join(__dirname, "falsos/navigation.ts"), "@": path.join(raiz, "src") },
     // Las hojas del panel salen compiladas, con Tailwind; de acá sale solo la del marco.
     plugins: [{ name: "css", setup: (b) => b.onLoad({ filter: /\.css$/ }, (a) => (a.path.startsWith(__dirname) ? undefined : { contents: "", loader: "css" })) }],

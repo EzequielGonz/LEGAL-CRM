@@ -1,0 +1,164 @@
+/* ==========================================================================
+   Chats · los materiales de la muestra aprobada (26/12, orden 59: docs/ejecucion-plan-2512/muestra-inicio).
+   Cada negocio tiene su material: VITA cuero azul con doble filete, Marketing trama de imprenta y naranja,
+   Compara tejido verde con costura, Automotores aluminio. Lo que escribe la persona y lo que está elegido es papel;
+   lo que se toca es bronce, el mismo de la sala y de Jarvis (src/components/sala/sala.css).
+   Solo aspecto y solo acá adentro: todo cuelga de `.marco-inbox`. Los colores globales no cambian.
+   `:not(#x)` no elige nada distinto: suma peso, porque la hoja global viste Chats con reglas muy específicas.
+   ========================================================================== */
+.marco-inbox {
+  --mc-base: #1b2c4d; --mc-hondo: #111c33; --mc-filo: #e2bd78; --mc-tenue: #cbd3e4; --mc-yo: #22375f;
+  --mc-dia-hilo: #cbd6e6; --mc-tex: url("/texturas/cuero.webp") 0 0 / 150px;
+  --mc-motivo: linear-gradient(var(--mc-filo), var(--mc-filo)) 0 100% / 100% 1px no-repeat, linear-gradient(var(--mc-filo), var(--mc-filo)) 0 calc(100% - 3px) / 100% 1px no-repeat;
+  --mc-luz: linear-gradient(150deg, rgb(255 244 225 / 0.11), transparent 42%, rgb(0 0 0 / 0.28));
+  --mc-papel: url("/texturas/papel.webp") 0 0 / 192px;
+}
+[data-tema="marketing"] .marco-inbox {
+  --mc-base: #2a2724; --mc-hondo: #191715; --mc-filo: #ff8a4c; --mc-tenue: #d6cbc0; --mc-yo: #38322d;
+  --mc-dia-hilo: #dcd3c8; --mc-tex: url("/texturas/trama.webp") 0 0 / 7px;
+  --mc-motivo: linear-gradient(var(--mc-filo), var(--mc-filo)) 0 100% / 100% 3px no-repeat;
+}
+[data-tema="coberturas_medicas"] .marco-inbox {
+  --mc-base: #15453a; --mc-hondo: #0c2a23; --mc-filo: #83dcae; --mc-tenue: #c4e0d4; --mc-yo: #1a5143;
+  --mc-dia-hilo: #cbd9d0; --mc-tex: url("/texturas/tejido.webp") 0 0 / 32px;
+  --mc-motivo: repeating-linear-gradient(90deg, var(--mc-filo) 0 9px, transparent 9px 14px) 0 calc(100% - 2px) / 100% 2px no-repeat;
+}
+[data-tema="agencia_0km"] .marco-inbox {
+  --mc-base: #343b43; --mc-hondo: #20262c; --mc-filo: #c9d6e2; --mc-tenue: #d3dbe2; --mc-yo: #3a424a;
+  --mc-dia-hilo: #cdd2d7; --mc-tex: url("/texturas/aluminio.webp") 0 0 / 400px 200px;
+  --mc-motivo: linear-gradient(90deg, #7d8790, #f3f8fc 30%, #98a3ad 60%, #e4ebf1) 0 100% / 100% 2px no-repeat;
+}
+
+/* -------------------------------------------- los dos juegos de tinta */
+/* Sobre el material del negocio: tinta clara. */
+html .marco-inbox:not(#x),
+html .marco-inbox > .cc:not(.cc-marco-chat, #x) > div:first-child,
+html .marco-inbox .cc-cabecera-chat:not(#x),
+html .marco-inbox .cc-hilo .cc-burbuja:is(.cc-burbuja--ia, .cc-burbuja--admin):not(#x) {
+  --e-superficie: var(--mc-base); --e-superficie-2: rgb(0 0 0 / 0.26); --e-superficie-3: rgb(255 244 225 / 0.12);
+  --e-borde: rgb(255 244 225 / 0.17); --e-control: var(--mc-tenue);
+  --e-texto: #f6ead6; --e-texto-cuerpo: #f6ead6; --e-texto-2: var(--mc-tenue); --e-texto-3: var(--mc-tenue);
+  --e-oro: #e0ab72; --e-oro-texto: #f0cc96; --e-oro-suave: rgb(255 244 225 / 0.14); --e-tinta-oro: #24160b; --e-aro-fuerte: var(--mc-filo); --e-aro: var(--mc-filo);
+  --e-foco: #8de4c8; --e-ok: #a9f0d9; --e-aviso: #f8cd8f; --e-error: #ffb9ad; --e-info: #b6d6f8;
+  --c-slate-50: 23 21 19; --c-slate-100: 40 36 32; --c-slate-200: 88 78 67; --c-slate-300: 140 126 108; --c-slate-400: 190 176 156; --c-slate-500: 213 200 180;
+  --c-slate-600: 222 210 191; --c-slate-700: 232 218 197; --c-slate-800: 240 228 208; --c-slate-900: 246 234 214; --c-slate-950: 252 244 230;
+  color: var(--e-texto);
+}
+/* Sobre papel: tinta oscura. De día, también la lista, donde se escribe y la ficha. */
+html .marco-inbox .cc-hilo .cc-burbuja--ent:not(#x),
+html .marco-inbox .cc li[data-fila]:has([aria-current="page"]):not(#x),
+html .marco-inbox .cc nav a[aria-current="page"]:not(#x),
+html:not([data-modo="oscuro"]) .marco-inbox :is(.cc-compositor, .cc-panel-ficha):not(#x),
+html:not([data-modo="oscuro"]) .marco-inbox > .cc:not(.cc-marco-chat, #x),
+html:not([data-modo="oscuro"]) .marco-inbox:not(:has(.cc-marco-chat), #x) {
+  --e-superficie: #fbf4e6; --e-superficie-2: #f0e4cd; --e-superficie-3: #e6d7bb;
+  --e-borde: rgb(90 65 35 / 0.26); --e-control: #7a6547;
+  --e-texto: #211a13; --e-texto-cuerpo: #211a13; --e-texto-2: #4d4030; --e-texto-3: #57493a;
+  --e-oro: #b0713a; --e-oro-texto: #633e0f; --e-oro-suave: #ecdcbd; --e-tinta-oro: #24160b; --e-aro-fuerte: #8a5a26; --e-aro: #8a5a26;
+  --e-foco: #0f5a48; --e-ok: #125238; --e-aviso: #743a04; --e-error: #842a13; --e-info: #1c4a75;
+  --c-slate-50: 251 244 230; --c-slate-100: 240 228 205; --c-slate-200: 214 198 170; --c-slate-300: 160 138 106; --c-slate-400: 110 92 68; --c-slate-500: 87 73 58;
+  --c-slate-600: 77 64 48; --c-slate-700: 60 49 37; --c-slate-800: 45 36 27; --c-slate-900: 33 26 19; --c-slate-950: 26 20 14;
+  color: var(--e-texto);
+}
+
+/* ------------------------------------------------------------- el marco */
+html .marco-inbox:not(#x):has(.cc) {
+  border: 1px solid #0c0a09; border-radius: 12px; background: var(--mc-hondo);
+  box-shadow: 0 2px 3px rgb(0 0 0 / 0.4), 0 16px 30px -12px rgb(0 0 0 / 0.55);
+}
+/* La línea entre la lista y la charla es un canto: sombra y luz. */
+html .marco-inbox > .cc:not(.cc-marco-chat, #x) {
+  border-right: 1px solid #0c0a09; background: linear-gradient(color-mix(in srgb, var(--mc-hondo) 72%, transparent), color-mix(in srgb, var(--mc-hondo) 72%, transparent)), var(--mc-tex), var(--mc-base);
+}
+html:not([data-modo="oscuro"]) .marco-inbox > .cc:not(.cc-marco-chat, #x) { background: linear-gradient(100deg, #fdf7ea, #f1e5cf); }
+
+/* -------------------------------------------- lista: buscador y grupos */
+html .marco-inbox > .cc:not(.cc-marco-chat, #x) > div:first-child {
+  border-bottom: 0; padding-bottom: 9px; background: var(--mc-motivo), var(--mc-luz), var(--mc-tex), var(--mc-base);
+  box-shadow: inset 0 1px 0 rgb(255 244 225 / 0.24), 0 4px 10px -2px rgb(0 0 0 / 0.5); z-index: 4; position: relative;
+}
+html .marco-inbox .cc nav ul:not(#x) { border-color: #0c0a09; background: rgb(0 0 0 / 0.55); box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.6), 0 1px 0 rgb(255 244 225 / 0.16); }
+html .marco-inbox .cc nav a:not([aria-current="page"], #x) { background: rgb(0 0 0 / 0.3); }
+html .marco-inbox .cc nav a:not([aria-current="page"], #x):hover { background: rgb(255 244 225 / 0.1); }
+html .marco-inbox .cc nav a[aria-current="page"]:not(#x) { color: #1d150d; background: linear-gradient(#fbf2e2, #e6d6bc); box-shadow: inset 0 1px 0 #fff, inset 0 -3px 0 #b0713a; }
+
+/* ----------------------------------------------------------- las filas */
+/* Al ras y con el mismo alto de siempre. El surco entre filas es sombra y luz, no una caja por persona. */
+html .marco-inbox .cc li[data-fila]:not(#x) { border-bottom-color: rgb(0 0 0 / 0.42); box-shadow: inset 0 1px 0 rgb(255 244 225 / 0.09); }
+html:not([data-modo="oscuro"]) .marco-inbox .cc li[data-fila]:not(#x) { border-bottom-color: rgb(90 65 35 / 0.24); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7); }
+html .marco-inbox .cc li[data-fila]:not(#x, :has([aria-current="page"])):hover { background: rgb(255 244 225 / 0.08); }
+html:not([data-modo="oscuro"]) .marco-inbox .cc li[data-fila]:not(#x, :has([aria-current="page"])):hover { background: rgb(150 105 50 / 0.13); }
+html .marco-inbox .cc li[data-fila]:has([aria-current="page"]):not(#x) {
+  background: linear-gradient(165deg, rgb(255 255 255 / 0.4), rgb(200 170 120 / 0.14)), var(--mc-papel), #f4ebda;
+  box-shadow: inset 5px 0 0 var(--mc-base), inset 6px 0 0 var(--mc-filo), inset 0 1px 0 #fff, 0 5px 12px -2px rgb(0 0 0 / 0.5); z-index: 2;
+}
+html:not([data-modo="oscuro"]) .marco-inbox .cc li[data-fila]:has([aria-current="page"]):not(#x) { background: linear-gradient(#fffefa, #fff9ec); }
+/* El título de cada tramo tapa lo que pasa por detrás. */
+html .marco-inbox .cc li.sticky:not(#x) { background: var(--mc-hondo); border-color: rgb(0 0 0 / 0.5); }
+html .marco-inbox .cc li.sticky:not(#x) h3 { color: #f6ead6; }
+html:not([data-modo="oscuro"]) .marco-inbox .cc li[data-fila] :is(.chip-area, [class*="bg-red-"], [class*="bg-rose-"]):not(#x) { color: #842a13 !important; background: transparent !important; border: 1px solid #a8553d !important; }
+
+/* -------------------------------------------------- encabezado y charla */
+html .marco-inbox .cc-cabecera-chat:not(#x) {
+  background: var(--mc-motivo), var(--mc-luz), var(--mc-tex), var(--mc-base) !important; border-bottom: 0; padding-bottom: 9px;
+  box-shadow: inset 0 1px 0 rgb(255 244 225 / 0.24), 0 5px 12px -2px rgb(0 0 0 / 0.5); z-index: 1;
+}
+html .marco-inbox .cc-hilo:not(#x) {
+  background: radial-gradient(90% 60% at 15% 0, rgb(255 226 180 / 0.12), transparent 70%), linear-gradient(rgb(0 0 0 / 0.2), rgb(0 0 0 / 0.2)), var(--mc-tex), var(--mc-hondo);
+}
+html:not([data-modo="oscuro"]) .marco-inbox .cc-hilo:not(#x) {
+  --e-texto: #211a13; --e-texto-2: #3d342a; --e-foco: #0f5a48;
+  background: radial-gradient(90% 60% at 15% 0, rgb(255 250 238 / 0.75), transparent 70%), var(--mc-papel), var(--mc-dia-hilo); background-blend-mode: normal, multiply, normal;
+}
+html .marco-inbox .cc-hilo .cc-dia:not(#x)::before, html .marco-inbox .cc-hilo .cc-dia:not(#x)::after { background: currentColor; opacity: 0.35; }
+html .marco-inbox .cc-hilo .cc-dia:not(#x) > span { color: #f6ead6; background: var(--mc-hondo); border-color: rgb(255 244 225 / 0.24); box-shadow: 0 1px 3px rgb(0 0 0 / 0.4); }
+
+html .marco-inbox .cc-cabecera-chat:not(#x) h2 { color: #f6ead6; text-shadow: 0 1px 0 rgb(0 0 0 / 0.7); }
+/* Las etiquetas del encabezado son plaquitas oscuras: el estado lo dice el punto de color y el texto. */
+html .marco-inbox .cc-cabecera-chat:not(#x) :is(.pm-pastilla, .chip-area, .chip-estado) {
+  color: #f6ead6 !important; background: rgb(0 0 0 / 0.5) !important; border-color: rgb(255 244 225 / 0.3) !important; box-shadow: inset 0 1px 0 rgb(255 244 225 / 0.14);
+}
+
+/* Lo de la persona es papel apoyado; lo que salió de acá, el material del negocio. */
+html .marco-inbox .cc-hilo .cc-burbuja:not(#x) { border: 0; }
+html .marco-inbox .cc-hilo .cc-burbuja--ent:not(#x) {
+  color: #211a13; background: linear-gradient(165deg, rgb(255 255 255 / 0.5), rgb(200 170 120 / 0.16)), var(--mc-papel), #f6eddc;
+  box-shadow: inset 0 1px 0 #fff, 0 1px 0 #a8977b, 0 2px 0 #8a7a61, 0 8px 14px -4px rgb(0 0 0 / 0.5);
+}
+html .marco-inbox .cc-hilo .cc-burbuja:is(.cc-burbuja--ia, .cc-burbuja--admin):not(#x) {
+  color: #f6ead6; background: linear-gradient(165deg, rgb(255 244 225 / 0.1), rgb(0 0 0 / 0.18)), linear-gradient(color-mix(in srgb, var(--mc-yo) 60%, transparent), color-mix(in srgb, var(--mc-yo) 60%, transparent)), var(--mc-tex), var(--mc-yo);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mc-filo) 60%, transparent), inset 0 2px 0 rgb(255 244 225 / 0.16), 0 2px 0 rgb(0 0 0 / 0.5), 0 8px 14px -4px rgb(0 0 0 / 0.5);
+}
+/* La del asistente se distingue por el canto de bronce; la tuya, por el filete entero. */
+html .marco-inbox .cc-hilo .cc-burbuja--ia:not(#x) { border-inline-start: 4px solid #e0ab72; }
+html .marco-inbox .cc-hilo .cc-burbuja:not(#x) .cc-burbuja__hora { color: var(--e-texto-3); }
+
+/* ------------------------------------------------------- donde se escribe */
+html .marco-inbox .cc-compositor:not(#x) {
+  border-top: 1px solid #0c0a09; background: var(--mc-luz), linear-gradient(rgb(0 0 0 / 0.2), rgb(0 0 0 / 0.2)), var(--mc-tex), var(--mc-base);
+  box-shadow: inset 0 1px 0 rgb(255 244 225 / 0.2);
+}
+html:not([data-modo="oscuro"]) .marco-inbox .cc-compositor:not(#x) { border-top-color: rgb(90 65 35 / 0.4); background: linear-gradient(#f7ecd8, #eadbc0); box-shadow: inset 0 1px 0 #fff; }
+html .marco-inbox .cc :is(input:not([type]), input:is([type="text"], [type="search"], [type="tel"], [type="email"], [type="number"], [type="date"], [type="time"], [type="datetime-local"]), select, textarea):not(#x, .jv-aparato *) {
+  color: #211a13 !important; background: var(--mc-papel), #f4ebda !important; border: 1px solid #7a6547;
+  box-shadow: inset 0 2px 4px rgb(70 45 20 / 0.35), 0 1px 0 rgb(255 244 225 / 0.2);
+}
+html:not([data-modo="oscuro"]) .marco-inbox .cc-compositor input.cc-campo:not(#x) { background: #fffdf7 !important; border-color: #7a6547; }
+html .marco-inbox .cc :is(input, textarea):not(#x, .jv-aparato *)::placeholder { color: #5d4f3e; opacity: 1; }
+
+/* ------------------------------------------------------------ la ficha */
+html .marco-inbox .cc-panel-ficha:not(#x) { background: linear-gradient(rgb(0 0 0 / 0.3), rgb(0 0 0 / 0.3)), var(--mc-base); border-left-color: #0c0a09; }
+html:not([data-modo="oscuro"]) .marco-inbox .cc-panel-ficha:not(#x) { background: linear-gradient(100deg, #fdf7ea, #f1e5cf); }
+
+/* ----------------------------------------------- teclas: bronce y madera */
+html[data-modo] .marco-inbox .pm-boton:not(.pm-boton--primario, .jv-aparato *, #x) {
+  --fondo: linear-gradient(#4a433d, #2c2825); --sobre: linear-gradient(#5a524a, #38332e); --borde: #0c0a09; --borde-sobre: #e0ab72; --tinta: #f6ead6;
+  --relieve: inset 0 1px 0 rgb(255 244 225 / 0.26), 0 2px 0 #0c0a09, 0 4px 6px rgb(0 0 0 / 0.35);
+}
+html[data-modo] .marco-inbox .pm-boton--primario:not(.jv-aparato *, #x) {
+  --fondo: linear-gradient(#f3c993, #d79a5a 55%, #bd7f42); --sobre: linear-gradient(#f8d6a8, #e0a868 55%, #c98c4e); --borde: #6b4a2b; --borde-sobre: #24160b; --tinta: #24160b;
+  --relieve: inset 0 1px 0 rgb(255 255 255 / 0.55), 0 2px 0 #5a3c20, 0 4px 6px rgb(0 0 0 / 0.35);
+  font-weight: 600;
+}
+/* Los avisos de error toman el rojo que se lee sobre cada material. */
+html .marco-inbox .rp-error:not(#x, .jv-aparato *) { color: var(--e-error); }

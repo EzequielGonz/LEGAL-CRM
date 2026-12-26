@@ -1,14 +1,17 @@
 import "./servidor";
 import { createRoot } from "react-dom/client";
 import React, { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
+import { MarcoChats, SinChatAbierto } from "@/components/chats/marco-chats";
 import { ConversationThread } from "@/components/inbox/conversation-thread";
 import { Boton } from "@/components/premium/boton";
 import { EVENTO_ASISTENTE } from "@/lib/asistente/eventos";
 import { PERSONAS } from "./datos";
+import { irA } from "./falsos/navigation";
 import { alCambiar, avisar, chats } from "./servidor";
 import "./muestra.css";
 
-const HORA = (iso: string) => new Date(iso).toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const NEGOCIOS = { juridico: { nombre: "VITA Abogados", chats: "/inbox" }, marketing: { nombre: "Kocos Marketing", chats: "/panel/marketing/chats" } } as const;
 const etapaDe = (e: { detenido: string | null; captado: boolean; derivado: boolean }) => (e.detenido ? "Detenida: no escribirle" : e.derivado ? "Derivada" : e.captado ? "Captada: falta derivar" : "En conversación");
 
 function Ficha({ id, avisarle }: { id: string; avisarle: (t: string) => void }) {
@@ -38,8 +41,19 @@ function Ficha({ id, avisarle }: { id: string; avisarle: (t: string) => void }) 
   );
 }
 
+/** En la computadora se entra con una charla abierta; en el celular, por la lista. */
+const primero = (negocio: keyof typeof NEGOCIOS) => {
+  const { chats: ruta } = NEGOCIOS[negocio];
+  return window.matchMedia("(min-width: 768px)").matches ? `${ruta}/${PERSONAS.find((p) => p.negocio === negocio && p.estado.captado)!.id}` : ruta;
+};
+irA(primero("juridico"));
+
 function Muestra() {
-  const [id, setId] = useState<string | null>(() => (window.matchMedia("(min-width: 768px)").matches ? PERSONAS[0].id : null));
+  const ruta = usePathname();
+  const negocio = ruta.startsWith("/panel/marketing") ? "marketing" : "juridico";
+  const c = chats.get(ruta.split("/").pop()!);
+  const [modo, setModo] = useState<"oscuro" | "claro">("oscuro");
+  useEffect(() => void (document.documentElement.dataset.modo = modo), [modo]);
   const [aviso, setAviso] = useState("");
   const [, pintar] = useState(0);
   useEffect(() => alCambiar(() => pintar((x) => x + 1)), []);
@@ -62,51 +76,41 @@ function Muestra() {
       window.removeEventListener("muestra:ir", alIr);
     };
   }, []);
-  const c = id ? chats.get(id)! : null;
+  useEffect(() => setAviso(""), [ruta]);
   return (
-    <div data-tema="juridico" className="marco-panel mj-marco">
+    <div data-tema={negocio} className="marco-panel mj-marco">
       <header className="mj-cabeza">
-        <h1>VITA Abogados <span>Chats</span></h1>
+        <h1>{NEGOCIOS[negocio].nombre} <span>Chats</span></h1>
         <p>Muestra con datos inventados. No le escribe a nadie.</p>
+        <div className="mj-mandos">
+          <Boton variante="secundario" tamano="sm" onClick={() => irA(primero(negocio === "juridico" ? "marketing" : "juridico"))}>Ver {negocio === "juridico" ? "Marketing" : "VITA"}</Boton>
+          <Boton variante="secundario" tamano="sm" onClick={() => setModo(modo === "oscuro" ? "claro" : "oscuro")}>{modo === "oscuro" ? "Ver de día" : "Ver de noche"}</Boton>
+        </div>
       </header>
       <p role="status" aria-live="polite" className={aviso ? "mj-aviso" : "sr-only"}>
         <span>{aviso}</span>
         {aviso ? <Boton variante="fantasma" tamano="sm" onClick={() => setAviso("")}>Entendido</Boton> : null}
       </p>
       <main id="contenido" className="mj-cuerpo">
-        <div className="marco-inbox flex min-h-0 flex-1 overflow-hidden rounded-xl border border-[var(--e-borde)] bg-[var(--e-superficie)]" data-abierto={id ? "1" : undefined}>
-          <nav aria-label="Chats" className="mj-lista">
-            {PERSONAS.map((p) => {
-              const chat = chats.get(p.id)!;
-              const ultimo = chat.mensajes.at(-1)!;
-              return (
-                <button key={p.id} type="button" aria-current={p.id === id ? "true" : undefined} onClick={() => { setId(p.id); setAviso(""); }}>
-                  <strong>{p.nombre}</strong>
-                  <time>{HORA(ultimo.created_at)}</time>
-                  <span>{ultimo.body}</span>
-                  <em>{etapaDe(chat.estado)}</em>
-                </button>
-              );
-            })}
-          </nav>
-          <div className="mj-chat">
-            {c ? (
-              <>
-                <button type="button" className="mj-volver" onClick={() => setId(null)}>← Volver a la lista</button>
-                <ConversationThread
-                  key={c.persona.id}
-                  conversationId={c.persona.id}
-                  aiEnabled={c.asistente}
-                  canal="whatsapp"
-                  entroPor="WhatsApp oficial (Meta)"
-                  contact={{ id: c.persona.contacto, full_name: c.persona.nombre, phone: c.persona.telefono, email: null, area: "civil", status: c.estado.captado ? "calificado" : "en_conversacion", source: "organico_whatsapp", qualification_data: c.persona.datos }}
-                  initialMessages={c.mensajes}
-                  ficha={<Ficha id={c.persona.id} avisarle={setAviso} />}
-                />
-              </>
-            ) : null}
-          </div>
-        </div>
+        <MarcoChats perfil={negocio}>
+          {c ? (
+            <>
+              <button type="button" className="mj-volver" onClick={() => irA(NEGOCIOS[negocio].chats)}>← Volver a la lista</button>
+              <ConversationThread
+                key={c.persona.id}
+                conversationId={c.persona.id}
+                aiEnabled={c.asistente}
+                canal="whatsapp"
+                entroPor="WhatsApp oficial (Meta)"
+                contact={{ id: c.persona.contacto, full_name: c.persona.nombre, phone: c.persona.telefono, email: null, area: negocio === "marketing" ? "marketing" : c.persona.penal ? "penal" : "civil", status: c.estado.captado ? "calificado" : "en_conversacion", source: "organico_whatsapp", qualification_data: c.persona.datos }}
+                initialMessages={c.mensajes}
+                ficha={<Ficha id={c.persona.id} avisarle={setAviso} />}
+              />
+            </>
+          ) : (
+            <SinChatAbierto />
+          )}
+        </MarcoChats>
       </main>
     </div>
   );

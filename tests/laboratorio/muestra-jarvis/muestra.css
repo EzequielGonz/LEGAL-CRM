@@ -8,15 +8,10 @@ html, body { height: 100%; margin: 0; }
 .mj-aviso { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 20px 8px; padding: 4px 4px 4px 14px; border-radius: 8px; background: #2b2723; color: #f6ead6; font-size: 0.875rem; }
 .mj-aviso button { flex: none; }
 .mj-cuerpo { display: flex; flex: 1; min-height: 0; padding: 0 20px 20px; }
-.mj-lista { flex: 0 0 300px; overflow-y: auto; border-right: 1px solid var(--e-borde); }
-.mj-lista button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; width: 100%; padding: 12px 16px; border: 0; border-bottom: 1px solid var(--e-borde); background: transparent; color: var(--e-texto); font: inherit; font-size: 0.875rem; text-align: left; cursor: pointer; }
-.mj-lista button[aria-current] { background: var(--e-superficie-2); box-shadow: inset 3px 0 0 #d39a62; }
-.mj-lista button:focus-visible, .mj-volver:focus-visible { outline: 2px solid var(--e-foco); outline-offset: -2px; }
-.mj-lista time { font-size: 0.75rem; color: var(--e-texto-2); }
-.mj-lista span { grid-column: 1 / -1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--e-texto-2); }
-.mj-lista em { grid-column: 1 / -1; font-size: 0.75rem; font-style: normal; font-weight: 600; }
+.mj-mandos { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mj-volver:focus-visible { outline: 2px solid var(--e-foco); outline-offset: -2px; }
 .mj-chat { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
-.mj-volver { display: none; min-height: 44px; padding: 0 16px; border: 0; background: transparent; color: var(--e-texto-2); font: inherit; font-size: 0.875rem; font-weight: 500; text-align: left; }
+.mj-volver { display: none; min-height: 44px; padding: 0 16px; border: 0; background: transparent; color: var(--e-texto); font: inherit; font-size: 0.875rem; font-weight: 500; text-align: left; }
 .mj-ficha { display: grid; gap: 8px; margin: 0; }
 .mj-ficha div { padding: 10px 12px; border: 1px solid var(--e-borde); border-radius: 12px; }
 .mj-ficha dt { color: var(--e-texto-2); }
@@ -25,9 +20,10 @@ html, body { height: 100%; margin: 0; }
   .mj-cabeza { padding: 8px 12px; }
   .mj-cuerpo { padding: 0; }
   .mj-aviso { margin: 0 8px 8px; }
-  .mj-lista { flex: 1; border: 0; }
-  [data-abierto] .mj-lista, .marco-inbox:not([data-abierto]) .mj-chat { display: none; }
-  .mj-volver { display: block; }
 }
 /* En el panel, el marco de Chats compensa los márgenes de la página; acá no los hay. */
 .mj-cuerpo .marco-inbox.marco-inbox.marco-inbox { width: auto; height: auto !important; margin: 0; }
+@media (max-width: 767px) {
+  .marco-inbox:not(:has(.cc-marco-chat)) .mj-chat { display: none; }
+  .mj-cabeza p { display: none; }
+}

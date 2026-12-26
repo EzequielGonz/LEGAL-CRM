@@ -51,8 +51,8 @@ html[data-modo] .marco-panel .jv-aparato [data-parte="recordar"] .btn-gold-sm:no
   --relieve: inset 0 1px 0 rgb(255 244 225 / 0.24), 0 3px 0 #0c0a09, 0 5px 8px rgb(0 0 0 / 0.4);
 }
 html[data-modo] .jv-aparato .pm-boton--primario {
-  --fondo: linear-gradient(160deg, #f4cd98, #d39a62 55%, #b47e4a); --sobre: linear-gradient(160deg, #f8d9ae, #dca871 55%, #c08a55);
-  --borde: #6b4a2b; --borde-sobre: #f0c794; --tinta: #211408;
+  --fondo: linear-gradient(#f3c993, #d79a5a 55%, #bd7f42); --sobre: linear-gradient(#f8d6a8, #e0a868 55%, #c98c4e);
+  --borde: #6b4a2b; --borde-sobre: #f0c794; --tinta: #24160b;
   --relieve: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 3px 0 #5a3c20, 0 5px 8px rgb(0 0 0 / 0.4);
   font-weight: 600;
 }
