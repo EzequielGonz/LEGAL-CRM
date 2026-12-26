@@ -32,17 +32,22 @@ const PAUSADO_POR_CAPTACION: Chat = { ...DE_UNA_PERSONA, human_takeover_at: null
 const cuerpoDe = (p: PedidoFalso) => (p.cuerpo ?? {}) as Record<string, unknown>;
 
 /**
- * ¿La fila cumple los filtros del pedido? Uno que no conoce hace fallar la prueba. `or` queda afuera a propósito: la
- * base real lo rechaza (42703) en una actualización que devuelve solo `id`.
+ * ¿La fila cumple los filtros del pedido? Uno que no conoce hace fallar la prueba. `or` vale solo si la actualización no
+ * devuelve nada: con `select=id` la base real lo rechaza (42703).
  */
 function cumple(fila: Record<string, unknown>, p: PedidoFalso): boolean {
   const una = (columna: string, condicion: string) => {
     const valor = columna in fila ? fila[columna] : null;
     if (condicion.startsWith("is.") || condicion.startsWith("eq.")) return String(valor) === condicion.slice(3);
+    if (condicion.startsWith("lt.")) return valor !== null && Date.parse(String(valor)) < Date.parse(condicion.slice(3));
     if (condicion.startsWith("in.(")) return condicion.slice(4, -1).split(",").includes(String(valor));
     throw new Error(`Filtro sin contemplar: ${columna}=${condicion}`);
   };
-  return [...p.url.searchParams].every(([columna, condicion]) => columna === "select" || una(columna, condicion));
+  return [...p.url.searchParams].every(([columna, condicion]) => {
+    if (columna === "select") return true;
+    if (columna !== "or" || p.url.searchParams.has("select")) return una(columna, condicion);
+    return condicion.slice(1, -1).split(",").some((c) => una(c.slice(0, c.indexOf(".")), c.slice(c.indexOf(".") + 1)));
+  });
 }
 
 /** Un chat de Marketing con un presupuesto listo. `alSalir` corre mientras Meta recibe el documento. */
@@ -335,18 +340,20 @@ function cortado(t: TestContext, chat: Chat) {
 }
 
 test("corte después de salir, pausado por la captación: el chat vuelve al asistente y contesta este mensaje", async (t) => {
-  const e = cortado(t, { ...PAUSADO_POR_CAPTACION, last_message_at: "2026-12-25T10:00:00.000Z" });
+  const reciente = new Date(Date.now() - 60_000).toISOString();
+  const e = cortado(t, { ...PAUSADO_POR_CAPTACION, last_message_at: reciente });
   assert.deepEqual(await entregarPresupuesto(CONVERSACION), { entregado: false, sigueElAsistente: true });
   assert.equal(e.cuenta.documentos, 0, "no sale de nuevo");
   assert.equal(e.presupuesto.estado, "enviado");
   assert.deepEqual([e.chat.ai_enabled, e.chat.status], [true, "en_conversacion"]);
-  assert.equal(e.chat.last_message_at, "2026-12-25T10:00:00.000Z", "no baja en la lista a la hora del envío viejo");
+  assert.equal(e.chat.last_message_at, reciente, "no baja en la lista a la hora del envío viejo");
 });
 
 test("corte después de salir, tomado: sigue la persona", async (t) => {
   const e = cortado(t, DE_UNA_PERSONA);
   await assert.rejects(entregarPresupuesto(CONVERSACION), (err: unknown) => err instanceof PresupuestoYaSalio && err.marcado && err.sigueElAsistente === false);
-  assert.deepEqual(e.chat, DE_UNA_PERSONA);
+  assert.deepEqual({ ...e.chat, last_message_at: null }, DE_UNA_PERSONA);
+  assert.ok(e.chat.last_message_at, "sube a la hora en que salió");
   assert.equal(e.cuenta.documentos, 0);
 });
 

@@ -4,7 +4,7 @@ import { requirePageSession } from "@/lib/acceso/pagina";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CargarPresupuesto } from "@/components/marketing/cargar-presupuesto";
 import { AccionConPin } from "@/components/accion-con-pin";
-import { estaEnDuda, TEXTO_EN_DUDA } from "@/lib/marketing/presupuestos";
+import { AVISO_EN_DUDA, estaEnDuda, motivoDelRechazo, TEXTO_EN_DUDA } from "@/lib/marketing/presupuestos";
 import { describirProgramacion, instanteAHoraArgentina } from "@/lib/marketing/programacion";
 import { nextAllowedInstant } from "@/lib/contacto/reglas";
 import { RUBRO_IDS } from "@/lib/rubros";
@@ -189,6 +189,7 @@ export default async function PidePresupuestoPage(props: { searchParams: Promise
               {enDuda && (
                 <div role="status" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">
                   <p className="font-medium text-amber-900">{TEXTO_EN_DUDA}. No se reenvía solo, para que no le llegue dos veces. Fijate con la persona y elegí:</p>
+                  {retenido && <p className="mt-1 text-amber-900">Después {motivoDelRechazo(b)}.</p>}
                   <div className="mt-2 grid gap-3 sm:grid-cols-2">
                     <AccionConPin endpoint="/api/marketing/presupuestos" cuerpo={{ accion: "programacion", budgetId: b.id, cuando: "ya_salio" }} etiqueta="Ya le llegó" pidePin />
                     <AccionConPin
@@ -211,11 +212,13 @@ export default async function PidePresupuestoPage(props: { searchParams: Promise
                   </details>
                 </div>
               )}
-              {listo && !enDuda && b.programado_error && (
+              {listo && !enDuda && (b.programado_error || retenido) && (
                 <p className="mt-2 text-sm font-medium text-red-700">
                   {retenido
-                    ? `No se mandó: ${b.programado_error}. Podés cargarlo de nuevo, reprogramarlo, enviarlo ahora o anularlo.`
-                    : `El envío programado falló: ${b.programado_error}. Revisalo y reprogramalo o mandalo a mano.`}
+                    ? `No se mandó: ${motivoDelRechazo(b)}. Podés cargarlo de nuevo, reprogramarlo, enviarlo ahora o anularlo.`
+                    : b.programado_error === AVISO_EN_DUDA
+                      ? AVISO_EN_DUDA
+                      : `El envío programado falló: ${b.programado_error}. Revisalo y reprogramalo o mandalo a mano.`}
                 </p>
               )}
               {listo && !enDuda && !esperaSuHora && (b.programado_error ? cambiarEnvio : b.archivo_path && (

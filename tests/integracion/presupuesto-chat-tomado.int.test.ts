@@ -2,7 +2,7 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { RedSimulada, SIN_PAUSA, crearContacto, crearConversacion, db, esperarApi, fijarPausa, sql } from "./soporte/entorno";
-import { entregarPresupuesto, enviarPresupuestosProgramados, reprogramarPresupuesto, TEXTO_EN_DUDA } from "@/lib/marketing/presupuestos";
+import { entregarPresupuesto, AVISO_EN_DUDA, enviarPresupuestosProgramados, reprogramarPresupuesto, retenerPresupuestoPorRechazo, TEXTO_EN_DUDA } from "@/lib/marketing/presupuestos";
 import { solicitarAtencion } from "@/lib/captacion";
 import { cambiarAtencionDelChat } from "@/lib/atencion/chat";
 import { handleInboundMessage } from "@/lib/inbound";
@@ -243,4 +243,121 @@ test("Meta lo rechaza: es seguro que no salió y el próximo mensaje lo manda", 
   assert.deepEqual([(await filaDe(budget)).envio_reservado_at, (await filaDe(budget)).programado_error], [null, null]);
   await escribe(phone);
   assert.equal((await filaDe(budget)).estado, "enviado");
+});
+
+/* ───────────── Última pasada: horas, aviso de una sola vez y rechazo con el envío en duda ───────────── */
+
+/** Te escribió hace una hora y el asistente le contestó: no espera nada. */
+async function alDia(previo: Record<string, unknown>, adjuntos: string[] = []) {
+  const k = await caso(previo);
+  const hace = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+  const m = await db().from("messages").insert([
+    { conversation_id: k.conv, sender_type: "prospecto", direction: "entrante", body: "Dale, mandámelo", created_at: hace(60), origin: null },
+    { conversation_id: k.conv, sender_type: "agente_ia", direction: "saliente", body: "Te lo mando", created_at: hace(59), origin: "respuesta_entrante" },
+  ]);
+  assert.equal(m.error, null);
+  if (adjuntos.length) await db().from("marketing_budgets").update({ adjuntos: adjuntos.map((path) => ({ path, nombre: path })) }).eq("id", k.budget);
+  return k;
+}
+const hilo = async (conv: string) => ((await db().from("messages").select("body, direction, message_type").eq("conversation_id", conv).order("created_at", { ascending: true })).data as any[]).slice(2).map((m) => (m.direction === "entrante" ? "ella" : m.message_type));
+
+test("lo mandás vos y ella escribe mientras sale el documento o las fotos: figura, y el chat no baja", async () => {
+  for (const cuando of ["document", "image"]) for (const tomado of [false, true]) {
+    const { conv, phone, budget } = await alDia(tomado ? TOMADO() : PAUSADO(), ["presupuesto-x/1.jpg", "presupuesto-x/2.jpg"]);
+    let hecho = false;
+    red.alRecibirEnvio = async (e) => { if (!hecho && e.type === cuando) { hecho = true; await escribe(phone); } };
+    try { await reprogramarPresupuesto(budget, "ahora"); } finally { red.alRecibirEnvio = null; }
+    assert.ok(hecho);
+    const caso = `${cuando} tomado=${tomado}`;
+    assert.deepEqual((await prioritario(conv)).map((f) => f.motivo), ["Te contestó: lo atendés vos"], caso);
+    assert.deepEqual(await hilo(conv), ["document", "image", "image", "ella"], `${caso}: el documento, las fotos y después ella`);
+    const suyo = (await db().from("messages").select("created_at").eq("conversation_id", conv).eq("direction", "entrante").order("created_at", { ascending: false }).limit(1).single()).data as any;
+    assert.ok(Date.parse((await leer(conv)).last_message_at) >= Date.parse(suyo.created_at), `${caso}: el chat queda a la hora de su mensaje`);
+  }
+});
+test("sin que ella escriba, el chat sube a la hora del envío y la revisión de un corte encuentra el documento", async () => {
+  const { conv, phone, budget } = await alDia(TOMADO());
+  await db().from("conversations").update({ last_message_at: "2026-12-01T10:00:00Z" }).eq("id", conv);
+  await reprogramarPresupuesto(budget, "ahora");
+  const b = await filaDe(budget);
+  assert.equal(Date.parse((await leer(conv)).last_message_at), Date.parse(b.enviado_at));
+  // Como si se hubiera cortado antes de marcarlo: el mensaje tiene la misma hora que la reserva.
+  sql(`update public.marketing_budgets set estado = 'listo', enviado_at = null where id = '${budget}'`);
+  sql(`update public.messages set created_at = created_at - interval '20 minutes' where conversation_id = '${conv}' and message_type = 'document'`);
+  sinTerminar(budget);
+  await entregarPresupuesto(conv).catch(() => null);
+  assert.equal((await filaDe(budget)).estado, "enviado");
+  assert.equal(red.enviosA(phone).length, 1);
+});
+
+const conVentanaCerrada = async () => {
+  sql(`insert into public.whatsapp_templates (waba_id, meta_template_id, name, language, category, status, components, body_text) values ('200000000000099', 'm-listo', 'mkt_presupuesto_listo', 'es_AR', 'UTILITY', 'APPROVED', '[]', 'x') on conflict do nothing`);
+  const k = await caso(PAUSADO());
+  await db().from("messages").insert({ conversation_id: k.conv, sender_type: "prospecto", direction: "entrante", body: "Hola", created_at: new Date(Date.now() - 3 * 86_400_000).toISOString() });
+  return k;
+};
+test("ventana cerrada y dos «mandar ahora» a la vez: sale un solo aviso y el documento sigue listo", async () => {
+  const { phone, budget } = await conVentanaCerrada();
+  red.demoraEnvioMs = 200;
+  let rs: PromiseSettledResult<{ estado: string }>[];
+  try { rs = await Promise.allSettled([reprogramarPresupuesto(budget, "ahora"), reprogramarPresupuesto(budget, "ahora")]); } finally { red.demoraEnvioMs = 0; }
+  assert.deepEqual(red.enviosA(phone).map((e) => e.type), ["template"]);
+  assert.deepEqual(rs.map((r) => (r.status === "fulfilled" ? r.value.estado : r.reason.status)).sort(), [409, "aviso_enviado"]);
+  const b = await filaDe(budget);
+  assert.deepEqual([b.estado, b.envio_reservado_at, b.programado_error, b.plantilla_pendiente], ["listo", null, null, true]);
+  await escribe(phone);
+  assert.deepEqual(red.enviosA(phone).map((e) => e.type), ["template", "document"], "escribe y sale el documento");
+});
+test("no se sabe si salió el aviso: no sale otro solo, queda a la vista y el documento sale igual cuando escribe", async () => {
+  const { phone, budget } = await conVentanaCerrada();
+  red.responder(phone, { red: "tiempo_vencido" });
+  await assert.rejects(reprogramarPresupuesto(budget, "ahora"), (e: Error) => e.message === AVISO_EN_DUDA);
+  let b = await filaDe(budget);
+  assert.deepEqual([b.estado, b.envio_reservado_at, b.programado_error], ["listo", null, AVISO_EN_DUDA]);
+  await enviarPresupuestosProgramados(new Date("2026-12-22T14:00:00.000Z"));
+  assert.equal(red.enviosA(phone).length, 1);
+  // Se cortó el servidor en pleno aviso: la reserva vence, pero no deja en duda el documento.
+  sql(`update public.marketing_budgets set envio_reservado_at = now() - interval '20 minutes' where id = '${budget}'`);
+  await escribe(phone);
+  b = await filaDe(budget);
+  assert.deepEqual([b.estado, red.enviosA(phone).map((e) => e.type)], ["enviado", ["template", "document"]]);
+});
+test("Meta rechaza el aviso: no queda en duda y se puede volver a mandar", async () => {
+  const { phone, budget } = await conVentanaCerrada();
+  red.responder(phone, { status: 400, body: { error: { message: "x", code: 132001 } } });
+  await assert.rejects(reprogramarPresupuesto(budget, "ahora"));
+  const b = await filaDe(budget);
+  assert.deepEqual([b.envio_reservado_at, b.programado_error], [null, null]);
+  assert.equal((await reprogramarPresupuesto(budget, "ahora")).estado, "aviso_enviado");
+});
+test("contesta que no con el envío en duda: la duda sigue a la vista, el motivo no se pierde y no se le manda solo", async () => {
+  const { conv, phone, budget } = await caso(TOMADO());
+  red.responder(phone, { red: "tiempo_vencido" });
+  await escribe(phone);
+  const { contact_id } = await oportunidadDe(conv);
+  assert.equal(await retenerPresupuestoPorRechazo(contact_id, "No le interesa"), true);
+  assert.equal(await retenerPresupuestoPorRechazo(contact_id, "No le interesa"), false, "avisa una sola vez");
+  let b = await filaDe(budget);
+  assert.deepEqual([b.programado_error, !!b.envio_reservado_at], [TEXTO_EN_DUDA, true]);
+  assert.match(b.resultado_detalle, /la persona contestó que no \(«No le interesa»\)/);
+  await reprogramarPresupuesto(budget, "ya_salio");
+  b = await filaDe(budget);
+  assert.equal(b.estado, "enviado");
+  assert.match(b.resultado_detalle, /No le interesa/);
+});
+test("contesta que no mientras salía y Meta lo rechaza: después no sale solo, ni al escribir ni a su hora; vos sí podés", async () => {
+  const { conv, phone, budget } = await caso(TOMADO());
+  await db().from("marketing_budgets").update({ envio_programado_at: "2026-12-22T13:30:00.000Z" }).eq("id", budget);
+  const { contact_id } = await oportunidadDe(conv);
+  red.responder(phone, { status: 400, body: { error: { message: "x", code: 131000 } } });
+  red.alRecibirEnvio = async () => { red.alRecibirEnvio = null; assert.equal(await retenerPresupuestoPorRechazo(contact_id, "No le interesa"), true); };
+  try { await escribe(phone); } finally { red.alRecibirEnvio = null; }
+  assert.equal((await filaDe(budget)).envio_reservado_at, null);
+  await escribe(phone);
+  assert.equal((await enviarPresupuestosProgramados(new Date("2026-12-22T14:00:00.000Z"))).enviados, 0);
+  assert.equal(red.enviosA(phone).length, 1, "solo el intento que Meta rechazó");
+  assert.match((await filaDe(budget)).programado_error, /^la persona contestó que no/, "queda como retenido");
+  await reprogramarPresupuesto(budget, "ahora");
+  const b = await filaDe(budget);
+  assert.deepEqual([b.estado, b.programado_error, b.resultado_detalle], ["enviado", null, null]);
 });
