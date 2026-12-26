@@ -64,12 +64,13 @@ html[data-modo] .jv-aparato .pm-boton--primario {
 .jv-aparato :is(.ja-papel, [data-parte="recordar"] input[type="text"], .jv-texto2):not(#papel)::placeholder { color: #665541; opacity: 1; }
 
 /* ------------------------------------------------------ tarjeta del chat */
-.ja-tarjeta { display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; font-size: 0.875rem; line-height: 1.45; overflow-wrap: anywhere; }
+/* `clip` y no `hidden`: al enfocar algo de adentro, el navegador corría la tarjeta entera y cortaba el encabezado. */
+.ja-tarjeta { display: flex; flex-direction: column; overflow: clip; border-radius: 12px; font-size: 0.875rem; line-height: 1.45; overflow-wrap: anywhere; }
 .ja-tarjeta[hidden] { display: none; }
 .ja-cabeza { display: flex; align-items: center; gap: 12px; padding: 10px 8px 10px 14px; z-index: 1; }
 .ja-cabeza h3 { margin: 0; font-size: 1.125rem; font-weight: 600; line-height: 1.2; color: var(--e-texto); }
 .ja-cabeza p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; line-height: 1.3; color: #e6d6bf; text-shadow: 0 1px 2px #000; }
-.ja-cuerpo { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 14px 14px; scrollbar-width: thin; scrollbar-color: #7d5733 transparent; }
+.ja-cuerpo { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 14px 14px; scrollbar-width: thin; scrollbar-color: #7d5733 transparent; }
 .ja-cuerpo > section { padding: 12px 0; border-bottom: 1px solid rgb(0 0 0 / 0.6); box-shadow: 0 1px 0 rgb(255 244 225 / 0.08); }
 .ja-cuerpo > section:last-of-type { border: 0; box-shadow: none; }
 .ja-cuerpo :is(h4, .ja-rotulo):not(#papel) { display: block; margin: 0 0 4px; font-size: 0.875rem; font-weight: 600; color: var(--e-oro-texto); }

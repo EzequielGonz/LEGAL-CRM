@@ -95,6 +95,7 @@ const mensajesDe = (id) => sql(`select count(*) from messages where conversation
       await tarjeta.getByRole("button", { name: "Otro momento" }).click();
       ok(`${v}: el recordatorio viene escrito y no se guarda solo`, (await tarjeta.getByRole("textbox", { name: "Qué hay que hacer y cuándo" }).inputValue()) === "llamar mañana 16 h" && !pedidos.includes("/api/recordatorios"));
       await tarjeta.getByRole("button", { name: "Mañana 9:00" }).click();
+      ok(`${v}: el encabezado no se corre al ir hasta abajo`, await tarjeta.evaluate((t) => t.scrollTop === 0 && t.querySelector('[data-parte="encabezado"]').getBoundingClientRect().top >= t.getBoundingClientRect().top));
       ok(`${v}: la tecla deja la frase escrita`, (await tarjeta.getByRole("textbox", { name: "Qué hay que hacer y cuándo" }).inputValue()) === "Retomar la charla mañana 9 h");
       ok(`${v}: el relevo a Claude está a la vista y apagado`, (await tarjeta.getByRole("switch", { name: "Si no puede leer, probar con el más capaz" }).getAttribute("aria-checked")) === "false");
       await tarjeta.getByRole("button", { name: "Cerrar" }).press("Escape");
