@@ -4,6 +4,7 @@
  */
 import { elegirLlamada, estadoLlamada, eventoVigente, type CitaLlamada, type EventoCaptacion } from "@/lib/captacion/lista-reglas";
 import { claveDePersona } from "@/lib/cifras/esperan";
+import { leerQuienesSiguenEnOtroChat } from "@/lib/cifras/formulario-web";
 import { leerTodasLasPaginas } from "@/lib/cifras/paginar";
 import { captadoEsperaDeMas } from "@/lib/hoy/colas";
 import type { SlugPerfil } from "@/lib/marca";
@@ -77,9 +78,10 @@ export function resumenDeCaptados(filas: FilaGrupo[], ahora = new Date()): NonNu
   };
 }
 
-/** Una sola consulta: si algo falla, falla el grupo (una llamada sin leer no es «Sin llamada agendada»). */
+/** Si algo falla, falla el grupo (una llamada sin leer no es «Sin llamada agendada»). */
 export async function leerCaptados(perfil: SlugPerfil): Promise<LecturaDeGrupo> {
   const s = createAdminClient();
+  const enOtroChat = leerQuienesSiguenEnOtroChat(RUBRO_IDS[perfil]);
   const r = await leerTodasLasPaginas<CaptadoLeido>(
     (desde, hasta) =>
       (s.from("opportunities") as any)
@@ -94,5 +96,5 @@ export async function leerCaptados(perfil: SlugPerfil): Promise<LecturaDeGrupo> 
     { tope: TOPE }
   );
   if (!r.completa) throw new Error(`Más de ${TOPE} captados: la lista no se puede leer completa.`);
-  return { filas: filasDeCaptados(perfil, soloDelNegocio(perfil, "Captados", r.filas).map(conSuChat)), sinLeer: [] };
+  return { filas: filasDeCaptados(perfil, conSuChat(soloDelNegocio(perfil, "Captados", r.filas), await enOtroChat)), sinLeer: [] };
 }

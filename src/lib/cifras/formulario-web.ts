@@ -1,8 +1,9 @@
 /**
- * Quien entró por el formulario web y sigue por WhatsApp, Instagram o Facebook tiene dos chats, y su oportunidad puede
- * haber quedado en el del formulario, donde no se le puede contestar (25/12). `ensureOpportunity` la pasa al otro
- * cuando la persona escribe; para las que ya quedaron, acá se mira qué pasó en el chat donde sí se conversa.
+ * Quien entró por el formulario web, Instagram o Facebook y sigue por otro lado tiene dos chats, y su oportunidad puede
+ * haber quedado en el primero (25/12). `ensureOpportunity` la pasa al otro cuando la persona escribe; para las que ya
+ * quedaron, acá se mira qué pasó en el chat donde sigue la charla.
  */
+import { crearMemoriaCorta } from "@/lib/cifras/memoria";
 import { enTandas, leerTodasLasPaginas, type PaginaLeida } from "@/lib/cifras/paginar";
 import type { EntradaEspera } from "@/lib/cifras/esperan";
 import { GRACIA_BOT_MIN } from "@/lib/hoy/colas";
@@ -30,20 +31,29 @@ export interface ChatDelContacto {
 /** Para leer, dentro de `contacts(…)`, los chats de la persona. */
 export const chatsDelContacto = (filtra: "" | "!inner" = "") => `chats:conversations!conversations_contact_id_fkey${filtra}(id, ai_enabled, area, last_message_at, channels${filtra}(type))`;
 
-/** Si la oportunidad quedó en el chat del formulario, el chat donde se conversa: el de mensajería con lo último. Pura. */
+/** De qué chats puede haber quedado atada: el formulario, donde no se contesta, y las redes. */
+const CANALES_QUE_QUEDAN_ATRAS = ["landing", "instagram", "facebook"];
+
+/**
+ * Si la oportunidad quedó en el chat del formulario, el chat donde se conversa: el de mensajería con lo último. Si
+ * quedó en Instagram o Facebook hay que mirar los mensajes (`chatDondeSigue`). Pura.
+ */
 export function chatParaContestar(o: { conversations: { channels?: Canal } | null; contacts: { chats?: ChatDelContacto[] } | null }): ChatDelContacto | null {
   if (o.conversations?.channels?.type !== "landing") return null;
   const movimiento = (c: ChatDelContacto) => Date.parse(c.last_message_at ?? "") || 0;
   return (o.contacts?.chats ?? []).filter((c) => esDeMensajeria(c.channels?.type)).reduce<ChatDelContacto | null>((u, c) => (!u || movimiento(c) > movimiento(u) ? c : u), null);
 }
 
-/** Alguien con la oportunidad en el chat del formulario y movimiento en otro chat. */
-export interface FormularioConChat {
+/** Alguien con la oportunidad en un chat y la charla en otro. */
+export interface SigueEnOtroChat {
   oportunidadId: string;
   contactId: string;
   nombre: string | null;
   captado: boolean;
-  chat: Pick<ChatDelContacto, "id" | "ai_enabled">;
+  /** Pidió hablar con una persona (`attention_state`). */
+  pidioPersona: boolean;
+  /** Donde sigue. */
+  chat: Pick<ChatDelContacto, "id" | "ai_enabled" | "area">;
   /** Su último mensaje, en cualquiera de los dos chats. */
   desde: string | null;
   /** Escribió en el otro chat. */
@@ -66,11 +76,24 @@ export interface MensajeDelChat {
   campana: string | null;
 }
 
+/** El chat donde la persona escribió después de lo último que se le conocía; el más nuevo si hay varios. Pura. */
+export function chatDondeSigue(otros: ChatDelContacto[], mensajes: MensajeDelChat[], ultimoConocido: string | null): ChatDelContacto | null {
+  let sigue: ChatDelContacto | null = null;
+  let hasta = Date.parse(ultimoConocido ?? "") || 0;
+  for (const m of mensajes) {
+    const chat = m.direction === "entrante" && Date.parse(m.created_at) > hasta ? otros.find((c) => c.id === m.conversation_id) : undefined;
+    if (!chat) continue;
+    sigue = chat;
+    hasta = Date.parse(m.created_at);
+  }
+  return sigue;
+}
+
 /** Qué pasó en el chat. Lo que no llegó, una campaña o la plantilla automática del formulario no son una respuesta. Pura. */
-export function loQuePaso(mensajes: MensajeDelChat[], ultimoEnLaWeb: string | null): Pick<FormularioConChat, "desde" | "escribio" | "texto" | "contestado" | "contestoElEquipo"> {
+export function loQuePaso(mensajes: MensajeDelChat[], ultimoConocido: string | null): Pick<SigueEnOtroChat, "desde" | "escribio" | "texto" | "contestado" | "contestoElEquipo"> {
   const suyo = mensajes.filter((m) => m.direction === "entrante").reduce<MensajeDelChat | null>((u, m) => (!u || Date.parse(m.created_at) > Date.parse(u.created_at) ? m : u), null);
-  const enLaWeb = Date.parse(ultimoEnLaWeb ?? "") || 0;
-  const desde = suyo && Date.parse(suyo.created_at) >= enLaWeb ? suyo.created_at : ultimoEnLaWeb;
+  const conocido = Date.parse(ultimoConocido ?? "") || 0;
+  const desde = suyo && Date.parse(suyo.created_at) >= conocido ? suyo.created_at : ultimoConocido;
   const respuestas = mensajes.filter(
     (m) => m.direction === "saliente" && m.delivery_status !== "fallido" && m.origin !== "inicio_campana" && !m.campana && Date.parse(m.created_at) > (Date.parse(desde ?? "") || 0)
   );
@@ -78,29 +101,33 @@ export function loQuePaso(mensajes: MensajeDelChat[], ultimoEnLaWeb: string | nu
 }
 
 /** Escribió en el otro chat y nadie le contestó. Pura. */
-export const esperaEnElOtroChat = (f: FormularioConChat) => f.escribio && !f.contestado;
+export const esperaEnElOtroChat = (f: SigueEnOtroChat) => f.escribio && !f.contestado;
 
 /** Las dos fuentes de «Esperan respuesta», corregidas con lo que pasó en el chat donde se conversa. Pura. */
-export function corregirConElOtroChat(e: { escribieron: EntradaEspera[]; pidieron: EntradaEspera[] }, formularios: FormularioConChat[], ahora = new Date()): { escribieron: EntradaEspera[]; pidieron: EntradaEspera[] } {
-  if (!formularios.length) return e;
-  const deLaOportunidad = new Map(formularios.map((f) => [f.oportunidadId, f]));
-  const hace = (f: FormularioConChat) => ahora.getTime() - (Date.parse(f.desde ?? "") || 0);
+export function corregirConElOtroChat(e: { escribieron: EntradaEspera[]; pidieron: EntradaEspera[] }, enOtroChat: SigueEnOtroChat[], ahora = new Date()): { escribieron: EntradaEspera[]; pidieron: EntradaEspera[] } {
+  if (!enOtroChat.length) return e;
+  const deLaOportunidad = new Map(enOtroChat.map((f) => [f.oportunidadId, f]));
+  const hace = (f: SigueEnOtroChat) => ahora.getTime() - (Date.parse(f.desde ?? "") || 0);
   // Como en `colasDeHoy`: al asistente se le dan unos minutos para contestar.
-  const enGracia = (f: FormularioConChat) => f.escribio && f.chat.ai_enabled && hace(f) < GRACIA_BOT_MIN * 60_000;
-  const texto = (f: FormularioConChat) => (f.texto ? `«${f.texto.slice(0, 90)}»` : null);
-  const corregir = (entradas: EntradaEspera[], sale: (f: FormularioConChat) => boolean, conSuTexto: boolean) =>
+  const enGracia = (f: SigueEnOtroChat) => f.escribio && f.chat.ai_enabled && hace(f) < GRACIA_BOT_MIN * 60_000;
+  const texto = (f: SigueEnOtroChat) => (f.texto ? `«${f.texto.slice(0, 90)}»` : null);
+  const corregir = (entradas: EntradaEspera[], sale: (f: SigueEnOtroChat) => boolean, conSuTexto: boolean) =>
     entradas.flatMap((x) => {
       const f = x.oportunidadId ? deLaOportunidad.get(x.oportunidadId) : undefined;
       if (!f) return [x];
       return sale(f) ? [] : [{ ...x, conversationId: f.chat.id, desde: f.desde, texto: (conSuTexto && texto(f)) || x.texto }];
     });
   const yaEstan = new Set(e.escribieron.map((x) => x.oportunidadId));
-  const faltan = formularios
+  const entrada = (f: SigueEnOtroChat): EntradaEspera => ({ contactId: f.contactId, conversationId: f.chat.id, nombre: f.nombre, desde: f.desde, texto: texto(f), oportunidadId: f.oportunidadId });
+  const faltan = enOtroChat
     .filter((f) => !yaEstan.has(f.oportunidadId) && esperaEnElOtroChat(f) && !enGracia(f) && hace(f) <= DIAS_TE_ESCRIBIO * DIA && (f.captado || !cierreClaroDe(f.texto)))
-    .map((f): EntradaEspera => ({ contactId: f.contactId, conversationId: f.chat.id, nombre: f.nombre, desde: f.desde, texto: texto(f), oportunidadId: f.oportunidadId }));
+    .map(entrada);
+  // Lo que le contestaste en el chat que quedó atrás es de antes: si pidió una persona en el otro, sigue esperando.
+  const yaPidieron = new Set(e.pidieron.map((x) => x.oportunidadId));
+  const pidenEnElOtro = enOtroChat.filter((f) => f.pidioPersona && f.escribio && !f.contestoElEquipo && !yaPidieron.has(f.oportunidadId)).map(entrada);
   return {
     escribieron: [...corregir(e.escribieron, (f) => f.contestado || enGracia(f), true), ...faltan],
-    pidieron: corregir(e.pidieron, (f) => f.contestoElEquipo, false),
+    pidieron: [...corregir(e.pidieron, (f) => f.contestoElEquipo, false), ...pidenEnElOtro],
   };
 }
 
@@ -110,41 +137,51 @@ async function completas<T>(que: string, tope: number, pedir: (desde: number, ha
   return r.filas;
 }
 
-interface OportunidadDelFormulario {
+interface OportunidadConOtroChat {
   id: string;
   contact_id: string;
+  conversation_id: string;
   capture_state: string;
+  attention_state: string;
   last_inbound_at: string | null;
   contacts: { full_name: string | null; chats: ChatDelContacto[] };
   conversations: { channels: Canal };
 }
 
-/** Lanza si no se puede leer entero. En la mayoría de los casos no hay ninguno y es una sola consulta. */
-export async function leerFormulariosConChat(rubroId: string, ahora = new Date()): Promise<FormularioConChat[]> {
+/** Un mismo pedido la necesita varias veces (lista única, Prioritarios, Captados): se lee una. */
+const memoria = crearMemoriaCorta<SigueEnOtroChat[]>(5_000, Date.now, { deCifras: true });
+
+/** Lanza si no se puede leer entero. Son pocos: solo quien entró por el formulario o las redes y tiene otro chat. */
+export const leerQuienesSiguenEnOtroChat = (rubroId: string): Promise<SigueEnOtroChat[]> => memoria.leer(rubroId, () => leerSinMemoria(rubroId));
+
+async function leerSinMemoria(rubroId: string): Promise<SigueEnOtroChat[]> {
   const s = createAdminClient();
-  const desde30 = new Date(ahora.getTime() - DIAS_CON_MOVIMIENTO * DIA).toISOString();
-  const oportunidades = await completas<OportunidadDelFormulario>("los formularios de la web", TOPE, (desde, hasta) =>
+  const desde30 = new Date(Date.now() - DIAS_CON_MOVIMIENTO * DIA).toISOString();
+  const oportunidades = await completas<OportunidadConOtroChat>("quienes tienen más de un chat", TOPE, (desde, hasta) =>
     (s.from("opportunities") as any)
-      .select(`id, contact_id, capture_state, last_inbound_at, contacts!inner(full_name, ${chatsDelContacto("!inner")}), conversations!opportunities_conversation_id_fkey!inner(channels!inner(type))`)
+      .select(`id, contact_id, conversation_id, capture_state, attention_state, last_inbound_at, contacts!inner(full_name, ${chatsDelContacto("!inner")}), conversations!opportunities_conversation_id_fkey!inner(channels!inner(type))`)
       .eq("rubro_id", rubroId)
       .neq("capture_state", "perdido")
       .or("attention_category.is.null,attention_category.neq.detencion")
-      .eq("conversations.channels.type", "landing")
+      .in("conversations.channels.type", CANALES_QUE_QUEDAN_ATRAS)
       .in("contacts.chats.channels.type", CANALES_DE_MENSAJERIA)
       .gte("contacts.chats.last_message_at", desde30)
       .order("id", { ascending: true })
       .range(desde, hasta)
   );
-  const conChat = oportunidades.flatMap((o) => {
-    const chat = chatParaContestar(o);
-    return chat ? [{ o, chat }] : [];
+  const candidatas = oportunidades.flatMap((o) => {
+    const delFormulario = chatParaContestar(o);
+    const otros = delFormulario ? [delFormulario] : o.contacts.chats.filter((c) => c.id !== o.conversation_id);
+    return otros.length ? [{ o, delFormulario, otros }] : [];
   });
+  // En las redes también se contesta: además del chat donde sigue, cuenta lo que le respondieron en el que quedó atrás.
+  const ids = candidatas.flatMap(({ o, delFormulario, otros }) => [...otros.map((c) => c.id), ...(delFormulario ? [] : [o.conversation_id])]);
   const partes = await Promise.all(
-    enTandas(conChat, 100).map((tanda) =>
-      completas<MensajeDelChat>("los mensajes de quienes dejaron el formulario", TOPE_MENSAJES, (desde, hasta) =>
+    enTandas([...new Set(ids)], 100).map((tanda) =>
+      completas<MensajeDelChat>("los mensajes de quienes tienen más de un chat", TOPE_MENSAJES, (desde, hasta) =>
         (s.from("messages") as any)
           .select("conversation_id, direction, sender_type, origin, delivery_status, created_at, body, campana:metadata->>campaign_id")
-          .in("conversation_id", tanda.map((x) => x.chat.id))
+          .in("conversation_id", tanda)
           .is("duplicate_of", null)
           .gte("created_at", desde30)
           .order("id", { ascending: true })
@@ -152,13 +189,13 @@ export async function leerFormulariosConChat(rubroId: string, ahora = new Date()
       )
     )
   );
-  const mensajes = partes.flat();
-  return conChat.map(({ o, chat }) => ({
-    oportunidadId: o.id,
-    contactId: o.contact_id,
-    nombre: o.contacts.full_name,
-    captado: o.capture_state === "captado",
-    chat,
-    ...loQuePaso(mensajes.filter((m) => m.conversation_id === chat.id), o.last_inbound_at),
-  }));
+  const porChat = new Map<string, MensajeDelChat[]>();
+  for (const m of partes.flat()) porChat.set(m.conversation_id, [...(porChat.get(m.conversation_id) ?? []), m]);
+  const de = (...chats: string[]) => chats.flatMap((id) => porChat.get(id) ?? []);
+  return candidatas.flatMap(({ o, delFormulario, otros }): SigueEnOtroChat[] => {
+    const chat = delFormulario ?? chatDondeSigue(otros, de(...otros.map((c) => c.id)), o.last_inbound_at);
+    if (!chat) return [];
+    const mensajes = delFormulario ? de(chat.id) : de(chat.id, o.conversation_id);
+    return [{ oportunidadId: o.id, contactId: o.contact_id, nombre: o.contacts.full_name, captado: o.capture_state === "captado", pidioPersona: o.attention_state === "requiere_humano", chat, ...loQuePaso(mensajes, o.last_inbound_at) }];
+  });
 }

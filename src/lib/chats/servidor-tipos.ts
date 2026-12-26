@@ -1,7 +1,7 @@
 /**
  * Piezas comunes de las lecturas de los grupos (25/12, plano 04 · 4A). Solo del servidor; sin lecturas acá.
  */
-import { chatParaContestar, chatsDelContacto, type ChatDelContacto } from "@/lib/cifras/formulario-web";
+import { chatParaContestar, chatsDelContacto, type ChatDelContacto, type SigueEnOtroChat } from "@/lib/cifras/formulario-web";
 import { listaDeChats } from "@/lib/hoy/piden-persona";
 import { estaMarcadaPenal } from "@/lib/juridico/rama-penal";
 import type { SlugPerfil } from "@/lib/marca";
@@ -25,12 +25,18 @@ export interface OportunidadLeida {
   area: string | null;
   contacts: { full_name: string | null; qualification_data: Record<string, unknown> | null; area?: string | null; chats?: ChatDelContacto[] } | null;
   conversations: { ai_enabled: boolean; area: string | null; channels?: { type: string } | null } | null;
+  /** El chat que tiene guardado, si `conSuChat` lo cambió. */
+  chat_atras?: string | null;
 }
 
-/** La oportunidad con el chat donde se le contesta: si quedó en el del formulario web y hay otro, ese. Pura. */
-export function conSuChat<T extends OportunidadLeida>(o: T): T {
-  const chat = chatParaContestar(o);
-  return chat ? { ...o, conversation_id: chat.id, conversations: chat } : o;
+/** Las oportunidades con el chat donde sigue la charla, si no es el que tienen (`leerQuienesSiguenEnOtroChat`). Pura. */
+export function conSuChat<T extends OportunidadLeida>(oportunidades: T[], enOtroChat: SigueEnOtroChat[]): T[] {
+  const chatDe = new Map(enOtroChat.map((f) => [f.oportunidadId, f.chat]));
+  return oportunidades.map((o) => {
+    // Del formulario web siempre se sale, aunque en el otro chat no haya movimiento reciente.
+    const chat = chatDe.get(o.id) ?? chatParaContestar(o);
+    return chat ? { ...o, conversation_id: chat.id, conversations: chat, chat_atras: o.conversation_id } : o;
+  });
 }
 
 /** Una consulta penal puede entrar por la línea de Civil: vale el área o la marca del contacto. */

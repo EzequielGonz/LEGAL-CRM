@@ -8,7 +8,7 @@ import { ESPERAN_A_UNA_PERSONA } from "@/lib/definiciones/cifras";
 import { colasDeHoy, ultimosMensajesDe, type FilaConNombre } from "@/lib/hoy/colas";
 import { personasQueEsperan, siguenEsperando, type EntradaEspera, type PersonaQueEspera, type RespuestaHumana } from "@/lib/cifras/esperan";
 import { cifrasDeEspera, type CifrasRubro } from "@/lib/cifras";
-import { corregirConElOtroChat, leerFormulariosConChat } from "@/lib/cifras/formulario-web";
+import { corregirConElOtroChat, leerQuienesSiguenEnOtroChat } from "@/lib/cifras/formulario-web";
 import { crearMemoriaCorta, olvidarCifras } from "@/lib/cifras/memoria";
 import { enTandas, leerTodasLasPaginas } from "@/lib/cifras/paginar";
 import { motivoDe } from "@/lib/cifras/medicion";
@@ -88,11 +88,11 @@ async function leerSinMemoria(rubroId: string, areas: string[]): Promise<Quienes
     causa ??= e;
     return null;
   };
-  const [colas, pidieron, formularios] = await Promise.all([
+  const [colas, pidieron, enOtroChat] = await Promise.all([
     colasDeHoy(rubroId, areas).catch(fallo),
     pidieronSinRespuesta(rubroId).catch(fallo),
-    // 25/12: quien dejó el formulario web y sigue por WhatsApp se mira en ese chat, no en el del formulario.
-    leerFormulariosConChat(rubroId).catch(fallo),
+    // 25/12: quien dejó el formulario web o escribió por Instagram y sigue por WhatsApp se mira en ese chat.
+    leerQuienesSiguenEnOtroChat(rubroId).catch(fallo),
   ]);
   const motivo = causa === undefined ? undefined : motivoDe(causa);
   if (!colas && !pidieron) return { lista: null, descartes: [], captadosSinDerivar: null, motivo };
@@ -101,11 +101,11 @@ async function leerSinMemoria(rubroId: string, areas: string[]): Promise<Quienes
     pidieron: pidieron ?? [],
   };
   const lista = personasQueEsperan({
-    ...corregirConElOtroChat(fuentes, formularios ?? []),
+    ...corregirConElOtroChat(fuentes, enOtroChat ?? []),
     descartadas: (colas?.descartes ?? []).map((d) => d.conversationId),
   });
   // Si una de las fuentes falló, la cifra no es completa: se avisa como «sin leer» en vez de mostrar menos.
-  return { lista: colas && pidieron && formularios ? lista : null, descartes: colas?.descartes ?? [], captadosSinDerivar: colas?.captadosSinDerivar ?? null, ...(motivo ? { motivo } : {}) };
+  return { lista: colas && pidieron && enOtroChat ? lista : null, descartes: colas?.descartes ?? [], captadosSinDerivar: colas?.captadosSinDerivar ?? null, ...(motivo ? { motivo } : {}) };
 }
 
 const memoria = crearMemoriaCorta<QuienesEsperan>(20_000, Date.now, { deCifras: true });

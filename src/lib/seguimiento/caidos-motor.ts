@@ -9,9 +9,9 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logOpportunityEvent } from "@/lib/opportunities";
 import { exigir } from "@/lib/base/resultado";
-import { deudaEnTuChat, DIAS_NIVEL_3, type MensajeDeChatTuyo } from "@/lib/chats/prioritarios";
-import { enTandas, leerTodasLasPaginas } from "@/lib/cifras/paginar";
-import { MARCA_PRESUPUESTO_AL_ESCRIBIR } from "@/lib/marketing/presupuestos";
+import { deudaConLaPersona, DIAS_NIVEL_3, incidenciasGraves, leerMensajesDeTusChats } from "@/lib/chats/prioritarios";
+import { enTandas } from "@/lib/cifras/paginar";
+import { RUBRO_IDS } from "@/lib/rubros";
 import { decidirCaida, type DatosCaida, type DecisionCaida } from "./caidos";
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -100,41 +100,33 @@ export async function aplicarCaida(supabase: Db, f: FilaCandidata, decision: Ext
   return true;
 }
 
-/** Un presupuesto sale con la ventana de 24 h abierta: con un día y pico más entra lo que escribió la persona. */
-const DIAS_DE_MENSAJES = DIAS_NIVEL_3 + 1.5;
-
 /**
- * Chats que no pueden caer (26/12): los que atendés vos y todavía le deben algo a la persona (`deudaEnTuChat`), aunque
- * lo último sea nuestro: tu mensaje no salió, o salió solo el presupuesto y nadie contestó lo que preguntó. Son los
- * que muestra Prioritarios y con su mismo plazo: después de 30 días vuelven a la regla de siempre. Si una tanda no se
- * puede leer, sus chats tampoco caen en esta vuelta.
+ * Las que no pueden caer (26/12), aunque lo último sea nuestro. Una: tiene abierta una crisis, una amenaza o una queja,
+ * la atienda quien la atienda. Otra: atendés vos y todavía se le debe algo (`deudaConLaPersona`): tu mensaje no salió,
+ * o salió solo el presupuesto y nadie contestó lo que preguntó. Son las que muestra Prioritarios y con su mismo plazo:
+ * después de 30 días vuelven a la regla de siempre. Si una tanda no se puede leer, tampoco cae en esta vuelta.
  */
-async function chatsQueNoCaen(supabase: Db, chats: string[], ahora: Date): Promise<Set<string>> {
-  const desde = new Date(ahora.getTime() - DIAS_DE_MENSAJES * 24 * 3_600_000).toISOString();
+async function lasQueNoCaen(candidatas: FilaCandidata[], ahora: Date): Promise<Set<string>> {
+  const desde30 = new Date(ahora.getTime() - DIAS_NIVEL_3 * 24 * 3_600_000).toISOString();
   const partes = await Promise.all(
-    enTandas(chats, 100).map(async (tanda) => {
+    enTandas(candidatas, 100).map(async (tanda) => {
       try {
-        const { filas, completa } = await leerTodasLasPaginas<MensajeDeChatTuyo>(
-          (inicio, fin) =>
-            (supabase.from("messages") as any)
-              .select(`conversation_id, direction, sender_type, origin, delivery_status, created_at, body, al_escribir:metadata->>${MARCA_PRESUPUESTO_AL_ESCRIBIR}, campana:metadata->>campaign_id, conversations!inner(ai_enabled)`)
-              .in("conversation_id", tanda)
-              .eq("conversations.ai_enabled", false)
-              .is("duplicate_of", null)
-              .gte("created_at", desde)
-              .order("id", { ascending: true })
-              .range(inicio, fin),
-          { tope: 20_000 }
-        );
-        if (!completa) throw new Error("demasiados mensajes para leerlos enteros");
-        return tanda.filter((id) => deudaEnTuChat(filas.filter((m) => m.conversation_id === id)));
+        const [mensajes, graves] = await Promise.all([
+          leerMensajesDeTusChats(tanda.flatMap((f) => f.conversation_id ?? []), desde30),
+          incidenciasGraves({ contactos: tanda.flatMap((f) => f.contact_id ?? []) }),
+        ]);
+        return tanda.filter((f) => {
+          if (graves.has(f.contact_id ?? "")) return true;
+          const suyos = mensajes.filter((m) => m.conversation_id === f.conversation_id);
+          return deudaConLaPersona(suyos, { abiertas: [], captado: false, juridico: f.rubro_id === RUBRO_IDS.juridico }) !== null;
+        });
       } catch (err: any) {
-        console.error(`[caidos] no se pudo leer si se les debe una respuesta; ${tanda.length} chats no caen en esta vuelta:`, err?.message ?? err);
+        console.error(`[caidos] no se pudo leer si se les debe una respuesta; ${tanda.length} no caen en esta vuelta:`, err?.message ?? err);
         return tanda;
       }
     })
   );
-  return new Set(partes.flat());
+  return new Set(partes.flat().map((f) => f.opportunity_id));
 }
 
 /** Clave de `system_settings`: desde cuándo corre el motor. La escribe la limpieza al terminar. */
@@ -160,9 +152,9 @@ export async function cerrarCaidos(opts: { ahora?: Date; maximo?: number } = {})
     const d = decidirCaida(datosDeFila(f, ahora));
     return d.caer ? [{ f, d }] : [];
   });
-  const noCaen = await chatsQueNoCaen(supabase, [...new Set(porCaer.flatMap(({ f }) => f.conversation_id ?? []))], ahora);
+  const noCaen = await lasQueNoCaen(porCaer.map(({ f }) => f), ahora);
   for (const { f, d } of porCaer) {
-    if (f.conversation_id && noCaen.has(f.conversation_id)) continue;
+    if (noCaen.has(f.opportunity_id)) continue;
     try {
       if (await aplicarCaida(supabase, f, d, ahora)) {
         caidas++;

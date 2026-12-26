@@ -6,6 +6,7 @@ import { RedSimulada, SIN_PAUSA, crearContacto, crearConversacion, db, esperarAp
 import { randomUUID } from "node:crypto";
 import { POST as formulario } from "@/app/api/landing/route";
 import { GET as grupos } from "@/app/api/chats/grupos/route";
+import { PATCH as editarContacto } from "@/app/api/contacts/[id]/route";
 import { POST as responderManual } from "@/app/api/conversations/[id]/messages/route";
 import { TEXTO_SIN_RESPUESTA } from "@/lib/agentes/automaticos";
 import { TRATAMIENTO_ATENCION } from "@/lib/captacion/reglas";
@@ -286,7 +287,7 @@ test("quien dejó el formulario y después escribe por WhatsApp pasa a ese chat,
   assert.deepEqual(await dondeEsta("juridico", contacto), {});
 });
 
-test("la oportunidad no se mueve por un mensaje nuestro ni entre dos chats de mensajería", async () => {
+test("la oportunidad sigue el último mensaje de la persona: nunca uno nuestro, uno más viejo ni un chat ajeno", async () => {
   const { contacto, web, chat } = await malAtado("solo plantilla", { web: 2, ia: true });
   await mensaje(chat, 1, PLANTILLA);
   await ensureOpportunity({ contactId: contacto, conversationId: chat });
@@ -296,9 +297,18 @@ test("la oportunidad no se mueve por un mensaje nuestro ni entre dos chats de me
   await ensureOpportunity({ contactId: contacto, conversationId: chat });
   assert.equal(oportunidad(contacto), `${chat}|persona|true`);
   const instagram = await crearConversacion(contacto, { area: "civil", type: "instagram" });
+  const donde = () => sql(`select conversation_id from public.opportunities where contact_id = '${contacto}'`);
+  await mensaje(instagram, 5);
+  await ensureOpportunity({ contactId: contacto, conversationId: instagram });
+  assert.equal(donde(), chat, "lo de Instagram es más viejo");
+  await mensaje(instagram, 0, TUYO);
+  await ensureOpportunity({ contactId: contacto, conversationId: instagram });
+  assert.equal(donde(), chat, "le escribiste vos");
   await mensaje(instagram, 0);
   await ensureOpportunity({ contactId: contacto, conversationId: instagram });
-  assert.equal(sql(`select conversation_id from public.opportunities where contact_id = '${contacto}'`), chat);
+  assert.equal(oportunidad(contacto), `${instagram}|persona|true`);
+  await ensureOpportunity({ contactId: contacto, conversationId: chat });
+  assert.equal(donde(), instagram, "un segundo intento sobre el chat viejo no la devuelve");
 
   const ajeno = casos.juridico.vos.chat;
   const otro = await malAtado("chat ajeno", { web: 2 });
@@ -435,6 +445,125 @@ test("sin poder leer los presupuestos o las incidencias, Prioritarios es «—»
   } finally {
     globalThis.fetch = deLaRed;
     olvidarCifras();
+  }
+});
+
+/** Alguien de Instagram con otro chat de WhatsApp y la oportunidad todavía en el de Instagram. */
+async function deInstagram(caso: string, o: { instagram: number; ia?: boolean; cambios?: string }) {
+  const c = await crearContacto({ area: "civil", rubroId: RUBRO_IDS.juridico, nombre: `Prueba ${caso}` });
+  const instagram = await crearConversacion(c.id, { area: "civil", type: "instagram", aiEnabled: o.ia ?? false });
+  await mensaje(instagram, o.instagram, { body: "Hola, vi el anuncio" });
+  await mensaje(instagram, o.instagram - 0.1, { ...TUYO, body: "Pasame tu número" });
+  const chat = await crearConversacion(c.id, { area: "civil", aiEnabled: o.ia ?? false });
+  sql(`update public.conversations set last_message_at = now() where contact_id = '${c.id}'`);
+  if (o.cambios) sql(`update public.opportunities set ${o.cambios} where contact_id = '${c.id}'`);
+  return { contacto: c.id, instagram, chat };
+}
+const tarea = (contacto: string, chat: string, status = "programada") =>
+  sql(`insert into public.followup_tasks (rubro_id, opportunity_id, contact_id, conversation_id, step, base_at, target_hours, scheduled_at, status) select rubro_id, id, contact_id, '${chat}', 2, now() - interval '1 day', 72, now() + interval '1 day', '${status}' from public.opportunities where contact_id = '${contacto}'`);
+const tareas = (contacto: string) => sql(`select string_agg(status, ',') from public.followup_tasks where contact_id = '${contacto}'`);
+
+test("alguien de Instagram al que le cargás el teléfono y escribe por WhatsApp sigue ahí, sin seguimientos por el chat viejo", async () => {
+  const ig = await handleInboundMessage({ area: "civil", channelType: "instagram", externalUserId: "ig-prueba-1", fullName: "Persona Instagram", body: "Hola, vi el anuncio", externalMessageId: "ig.prueba.1" });
+  const contacto = ig.contactId!;
+  await mensaje(ig.conversationId!, 0, TUYO);
+  tarea(contacto, ig.conversationId!);
+  const telefono = "5491100555002";
+  const ficha = await editarContacto(pedido("http://local/x", { method: "PATCH", body: JSON.stringify({ phone: telefono }) }), { params: Promise.resolve({ id: contacto }) });
+  assert.equal(ficha.status, 200, await ficha.clone().text());
+
+  const wa = await handleInboundMessage({ area: "civil", channelType: "whatsapp", externalUserId: telefono, phone: telefono, body: "Hola, soy yo, ¿me llaman?", externalMessageId: "wamid.ig.1" });
+  assert.equal(wa.contactId, contacto);
+  assert.equal(oportunidad(contacto), `${wa.conversationId}|persona|true`);
+  assert.equal(tareas(contacto), "cancelada");
+  sql(`update public.conversations set ai_enabled = false, human_takeover_at = now() where id = '${wa.conversationId}'`);
+  assert.deepEqual(await dondeEsta("juridico", contacto), { prioritarios: [["Te contestó: lo atendés vos", wa.conversationId]], esperan: [["Te escribió", wa.conversationId]] });
+});
+
+test("al pasar del formulario a WhatsApp también se cancela el seguimiento abierto; lo ya enviado queda", async () => {
+  const { contacto, web, chat } = await malAtado("web con seguimiento", { web: 30 });
+  tarea(contacto, web, "enviada");
+  tarea(contacto, web, "conflicto");
+  await mensaje(chat, 0);
+  await ensureOpportunity({ contactId: contacto, conversationId: chat });
+  assert.deepEqual(tareas(contacto).split(",").sort(), ["cancelada", "enviada"]);
+});
+
+test("mover una oportunidad vieja sin un mensaje nuevo no la saca de Caídos", async () => {
+  const caido = "followup_state = 'caido', followup_reason = 'Dejó de responder'";
+  const estado = (contacto: string) => sql(`select followup_state || '|' || coalesce(followup_reason, '') from public.opportunities where contact_id = '${contacto}'`);
+  const vieja = await malAtado("web vieja y caída", { web: 30 * 24, cambios: caido });
+  await mensaje(vieja.chat, 29 * 24);
+  await mensaje(vieja.chat, 28 * 24, TUYO);
+  await ensureOpportunity({ contactId: vieja.contacto, conversationId: vieja.chat });
+  assert.equal(sql(`select conversation_id from public.opportunities where contact_id = '${vieja.contacto}'`), vieja.chat);
+  assert.equal(estado(vieja.contacto), "caido|Dejó de responder");
+
+  const anterior = await malAtado("web con WhatsApp anterior", { web: 24, cambios: caido });
+  await mensaje(anterior.chat, 48);
+  await ensureOpportunity({ contactId: anterior.contacto, conversationId: anterior.chat });
+  assert.equal(estado(anterior.contacto), "caido|Dejó de responder", "lo último que escribió ya estaba contado");
+});
+
+test("los que ya quedaron en Instagram figuran por lo que pasó en WhatsApp", async () => {
+  const espera = await deInstagram("ig espera", { instagram: 50 });
+  await mensaje(espera.chat, 3);
+  assert.deepEqual(await dondeEsta("juridico", espera.contacto), { prioritarios: [["Te contestó: lo atendés vos", espera.chat]], esperan: [["Te escribió", espera.chat]] });
+
+  const conAsistente = await deInstagram("ig con asistente", { instagram: 50, ia: true });
+  await mensaje(conAsistente.chat, 3);
+  assert.deepEqual((await dondeEsta("juridico", conAsistente.contacto)).prioritarios, [["Nadie le contestó", conAsistente.chat]]);
+
+  const pidio = await deInstagram("ig pidió persona", { instagram: 50, cambios: `${PIDE}, attention_reason = 'pide_persona'` });
+  await mensaje(pidio.chat, 3);
+  assert.deepEqual((await dondeEsta("juridico", pidio.contacto)).prioritarios, [[TRATAMIENTO_ATENCION.pide_persona.label, pidio.chat]]);
+
+  const vieja = await deInstagram("ig hace 9 días", { instagram: 400 });
+  await mensaje(vieja.chat, 9 * 24 + 1);
+  assert.deepEqual(await dondeEsta("juridico", vieja.contacto), { prioritarios: [["Te contestó hace 9 días", vieja.chat]] });
+
+  for (const donde of ["chat", "instagram"] as const) {
+    const contestado = await deInstagram(`ig contestado por ${donde}`, { instagram: 50, cambios: interesado("operador", 40) });
+    await mensaje(contestado.chat, 3);
+    await mensaje(contestado[donde], 2, TUYO);
+    assert.deepEqual(await dondeEsta("juridico", contestado.contacto), {}, `le contestaste por ${donde}`);
+  }
+
+  const captado = await deInstagram("ig captado", { instagram: 50, cambios: `capture_state = 'captado', captured_at = '${hace(60)}'` });
+  await mensaje(captado.chat, 3);
+  assert.deepEqual(await dondeEsta("juridico", captado.contacto), {
+    captados: [["Sin llamada agendada", captado.chat]],
+    prioritarios: [["Te contestó: lo atendés vos", captado.chat]],
+    esperan: [["Te escribió", captado.chat]],
+  });
+});
+
+test("un WhatsApp donde la persona no escribió después no cambia nada: ni una plantilla ni un mensaje viejo", async () => {
+  const captado = `capture_state = 'captado', captured_at = '${hace(60)}'`;
+  const plantilla = await deInstagram("ig con plantilla", { instagram: 50, cambios: captado });
+  await mensaje(plantilla.chat, 3, PLANTILLA);
+  assert.deepEqual(await dondeEsta("juridico", plantilla.contacto), { captados: [["Sin llamada agendada", plantilla.instagram]] });
+  const viejo = await deInstagram("ig con WhatsApp viejo", { instagram: 50, cambios: captado });
+  await mensaje(viejo.chat, 90);
+  assert.deepEqual(await dondeEsta("juridico", viejo.contacto), { captados: [["Sin llamada agendada", viejo.instagram]] });
+});
+
+test("quién sigue por otro chat se lee una sola vez por pedido", async () => {
+  const deLaRed = globalThis.fetch;
+  let lecturas = 0;
+  globalThis.fetch = (async (e: RequestInfo | URL, i?: RequestInit) => {
+    if (decodeURIComponent(String(e)).includes("conversations.channels.type=")) lecturas++;
+    return deLaRed(e, i);
+  }) as typeof fetch;
+  try {
+    for (const consulta of ["grupo=prioritarios", "conteos=1"]) {
+      olvidarCifras();
+      lecturas = 0;
+      assert.equal((await pedir(`perfil=juridico&${consulta}`)).status, 200);
+      assert.equal(lecturas, 1, consulta);
+    }
+  } finally {
+    globalThis.fetch = deLaRed;
   }
 });
 

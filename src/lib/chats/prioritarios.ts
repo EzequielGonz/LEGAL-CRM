@@ -10,7 +10,7 @@ import { reclamoEnMensaje } from "@/lib/atencion/reclamos";
 import { esCrisis } from "@/lib/agentes/crisis-y-enojo";
 import { esMotivoAtencion, TRATAMIENTO_ATENCION } from "@/lib/captacion/reglas";
 import { claveDePersona, etiquetaDeEspera, soloPidieronPersona, type PersonaQueEspera, type RespuestaHumana } from "@/lib/cifras/esperan";
-import { esperaEnElOtroChat, leerFormulariosConChat } from "@/lib/cifras/formulario-web";
+import { esperaEnElOtroChat, leerQuienesSiguenEnOtroChat } from "@/lib/cifras/formulario-web";
 import { enTandas, leerTodasLasPaginas, type PaginaLeida } from "@/lib/cifras/paginar";
 import { leerQuienesEsperan } from "@/lib/cifras/servidor";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
@@ -96,7 +96,7 @@ function motivoDeLaListaUnica(p: PersonaQueEspera, o: OportunidadPrioritaria | u
 export function interesadoSinAtender(o: OportunidadPrioritaria, respuestas: RespuestaHumana[], etapa: string | null | undefined): boolean {
   if (etapa && ETAPAS_RESUELTAS.includes(etapa)) return false;
   const desde = Date.parse(o.interest_at ?? "");
-  return !respuestas.some((r) => r.conversation_id === o.conversation_id && r.delivery_status !== "fallido" && Date.parse(r.created_at) > desde);
+  return !respuestas.some((r) => [o.conversation_id, o.chat_atras].includes(r.conversation_id) && r.delivery_status !== "fallido" && Date.parse(r.created_at) > desde);
 }
 
 /** Un mensaje de un chat que atendés vos, con lo justo para saber si le debés algo a la persona. */
@@ -135,6 +135,14 @@ export function deudaEnTuChat(mensajes: MensajeDeChatTuyo[], grave = false): { m
     return { motivo: "Te escribió y salió el presupuesto: contestale vos", desde: persona.created_at, texto: persona.body };
   }
   return null;
+}
+
+/** Lo que le debés en un chat tuyo, con lo grave adelante (`motivoGrave`). La usan Prioritarios y Caídos. Pura. */
+export function deudaConLaPersona(mensajes: MensajeDeChatTuyo[], p: { abiertas: string[]; captado: boolean; juridico: boolean }): ReturnType<typeof deudaEnTuChat> {
+  const escribio = mensajes.filter((m) => m.direction === "entrante").reduce<MensajeDeChatTuyo | null>((u, m) => (!u || Date.parse(m.created_at) > Date.parse(u.created_at) ? m : u), null);
+  const grave = motivoGrave(p.abiertas, escribio?.body ?? null, p.captado, p.juridico);
+  const deuda = deudaEnTuChat(mensajes, !!grave);
+  return deuda && { ...deuda, motivo: grave ?? deuda.motivo };
 }
 
 /** Alguien a quien le debés algo que la lista única no ve: `deudaEnTuChat` o un presupuesto en duda. */
@@ -235,10 +243,13 @@ async function completas<T>(que: string, pedir: (desde: number, hasta: number) =
 
 async function oportunidadesDe(perfil: SlugPerfil, que: string, filtrar: (q: any) => any, chat: "" | "!inner" = ""): Promise<OportunidadPrioritaria[]> {
   const s = createAdminClient();
-  const filas = await completas<OportunidadPrioritaria>(que, (desde, hasta) =>
-    filtrar((s.from("opportunities") as any).select(`${columnasOportunidad(chat)}, ${PROPIAS}`).eq("rubro_id", RUBRO_IDS[perfil])).order("id", { ascending: true }).range(desde, hasta)
-  );
-  return soloDelNegocio(perfil, que, filas).map(conSuChat);
+  const [filas, enOtroChat] = await Promise.all([
+    completas<OportunidadPrioritaria>(que, (desde, hasta) =>
+      filtrar((s.from("opportunities") as any).select(`${columnasOportunidad(chat)}, ${PROPIAS}`).eq("rubro_id", RUBRO_IDS[perfil])).order("id", { ascending: true }).range(desde, hasta)
+    ),
+    leerQuienesSiguenEnOtroChat(RUBRO_IDS[perfil]),
+  ]);
+  return conSuChat(soloDelNegocio(perfil, que, filas), enOtroChat);
 }
 
 const condiciones = (clave: string): Condicion[] => indicadorPorClave(clave)!.conds;
@@ -295,7 +306,7 @@ async function interesadosSinAtender(perfil: SlugPerfil, desde30: string): Promi
           (desde, hasta) =>
             (s.from("messages") as any)
               .select("conversation_id, created_at, delivery_status")
-              .in("conversation_id", tanda.map((o) => o.conversation_id))
+              .in("conversation_id", tanda.flatMap((o) => [o.conversation_id, o.chat_atras].filter(Boolean)))
               .eq("sender_type", "admin")
               .is("duplicate_of", null)
               .gte("created_at", masVieja(tanda.map((o) => o.interest_at)))
@@ -324,20 +335,20 @@ async function interesadosSinAtender(perfil: SlugPerfil, desde30: string): Promi
  */
 async function sinContestarHaceDias(perfil: SlugPerfil, desde30: string, ahora: Date) {
   const hace7 = new Date(ahora.getTime() - DIAS_LISTA_UNICA * DIA).toISOString();
-  const [enSuChat, formularios] = await Promise.all([
+  const [enSuChat, enOtroChat] = await Promise.all([
     oportunidadesDe(
       perfil,
       "quienes quedaron sin respuesta",
       (q) => aplicarCondiciones(q, condiciones("te_escribio").filter((c) => c.col !== "last_inbound_at")).gte("last_inbound_at", desde30).lt("last_inbound_at", hace7).eq("conversations.ai_enabled", false),
       "!inner"
     ),
-    leerFormulariosConChat(RUBRO_IDS[perfil], ahora),
+    leerQuienesSiguenEnOtroChat(RUBRO_IDS[perfil]),
   ]);
-  // Quien dejó el formulario web y siguió por WhatsApp se mira en ese chat: la fecha de la oportunidad es la de la web.
-  const enElOtro = new Map(formularios.map((f) => [f.oportunidadId, f]));
-  const viejos = formularios.filter((f) => esperaEnElOtroChat(f) && !f.chat.ai_enabled && !!f.desde && Date.parse(f.desde) < Date.parse(hace7) && Date.parse(f.desde) >= Date.parse(desde30));
+  // Quien siguió por otro chat se mira en ese: la fecha de la oportunidad es la del chat que quedó atrás.
+  const enElOtro = new Map(enOtroChat.map((f) => [f.oportunidadId, f]));
+  const viejos = enOtroChat.filter((f) => esperaEnElOtroChat(f) && !f.chat.ai_enabled && !!f.desde && Date.parse(f.desde) < Date.parse(hace7) && Date.parse(f.desde) >= Date.parse(desde30));
   const [suyas, mensajes] = await Promise.all([
-    Promise.all(enTandas(viejos.map((f) => f.oportunidadId)).map((ids) => oportunidadesDe(perfil, "quienes dejaron el formulario", (q) => q.in("id", ids)))),
+    Promise.all(enTandas(viejos.map((f) => f.oportunidadId)).map((ids) => oportunidadesDe(perfil, "quienes siguen en otro chat", (q) => q.in("id", ids)))),
     Promise.all(enTandas(enSuChat.flatMap((o) => o.conversation_id ?? [])).map((ids) => ultimosMensajesDe(ids))),
   ]);
   return {
@@ -348,6 +359,30 @@ async function sinContestarHaceDias(perfil: SlugPerfil, desde30: string, ahora: 
 
 type ChatTuyo = { conversation_id: string; conversations: { contact_id: string | null; ai_enabled: boolean; area: string | null; contacts: OportunidadLeida["contacts"] } };
 type OportunidadDeUnChat = Pick<OportunidadPrioritaria, "id" | "contact_id" | "conversation_id" | "area" | "last_inbound_at"> & { capture_state: string; attention_category: string | null };
+
+/** Los mensajes de esos chats para `deudaConLaPersona`, solo de los que atendés vos. Lanza si no se pueden leer enteros. */
+export async function leerMensajesDeTusChats(chats: string[], desde30: string): Promise<MensajeDeChatTuyo[]> {
+  const s = createAdminClient();
+  const partes = await Promise.all(
+    enTandas(chats, 100).map((tanda) =>
+      completas<MensajeDeChatTuyo>(
+        "los mensajes de tus chats",
+        (desde, hasta) =>
+          (s.from("messages") as any)
+            .select(`conversation_id, direction, sender_type, origin, delivery_status, created_at, body, al_escribir:metadata->>${MARCA_PRESUPUESTO_AL_ESCRIBIR}, campana:metadata->>campaign_id, conversations!inner(ai_enabled)`)
+            .in("conversation_id", tanda)
+            .eq("conversations.ai_enabled", false)
+            .is("duplicate_of", null)
+            // Un presupuesto sale con la ventana de 24 h abierta: con un día y pico más entra lo que escribió la persona.
+            .gte("created_at", new Date(Date.parse(desde30) - 1.5 * DIA).toISOString())
+            .order("id", { ascending: true })
+            .range(desde, hasta),
+        TOPE_POR_TANDA
+      )
+    )
+  );
+  return partes.flat();
+}
 
 /**
  * Las deudas de los chats que atendés vos (`deudaEnTuChat`). Primero los chats con un mensaje tuyo fallido y, solo en
@@ -379,23 +414,7 @@ async function deudasEnTusChats(perfil: SlugPerfil, desde30: string, graves: Map
 
   const contactos = [...new Set(chats.flatMap((c) => c.conversations.contact_id ?? []))];
   const [mensajes, oportunidades] = await Promise.all([
-    Promise.all(
-      enTandas(chats, 100).map((tanda) =>
-        completas<MensajeDeChatTuyo>(
-          "los mensajes de tus chats",
-          (desde, hasta) =>
-            (s.from("messages") as any)
-              .select(`conversation_id, direction, sender_type, origin, delivery_status, created_at, body, al_escribir:metadata->>${MARCA_PRESUPUESTO_AL_ESCRIBIR}, campana:metadata->>campaign_id`)
-              .in("conversation_id", tanda.map((c) => c.conversation_id))
-              .is("duplicate_of", null)
-              // Un presupuesto sale con la ventana de 24 h abierta: con un día y pico más entra lo que escribió la persona.
-              .gte("created_at", new Date(Date.parse(desde30) - 1.5 * DIA).toISOString())
-              .order("id", { ascending: true })
-              .range(desde, hasta),
-          TOPE_POR_TANDA
-        )
-      )
-    ),
+    leerMensajesDeTusChats(chats.map((c) => c.conversation_id), desde30),
     Promise.all(
       enTandas(contactos).map((tanda) =>
         completas<OportunidadDeUnChat>("de quién son tus chats", (desde, hasta) =>
@@ -412,14 +431,12 @@ async function deudasEnTusChats(perfil: SlugPerfil, desde30: string, graves: Map
 
   return chats.flatMap((c): DeudaTuya[] => {
     const { contact_id: contactId, ...chat } = c.conversations;
-    const suyos = mensajes.flat().filter((m) => m.conversation_id === c.conversation_id);
+    const suyos = mensajes.filter((m) => m.conversation_id === c.conversation_id);
     const clave = claveDePersona({ contactId, conversationId: c.conversation_id });
     const suyas = oportunidades.flat().filter((o) => o.contact_id === contactId);
     const abiertas = suyas.filter((x) => x.capture_state !== "perdido");
     const o = abiertas.find((x) => x.conversation_id === c.conversation_id) ?? abiertas[0];
-    const escribio = suyos.filter((m) => m.direction === "entrante").reduce<MensajeDeChatTuyo | null>((u, m) => (!u || Date.parse(m.created_at) > Date.parse(u.created_at) ? m : u), null);
-    const grave = motivoGrave(graves.get(contactId ?? "") ?? [], escribio?.body ?? null, o?.capture_state === "captado", perfil === "juridico");
-    const deuda = deudaEnTuChat(suyos, !!grave);
+    const deuda = deudaConLaPersona(suyos, { abiertas: graves.get(contactId ?? "") ?? [], captado: o?.capture_state === "captado", juridico: perfil === "juridico" });
     // Como en la lista única: a quien diste por perdido o pidió que no le escriban no le debés nada.
     if (!deuda || !clave || (suyas.length > 0 && !o) || o?.attention_category === "detencion") return [];
     // Si escribió antes de lo que se leyó, la hora la tiene la oportunidad.
@@ -433,19 +450,18 @@ async function deudasEnTusChats(perfil: SlugPerfil, desde30: string, graves: Map
       nombre: chat.contacts?.full_name ?? null,
       desde,
       texto: deuda.texto ? `«${deuda.texto.slice(0, 90)}»` : null,
-      motivo: grave ?? deuda.motivo,
+      motivo: deuda.motivo,
       chat: { area: o?.area ?? null, contacts: chat.contacts, conversations: { ai_enabled: chat.ai_enabled, area: chat.area } },
     }];
   });
 }
 
-/** Las incidencias abiertas que dejan a la persona en manos del equipo, por contacto. */
-async function incidenciasGraves(perfil: SlugPerfil): Promise<Map<string, string[]>> {
+/** Las incidencias abiertas que dejan a la persona en manos del equipo, por contacto: de un negocio o de esas personas. */
+export async function incidenciasGraves(de: { rubroId: string } | { contactos: string[] }): Promise<Map<string, string[]>> {
   const s = createAdminClient();
+  const delAlcance = (q: any) => ("rubroId" in de ? q.eq("rubro_id", de.rubroId) : q.in("contact_id", de.contactos));
   const filas = await completas<{ contact_id: string; kind: string }>("los reclamos abiertos", (desde, hasta) =>
-    (s.from("incidences") as any)
-      .select("contact_id, kind")
-      .eq("rubro_id", RUBRO_IDS[perfil])
+    delAlcance((s.from("incidences") as any).select("contact_id, kind"))
       .eq("status", "abierta")
       .in("kind", INCIDENCIAS_DE_UNA_PERSONA)
       .not("contact_id", "is", null)
@@ -490,7 +506,7 @@ async function presupuestosEnDuda(perfil: SlugPerfil): Promise<DeudaTuya[]> {
 /** `pidieronPersona`: las claves de quienes pidieron hablar con alguien, los mismos que cuenta el aviso de Hoy. */
 export async function leerPrioritarios(perfil: SlugPerfil, ahora = new Date()): Promise<LecturaDeGrupo & { pidieronPersona: string[] }> {
   const desde30 = new Date(ahora.getTime() - DIAS_NIVEL_3 * DIA).toISOString();
-  const graves = incidenciasGraves(perfil);
+  const graves = incidenciasGraves({ rubroId: RUBRO_IDS[perfil] });
   const [deLaLista, conIncidencia, deudas, enDuda, posibles, interesados, viejos] = await Promise.all([
     listaUnica(perfil).then(async (l) => ({ ...l, turnos: await turnosDe(l.lista.filter((p) => !p.motivos.includes("pidio_persona"))) })),
     graves,

@@ -79,14 +79,18 @@ export const CANALES_DE_MENSAJERIA = ["whatsapp", "instagram", "facebook"] as co
 export const esDeMensajeria = (tipo: string | null | undefined): boolean => (CANALES_DE_MENSAJERIA as readonly string[]).includes(tipo ?? "");
 
 /**
- * Quien dejó el formulario web y después escribe por WhatsApp, Instagram o Facebook sigue en ese chat (25/12): la
- * oportunidad pasa ahí, porque los grupos, la ficha y «Te escribieron» miran su chat. Solo del formulario a un chat de
- * la misma persona donde ella haya escrito; nunca entre dos de mensajería ni porque le escribimos nosotros.
+ * La oportunidad sigue a la persona (25/12): quien dejó el formulario web, o escribió por Instagram, y después escribe
+ * por WhatsApp abre otro chat, y los grupos, la ficha y «Te escribieron» miran el de la oportunidad. Pasa a un chat de
+ * mensajería de la misma persona si ahí escribió después de lo último que se le conocía (desde el formulario, donde no
+ * se le puede contestar, alcanza con que haya escrito). Nunca porque le escribimos nosotros.
  * El mensaje ya está guardado, y la base no lo anotó porque la oportunidad apuntaba al otro chat: las fechas y la
  * última palabra se toman del chat nuevo, en la misma escritura. Devuelve lo que cambió; si algo falla queda como
  * estaba (la bandeja igual mira el otro chat, ver `cifras/formulario-web`).
  */
-async function pasarDelFormularioAlChat(opp: { id: string; contact_id: string; conversation_id: string; followup_state?: string | null }, chatId: string): Promise<Record<string, unknown>> {
+async function seguirALaPersona(
+  opp: { id: string; contact_id: string; conversation_id: string; last_inbound_at?: string | null; followup_state?: string | null },
+  chatId: string
+): Promise<Record<string, unknown>> {
   const supabase = createAdminClient();
   try {
     const chats = (exigir(
@@ -94,7 +98,7 @@ async function pasarDelFormularioAlChat(opp: { id: string; contact_id: string; c
       "leer los chats de la oportunidad"
     ) ?? []) as unknown as { id: string; channels: { type: string } | null }[];
     const tipo = (id: string) => chats.find((c) => c.id === id)?.channels?.type;
-    if (tipo(opp.conversation_id) !== "landing" || !esDeMensajeria(tipo(chatId))) return {};
+    if (!tipo(opp.conversation_id) || !esDeMensajeria(tipo(chatId))) return {};
 
     const ultimo = async (direction: "entrante" | "saliente") =>
       (exigir(
@@ -103,25 +107,49 @@ async function pasarDelFormularioAlChat(opp: { id: string; contact_id: string; c
       ) as { created_at: string } | null)?.created_at ?? null;
     const [entro, salio] = await Promise.all([ultimo("entrante"), ultimo("saliente")]);
     if (!entro) return {};
+    const esNuevo = !opp.last_inbound_at || Date.parse(entro) > Date.parse(opp.last_inbound_at);
+    if (!esNuevo && tipo(opp.conversation_id) !== "landing") return {};
 
+    const hablaLaPersona = !salio || Date.parse(salio) <= Date.parse(entro);
     const cambios = {
       conversation_id: chatId,
       last_inbound_at: entro,
       last_outbound_at: salio,
-      ultima_palabra: salio && Date.parse(salio) > Date.parse(entro) ? "nosotros" : "persona",
+      ultima_palabra: hablaLaPersona ? "persona" : "nosotros",
       // Como hace la base con cada mensaje entrante: quien había caído y vuelve a escribir, vuelve a la conversación.
-      ...(["caido", "completado"].includes(opp.followup_state ?? "") ? { followup_state: "ninguno", followup_reason: null } : {}),
+      // Una cita o un segundo intento también pasan por acá sin mensaje nuevo: ahí sigue caído.
+      ...(esNuevo && hablaLaPersona && ["caido", "completado"].includes(opp.followup_state ?? "") ? { followup_state: "ninguno", followup_reason: null } : {}),
+      followup_next_at: null,
       updated_at: new Date().toISOString(),
     };
     const movidas = exigir(
       await (supabase.from("opportunities") as any).update(cambios).eq("id", opp.id).eq("conversation_id", opp.conversation_id).select("id"),
-      "pasar la oportunidad al chat de mensajería"
+      "pasar la oportunidad al chat donde escribió"
     ) as { id: string }[] | null;
-    return movidas?.length ? cambios : {};
+    if (!movidas?.length) return {};
+    await cancelarSeguimientoDelChat(opp.id, opp.conversation_id);
+    return cambios;
   } catch (err) {
-    console.error(`[oportunidad] ${opp.id}: quedó en el chat del formulario:`, (err as Error)?.message ?? err);
+    console.error(`[oportunidad] ${opp.id}: quedó en el chat anterior:`, (err as Error)?.message ?? err);
     return {};
   }
+}
+
+/**
+ * El seguimiento programado en el chat que quedó atrás no sale: la persona ya sigue por otro. Si falla queda en el
+ * registro; igual no se envía, porque la compuerta de la base exige que la tarea y la oportunidad sean del mismo chat.
+ */
+async function cancelarSeguimientoDelChat(opportunityId: string, chatId: string): Promise<void> {
+  const ahora = new Date().toISOString();
+  const motivo = "La persona siguió por otro chat: este seguimiento no sale.";
+  const { data, error } = await (createAdminClient().from("followup_tasks") as any)
+    .update({ status: "cancelada", status_reason: motivo, resolved_at: ahora, resolved_by: "sistema", updated_at: ahora })
+    .eq("opportunity_id", opportunityId)
+    .eq("conversation_id", chatId)
+    .in("status", ["programada", "pendiente", "conflicto"])
+    .select("id");
+  if (error) console.error(`[oportunidad] ${opportunityId}: no se pudo cancelar el seguimiento del chat anterior:`, error.message);
+  else if (data?.length) await logOpportunityEvent({ opportunityId, actor: "sistema", dimension: "seguimiento", to: "cancelado", reason: motivo });
 }
 
 /** Oportunidad vigente del contacto (la más reciente). La crea si no existe. */
@@ -152,7 +180,7 @@ export async function ensureOpportunity(input: {
         .eq("id", existing.id);
       existing.conversation_id = input.conversationId;
     } else if (input.conversationId && existing.conversation_id !== input.conversationId) {
-      Object.assign(existing, await pasarDelFormularioAlChat(existing, input.conversationId));
+      Object.assign(existing, await seguirALaPersona(existing, input.conversationId));
     }
     return { id: existing.id, created: false, row: existing };
   }
