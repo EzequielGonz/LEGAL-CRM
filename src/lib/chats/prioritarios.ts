@@ -14,7 +14,7 @@ import { esperaEnElOtroChat, leerQuienesSiguenEnOtroChat } from "@/lib/cifras/fo
 import { enTandas, leerTodasLasPaginas, type PaginaLeida } from "@/lib/cifras/paginar";
 import { leerQuienesEsperan } from "@/lib/cifras/servidor";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
-import { ultimosMensajesDe } from "@/lib/hoy/colas";
+import { GRACIA_BOT_MIN, ultimosMensajesDe } from "@/lib/hoy/colas";
 import type { TurnoDelBot } from "@/lib/hoy/sin-respuesta";
 import { aplicarCondiciones, indicadorPorClave, type Condicion } from "@/lib/indicadores";
 import type { SlugPerfil } from "@/lib/marca";
@@ -148,9 +148,21 @@ export function deudaConLaPersona(mensajes: MensajeDeChatTuyo[], p: { abiertas: 
   return deuda && { ...deuda, motivo: grave ?? deuda.motivo };
 }
 
-/** Alguien a quien le debés algo que la lista única no ve: `deudaEnTuChat` o un presupuesto en duda. */
+/**
+ * 26/12: el chat es del asistente, salió solo el presupuesto y nadie contestó lo que la persona escribió (pausa general,
+ * fuera de hora o una falla). Cuenta pasada la espera de siempre y si el asistente no calló a propósito. Pura.
+ */
+export function deudaDelAsistente(mensajes: MensajeDeChatTuyo[], turnos: TurnoConTexto[], ahora: Date): ReturnType<typeof deudaEnTuChat> {
+  const deuda = deudaEnTuChat(mensajes.filter((m) => m.delivery_status !== "fallido"));
+  if (!deuda || ahora.getTime() - Date.parse(deuda.desde) < GRACIA_BOT_MIN * 60_000 || calloAProposito(deuda.desde, turnos)) return null;
+  return { ...deuda, motivo: "Nadie le contestó: solo salió el presupuesto" };
+}
+
+/** Alguien a quien le debés algo que la lista única no ve: `deudaEnTuChat`, `deudaDelAsistente` o un presupuesto en duda. */
 export interface DeudaTuya extends Omit<PersonaQueEspera, "motivos" | "sinRespuesta"> {
   motivo: string;
+  /** Sin decir, 1. Con 2 espera como cualquiera a quien nadie le contestó. */
+  nivel?: 2;
   accion?: FilaGrupo["accion"];
   chat: Pick<OportunidadLeida, "area" | "contacts" | "conversations">;
 }
@@ -210,8 +222,9 @@ export function filasPrioritarias(e: FuentesDePrioritarios, ahora = new Date()):
   for (const d of e.deudas) {
     const previa = porClave.get(d.clave);
     // Si ya está por algo igual de urgente, queda ese motivo; lo que hay que resolver en otra pantalla no se pierde.
-    if (previa?.nivel === 1) previa.fila.accion ??= d.accion ?? null;
-    else porClave.set(d.clave, { nivel: 1, fila: { ...filaDePersona(d, d.chat, d.motivo), accion: d.accion ?? null } });
+    const nivel = d.nivel ?? 1;
+    if (previa && previa.nivel <= nivel) previa.fila.accion ??= d.accion ?? null;
+    else porClave.set(d.clave, { nivel, fila: { ...filaDePersona(d, d.chat, d.motivo), accion: d.accion ?? null } });
   }
   const sumar = (o: OportunidadPrioritaria, motivo: string, desde: string | null, texto: string | null) => {
     const clave = claveDePersona({ contactId: o.contact_id, conversationId: o.conversation_id });
@@ -276,7 +289,7 @@ async function listaUnica(perfil: SlugPerfil): Promise<Pick<FuentesDePrioritario
  * Turnos del asistente posteriores al mensaje sin contestar. `turnosDelBotDesde` (Hoy) no alcanza: no trae el texto,
  * que es lo que distingue al contestador automático de otro bloqueo.
  */
-async function turnosDe(personas: PersonaQueEspera[]): Promise<Map<string, TurnoConTexto[]>> {
+async function turnosDe(personas: Pick<PersonaQueEspera, "conversationId" | "desde">[]): Promise<Map<string, TurnoConTexto[]>> {
   const s = createAdminClient();
   const porChat = new Map<string, TurnoConTexto[]>();
   const conChat = personas.filter((p) => p.conversationId && p.desde);
@@ -368,23 +381,24 @@ async function sinContestarHaceDias(perfil: SlugPerfil, desde30: string, ahora: 
 type ChatTuyo = { conversation_id: string; conversations: { contact_id: string | null; ai_enabled: boolean; area: string | null; contacts: OportunidadLeida["contacts"] } };
 type OportunidadDeUnChat = Pick<OportunidadPrioritaria, "id" | "contact_id" | "conversation_id" | "area" | "last_inbound_at"> & { capture_state: string; attention_category: string | null };
 
-/** Los mensajes de esos chats para `deudaConLaPersona`, solo de los que atendés vos. Lanza si no se pueden leer enteros. */
-export async function leerMensajesDeTusChats(chats: string[], desde30: string): Promise<MensajeDeChatTuyo[]> {
+/** Los mensajes de esos chats para `deudaConLaPersona`, solo de los que atendés vos (o de todos, con `conAsistente`). Lanza si no se pueden leer enteros. */
+export async function leerMensajesDeTusChats(chats: string[], desde30: string, { conAsistente = false } = {}): Promise<MensajeDeChatTuyo[]> {
   const s = createAdminClient();
   const partes = await Promise.all(
     enTandas(chats, 100).map((tanda) =>
       completas<MensajeDeChatTuyo>(
         "los mensajes de tus chats",
-        (desde, hasta) =>
-          (s.from("messages") as any)
+        (desde, hasta) => {
+          const q = (s.from("messages") as any)
             .select(`conversation_id, direction, sender_type, origin, delivery_status, created_at, body, al_escribir:metadata->>${MARCA_PRESUPUESTO_AL_ESCRIBIR}, campana:metadata->>campaign_id, conversations!inner(ai_enabled)`)
-            .in("conversation_id", tanda)
-            .eq("conversations.ai_enabled", false)
+            .in("conversation_id", tanda);
+          return (conAsistente ? q : q.eq("conversations.ai_enabled", false))
             .is("duplicate_of", null)
             // Un presupuesto sale con la ventana de 24 h abierta: con un día y pico más entra lo que escribió la persona.
             .gte("created_at", new Date(Date.parse(desde30) - 1.5 * DIA).toISOString())
             .order("id", { ascending: true })
-            .range(desde, hasta),
+            .range(desde, hasta);
+        },
         TOPE_POR_TANDA
       )
     )
@@ -394,16 +408,16 @@ export async function leerMensajesDeTusChats(chats: string[], desde30: string): 
 
 /**
  * Las deudas de los chats que atendés vos (`deudaEnTuChat`). Primero los chats con un mensaje tuyo fallido y, solo en
- * Marketing, con un presupuesto que salió al escribir; si no hay ninguno, no se lee nada más.
+ * Marketing, con un presupuesto que salió al escribir (también si es del asistente: `deudaDelAsistente`); si no hay
+ * ninguno, no se lee nada más.
  */
-async function deudasEnTusChats(perfil: SlugPerfil, desde30: string, graves: Map<string, string[]>): Promise<DeudaTuya[]> {
+async function deudasEnTusChats(perfil: SlugPerfil, desde30: string, graves: Map<string, string[]>, ahora: Date): Promise<DeudaTuya[]> {
   const s = createAdminClient();
   const chatsCon = (que: string, filtrar: (q: any) => any) =>
     completas<ChatTuyo>(que, (desde, hasta) =>
       filtrar(
         (s.from("messages") as any)
           .select("conversation_id, conversations!inner(contact_id, ai_enabled, area, contacts(full_name, qualification_data, area))")
-          .eq("conversations.ai_enabled", false)
           .in("conversations.area", AREAS_DE_PERFIL[perfil])
           .eq("direction", "saliente")
           .eq("sender_type", "admin")
@@ -414,15 +428,17 @@ async function deudasEnTusChats(perfil: SlugPerfil, desde30: string, graves: Map
         .range(desde, hasta)
     );
   const partes = await Promise.all([
-    chatsCon("tus mensajes que no salieron", (q) => q.eq("delivery_status", "fallido").is("metadata->>campaign_id", null)),
+    chatsCon("tus mensajes que no salieron", (q) => q.eq("conversations.ai_enabled", false).eq("delivery_status", "fallido").is("metadata->>campaign_id", null)),
     perfil === "marketing" ? chatsCon("los presupuestos que salieron al escribir", (q) => q.eq(`metadata->>${MARCA_PRESUPUESTO_AL_ESCRIBIR}`, "true")) : [],
   ]);
   const chats = soloDelNegocio(perfil, "tus chats", [...new Map(partes.flat().map((c) => [c.conversation_id, c])).values()]);
   if (!chats.length) return [];
 
   const contactos = [...new Set(chats.flatMap((c) => c.conversations.contact_id ?? []))];
-  const [mensajes, oportunidades] = await Promise.all([
-    leerMensajesDeTusChats(chats.map((c) => c.conversation_id), desde30),
+  const delAsistente = chats.filter((c) => c.conversations.ai_enabled).map((c) => ({ conversationId: c.conversation_id, desde: desde30 }));
+  const [mensajes, turnos, oportunidades] = await Promise.all([
+    leerMensajesDeTusChats(chats.map((c) => c.conversation_id), desde30, { conAsistente: true }),
+    turnosDe(delAsistente),
     Promise.all(
       enTandas(contactos).map((tanda) =>
         completas<OportunidadDeUnChat>("de quién son tus chats", (desde, hasta) =>
@@ -444,7 +460,7 @@ async function deudasEnTusChats(perfil: SlugPerfil, desde30: string, graves: Map
     const suyas = oportunidades.flat().filter((o) => o.contact_id === contactId);
     const abiertas = suyas.filter((x) => x.capture_state !== "perdido");
     const o = abiertas.find((x) => x.conversation_id === c.conversation_id) ?? abiertas[0];
-    const deuda = deudaConLaPersona(suyos, { abiertas: graves.get(contactId ?? "") ?? [], captado: o?.capture_state === "captado", juridico: perfil === "juridico" });
+    const deuda = chat.ai_enabled ? deudaDelAsistente(suyos, turnos.get(c.conversation_id) ?? [], ahora) : deudaConLaPersona(suyos, { abiertas: graves.get(contactId ?? "") ?? [], captado: o?.capture_state === "captado", juridico: perfil === "juridico" });
     // Como en la lista única: a quien diste por perdido o pidió que no le escriban no le debés nada.
     if (!deuda || !clave || (suyas.length > 0 && !o) || o?.attention_category === "detencion") return [];
     // Si escribió antes de lo que se leyó, la hora la tiene la oportunidad.
@@ -459,6 +475,7 @@ async function deudasEnTusChats(perfil: SlugPerfil, desde30: string, graves: Map
       desde,
       texto: deuda.texto ? `«${deuda.texto.slice(0, 90)}»` : null,
       motivo: deuda.motivo,
+      ...(chat.ai_enabled ? { nivel: 2 as const } : {}),
       chat: { area: o?.area ?? null, contacts: chat.contacts, conversations: { ai_enabled: chat.ai_enabled, area: chat.area } },
     }];
   });
@@ -518,7 +535,7 @@ export async function leerPrioritarios(perfil: SlugPerfil, ahora = new Date()): 
   const [deLaLista, conIncidencia, deudas, enDuda, posibles, interesados, viejos] = await Promise.all([
     listaUnica(perfil).then(async (l) => ({ ...l, turnos: await turnosDe(l.lista.filter((p) => !p.motivos.includes("pidio_persona"))) })),
     graves,
-    graves.then((g) => deudasEnTusChats(perfil, desde30, g)),
+    graves.then((g) => deudasEnTusChats(perfil, desde30, g, ahora)),
     presupuestosEnDuda(perfil),
     oportunidadesDe(perfil, "las posibles captaciones", (q) => aplicarCondiciones(q, condiciones("posible_captacion"))),
     interesadosSinAtender(perfil, desde30),
