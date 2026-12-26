@@ -1293,6 +1293,7 @@ export const FUERA_DEL_CATALOGO: Record<string, string> = {
   "recordatorios/[id]": "Marca un recordatorio como hecho, lo pospone o lo archiva con motivo (05/12): lo toca una persona desde Hoy o la ficha; no le escribe a nadie.",
   "captados/revision": "Revisar captados viejos (A6, 06/12): decide el dueño en persona, fila por fila, leyendo el chat de cada uno (pasar a Interesado, confirmar o deshacer); el asistente no reclasifica captados.",
   "agentes/comparar": "Comparar dos versiones del bot en el simulador (05/12): gasta IA y la decisión de cuál gana la toma el dueño mirando las respuestas en la pestaña Comparar de Bot IA.",
+  "agentes/evaluacion-real": "Evaluar el bot con el modelo real (25/12): gasta IA y habilita publicar; lo enciende el dueño desde «Ver resultados», confirmando.",
   "agentes/entrenamiento": "Revisión semanal del bot (05/12): correrla gasta IA y aprobar la propuesta cambia cómo responde el bot; se hace en la pestaña Entrenamiento de Bot IA, con PIN.",
   "agentes/entrenamiento/latido": "Corrida automática de la revisión semanal (05/12): la dispara el latido con CRON_SECRET; no es una acción del dueño ni de Jarvis.",
   "oficina/gemini-tanda": "Corrida automática de la Oficina (05/12): la llama la tarea programada de Supabase con CRON_SECRET y corre con Gemini las tareas que ya se le pidieron; no es una acción del dueño ni de Jarvis.",

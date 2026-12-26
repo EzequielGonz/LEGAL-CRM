@@ -137,7 +137,7 @@ export function PublicarAgente({ perfil, nombre, pedirConfirmacion }: { perfil: 
   return (
     <section aria-labelledby={`${id}-t`} className="lab-tarjeta lab-entra">
       <h2 id={`${id}-t`} className="text-lg font-semibold">Publicar un agente de {nombre}</h2>
-      <p className="lab-t2 mt-1 max-w-2xl text-sm">Poné en marcha (o pausá) un agente de la biblioteca. Para publicar tiene que tener la evaluación aprobada. El código de acceso se pide cada vez y no se guarda.</p>
+      <p className="lab-t2 mt-1 max-w-2xl text-sm">Poné en marcha (o pausá) un agente de la biblioteca. Para publicar tiene que tener la evaluación aprobada, salvo que esa misma versión ya haya estado publicada. El código de acceso se pide cada vez y no se guarda.</p>
       {err && <p role="alert" className="lab-msg lab-msg-error mt-3">{err}</p>}
       {err && !agentes ? <div className="mt-3"><button type="button" className="lab-boton-sec" onClick={cargar}>Reintentar</button></div> : null}
       {!agentes && !err ? <p role="status" className="lab-t2 mt-3 text-sm">Cargando agentes…</p> : agentes && (

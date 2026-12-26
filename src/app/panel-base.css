@@ -3214,7 +3214,7 @@ a.d-chip:focus-visible,
   .aviso-sistema { font-size: 0.875rem; margin-bottom: 10px; }
   .aviso-sistema__ir-texto { display: none; }
   /* Sin textos cortados en el celular: el problema puede ocupar hasta dos renglones cortos. */
-  .aviso-sistema__texto { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .aviso-sistema__texto { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
   .aviso-sistema-lugar { margin-bottom: 10px; }
 }
 
@@ -4364,7 +4364,7 @@ html:not([data-modo="oscuro"]) .pp .menu-estudio { background: var(--e-superfici
 /* Barra inferior con cinco destinos y «Más»: nombres chicos que entran sin cortarse. */
 @media (max-width: 1023.98px) {
   .pp .barra-inferior-item { padding-inline: 2px; }
-  .pp .barra-inferior-nombre { font-size: 0.75rem; max-width: none; text-overflow: clip; }
+  .pp .barra-inferior-nombre { font-size: min(0.75rem, 12.5px); max-width: none; text-overflow: clip; }
 }
 
 /* Que el botón flotante de Jarvis no tape lo último de la pantalla. */
@@ -4773,7 +4773,7 @@ html[data-modo="oscuro"] .barra-inferior { box-shadow: 0 -1px 0 rgb(255 255 255 
   /* El interruptor del tutorial mide 30 × 17: el área de toque crece por fuera sin cambiar el dibujo. */
   .ayuda-interruptor::before { content: ""; position: absolute; inset: -14px -8px; }
   /* Las flechas de las pestañas: 44 px de toque con el mismo círculo de 32 px. */
-  .pestanas-flecha::before { content: ""; position: absolute; inset: -6px; }
+  .pestanas-flecha::before { content: ""; position: absolute; inset: -7px; }
   /* En el teléfono no hay Ctrl: el atajo «Ctrl K» de los botones de ayuda no se muestra. */
   :is(.ayuda-buscar, .ayuda-flotante-boton) kbd { display: none; }
 }
@@ -5212,7 +5212,15 @@ html .pin-campo:focus { transform: translateY(-1px); box-shadow: 0 0 0 3px rgb(v
 }
 .vv-bento { grid-auto-flow: dense; }
 .vv-celda .pm-anillo { flex-shrink: 0; }
-@media (max-width: 560px) { .vv-celda .pm-anillo { display: none; } }
+/* 25/12: en la celda grande el anillo es la única cifra; ahí no se esconde. */
+@media (max-width: 560px) { .vv-celda:not(.vv-c-grande) .pm-anillo { display: none; } }
+@media (max-width: 560px) {
+  html .cc-bento-color .vv-c-grande .cc-ring { flex-direction: row; }
+  html .cc-bento-color .vv-c-grande .pm-anillo { max-width: 96px; max-height: 96px; }
+  .cc-bento-color .vv-c-grande .pm-anillo svg:not(.pm-anillo__tilde) { width: 100%; height: 100%; }
+  .cc-bento-color .vv-c-grande .pm-anillo__numero { font-size: 28px; }
+  .cc-bento-color .vv-c-grande .pm-anillo__meta { font-size: 12px; }
+}
 .vv-variacion { font-size: 0.875rem; font-weight: 600; color: rgb(29 26 40 / 0.8); background: rgb(255 255 255 / 0.45); padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
 .vv-celda .vv-barras { min-height: 96px; margin-top: 8px; }
 .vv-celda .vv-barras__riel { height: 58px; }
@@ -5368,6 +5376,8 @@ html .vv-celda .vv-barras__riel { background: color-mix(in srgb, var(--vv-tinta)
 html .vv-celda .vv-barras__b { background: color-mix(in srgb, var(--vv-tinta) 42%, transparent); box-shadow: none; }
 html .vv-celda .vv-barras__i--fuerte .vv-barras__b { background: rgb(var(--c-gold-400)); }
 html .vv-celda:has(.vv-celda__enlace:focus-visible) { box-shadow: 0 0 0 3px var(--vv-fondo), 0 0 0 6px rgb(var(--c-gold-400)); }
+/* 25/12: la celda recorta lo que sale de su borde, así que el foco del enlace va por dentro. */
+html[data-modo] .marco-panel a.vv-celda__enlace:focus-visible { outline-offset: -4px; box-shadow: none; }
 @media (hover: hover) {
   /* 12/12: solo la caja que lleva a algún lado reacciona al mouse (antes todas parecían botones). */
   html .vv-celda:has(.vv-celda__enlace):hover { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), inset 0 0 0 1px rgb(var(--c-gold-400) / 0.35), 0 30px 60px -28px rgb(0 0 0 / 0.9); }
@@ -5808,7 +5818,7 @@ html[data-modo="oscuro"] [data-tema] {
   transition: transform var(--mv-rapido) var(--mv-se-va);
 }
 /* Se ve chico pero se toca en 44 × 44. */
-.qs__boton::after { content: ""; position: absolute; inset: -11px; border-radius: 50%; }
+.qs__boton::after { content: ""; position: absolute; inset: -12px; border-radius: 50%; }
 .qs__boton:hover,
 .qs[data-abierto="1"] .qs__boton { background: var(--e-oro-suave); border-color: var(--e-oro); }
 .qs__boton:focus-visible { outline: 2px solid var(--e-foco); outline-offset: 2px; }
@@ -6615,6 +6625,8 @@ html .marco-panel .pm-boton.cc-control-aviso { --borde: var(--e-aviso); --tinta:
 #destinatarios > a { min-height: 44px; display: inline-flex; align-items: center; }
 #destinatarios > a[aria-current] { background: var(--e-oro-suave); color: var(--e-oro-texto); }
 .cc-destinatarios td { overflow-wrap: anywhere; }
+/* La regla general de botones deja cortar palabras: acá, con un motivo largo, «Ficha» se partía en dos. */
+html .marco-panel .cc-destinatarios td .pm-boton { white-space: nowrap; }
 .cc-destinatarios__chat:focus-visible { outline: 2px solid var(--e-foco); outline-offset: 2px; }
 @media (max-width: 520px) {
   .cc .cc-camp__cifras { flex-basis: 100%; }

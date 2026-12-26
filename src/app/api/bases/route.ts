@@ -1,14 +1,12 @@
 import { NextResponse } from "next/server";
-import { importBase, RepeatedImportError } from "@/lib/bases/import";
+import { importBase, ImportacionCortada, ImportacionEnCurso, RepeatedImportError } from "@/lib/bases/import";
+import { respuestaErrorInterno } from "@/lib/error-publico";
 import type { Area } from "@/lib/supabase/database.types";
 import { requireSession } from "@/lib/acceso/autorizacion";
-import { respuestaErrorInterno } from "@/lib/error-publico";
 import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
-// Margen de seguridad: con el importador en lotes (ver src/lib/bases/import.ts)
-// esto no debería hacer falta ni de cerca, pero por las dudas le damos más
-// tiempo del default a esta función en particular.
-export const maxDuration = 60;
+// 26/12: con la base lenta, 5.000 filas en tandas chicas pueden pasar el minuto.
+export const maxDuration = 300;
 
 const AREAS: Area[] = ["civil", "penal", "agencia_0km", "coberturas_medicas", "marketing"];
 
@@ -99,6 +97,8 @@ export async function POST(request: Request) {
         { status: 409 }
       );
     }
-    return respuestaErrorInterno(err, "bases", 500);
+    if (err instanceof ImportacionEnCurso) return NextResponse.json({ error: err.message, code: "en_curso" }, { status: 409 });
+    if (err instanceof ImportacionCortada) return NextResponse.json({ error: err.message }, { status: 500 });
+    return respuestaErrorInterno(err, "bases");
   }
 }

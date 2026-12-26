@@ -4,16 +4,16 @@ Un solo orden para todos (25/12, 13:30 AR). Suma 01, 02, 07 y 08 al orden que ya
 
 ## Orden
 
-Todo empieza con la ola 1 integrada, salvo la primera tanda (abajo). Lo de la misma fila puede correr a la vez.
+La ola 1 ya está integrada (`bd638c35`). Lo de la misma fila puede correr a la vez.
 
 | Paso | Lotes | Quién espera a quién |
 |---|---|---|
-| 1 | 1-0 · 4-0 · 5-0 · 7-0 · 7A-0 · 7U · 8-0 · 8D | 7U espera a `cerebro-memoria` |
+| 1 | 1-0 · 4-0 · 5-0 · 7-0 · 7A-0 · 7U · 8-0 · 8D | 4-0 y 5-0 ya están, sin unir |
 | 2 | 1A 1B · 2-0 · 4A 4B 4C 4D 4E · 7A | |
 | 3 | 1D 1G · 2B 2C 2D 2F · 4F · 5A · 7B 7P · 8A 8B | 5A, 7P, 8A y 8B, a 2-0 por el catálogo |
 | 4 | 1C · 2A · 3-0 · 4G · 5B 5C 5D 5E 5F · 8C | 8C, a 1A |
-| 5 | 1E 1F · 2E1 · 3A 3E · 5G · 8E | 8E, a 7U |
-| 6 | 1H · 2E2 2H · 3C 3D · 8F | 2H, a 4D |
+| 5 | 1E 1F · 2E1 2H · 3A 3E · 5G · 8E | 8E, a 7U; 2H, a 2F, 2A y 4D (no a 2E1) |
+| 6 | 1H · 2E2 · 3C 3D · 8F | |
 | 7 | 1I · 2J · 3B | 2J, a 1H, 2B, 2E1, 3D, 3E, 5D y 8E |
 | 8 | 2G · 3F | |
 | 9 | 3G | |
@@ -28,22 +28,19 @@ Un paso no frena al siguiente entero: cada lote espera solo lo que dice su plano
 
 **Si se quiere resultado antes.** La condición de la etapa 2 (se corta un proveedor y otro sigue sin perder ni repetir) la dan 1-0, 2-0, 1A, 1B, 1D, 1G y 1C. Con 1E y 1H se ve y se decide en la pantalla.
 
-## Primera tanda, sin pisar lo que está abierto hoy
+## Primera tanda
 
-Son archivos nuevos, o archivos que ninguna rama abierta tocó hasta las 13:15 AR. No espera al taller.
+Actualizada el 25/12 a las 23: Jarvis, Oficina y Memoria ya entraron, así que 1-0 va entero y 1A no tiene que esperar. **Falta que Dirección la lance.**
 
-| Equipo | Lote | Archivos | Queda afuera hasta después |
-|---|---|---|---|
-| A | **1-0a** Contrato de la Oficina | Nuevos: `src/lib/ia/{registro,elegir-ejecutor}.ts`, `src/lib/oficina/{pedido,fases,riesgo,revision,bandejas,autonomia,orden}.ts` y sus pruebas nuevas | 1-0b: `clases.ts`, `reglas.ts`, `ejecucion.ts` (taller) y las cinco pruebas compartidas (pruebas y controles). Parte de una base con `src/lib/entorno/` (`b4bb25a4` o posterior) |
-| B | **8-0 y después 8A** Qué funcionó | Nuevos: `src/lib/cerebro/aprendizaje/{tipos,reglas,funciono-servidor}.ts`, `src/app/api/cerebro/aprendizaje/route.ts`, la 0745 y sus pruebas. De hoy: `src/lib/fuente.ts`, `src/lib/contenido/panel.ts` y `fuente-llegada.test.ts` | `api/contenido/enlace`: necesita su renglón en el catálogo (2-0) |
-| C, después de A | **1B** Proveedores | Nuevos: `src/lib/ia/conectores/**`, `src/lib/ia/{registro-servidor,generar}.ts` y sus pruebas. Todo simulado | Reservar gasto en la base (1A). Mientras, `elegirModelo` contesta `falta_activar` |
-| D, después de A | **7A** Mundo | Nuevos: `src/lib/oficina/mundo/**` y su prueba, con `contratos.ts` de 7A-0 | Los tipos de 7A-0 en `torre-oficina`, `torre-3d` y `torre.ts` |
+| Equipo | Lote | Cuidado |
+|---|---|---|
+| A | **1-0** entero | Las cinco pruebas compartidas parten de la versión de pruebas y controles. El taller todavía cierra unas fallas de gasto y el sello del mapa: 1-0 no toca esos archivos |
+| B | **8-0 y después 8A** | `api/contenido/enlace` espera a 2-0 por el catálogo |
+| C, después de A | **1B** y **1A** | 1B toca `gasto-turno.ts` y `reserva-servidor.ts`: después de que el taller cierre el gasto |
+| D, después de A | **2-0**, y con eso **2C** y **2F** | 2F y 4-0 comparten el chat: después de unir la bandeja nueva |
+| E, después de A | **7A-0 y 7A** | Los tipos de la escena, con aviso a Codex |
 
-- **A y B arrancan juntos;** C y D, apenas A esté integrado. Ninguno cambia lo que se ve ni publica nada.
-- **Por qué no 1A:** tiene que mirar primero cómo dejó `jarvis-nucleo` la reserva de gasto, para que no queden dos.
-- **Por qué no 7U ni 8B:** esperan a `cerebro-memoria`. **5A** espera a Jarvis y a la tanda 3 de errores, como ya dispuso Dirección.
-- **Antes de lanzar A y C,** preguntarle al taller si creó algo con esos nombres en `src/lib/ia/`: su trabajo sin subir no se ve desde acá.
-- **Cuando entren** `jarvis-nucleo` y `oficina-empresa`: 1-0b, 1A y 2-0. Con `cerebro-memoria`: 7U y 8B.
+**7U y 8B** ya no esperan a nadie de la ola 1: 7U puede ir en cualquier momento; 8B, después de 2-0.
 
 ## Una sola pantalla de Oficina
 
@@ -73,7 +70,7 @@ El 07 es de Diseño. Estos cambios valen al construirlo:
 | 7D | Cambia rótulos y cifras de la Torre y el Edificio por `cuentaDeBandejas`, y suma los dos a la prueba `oficina-una-cuenta` |
 | 7P | Completa `src/lib/oficina/orden.ts`. Las dependencias sin terminar van en `esperan` |
 | 7F | «Preguntale al plan» manda `{ tipo: "plan", id }`. Suma la lectura del plan a `src/lib/jarvis/contexto-servidor.ts`, después de 2B. Jarvis explica; para cambiar, abre «Armar el plan» con el pedido escrito. No guarda borradores |
-| 7U | Va **antes** de 8E. La versión indexada la escribe `cerebro/mapa-indice/generar.ts` en `indice.json` (campo `version`, el commit que se indexó) y la lee `universo-servidor.ts`. No hace falta pedírsela a `cerebro-memoria`. La prueba del índice compara solo las entradas |
+| 7U | Va **antes** de 8E. **La versión indexada ya está** (ola 1): `versionDelMapa` en `src/lib/cerebro/mapa.ts`, con el commit y si quedó vieja, y `/api/cerebro/mapa` la devuelve. 7U la muestra; no toca el generador |
 | Rutas | Los cinco renglones del catálogo los pone 2-0. Publicar un plan usa `respuestaDiferidoFrenado`: desde la preview no cambia el orden real |
 
 Lo que el 07 le pedía al 01 está: leer el orden del plan, decir por qué un pedido está trabado (`Bloqueo`) y no tener otra ficha.
@@ -142,10 +139,12 @@ Todas en `docs/ejecucion-plan-2512/migraciones/`, sin aplicar hasta el OK del du
 | 08 | 0744, 0745 | — |
 | 02 | 0746 | 0747 |
 
+**Orden al aplicarlas:** la 0721 antes de la 0731 y la 0746; la 0723 antes de la 0744. Las de la ola 1 (0720 a 0723) también esperan el OK.
+
 El 03 y el 06 no usan ninguna: la 0740 y la 0741 quedan libres. La 0742 y la 0743 apuntan a `bandeja_claude` y `oficina_empresa_tareas`, que ya existen: no dependen de la 0730.
 
 ## Lo que se comprobó y lo que no
 
 - **Comprobado con un programa,** sobre las listas de archivos y las dependencias de los ocho planos: no hay círculos, y todo archivo compartido tiene turno. El programa lee los documentos; un archivo que un plano no nombró no lo ve.
 - **Comprobado a mano:** `asistente-catalogo` exige un renglón por cada ruta que escribe. Faltaba en 07 y 08.
-- **Sin comprobar:** no se corrieron pruebas ni se consultó la base. El 25/12 a las 17:30 se contrastó con `f62e7ea2`: entró `entorno` y está recogido. Falta contrastar 01, 02 y 08 cuando entren `jarvis-nucleo`, `oficina-empresa` y `cerebro-memoria`.
+- **Sin comprobar:** no se corrieron pruebas ni se consultó la base. El 25/12 a las 23 se contrastaron 01, 02 y 08 con `bd638c35`, leyendo el código: qué está hecho y qué falta, en `PENDIENTE.md`.

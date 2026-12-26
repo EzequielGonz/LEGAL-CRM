@@ -96,3 +96,23 @@ export function fraseDePrevia(r: Pick<ResumenPrevia, "elegibles" | "excluidos" |
   if (r.dudosos) partes.push(`${n(r.dudosos)} ${r.dudosos === 1 ? "dudoso" : "dudosos"}`);
   return `${partes.join(" · ")}.`;
 }
+
+/**
+ * El bloque «Antes de lanzar» y la confirmación miran lo mismo: cada cálculo vale para los dos. Cada pedido lleva un
+ * turno, así uno viejo que llega tarde no pisa a uno más nuevo.
+ */
+type Oyente = (campaignId: string, turno: number, datos: ResumenPrevia) => void;
+const oyentes = new Set<Oyente>();
+let turnos = 0;
+
+export function seguirPrevia(campaignId: string, recibir: (datos: ResumenPrevia) => void) {
+  const turno = ++turnos;
+  const oyente: Oyente = (id, suTurno, datos) => {
+    if (id === campaignId && suTurno >= turno) recibir(datos);
+  };
+  oyentes.add(oyente);
+  return {
+    publicar: (datos: ResumenPrevia) => oyentes.forEach((o) => o(campaignId, turno, datos)),
+    dejar: () => void oyentes.delete(oyente),
+  };
+}

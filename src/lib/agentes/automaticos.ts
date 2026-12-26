@@ -7,13 +7,16 @@
  *   persona: el bot no le responde, no usa herramientas, no deriva a una
  *   persona y no guarda datos. Cuando escriba una persona real, responde.
  * - Tope de bucle: si en el chat ya hubo varias respuestas inmediatas a lo
- *   que manda el bot, o el mismo mensaje largo se repite, se corta.
+ *   que manda el bot, o el mismo mensaje largo se repite, se corta. 26/12: solo
+ *   si TODO lo pendiente es automático o repetido, con dos topes duros (muchas
+ *   instantáneas o el mismo saludo una y otra vez), y nunca ante una baja.
  * - «¿De dónde sacaron mi número?» o «borren mis datos»: disculpa automática,
  *   sin explicar el origen (el agente es asesor y no tiene ese dato), y se
  *   detiene el contacto. El origen lo atiende el equipo de marketing.
  */
 
-import { esTodoElMensaje } from "@/lib/hoy/baja";
+import { sinContenido } from "@/lib/ai-agent/espera";
+import { esTodoElMensaje, pideBaja } from "@/lib/hoy/baja";
 
 /** Disculpa fija para quien pregunta por el origen de sus datos o pide la baja. */
 export const TEXTO_DISCULPA_DATOS =
@@ -142,10 +145,22 @@ export interface MensajeHistorial {
   sender_type?: string | null;
   body: string | null;
   created_at: string;
+  message_type?: string | null;
 }
 
 /** Ventana y umbrales del tope de bucle. */
-export const TOPE_BUCLE = { ventanaMin: 15, respuestaInmediataSeg: 10, inmediatasMax: 3, largoRepetido: 40, largoMinimoInmediata: 25 };
+export const TOPE_BUCLE = {
+  ventanaMin: 15,
+  respuestaInmediataSeg: 10,
+  inmediatasMax: 3,
+  largoRepetido: 40,
+  largoMinimoInmediata: 25,
+  respuestaDePersonaSeg: 60,
+  /** Topes duros: tantas instantáneas en una hora, o el mismo saludo largo ya recibido tantas veces. */
+  inmediatasTope: 6,
+  ventanaTopeMin: 60,
+  vueltasMax: 3,
+};
 
 export type MotivoSinRespuesta = "respuesta_automatica" | "bucle_automatico";
 
@@ -171,33 +186,61 @@ export function motivoParaNoResponder(historial: MensajeHistorial[], ahora: Date
     i--;
   }
   if (!pendientes.length) return null;
+  // 26/12: una baja se atiende siempre, venga después de lo que venga.
+  if (pendientes.some((p) => pideBaja(p.body))) return null;
+  // Un sticker, una reacción o un «no compatible» (menús de bots) no dicen si hay una persona: no cuentan.
+  const conTexto = pendientes.filter((p) => !sinContenido(p) && !/^\[Mensaje no compatible/.test(p.body ?? ""));
+  const porResponder = conTexto.length ? conTexto : pendientes;
 
-  // 1) Bucle: el mismo mensaje largo ya había llegado antes (los contestadores se repiten).
-  const anteriores = historial.slice(0, i + 1).filter((m) => m.direction === "entrante").map((m) => normalizar(m.body ?? ""));
-  if (pendientes.some((p) => {
-    const t = normalizar(p.body ?? "");
-    return t.length >= TOPE_BUCLE.largoRepetido && anteriores.includes(t);
-  })) return "bucle_automatico";
-
-  // 2) Bucle: varias respuestas instantáneas a lo que mandó el bot en poco tiempo.
+  // Respuestas instantáneas a lo que mandó el bot: en la ventana corta y en la del tope duro.
   const desde = ahora.getTime() - TOPE_BUCLE.ventanaMin * 60_000;
+  const desdeTope = ahora.getTime() - TOPE_BUCLE.ventanaTopeMin * 60_000;
   let inmediatas = 0;
+  let inmediatasTope = 0;
   for (let k = 1; k < historial.length; k++) {
     const prev = historial[k - 1];
     const cur = historial[k];
-    if (Date.parse(cur.created_at) < desde) continue;
+    if (Date.parse(cur.created_at) < desdeTope) continue;
     if (prev.direction === "saliente" && (prev.sender_type ?? "agente_ia") === "agente_ia" && cur.direction === "entrante") {
       // 15/11: una persona rápida contesta corto («sí», «ok», «dale», un número):
       // eso no cuenta como bucle. Los contestadores mandan textos largos.
       if (normalizar(cur.body ?? "").length < TOPE_BUCLE.largoMinimoInmediata) continue;
       const seg = (Date.parse(cur.created_at) - Date.parse(prev.created_at)) / 1000;
-      if (seg >= 0 && seg <= TOPE_BUCLE.respuestaInmediataSeg) inmediatas++;
+      if (seg < 0 || seg > TOPE_BUCLE.respuestaInmediataSeg) continue;
+      inmediatasTope++;
+      if (Date.parse(cur.created_at) >= desde) inmediatas++;
     }
   }
-  if (inmediatas >= TOPE_BUCLE.inmediatasMax) return "bucle_automatico";
+
+  const anteriores = historial.slice(0, i + 1).filter((m) => m.direction === "entrante").map((m) => normalizar(m.body ?? ""));
+  const veces = (p: MensajeHistorial) => {
+    const t = normalizar(p.body ?? "");
+    return t.length >= TOPE_BUCLE.largoRepetido ? anteriores.filter((a) => a === t).length : 0;
+  };
+  // Topes duros (26/12): los contestadores que cambian algo cada vez se escapan de «todo repetido». Vencen solos.
+  if (inmediatasTope >= TOPE_BUCLE.inmediatasTope) return "bucle_automatico";
+  if (porResponder.some((p) => veces(p) >= TOPE_BUCLE.vueltasMax && Date.parse(p.created_at) >= desde)) return "bucle_automatico";
+
+  // 1) Bucle: el mismo mensaje largo ya había llegado antes (los contestadores se repiten).
+  const rafaga = inmediatas >= TOPE_BUCLE.inmediatasMax;
+  const hayRepetido = porResponder.some((p) => veces(p) > 0);
+  // Con un saludo repetido o una ráfaga, un texto idéntico a uno anterior también es de máquina, mida lo que mida
+  // (el pie «escribí OFERTAS», el «¿seguís ahí?»). Los rótulos del sistema («[Foto]») no son un texto repetido.
+  const calcado = (p: MensajeHistorial) => {
+    const t = normalizar(p.body ?? "");
+    return !/^\[[^\]]*\]$/.test(t) && anteriores.includes(t);
+  };
+  const deMaquina = (p: MensajeHistorial) => veces(p) > 0 || esRespuestaAutomatica(p.body) || ((hayRepetido || rafaga) && calcado(p));
+  if (hayRepetido && porResponder.every(deMaquina)) return "bucle_automatico";
+
+  // 2) Bucle: varias respuestas instantáneas a lo que mandó el bot en poco tiempo.
+  // Quien escribe recién pasado un rato de la última salida puede ser una persona.
+  const salida = historial[i];
+  const enseguida = (p: MensajeHistorial) => !!salida && Date.parse(p.created_at) - Date.parse(salida.created_at) <= TOPE_BUCLE.respuestaDePersonaSeg * 1000;
+  if (rafaga && porResponder.every((p) => deMaquina(p) || enseguida(p))) return "bucle_automatico";
 
   // 3) Todo lo pendiente es de un contestador.
-  if (pendientes.every((p) => esRespuestaAutomatica(p.body))) return "respuesta_automatica";
+  if (porResponder.every((p) => esRespuestaAutomatica(p.body))) return "respuesta_automatica";
   return null;
 }
 

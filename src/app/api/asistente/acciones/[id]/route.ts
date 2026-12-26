@@ -9,7 +9,8 @@ import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
 import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+// 26/12: un paso puede ser cargar una planilla entera (api/bases). Va con `VENCE_PASO_MS`.
+export const maxDuration = 300;
 
 const UUID = /^[0-9a-f-]{36}$/i;
 

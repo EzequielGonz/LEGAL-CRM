@@ -17,6 +17,8 @@ import { getLine, getProfile, getProfileLines, profileIdForArea, type ProfileLin
 import { confirmTemplateLive, lineWabaId, recordTemplateSendError, templateProblems, type CatalogTemplateRow } from "@/lib/plantillas";
 import { sendWhatsAppTemplate } from "@/lib/whatsapp/client";
 import { classifySendFailure, failureNote } from "@/lib/envios/errores";
+import { CODIGO_FRENO_SPAM } from "@/lib/envios/freno-spam";
+import { frenarAlEnviar } from "@/lib/whatsapp/freno-spam-servidor";
 import { insertMessageRow } from "@/lib/messaging";
 import { manualContactCheck } from "@/lib/detention";
 import { decidirSalida, salidaDeConversacion } from "@/lib/wasender/proveedor";
@@ -474,6 +476,8 @@ export async function enviarReapertura(conversationId: string, pedido: PedidoRea
     const f = classifySendFailure(err);
     const nota = failureNote(f);
     if (f.kind === "plantilla" || f.kind === "cuenta") await recordTemplateSendError(elegida.tpl.id, nota);
+    // 26/12: el 131048 es de la línea, salga por donde salga: se pausan sus campañas.
+    if (f.code === CODIGO_FRENO_SPAM) await frenarAlEnviar(line.id, s);
     // Si es seguro que no salió, se puede reintentar enseguida; si quedó en duda, la reserva sigue frenando un minuto.
     if (f.certainNotSent) {
       // No salió nada: el chat vuelve a quedar como estaba.

@@ -2,6 +2,7 @@ import { handleInboundMessage } from "@/lib/inbound";
 import type { Area } from "@/lib/supabase/database.types";
 import { NUEVAS_AREAS_WHATSAPP, envPrefixForArea } from "@/lib/rubros";
 import { AREA_JURIDICO, areaDeEntradaMeta } from "@/lib/juridico/linea-unica";
+import type { TurnoPendiente } from "@/lib/webhooks/lote-retenidos";
 import { archivarRetenidoQueEntro, quarantineWebhook } from "@/lib/webhooks/security";
 import { rubroDeRetenidoPorArea } from "@/lib/definiciones/retenidos";
 import { parseWhatsAppMessage } from "@/lib/webhooks/whatsapp-parse";
@@ -29,6 +30,8 @@ export interface ProcessSummary {
 /** `desdeMeta`: el lote puede volver a llegar igual, así que lo ya retenido no suma dos veces. Al reprocesar a mano no va. */
 export interface OpcionesDeProceso {
   desdeMeta?: boolean;
+  /** Reprocesar en lote (25/12): cuándo llegó y a dónde va lo que falta decidir. Ver `lote-retenidos.ts`. */
+  lote?: { recibidoAt: string; decidirDespues: (t: TurnoPendiente) => void };
 }
 
 /** Lo que quedó sin guardar en un lote. Un evento que falla no deja afuera a los que vienen atrás. */
@@ -131,6 +134,7 @@ export async function processWhatsAppPayload(recibido: any, opciones: OpcionesDe
             },
             aiReadable: parsed.aiReadable,
             lineId: line?.id ?? null,
+            ...opciones.lote,
           });
           if (result.status === "duplicado") summary.duplicados++;
           else {
@@ -198,6 +202,22 @@ export function resolveAreaAndPlatform(
   return null;
 }
 
+/**
+ * Rubro de la línea, página o cuenta por la que llegó un retenido (25/12). Al retener uno sin firma válida el rubro no se
+ * guarda a propósito (el número lo declara quien lo manda); se busca recién cuando una persona confirma reprocesarlo.
+ * Si no se sabe o no se pudo leer, null.
+ */
+export async function rubroDeLaCuenta(accountId: string | null | undefined): Promise<string | null> {
+  if (!accountId) return null;
+  let area: string | null = areaForPhoneNumberId(accountId) ?? resolveAreaAndPlatform(accountId)?.area ?? null;
+  try {
+    area = (await findLineByPhoneNumberId(accountId))?.area ?? area;
+  } catch (err) {
+    console.error("[retenidos] No se pudo leer de qué perfil es la línea:", (err as Error)?.message ?? err);
+  }
+  return rubroDeRetenidoPorArea(area);
+}
+
 function describeMetaMessage(message: any): { body: string; messageType: string; aiReadable: boolean } {
   if (typeof message?.text === "string" && message.text.trim()) {
     return { body: message.text, messageType: "text", aiReadable: true };
@@ -245,6 +265,7 @@ export async function processMetaPayload(recibido: any, opciones: OpcionesDeProc
           messageType: described.messageType,
           metadata: { attachments: event.message.attachments ?? null, page_id: entry.id },
           aiReadable: described.aiReadable,
+          ...opciones.lote,
         });
         if (result.status === "duplicado") summary.duplicados++;
         else {

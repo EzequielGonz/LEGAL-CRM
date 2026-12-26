@@ -58,7 +58,7 @@ Los números de línea se van a correr cuando entre la ola 1: manda el nombre de
 
 | Pieza | Dónde | Qué se hace |
 |---|---|---|
-| Lo aprendido, con archivo en vez de borrado | `cerebro_conocimiento` (0650), `src/lib/cerebro/conocimiento-servidor.ts:10-19` | **Se amplía**. La ola 1 (0723) le suma motivo, vigencia y alcance |
+| Lo aprendido, con archivo en vez de borrado | `cerebro_conocimiento` (0650), `src/lib/cerebro/conocimiento-servidor.ts:10-19` | **Se amplía**. La ola 1 (0723, escrita y sin aplicar) ya le sumó motivo, evidencia, vigencia, clase, alcance, a qué reemplaza y motivo de archivo |
 | Lo aprendido ya entra en el contexto de Jarvis, chat y Oficina | `lineasAprendido`, `src/lib/cerebro/nucleo/armar.ts:212-220` | **Se ajusta**: hoy ordena de lo más nuevo a lo más viejo, y unas decenas de gustos dejarían afuera reglas del dueño (3.4) |
 | Tabla «Aprobado / Rechazado» | `cerebro/DUENO.md:63` | **Se conserva** como fuente y se lee de ahí; no se copia a la base |
 | Decisiones con tilde o cruz, con historial | `decisiones_dueno` (0718), `src/lib/decisiones/**` | **Se reutiliza**. Una propuesta aprobada no aplica nada (`servidor.ts`, `guardarDecision`) |
@@ -183,7 +183,7 @@ Es repetible (`add column if not exists`, `create or replace`) y no modifica fil
 
 **Cómo se carga.** En cada pieza de Contenido y en el bloque «Tus gustos» hay dos botones: «Me gusta» y «No va». Con «No va» se pide el motivo; con «Me gusta» es opcional. Guardar un gusto no publica, no archiva y no cambia el estado de la pieza, y la confirmación lo dice.
 
-**0744 · `0744_memoria_creativa.sql`**, sobre `cerebro_conocimiento`:
+**0744 · `0744_memoria_creativa.sql`**, sobre `cerebro_conocimiento`. **Va después de la 0723** y usa sus columnas: `motivo`, `reemplaza_id` y `motivo_archivo`. Solo agrega lo que ahí no está:
 
 | Columna | Para qué |
 |---|---|
@@ -193,7 +193,6 @@ Es repetible (`add column if not exists`, `create or replace`) y no modifica fil
 | `objeto_version` | Qué versión miró |
 | `gusto_clave text` | La calcula `gusto_registrar` y nunca es nula en un gusto: objeto + referencia + versión. Sin referencia: objeto + título en minúsculas y sin espacios de más. Sin versión, se escribe «sin versión» |
 | `decidido_el date` | Cuándo lo dijo, distinto de cuándo se cargó |
-| `archivada_motivo` | Por qué se retiró. **Si la 0723 ya trae una columna para eso, se usa esa** y no se crea |
 
 - Un índice único deja **un solo gusto vigente** por clave:
 
@@ -204,7 +203,7 @@ create unique index if not exists cerebro_gusto_vigente
 ```
 
 - Un control exige `gusto_clave` cuando hay `veredicto`. Sin eso, un nulo volvería a dejar pasar duplicados.
-- Función `gusto_registrar`: en una transacción, y de a un pedido por clave, archiva el anterior («Reemplazado el 25/12») y guarda el nuevo. Repetir lo mismo devuelve el que ya está.
+- Función `gusto_registrar`: en una transacción, y de a un pedido por clave, archiva el anterior y guarda el nuevo con `reemplaza_id`, igual que `cerebro_corregir_conocimiento` de la 0723. Esa función pide un motivo al reemplazar: si el gusto nuevo no trae, se escribe «Cambió de opinión». Repetir lo mismo devuelve el que ya está. Un gusto se guarda con clase `regla_aprobada` y alcance `negocio` o `comun`: lo dijo el dueño.
 - **Sin la migración:** los botones dicen «Falta activar esta parte» y se siguen viendo los gustos escritos en `DUENO.md`.
 
 **El texto se entiende solo.** Se guarda «El dueño rechazó … porque …» o «El dueño aprobó …». Así, un lector viejo que ignore la columna nueva nunca toma un rechazo como una indicación. Pasa por `validarEntrada`, que ya rechaza datos personales y claves (`src/lib/cerebro/conocimiento.ts:46`).
@@ -212,7 +211,7 @@ create unique index if not exists cerebro_gusto_vigente
 **No desplaza tus reglas.** El núcleo que leen Jarvis, el chat y la Oficina toma 60 entradas (`src/lib/cerebro/nucleo/contexto-servidor.ts:65`) y les da cerca del 10 % del espacio (`armar.ts:77-85`). Entonces:
 
 - Cada gusto lleva una `fuente` que empieza con «Gusto del dueño · ». Se reconoce sin pedir ninguna columna nueva.
-- `leerAprendido` suma una opción para leer sin gustos o solo gustos. El núcleo hace las dos lecturas: 60 entradas que no son gustos y, aparte, los gustos.
+- `leerAprendido` ya recibe opciones y separa por negocio (ola 1): se le suma `gustos: "sin" \| "solo"`. El núcleo hace las dos lecturas: 60 entradas que no son gustos y, aparte, los gustos.
 - `lineasAprendido` pone primero todo lo que no es gusto y al final hasta 8 gustos, con prioridad para los que tienen motivo. Si no queda lugar, los gustos quedan afuera.
 - `preguntarAlCerebro` también lee aparte, así que un gusto que no entró en el núcleo aparece al preguntar por ese tema.
 
@@ -220,7 +219,7 @@ create unique index if not exists cerebro_gusto_vigente
 
 **Lo que ya está escrito** en `DUENO.md` se muestra con la etiqueta «Escrito en tu perfil». Se cambia en ese archivo. Si la tabla cambia de forma y no se puede leer, lo dice y no muestra una lista vacía.
 
-**Retirar:** pide motivo, lo archiva y deja de usarse. Queda en «Ver retirados».
+**Retirar:** pide motivo y usa `archivarConocimiento`, que ya existe. Queda en «Ver retirados».
 
 **Biblioteca.** Es una lista en el código, `biblioteca.ts`, que apunta a lo que ya existe; no copia archivos ni es un editor.
 
@@ -352,7 +351,7 @@ La crea el equipo «ingreso» de la ola 1, en `src/app/empresa/`. Este plano le 
 
 **Lo primero que dice:** «Todavía no existe una Empresa separada. Lo que hoy se llama Empresa en la Oficina es un piloto que usa tus líneas, tus contactos y tus redes». Abajo, una lectura en vivo por negocio, solo de lectura, con **«Salidas comerciales»** y **«Publicación»** por separado. Cada una dice prendida, apagada o no se pudo leer.
 
-La lectura es la que deje `oficina-empresa` (0722), con **sus mismos textos** sobre qué frena cada permiso. 8D no consulta `empresa_arnes_rubro` por su cuenta ni escribe otra explicación: así la página no contradice al tablero de la Oficina.
+La lectura es `leerPermisosDeTodos` (`src/lib/oficina/empresa/interruptores-servidor.ts`), con **los mismos textos** del tablero sobre qué frena cada permiso y qué no (`textoQueFrena`, `textoQueNoFrena`). 8D no consulta `empresa_arnes_rubro` por su cuenta ni escribe otra explicación: así la página no contradice al tablero de la Oficina.
 
 Las filas de esta tabla salen del código de hoy. «Frenos por negocio» y todo lo que toque EMP-8 (apagar no frena lo que ya está en cola) se revisa contra la ola 1 integrada **antes** de escribirse.
 
@@ -405,12 +404,12 @@ Ningún archivo está en dos lotes. Esperan la ola 1 integrada, salvo 8-0 y 8A, 
 | 8E Pantallas | Cerebro y Contenido | 8A, 8B, 8C y 7U | — | Mediano |
 | 8F Recorridos | Navegador y documentos | 8D y 8E | — | Chico |
 
-Orden: 8-0 y 8D a la vez → 8A y 8B a la vez → 8C → 8E → 8F. 8C espera además a 1A, por `crearPedido` y `proponerDecision`. No hay esperas a los planos 03, 04 y 05: busqué estos archivos en sus lotes y no figuran. Si el 05 todavía no entró, los cierres salen igual de `opportunities`. El orden de todos los planos juntos está en `ORDEN.md`.
+Orden: 8-0 y 8D a la vez → 8A y 8B a la vez → 8C → 8E → 8F. 8C espera además a 1A, por `crearPedido` y el `origen` de `proponerAlDueno`. No hay esperas a los planos 03, 04 y 05: busqué estos archivos en sus lotes y no figuran. Si el 05 todavía no entró, los cierres salen igual de `opportunities`. El orden de todos los planos juntos está en `ORDEN.md`.
 
 ### 8-0 · Reglas
 
 - **Archivos:** `src/lib/cerebro/aprendizaje/tipos.ts` y `reglas.ts`; `tests/unitarias/etapa7-aprendizaje-reglas.test.ts`.
-- **No espera a nadie:** son tipos y reglas puras. Qué columnas trajo la 0723 lo mira 8B antes de escribir la 0744; cómo quedó `proponerDecision`, 8C.
+- **No espera a nadie:** son tipos y reglas puras. Las columnas de la 0723 ya se miraron (3.4).
 - **Prueba:** las cinco condiciones de 3.5, cada una fallando sola; 200 envíos de ayer sumados a un lado no cambian el veredicto; 40 pares iguales inventados, con semilla fija, no generan propuesta; con un par ya aprobado se propone el siguiente; el intervalo coincide con valores de referencia de Newcombe; 0, nulo y error dan tres textos distintos; `enlacePublico` rechaza Metricool, `http` y dominios parecidos; `gustosDeTabla` lee el `DUENO.md` real y avisa si cambia la forma.
 
 ### 8A · Qué funcionó
@@ -429,18 +428,19 @@ Orden: 8-0 y 8D a la vez → 8A y 8B a la vez → 8C → 8E → 8F. 8C espera ad
 
 - **Archivos:** `src/lib/cerebro/aprendizaje/propuestas-servidor.ts` y `por-cargo.ts`; `src/app/api/cerebro/aprendizaje/propuestas/route.ts`; `src/lib/cerebro/informe-servidor.ts`; `tests/unitarias/etapa7-propuestas.test.ts`; `tests/integracion/propuestas-aprendizaje.int.test.ts`.
 - **En el informe** agrega una llamada al final, con su propio manejo de errores.
-- **Importa sin modificar** `atribuir` y `proponerDecision` (1A). No toca `guardarDecision` ni consulta grupos de control.
+- **Importa sin modificar** `atribuir` y `proponerAlDueno`, con `origen: "aprendizaje"` (1A). No toca `guardarDecision` ni consulta grupos de control.
 - **Prueba:** casos 9 a 13; dos revisiones a la vez dejan una sola propuesta; ninguna función de envío, publicación ni versión de bot aparece entre las importaciones del lote.
 
 ### 8D · Empresa
 
 - **Archivos:** `src/lib/empresa-autonoma/**`; `src/app/empresa/page.tsx`; `src/components/empresa/**`; `tests/unitarias/etapa8-empresa-estado.test.ts`.
-- **Conserva** el recorrido, los enlaces y la forma que dejó «ingreso»; cambia el contenido.
+- **Conserva** el recorrido, los enlaces y la forma que dejó «ingreso» (`en-preparacion.tsx`: qué va a ser, qué existe hoy, qué falta). Hoy es texto fijo: le suma la lista de 3.7 y la lectura de permisos. Aclara que la Oficina tiene un piloto que usa las líneas del panel; hoy la página dice solo que «no es esta empresa».
 - **Prueba:** cada archivo citado existe; tres estados de cada permiso, con los textos del tablero de la Oficina; ningún botón que escriba; solo lecturas a la base.
 
 ### 8E · Pantallas
 
 - **Archivos:** `src/components/cerebro/aprendizaje/que-funciono.tsx`, `tus-gustos.tsx`, `propuestas.tsx` y `lo-aprendido.tsx`; `src/components/cerebro/cerebro-vista.tsx`; `src/components/cerebro/cerebro-vivo.tsx`; `src/components/cerebro/herramientas-cerebro.tsx`; `src/app/contenido/page.tsx`; `tests/unitarias/etapa7-pantallas.test.ts`.
+- **Conserva de la ola 1:** ver por negocio, corregir con motivo (`CorregirConocimiento`) y la versión del mapa.
 - **En `cerebro-vista.tsx`** toca solo el bloque `aprendido`. El ancla `#aprendido` y la vieja `#herramientas` siguen abriendo esa sección.
 - **En Contenido:** los dos botones y «Pegar el enlace» en publicadas; los dos botones en borradores. «Consultas» sale de la lectura nueva y, sin enlace, dice «Falta el enlace». La ruta y los filtros no cambian.
 - **Estilos:** solo los componentes y colores de `cerebro/diseno-panel.md`. Ningún `.css` nuevo.
@@ -456,7 +456,7 @@ Orden: 8-0 y 8D a la vez → 8A y 8B a la vez → 8C → 8E → 8F. 8C espera ad
 
 | A quién | Qué | Si no está |
 |---|---|---|
-| 1A (plano 01) | `crearPedido`, con origen `aprendizaje` y clave `patron:<huella>`: repetirla devuelve el mismo pedido. Y `proponerDecision`, para la columna de decisiones | 8C espera |
+| 1A (plano 01) | `crearPedido`, con origen `aprendizaje` y clave `patron:<huella>`: repetirla devuelve el mismo pedido. Y el `origen` en `proponerAlDueno`, para la columna de decisiones | 8C espera |
 | 2J (plano 02), en segunda pasada sobre 5D | Rotular el bloque «De dónde vienen» de Resultados con «Primera campaña que recibió» | La aclaración queda solo del lado de «Qué funcionó» |
 | 2J (plano 02) | Herramientas de solo lectura sobre `leerQueFunciono` y `leerGustos` | Jarvis igual los encuentra al preguntar, y recibe los que entran en el núcleo |
 | 2-0 (plano 02) | Los renglones de `cerebro/aprendizaje/gustos`, `cerebro/aprendizaje/propuestas` y `contenido/enlace` en `FUERA_DEL_CATALOGO`. Sin eso falla `asistente-catalogo` | Esas tres rutas no se integran |

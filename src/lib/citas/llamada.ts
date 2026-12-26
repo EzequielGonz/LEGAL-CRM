@@ -22,6 +22,7 @@ import { AutomaticSendBlockedError, bloqueoReintentable, insertMessageRow, sendO
 import { logOpportunityEvent } from "@/lib/opportunities";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import { salidaDeConversacion } from "@/lib/wasender/proveedor";
+import { claveDeEnvio, ESPERA_SIN_LINEA_MS } from "@/lib/linea-de-envio";
 import { sendWhatsAppTemplate } from "@/lib/whatsapp/client";
 import { primerNombre } from "@/lib/agentes/cierre-captacion";
 import {
@@ -184,6 +185,18 @@ export async function programarTareasLlamada(citaId: string, opts: { now?: Date;
   }
 }
 
+/** Con el día elegido, la pregunta que quedó para una persona ya no hace falta: deja de figurar en Salud y en la agenda. */
+export async function cerrarPreguntaDelDia(citaId: string, now = new Date()): Promise<void> {
+  await anotar(
+    (createAdminClient().from("cita_tareas") as any)
+      .update({ status: "cancelada", status_reason: "El día ya quedó coordinado", updated_at: now.toISOString() })
+      .eq("appointment_id", citaId)
+      .eq("kind", "llamada_pregunta")
+      .in("status", ["programada", "a_revisar"]),
+    "cerrar la pregunta del día de la llamada"
+  );
+}
+
 /** Cambia día y/o franja de una llamada (el que falte queda como estaba) y reprograma. */
 export async function cambiarLlamada(input: {
   citaId: string;
@@ -211,15 +224,7 @@ export async function cambiarLlamada(input: {
     })
     .eq("id", cita.id);
   if (error) throw new Error(`No se pudo cambiar la llamada: ${error.message}`);
-  // Con el día elegido, la pregunta que quedó para una persona ya no hace falta: deja de figurar en Salud y en la agenda.
-  await anotar(
-    (s.from("cita_tareas") as any)
-      .update({ status: "cancelada", status_reason: "El día ya quedó coordinado", updated_at: now.toISOString() })
-      .eq("appointment_id", cita.id)
-      .eq("kind", "llamada_pregunta")
-      .in("status", ["programada", "a_revisar"]),
-    "cerrar la pregunta del día de la llamada"
-  );
+  await cerrarPreguntaDelDia(cita.id, now);
   await programarTareasLlamada(cita.id, { now });
   if (cita.opportunity_id) {
     await logOpportunityEvent({
@@ -283,6 +288,8 @@ export async function atenderRespuestaLlamada(input: { conversationId: string; b
           .eq("status", "programada"),
         "cancelar los recordatorios de la llamada al pedir cambio de día"
       );
+      // Ya dijo qué día: preguntárselo de nuevo es no haberlo leído. Lo confirma una persona.
+      if (p.nombraOtro) return false;
       await sendOutboundMessage({ conversationId: input.conversationId, senderType: "agente_ia", body: textoPedirDia(), origin: "recordatorio_cita" });
       return true;
     }
@@ -293,6 +300,29 @@ export async function atenderRespuestaLlamada(input: { conversationId: string; b
     return false;
   }
   return false;
+}
+
+/**
+ * Frena la pregunta del día y los recordatorios de las llamadas abiertas de una persona (26/12: a un captado que pedía que
+ * no le escribieran más le seguían saliendo). La llamada queda abierta: la confirma o la cancela alguien del equipo.
+ * Busca por la persona: la llamada puede estar en el chat de la web y la respuesta llegar por WhatsApp.
+ */
+export async function frenarAvisosDeLlamada(contactId: string, motivo: string, now = new Date()): Promise<void> {
+  const s = createAdminClient();
+  const citas = exigir(
+    await (s.from("appointments") as any).select("id").eq("contact_id", contactId).eq("kind", "llamada").in("status", ABIERTAS),
+    "leer las llamadas abiertas"
+  ) as { id: string }[] | null;
+  if (!citas?.length) return;
+  // La que se está enviando también: si no llega a salir, no se vuelve a programar (`cerrar`).
+  exigir(
+    await (s.from("cita_tareas") as any)
+      .update({ status: "cancelada", status_reason: motivo, updated_at: now.toISOString() })
+      .in("appointment_id", citas.map((c) => c.id))
+      .in("kind", ["llamada_pregunta", "recordatorio_dia_antes", "recordatorio_1h"])
+      .in("status", ["programada", "enviando"]),
+    "frenar los avisos de la llamada"
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -339,7 +369,7 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrar: Ce
     }
   }
   const { data: conv, error: errorConv } = await (s.from("conversations") as any)
-    .select("id, contact_id, line_id, contacts(full_name, phone), channels(type), profile_lines(credential_key, active)")
+    .select("id, area, contact_id, line_id, contacts(full_name, phone), channels(type), profile_lines(credential_key, active)")
     .eq("id", t.conversation_id ?? cita.conversation_id)
     .maybeSingle();
   if (errorConv) return reintentar("la conversación");
@@ -430,10 +460,20 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrar: Ce
       return { action: "a_revisar", detail: "sin_telefono" };
     }
     const params = t.kind === "recordatorio_dia_antes" ? [cuandoTexto(inicio), quienLlama(area)] : [quienLlama(area)];
-    const linea = conv.profile_lines;
-    const r: any = await sendWhatsAppTemplate(area, phone, tpl.name, tpl.language, params, {
-      credentialKey: linea && linea.active ? linea.credential_key : null,
-    });
+    // 25/12, orden del dueño: con la línea del chat apagada sale por la nueva activa o no sale.
+    let destino: Awaited<ReturnType<typeof claveDeEnvio>>;
+    try {
+      destino = await claveDeEnvio(conv, s, { conexionDeSiempre: true });
+      if (destino.ok) await destino.pasar();
+    } catch (err) {
+      if (!esFallaDeBase(err)) throw err;
+      return reintentar("la línea del chat");
+    }
+    if (!destino.ok) {
+      await cerrar("a_revisar", destino.motivo);
+      return { action: "a_revisar", detail: "sin_linea" };
+    }
+    const r: any = await sendWhatsAppTemplate(area, phone, tpl.name, tpl.language, params, { credentialKey: destino.clave });
     const sentAt = new Date().toISOString();
     const { data: saved } = await insertMessageRow(
       s,
@@ -453,6 +493,11 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrar: Ce
     await cerrar("enviada", null, { message_id: saved?.id ?? null, sent_at: sentAt });
     return { action: "enviada", detail: `${t.kind} (plantilla)` };
   } catch (err) {
+    if (err instanceof AutomaticSendBlockedError && err.reason === "linea_no_disponible") {
+      const despues = new Date(ahora.getTime() + ESPERA_SIN_LINEA_MS).toISOString();
+      await cerrar("programada", err.message, { claim_token: null, scheduled_at: despues });
+      return { action: "reprogramada", detail: "sin_linea" };
+    }
     if (bloqueoReintentable(err)) return reintentar("si correspondía enviar");
     if (err instanceof AutomaticSendBlockedError) {
       await cerrar("cancelada", err.reason);

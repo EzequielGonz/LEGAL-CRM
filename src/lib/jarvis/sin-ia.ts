@@ -241,6 +241,8 @@ export function motivoDePausaLegible(motivo: string | null | undefined): string 
   const t = String(motivo ?? "").replace(/\s+/g, " ").trim();
   if (!t) return "sin motivo anotado";
   const n = t.toLowerCase();
+  // 26/12: el freno por spam, antes que nada (el nombre de la línea puede traer cualquier palabra).
+  if (/131048/.test(n)) return "Meta limitó la línea por spam: la reanudás vos";
   if (/l[ií]mite diario/.test(n)) return "llegó al límite diario";
   // 19/12: el 131049 ya no pausa nada; solo quedan pausas viejas con ese motivo, que se pueden reanudar.
   if (/131049/.test(n)) return "un freno viejo por límites de Meta que ya no se usa: se puede reanudar";

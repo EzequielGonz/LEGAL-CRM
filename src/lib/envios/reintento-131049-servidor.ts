@@ -10,6 +10,7 @@
  */
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAutomationPause } from "@/lib/automation-pause";
+import { frenosSpamVigentes } from "@/lib/whatsapp/freno-spam-servidor";
 import { ARNES } from "@/lib/oficina/empresa/arnes";
 import type { Slug } from "@/lib/alcance";
 import { consumoHoyDelPerfil, PREFIJO_CAMPANA_CEREBRO } from "@/lib/cerebro/manos/linea-servidor";
@@ -21,6 +22,7 @@ import {
   planDeReintento,
   REINTENTO_131049,
   rubroDeAreaCampana,
+  turnoDeReintento,
   type CandidataReintento,
   type FilaLimitada,
 } from "./reintento-131049";
@@ -50,6 +52,8 @@ interface CampanaLeida {
   status: string | null;
   archived_at: string | null;
   proveedor: string | null;
+  /** Solo se lee (para saber si está frenada): el reintento no mueve nada de línea. */
+  line_id?: string | null;
 }
 
 /** Filas que se leen como mucho por tanda (las elegibles salen primero: las más viejas). */
@@ -87,7 +91,7 @@ export async function reintentarLimitadosSolos(ahora: Date = new Date()): Promis
   // Campañas de esas filas, en el orden de su fila más vieja.
   const porCampana = new Map<string, FilaLeida[]>();
   for (const f of filas) porCampana.set(f.campaign_id, [...(porCampana.get(f.campaign_id) ?? []), f]);
-  const { data: camps, error: e2 } = await db.from("campaigns").select("id, name, area, status, archived_at, proveedor").in("id", [...porCampana.keys()]);
+  const { data: camps, error: e2 } = await db.from("campaigns").select("id, name, area, status, archived_at, proveedor, line_id").in("id", [...porCampana.keys()]);
   if (e2) throw new Error(`campañas de los limitados: ${e2.message}`);
   const campana = new Map<string, CampanaLeida>(((camps ?? []) as CampanaLeida[]).map((c) => [c.id, c]));
 
@@ -107,9 +111,15 @@ export async function reintentarLimitadosSolos(ahora: Date = new Date()): Promis
     candidatas.push({ campanaId: id, rubro: rubroDeAreaCampana(c.area), deLaEmpresa, elegibles: fs.length });
   }
 
+  // 26/12: una campaña terminada no se reabre sola sobre una línea frenada por spam (volvería a enviar sin que nadie
+  // la reanude). Sus filas siguen en «fallo» y vuelven en otra tanda.
+  const frenadas = reabrir.size ? await frenosSpamVigentes(ahora, db) : {};
+  const enLineaFrenada = (id: string) => reabrir.has(id) && (campana.get(id)!.line_id ?? "") in frenadas;
+
   // Cupo de hoy de cada perfil con campañas de la empresa en la tanda (cada rubro por su lado).
+  const posibles = candidatas.filter((c) => !enLineaFrenada(c.campanaId));
   const cupoPorPerfil: Partial<Record<Slug, number>> = {};
-  const rubrosEmpresa = [...new Set(candidatas.filter((c) => c.deLaEmpresa && c.rubro).map((c) => c.rubro as Slug))];
+  const rubrosEmpresa = [...new Set(posibles.filter((c) => c.deLaEmpresa && c.rubro).map((c) => c.rubro as Slug))];
   await Promise.all(
     rubrosEmpresa.map(async (r) => {
       // Sin saber cuánto usó hoy el perfil, no se le suma nada (esperan al próximo latido).
@@ -118,9 +128,9 @@ export async function reintentarLimitadosSolos(ahora: Date = new Date()): Promis
     })
   );
 
-  const plan = planDeReintento(candidatas, cupoPorPerfil);
+  const plan = planDeReintento(posibles, cupoPorPerfil);
   const enPlan = new Map(plan.map((p) => [p.campanaId, p.cantidad]));
-  const esperanCupo = candidatas.filter((c) => c.deLaEmpresa).reduce((t, c) => t + c.elegibles - (enPlan.get(c.campanaId) ?? 0), 0);
+  const esperanCupo = posibles.filter((c) => c.deLaEmpresa).reduce((t, c) => t + c.elegibles - (enPlan.get(c.campanaId) ?? 0), 0);
 
   let vueltos = 0;
   let reabiertas = 0;
@@ -140,7 +150,7 @@ export async function reintentarLimitadosSolos(ahora: Date = new Date()): Promis
         elegidas.slice(i, i + EN_PARALELO).map((f) =>
           db
             .from("campaign_contacts")
-            .update({ status: "pendiente", claim_token: null, claimed_at: null, send_started_at: null, send_uncertain: false, error: notaReintentoAutomatico(f.error, f.attempts) })
+            .update({ status: "pendiente", claim_token: null, claimed_at: null, send_started_at: null, send_uncertain: false, error: notaReintentoAutomatico(f.error, f.attempts), queued_at: turnoDeReintento(ahora) })
             .eq("id", f.id)
             .eq("campaign_id", p.campanaId)
             .eq("status", "fallo")

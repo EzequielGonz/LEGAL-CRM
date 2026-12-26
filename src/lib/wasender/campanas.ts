@@ -30,6 +30,7 @@ export function proveedorDe(campana: { proveedor?: string | null }): Proveedor {
 
 export interface LineaCampana extends LineaParaEnviar {
   rubro_id: string;
+  area?: string;
   limite_diario: number | null;
   /** Desde cuándo se cuenta el calentamiento de la línea (12/11). */
   calentamiento_desde?: string | null;
@@ -178,7 +179,7 @@ export interface PreparacionWasender {
   perfil: { brand_name?: string | null; agent_presentation_name?: string | null } | null;
 }
 
-const COLUMNAS_LINEA = "id, rubro_id, nombre, habilitada, estado, api_key_cifrada, archivada_at, limite_diario, calentamiento_desde";
+const COLUMNAS_LINEA = "id, rubro_id, area, nombre, habilitada, estado, api_key_cifrada, archivada_at, limite_diario, calentamiento_desde";
 const COLUMNAS_PLANTILLA = "id, rubro_id, nombre, cuerpo, variantes, activa, archivada_at";
 /** 13/11: marca que usan los selectores para «rotar entre las plantillas de inicio». */
 export const ROTAR_INICIO = "rotar";

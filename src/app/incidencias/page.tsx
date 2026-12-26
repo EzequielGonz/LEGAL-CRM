@@ -211,7 +211,7 @@ async function Incidencias({
                 {g.conversationId ? (
                   <>
                     {" · "}
-                    <EnlaceDetalle href={`/conversacion/${g.conversationId}`} className="font-medium text-slate-900 underline underline-offset-2">
+                    <EnlaceDetalle href={`/conversacion/${g.conversationId}`} className="inline-flex min-h-11 items-center font-medium text-slate-900 underline underline-offset-2">
                       Ver conversación
                     </EnlaceDetalle>
                   </>

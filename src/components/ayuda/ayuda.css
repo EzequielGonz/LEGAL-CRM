@@ -42,6 +42,8 @@
 
 /* Botón flotante en las pantallas generales (Cerebro, Oficina, Jarvis, Bandeja). */
 .ayuda-flotante { position: fixed; right: 16px; bottom: 16px; z-index: var(--z-flotante, 70); display: flex; gap: 6px; }
+/* 25/12: al recorrer con Tab, el control enfocado no queda debajo de estos botones. */
+html:has(.ayuda-flotante[data-pantalla="oficina"]) { scroll-padding-bottom: 72px; }
 .ayuda-flotante-boton { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #1b1f27; color: #e8eaee; border: 1px solid #3a404c; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4); }
 /* 11/12 · revisión Emil #4: el hover que mueve o resalta, solo con mouse (en táctil quedaba pegado al tocar). */
 @media (hover: hover) and (pointer: fine) {

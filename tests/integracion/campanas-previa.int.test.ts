@@ -131,9 +131,13 @@ test("la previa no escribe y coincide, persona por persona, con lo que después 
   // Pasada la espera: la previa dice que sale y el motor lo manda.
   sql(`update envio_reservas set reservado_at = now() - interval '11 minutes' where referencia in (select id from campaign_contacts where contact_id = '${reservado.contactId}');
        update campaign_contacts set diferido_hasta = '2026-10-01' where id = '${reservado.ccId}'`);
-  assert.equal(motivos(await calcular(c.campaignId)).get(reservado.ccId), "sale");
+  // Como la otra campaña usa la misma plantilla y ya le llegó, las dos dicen que no se repite (26/12).
+  const repetido = await calcular(c.campaignId);
+  assert.equal(motivos(repetido).get(reservado.ccId), "ya_recibio");
   await tickCampaign(c.campaignId, { now: EN_HORARIO });
-  assert.equal((await estadoDestinatarios(c.campaignId)).get(reservado.ccId).status, "enviado");
+  const cerrado = (await estadoDestinatarios(c.campaignId)).get(reservado.ccId);
+  assert.equal(cerrado.status, "fallo");
+  assert.equal(repetido.previa.grupos.flatMap((g) => g.motivos.flatMap((m) => m.filas)).find((x) => x.id === reservado.ccId)!.detalle, cerrado.error, "la previa dice lo mismo que el motor");
 });
 
 test("para cada estado de los cuatro orígenes, la previa dice lo mismo que hace envio_reservar", async () => {

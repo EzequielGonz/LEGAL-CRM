@@ -373,6 +373,95 @@ for (const via of ["Meta", "Wasender"] as const) {
   });
 }
 
+/** Deja la charla del seguimiento como una de Instagram (sin línea, como nacen). Devuelve el contacto y su hilo. */
+async function pasarARed(phone: string): Promise<{ contactId: string; hiloRed: string }> {
+  sql(`insert into public.channels (area, type, label) values ('agencia_0km', 'instagram', 'Instagram de prueba') on conflict (area, type) do nothing`);
+  const s = db();
+  const contacto = (await ok(s.from("contacts").select("id").eq("phone", phone).eq("area", "agencia_0km").single())) as any;
+  const hilo = (await ok(s.from("conversations").update({ channel_id: await canalId("agencia_0km", "instagram"), line_id: null }).eq("contact_id", contacto.id).select("id").single())) as any;
+  return { contactId: contacto.id, hiloRed: hilo.id };
+}
+/** Un chat de red no trae línea: por Meta sale por la única del área que atiende el agente. Se deshace al terminar. */
+async function lineaQueAtiende(t: { after: (f: () => void) => void }) {
+  const { lineId } = await lineaYPlantilla();
+  sql(`update profile_lines set answers_with_agent = true where id = '${lineId}'`);
+  t.after(() => void sql(`update profile_lines set answers_with_agent = false where id = '${lineId}'`));
+}
+const esCanalWhatsApp = (u: URL, m: string) => m === "GET" && u.pathname === "/rest/v1/channels" && u.searchParams.get("type") === "eq.whatsapp";
+
+for (const via of ["Meta", "Wasender"] as const) {
+  test(`el seguimiento por ${via} desde un hilo de una red sale y queda en el hilo de WhatsApp, que se abre si falta`, async (t0) => {
+    await lineaQueAtiende(t0);
+    const lineaQr = via === "Meta" ? null : await lineaPorQr();
+    const metadata = lineaQr ? { proveedor: "wasender", wasender_line_id: lineaQr } : {};
+    salidasQr = [];
+    await conSeguimiento(metadata, async ({ phone, hora, tarea }) => {
+      const { contactId, hiloRed } = await pasarARed(phone);
+      const s = db();
+      const salieron = () => [red.enviosA(phone).length, salidasQr.length];
+      const antes = ((await ok(s.from("messages").select("id").eq("conversation_id", hiloRed))) as any[]).length;
+
+      // Si el chat de WhatsApp no se puede abrir, no sale nada y se vuelve a mirar más tarde.
+      let abrir = 0;
+      interceptar = (u, m) => (m === "POST" && u.pathname === "/rest/v1/conversations" ? (abrir++, respuesta(500, { message: "Falla simulada", code: "PRUEBA" })) : qr(u));
+      await runDueFollowups({ now: hora });
+      let t = await tarea();
+      assert.ok(abrir > 0, `se intentó abrir el chat: ${t.status_reason}`);
+      assert.equal(t.status, "pendiente", t.status_reason);
+      assert.match(t.status_reason, /No se pudo abrir el chat de WhatsApp/);
+      assert.deepEqual(salieron(), [0, 0]);
+      const propia = `contact_id = '${contactId}'`;
+      assert.equal(sql(`select scheduled_at > '${hora.toISOString()}' from followup_tasks where ${propia}`).trim(), "t", "corre su hora");
+
+      sql(`update followup_tasks set scheduled_at = '${hora.toISOString()}' where ${propia}`);
+      interceptar = qr;
+      await runDueFollowups({ now: masTarde(hora, 5) });
+      t = await tarea();
+      assert.equal(t.status, "enviada", t.status_reason);
+      assert.deepEqual(salieron(), via === "Meta" ? [1, 0] : [0, 1]);
+      const hilos = (await ok(s.from("conversations").select("id, line_id, wasender_line_id, channels(type)").eq("contact_id", contactId))) as any[];
+      const wa = hilos.find((h) => h.channels.type === "whatsapp");
+      assert.ok(wa, "se abrió el chat de WhatsApp");
+      const enWa = (await ok(s.from("messages").select("metadata").eq("conversation_id", wa.id))) as any[];
+      assert.deepEqual(enWa.map((x) => x.metadata.followup_step), [2]);
+      assert.equal(((await ok(s.from("messages").select("id").eq("conversation_id", hiloRed))) as any[]).length, antes, "nada nuevo en la red");
+      if (lineaQr) assert.equal(wa.wasender_line_id, lineaQr);
+      else assert.ok(wa.line_id, "queda asociado a la línea");
+    });
+  });
+}
+
+test("cinco seguimientos desde redes sin canal de WhatsApp corren su hora y no tapan a una pendiente sana", async (t0) => {
+  await lineaQueAtiende(t0);
+  await conSeguimiento({}, async (sana) => {
+    const deRed: { phone: string; tarea: () => Promise<any> }[] = [];
+    const sumar = async (): Promise<void> => {
+      if (deRed.length < 5) {
+        return conSeguimiento({}, async (x) => {
+          await pasarARed(x.phone);
+          deRed.push(x);
+          await sumar();
+        });
+      }
+      // Solo estas seis en la cola, todas pendientes y la sana última.
+      const propios = [sana, ...deRed].map((x) => `'${x.phone}'`).join(",");
+      sql(`update followup_tasks set status = 'cancelada' where status in ('programada', 'pendiente') and contact_id not in (select id from contacts where phone in (${propios}))`);
+      sql(`update followup_tasks set status = 'pendiente' where status = 'programada'`);
+      sql(`update followup_tasks set scheduled_at = scheduled_at + interval '1 minute' where contact_id in (select id from contacts where phone = '${sana.phone}')`);
+      interceptar = (u, m) => (esCanalWhatsApp(u, m) ? respuesta(200, []) : undefined);
+      await runDueFollowups({ now: sana.hora });
+      for (const x of deRed) assert.match((await x.tarea()).status_reason, /canal de WhatsApp/);
+      assert.equal(red.enviosA(sana.phone).length, 0, "la sana todavía no entró en la vuelta");
+      await runDueFollowups({ now: masTarde(sana.hora, 5) });
+      const t = await sana.tarea();
+      assert.equal(t.status, "enviada", t.status_reason);
+      assert.equal(red.enviosA(sana.phone).length, 1);
+      for (const x of deRed) assert.equal(red.enviosA(x.phone).length, 0);
+    };
+    await sumar();
+  });
+});
+
 test("CAMP-11 en seguimientos: si no se puede leer la conversación, la tarea queda pendiente y no «fallida» sin teléfono", async () => {
   await conSeguimiento({}, async ({ phone, hora, tarea }) => {
     let leidas = 0;

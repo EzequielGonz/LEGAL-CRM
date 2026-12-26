@@ -132,6 +132,8 @@ export interface Preferencia {
   franja: Franja | null;
   /** Pide cambiar o dice que no puede, sin decir cuándo. */
   pideCambio: boolean;
+  /** «Hoy no, el lunes»: descarta un día y nombra otro. No se le vuelve a preguntar: lo coordina una persona (25/12). */
+  nombraOtro?: true;
 }
 
 function normalizar(t: string): string {
@@ -173,6 +175,19 @@ const DEJA_UN_DIA = new RegExp(
     `|(?<!mas o )\\b(?:menos|salvo|excepto|imposible)(?: para)? (?:(?:el|a la|por la|los) )?${DIA_O_FRANJA}\\b`
 );
 
+/** Lo mismo con el «no» adelante: «no puedo el lunes», «ni a la tarde». */
+const NO_PUEDE_UN_DIA = new RegExp(`\\b(?:no (?:puedo|llego|estoy|voy a poder)|ni) (?:(?:el|a la|por la|los) )?${DIA_O_FRANJA}\\b`, "g");
+
+/** ¿Queda algún día o franja nombrado después de sacar lo que descarta? */
+function nombraOtroDia(t: string): boolean {
+  const resto = t
+    .replace(/\b(hoy|manana|lunes|martes|miercoles|jueves|viernes) (?:a|por) la (?:manana|tarde)\b/g, "$1")
+    .replace(new RegExp(DEJA_UN_DIA.source, "g"), " ")
+    .replace(new RegExp(`\\b${DIA_O_FRANJA},? (?:no|imposible|tampoco|nunca)\\b`, "g"), " ")
+    .replace(NO_PUEDE_UN_DIA, " ");
+  return new RegExp(`\\b${DIA_O_FRANJA}\\b`).test(resto);
+}
+
 /** «Gracias, buen lunes»: es un saludo, no una elección (25/12). */
 const SALUDO_CON_DIA = /\b(?:(?:que )?teng(?:as|an) )?(?:un )?buen (?:lunes|martes|miercoles|jueves|viernes)\b/g;
 
@@ -193,13 +208,15 @@ const PIDE_CAMBIO =
  * el dato en null y la persona del equipo lo ve en el chat.
  */
 export function interpretarPreferencia(texto: string, now: Date): Preferencia {
-  const t = normalizar(texto).replace(SALUDO_CON_DIA, " ").replace(/\s+/g, " ").trim();
+  // «Por lo menos a la tarde», «al menos el jueves»: ese «menos» no descarta nada (25/12).
+  const t = normalizar(texto).replace(SALUDO_CON_DIA, " ").replace(/\b(?:por lo|al) menos\b/g, " ").replace(/\s+/g, " ").trim();
   const pideCambio = PIDE_CAMBIO.test(t) || DEJA_UN_DIA.test(t);
   const nada: Preferencia = { dia: null, franja: null, pideCambio };
   if (!DESCARTA.test(t)) return { ...elegido(t, now), pideCambio };
   // «No puedo el lunes, mejor el jueves»: vale solo lo que propone después de «mejor», si eso no descarta nada.
   const [antes, propuesta, ...mas] = t.split(/\bmejor\b/);
-  if (propuesta === undefined || mas.length || DESCARTA.test(propuesta)) return nada;
+  if (propuesta === undefined) return pideCambio && nombraOtroDia(t) ? { ...nada, nombraOtro: true } : nada;
+  if (mas.length || DESCARTA.test(propuesta)) return nada;
   // «No me queda mejor el jueves»: el «no» va con «mejor», no propone nada.
   if (/\bno( (me|te|nos|se))?( (queda|viene|va|es|seria|esta|sirve|resulta))? $/.test(antes)) return nada;
   const p = elegido(propuesta, now);

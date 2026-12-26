@@ -205,7 +205,7 @@ function CampaignStep({
 
 /** Confirmación final: muestra qué falta y solo deja iniciar si la campaña está lista. */
 function LaunchStep({ campaignId, perfil }: { campaignId: string; perfil: string }) {
-  const [prep, setPrep] = useState<{ ready: boolean; missing: string[]; pausa_general: boolean } | null>(null);
+  const [prep, setPrep] = useState<{ ready: boolean; missing: string[]; pausa_general: boolean; aviso_spam?: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   // 25/12 (CAMP-10): como en la computadora, se ve qué saldría y al iniciar se manda la huella de lo que se vio.
@@ -257,6 +257,9 @@ function LaunchStep({ campaignId, perfil }: { campaignId: string; perfil: string
             ))}
           </ul>
         </div>
+      )}
+      {!msg?.ok && prep?.aviso_spam && (
+        <p role="alert" className="rounded-lg border border-[var(--e-aviso)] px-3 py-2 text-sm font-semibold text-slate-900">{prep.aviso_spam}</p>
       )}
       {!msg?.ok && <ResumenParaConfirmar previa={previa} />}
       <button type="button" onClick={iniciar} disabled={busy || !prep?.ready || previa.estado !== "listo"} className="btn-gold w-full">
