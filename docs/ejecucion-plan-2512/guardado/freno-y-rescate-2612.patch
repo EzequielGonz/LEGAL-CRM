@@ -1,8 +1,8 @@
 From 2e8323db1763ae457050599c641558faf6e08154 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:46:36 +0000
-Subject: [PATCH] =?UTF-8?q?Freno=20por=20spam=20y=20rescate:=20siete=20cor?=
- =?UTF-8?q?recciones=20de=20la=20revisi=C3=B3n=20independiente?=
+Subject: [PATCH 1/2] =?UTF-8?q?Freno=20por=20spam=20y=20rescate:=20siete?=
+ =?UTF-8?q?=20correcciones=20de=20la=20revisi=C3=B3n=20independiente?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -417,6 +417,85 @@ index be440269..9a6587ea 100644
 +  await rescatarTurnosPerdidos({ maximo: 5, ahora: new Date(Date.now() + 3 * 60_000) });
 +  assert.equal(enviados(phone), 1);
 +});
+-- 
+2.43.0
+
+
+From c1dfc91b2e8424c259f3cc44009d16b4b8f2669c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 17:17:52 +0000
+Subject: [PATCH 2/2] =?UTF-8?q?Pruebas=20del=20freno=20por=20spam:=20valen?=
+ =?UTF-8?q?=20tambi=C3=A9n=20con=20la=20base=20real,=20que=20todav=C3=ADa?=
+ =?UTF-8?q?=20no=20tiene=20los=20permisos=20separados?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgniAdapnW5nx2Rao9k5
+---
+ .../spam-y-reintentos-2612.int.test.ts        | 20 +++++++++++--------
+ 1 file changed, 12 insertions(+), 8 deletions(-)
+
+diff --git a/tests/integracion/spam-y-reintentos-2612.int.test.ts b/tests/integracion/spam-y-reintentos-2612.int.test.ts
+index 9c439537..8c30f02f 100644
+--- a/tests/integracion/spam-y-reintentos-2612.int.test.ts
++++ b/tests/integracion/spam-y-reintentos-2612.int.test.ts
+@@ -119,6 +119,14 @@ const vencerFrenos = () =>
+ /** El dueño reanuda a mano la última que pausó el freno: es lo que destraba lo automático pasadas las 24 horas. */
+ const retomaElDueno = () =>
+   sql(`update campaigns set status = 'en_curso', pause_reason = null, started_at = now() - interval '3 days', reanudada_at = now() where id = (select id from campaigns where status = 'pausada' and pause_reason like '%(131048)%' order by created_at desc limit 1)`);
++/** Le da permiso al Cerebro para lanzar en Autos y devuelve cómo dejarlo como estaba. Sirve con y sin la 0722 (permisos separados), que la base real todavía no tiene. */
++function permisoDelCerebro(): () => void {
++  const separados = sql("select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'empresa_arnes_rubro' and column_name = 'salidas'") === "1";
++  const antes = JSON.parse(sql("select coalesce((select row_to_json(r)::text from empresa_arnes_rubro r where rubro = 'agencia_0km'), '{}')"));
++  sql("insert into empresa_arnes_rubro (rubro, encendida) values ('agencia_0km', true) on conflict (rubro) do update set encendida = true");
++  if (separados) sql("update empresa_arnes_rubro set salidas = true, salidas_vence_at = null where rubro = 'agencia_0km'");
++  return () => void sql(`update empresa_arnes_rubro set encendida = ${antes.encendida ?? false}${separados ? `, salidas = ${antes.salidas ?? false}` : ""} where rubro = 'agencia_0km'`);
++}
+ /** Otros archivos dejan líneas de Autos activas y sin credenciales en este proceso. */
+ const soloEstaLinea = async () => sql(`update profile_lines set active = false where area = 'agencia_0km' and id <> '${(await lineaYPlantilla()).lineId}'`);
+ 
+@@ -218,10 +226,7 @@ test("con la línea frenada, lo que lanza el dueño a mano sale y nadie lo vuelv
+ 
+ test("caso real: freno 08:07 con campañas pausadas; el Cerebro no lanza a las 09:00 de ese día ni del siguiente, y vuelve cuando el dueño reanuda una", async (t) => {
+   const { lineId } = await lineaYPlantilla();
+-  const antes = sql("select coalesce(row_to_json(r)::text, '') from empresa_arnes_rubro r where rubro = 'agencia_0km'");
+-  sql("insert into empresa_arnes_rubro (rubro, encendida) values ('agencia_0km', true) on conflict (rubro) do update set encendida = true");
+-  sql("update empresa_arnes_rubro set salidas = true, salidas_vence_at = null where rubro = 'agencia_0km'");
+-  t.after(() => sql(`update empresa_arnes_rubro set encendida = ${antes ? JSON.parse(antes).encendida : false}, salidas = ${antes ? JSON.parse(antes).salidas : false} where rubro = 'agencia_0km'`));
++  t.after(permisoDelCerebro());
+   const uno = await crearCampana("pausada por spam uno", 1);
+   await crearCampana("pausada por spam dos", 1);
+   const enArgentina = (dia: number, hora: number, min = 0) => new Date(Date.UTC(2026, 9, dia, hora + 3, min));
+@@ -252,7 +257,7 @@ test("un freno que no pausó nada vence a las 24 horas aunque queden pausadas de
+   const { lineId } = await lineaYPlantilla();
+   const hace = (horas: number) => new Date(Date.now() - horas * 3_600_000);
+   const motivoEn = (horas: number) => motivoFrenoAutomatico(lineId, db() as any, hace(-horas));
+-  sql(`update campaigns set status = 'finalizada', pause_reason = null where line_id = '${lineId}'; delete from system_settings where key = 'freno_spam:${lineId}'`);
++  sql(`update campaigns set status = 'finalizada', pause_reason = null, reanudada_at = null where line_id = '${lineId}'; delete from system_settings where key = 'freno_spam:${lineId}'`);
+   const una = await crearCampana("freno viejo uno", 1);
+   await crearCampana("freno viejo dos", 1);
+   sql(`update campaigns set started_at = '${hace(100).toISOString()}' where id = '${una.campaignId}'`);
+@@ -296,8 +301,7 @@ test("si Meta frena la línea mientras el Cerebro está armando su campaña, esa
+   await soloEstaLinea();
+   const { lineId } = await lineaYPlantilla();
+   sql(`delete from system_settings where key = 'freno_spam:${lineId}'; update campaigns set status = 'finalizada', pause_reason = null where line_id = '${lineId}'`);
+-  const antes = sql("select coalesce(row_to_json(r)::text, '') from empresa_arnes_rubro r where rubro = 'agencia_0km'");
+-  sql(`insert into empresa_arnes_rubro (rubro, encendida, salidas) values ('agencia_0km', true, true) on conflict (rubro) do update set encendida = true, salidas = true, salidas_vence_at = null`);
++  const devolverPermiso = permisoDelCerebro();
+   const enCurso = (await crearCampana("la que estaba enviando", 1)).campaignId;
+   const persona = await crearContacto({ area: "agencia_0km", rubroId: AGENCIA, nombre: "Caro" });
+   await ensureOpportunity({ contactId: persona.id });
+@@ -316,7 +320,7 @@ test("si Meta frena la línea mientras el Cerebro está armando su campaña, esa
+   }) as typeof fetch;
+   t.after(() => {
+     globalThis.fetch = simulada;
+-    sql(`update empresa_arnes_rubro set encendida = ${antes ? JSON.parse(antes).encendida : false}, salidas = ${antes ? JSON.parse(antes).salidas : false} where rubro = 'agencia_0km'`);
++    devolverPermiso();
+     vencerFrenos();
+   });
+ 
 -- 
 2.43.0
 
