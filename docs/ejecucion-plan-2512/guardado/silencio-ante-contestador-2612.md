@@ -2,7 +2,7 @@
 
 No va en la publicación de esta noche. `silencio-ante-contestador-2612.patch`: un commit, sin migración ni cambios en la guía o la configuración del bot (orden 32). Se aplica con `git am` sobre `cee64d30` más `graves-de-lineas-2612`, `turno-cedido-2612`, `freno-automatico-2612`, `freno-y-rescate-2612` y `proxima-tanda-2612`, en ese orden.
 
-**Estado:** implementado y probado; nada publicado. 574 de integración y 5.316 unitarias, tipos y estilo sin fallas. Meta y el modelo, simulados. **Revisión del Taller (26/12, 15:20):** leído entero, sin observaciones. Aplica encima de los 42 commits de `proxima-tanda-2612` y pasan sus unitarias. El Taller tenía otro arreglo para lo mismo, solo por el texto; se descartó porque este reconoce más: 20 de los 40 chats de 30 días, contra 17.
+**Estado:** implementado y probado; nada publicado. 574 de integración y 5.316 unitarias, tipos y estilo sin fallas. Meta y el modelo, simulados. **En corrección (Dirección, 15:06):** no aplicar todavía. Una persona que contesta «gracias por su consulta, lo charlamos el lunes» no es un contestador; Bandeja manda un arreglo chico. **Lectura del Taller (26/12, 15:00):** leído entero; ese caso no lo vio. Aplica encima de los 42 commits de `proxima-tanda-2612` y pasan sus unitarias. El Taller tenía otro arreglo para lo mismo, solo por el texto; se descartó porque este reconoce más: 20 de los 40 chats de 30 días, contra 17.
 
 ## Por qué pasa
 

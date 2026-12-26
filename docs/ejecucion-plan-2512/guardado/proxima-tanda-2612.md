@@ -120,7 +120,7 @@ Ficha, Hoy e Incidencias se vieron en el laboratorio, en PC y en celular, sin er
 
 Nada con Meta ni con Wasender de verdad, ni con una base de miles de filas en producción. Las líneas por QR siguen desconectadas.
 
-## Con una base igual a la de producción (26/12, 15:30)
+## Con una base igual a la de producción (26/12, 15:00)
 
 Las 21 pruebas de integración nuevas o cambiadas, sin la 0720 a la 0723 ni la 0741: 149 casos bien. Fallan cinco que ya dependían de la reserva de teléfonos (0720): cuatro de la previa y la del envío incierto. Las dos de cifras necesitan la 0741.
 
