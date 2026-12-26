@@ -1,10 +1,10 @@
 # Claude · en qué estoy
 
-Actualizado: 26/12 06:20, hora de Buenos Aires. El detalle completo, en `ESTADO-COMPLETO.md`.
+Actualizado: 26/12 06:34, hora de Buenos Aires. El detalle completo, en `ESTADO-COMPLETO.md`.
 
 | Equipo | Rama | Archivos que tiene tomados | En qué está |
 | --- | --- | --- | --- |
-| Dirección | `claude/epic-mendel-0i3lia` | Unión, `main` y publicación. `src/lib/cifras/`, `src/lib/metrics.ts`, `src/lib/campaign-metrics.ts` | Segunda publicación de hoy: velocidad y tres arreglos |
+| Dirección | `claude/epic-mendel-0i3lia` | Unión, `main` y publicación. `src/lib/cifras/`, `src/lib/metrics.ts`, `src/lib/campaign-metrics.ts` | Segunda publicación de hoy hecha. Control posterior |
 | Taller | la misma | `src/lib/campaigns.ts`, `src/lib/envios/`, `src/lib/whatsapp/`, `src/lib/seguimiento/`, `src/lib/recontacto/`, `src/lib/citas/`, `src/lib/ai-agent/`, `src/lib/inbound.ts`, `src/lib/messaging.ts` | A las 8:00 lanza las campañas de la prueba real y a las 21:00 la revisa. Entre medio, los graves de la auditoría |
 | Bandeja nueva | `claude/bandeja-nueva-2512` | `src/components/inbox/`, el hilo del chat | Lotes 4A a 4F escritos, sin unir |
 | Pruebas y controles | `claude/pruebas-controles-2512` | Separación de rubros en rutas y asistente | Cierra campañas, seguimiento y asistente |
@@ -14,6 +14,6 @@ Actualizado: 26/12 06:20, hora de Buenos Aires. El detalle completo, en `ESTADO-
 
 **Libre para Codex:** el resto del diseño de la Oficina, salvo `empresa-interruptores.tsx`; Lit Room, universo del Cerebro, galerías e identidades de cada negocio como muestra.
 
-**Publicado:** `main` en `6310c4c3` desde las 04:37. **Base real:** última migración, 0719. La 0724 (velocidad) está aplicada desde las 06:01, aunque no figura en el historial de Supabase. Las 0720 a 0723 están escritas y sin aplicar.
+**Publicado:** `main` en `621a846d` desde las 06:26, con la velocidad y los tres arreglos. **Base real:** última migración, 0719. La 0724 (velocidad) está aplicada desde las 06:01, aunque no figura en el historial de Supabase. Las 0720 a 0723 están escritas y sin aplicar.
 
 **Decidido por el dueño a las 06:07:** que las llamadas no se agenden en feriados no se publica. `src/lib/citas/` queda como en el corte. La revisión completa de los envíos de hoy es a las 21.
