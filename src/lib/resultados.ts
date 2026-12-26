@@ -149,6 +149,12 @@ async function nombresDe(s: Db, tabla: "campaigns" | "imported_bases", ids: stri
   return new Map(((data ?? []) as any[]).map((x) => [x.id as string, x.name as string]));
 }
 
+/** 26/12: si la lista no se pudo leer se lanza (la pantalla lo dice); antes salía «0 personas». Pasarse de página no es una falla. */
+function sinFalla<R extends { error?: { code?: string } | null }>(r: R): R {
+  if (r.error && r.error.code !== "PGRST103") throw r.error;
+  return r;
+}
+
 export async function leerResultados(d: { rubroId: string; areas: string[]; ver: ClaveResultado; periodo: ClavePeriodoResultado; pagina: number; q?: string }): Promise<Resultados> {
   const s = createAdminClient();
   const { desde, hasta } = rangoResultado(d.periodo);
@@ -164,10 +170,11 @@ export async function leerResultados(d: { rubroId: string; areas: string[]; ver:
       if (hasta) x = x.lt(columna, hasta.toISOString());
       return x;
     };
-    const [{ data: opps, count }, { data: paraOrigen }] = await Promise.all([
+    const [principal, { data: paraOrigen }] = await Promise.all([
       filtro((s.from("opportunities") as any).select(COLUMNAS_OPP, { count: "exact" })).order(columna, { ascending: false, nullsFirst: false }).range(de, a),
       filtro((s.from("opportunities") as any).select("campaign_id, imported_base_id, origin_source, first_source, first_source_detail")).limit(TOPE_ORIGENES),
     ]);
+    const { data: opps, count } = sinFalla(principal);
     const lista = (opps ?? []) as any[];
     const todos = (paraOrigen ?? []) as any[];
     const [campanas, bases, { data: contactos }, { data: eventos }] = await Promise.all([
@@ -220,10 +227,11 @@ export async function leerResultados(d: { rubroId: string; areas: string[]; ver:
     // Las tres etapas nuevas salen de la misma función de la base que da la cifra del embudo.
     const etapa: EtapaEmbudo = d.ver === "oportunidades" ? "oportunidad" : d.ver;
     const args = argumentosDeEtapa(etapa, d.rubroId, d.areas, desde, hasta);
-    const [{ data: pag, count }, { data: paraOrigen }] = await Promise.all([
+    const [principal, { data: paraOrigen }] = await Promise.all([
       (s as any).rpc("embudo_etapa", args, { count: "exact" }).order("at", { ascending: false }).range(de, a),
       (s as any).rpc("embudo_etapa", args).order("at", { ascending: false }).limit(600),
     ]);
+    const { data: pag, count } = sinFalla(principal);
     const lista = (pag ?? []) as { conversation_id: string | null; opportunity_id: string | null; at: string | null }[];
     const todos = (paraOrigen ?? []) as typeof lista;
     const idsConv = Array.from(new Set(todos.map((x) => x.conversation_id).filter(Boolean))) as string[];

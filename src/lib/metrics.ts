@@ -2,9 +2,10 @@ import { unstable_cache } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { aplicarCondiciones } from "@/lib/indicadores";
 import { ESPERAN_A_UNA_PERSONA } from "@/lib/definiciones/cifras";
-import { crearMemoriaCorta } from "@/lib/cifras/memoria";
+import { crearEnCamino, crearMemoriaCorta } from "@/lib/cifras/memoria";
 import { conEsperan, type ConteoEsperan } from "@/lib/cifras/metricas-esperan";
 import { turnoDeCifras } from "@/lib/cifras/turnos";
+import { alDiaSiSePuede } from "@/lib/cifras/edad";
 import { esFallaDeBase } from "@/lib/base/resultado";
 
 /**
@@ -88,24 +89,30 @@ async function contarEsperan(supabase: ReturnType<typeof createAdminClient>, rub
 export const SEGUNDOS_MEMORIA_METRICAS = 60;
 /** 25/12: al derivar o captar se invalida (`conOlvido`), para no esperar los 60 s. */
 export const ETIQUETA_METRICAS = "profile-metrics";
-const metricasEnCache = unstable_cache(leerProfileMetrics, ["profile-metrics-60"], { revalidate: SEGUNDOS_MEMORIA_METRICAS, tags: [ETIQUETA_METRICAS] });
-const memoriaMetricas = crearMemoriaCorta<ProfileMetrics>(SEGUNDOS_MEMORIA_METRICAS * 1000, Date.now, { deCifras: true });
+/** 26/12: la renovación de la caché y quien no quiere esperar lo viejo comparten la misma lectura. */
+const enCamino = crearEnCamino<ProfileMetrics>();
+const leerCompartida = (rubroId: string) => enCamino(rubroId, () => leerProfileMetrics(rubroId));
+const metricasEnCache = unstable_cache(leerCompartida, ["profile-metrics-60"], { revalidate: SEGUNDOS_MEMORIA_METRICAS, tags: [ETIQUETA_METRICAS] });
+const memoriaMetricas = crearMemoriaCorta<ProfileMetrics>(SEGUNDOS_MEMORIA_METRICAS * 1000, () => Date.now(), { deCifras: true });
 
 async function leerConCache(rubroId: string): Promise<ProfileMetrics> {
   try {
-    return await metricasEnCache(rubroId);
+    return await alDiaSiSePuede(await metricasEnCache(rubroId), () => leerCompartida(rubroId));
   } catch (e) {
     // Si falló la base, o los turnos están descansando, no se repite.
     if (e instanceof ErrorMetricas || esFallaDeBase(e)) throw e;
     // Fuera de una petición de Next (pruebas, tareas): sin la caché de datos, con la memoria de la instancia.
-    return leerProfileMetrics(rubroId);
+    return leerCompartida(rubroId);
   }
 }
 
 /** `alFallar` recibe la causa, para que quien mide anote el código (57014 = venció la consulta). */
 export async function getProfileMetrics(rubroId: string, alFallar?: (causa: unknown) => void): Promise<ProfileMetrics | null> {
   try {
-    return await memoriaMetricas.leer(rubroId, () => leerConCache(rubroId));
+    const m = await memoriaMetricas.leer(rubroId, () => leerConCache(rubroId));
+    // 26/12: la caché puede dar la copia vencida mientras trae la nueva; esa copia no se retiene otro minuto acá.
+    if (Date.now() - Date.parse(m.calculado_en) > SEGUNDOS_MEMORIA_METRICAS * 1000) memoriaMetricas.acortar(rubroId, 5_000);
+    return m;
   } catch (e) {
     alFallar?.(e);
     return null;
