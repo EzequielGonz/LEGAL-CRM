@@ -394,13 +394,14 @@ Las que nacen de órdenes dicen cuántas, de qué período, cuántas fallaron y 
 | 7C Mesa | Mesa y edificio lado a lado, sobre la pantalla y la ficha de 1H | 1H, 1I, 7B y 3G | Grande |
 | 7D Edificio | Personas con pedido, plano, direcciones y caminata | 7C, 1F y 2E1 | Grande |
 | 7F Pantalla del plan | Armar, comparar, fijar y publicar | 7P, 7C y 2B | Mediano |
+| 7E-0 Mesas | La mesa de cada negocio, en 3D y en imagen | El «este sí» de la muestra del Inicio | Chico |
 | 7E Escena | Señales, hechos, ventanas y rendimiento | 7D, 7-0 y 6A | Grande |
 | 7H Limpieza | Archivar lo que nadie abre | 7E | Chico |
 | 7G Pruebas | Navegador y documentos | Todos | Mediano |
 
 - **A la vez:** 7-0, 7A-0 y 7U; después 7A; después 7B y 7P; después 7C; después 7D y 7F.
 - **Los turnos entre planos los fija `ORDEN.md`;** si dice algo distinto, manda. 7A y 7B esperan solo a 1-0. 7U va antes de 8E. 7C espera a 3G por el marco general y a 1H por la pantalla. 7E espera a 6A por la lámpara y las mesas.
-- **7E es de quien tiene la escena (Codex).** Los demás lotes no abren esos archivos; 7A-0 solo suma tipos opcionales, antes de que empiece.
+- **7E-0 y 7E son de quien tiene la escena (Codex).** 7E-0 va adelantado y solo crea archivos nuevos. Los demás lotes no abren esos archivos; 7A-0 solo suma tipos opcionales, antes de que empiece.
 
 ### 7-0 · Medición
 
@@ -454,11 +455,17 @@ Las que nacen de órdenes dicen cuántas, de qué período, cuántas fallaron y 
 - **Archivos:** `src/components/oficina/plan/**`, `src/app/oficina/plan.css`, `tests/unitarias/etapa6-plan-pantalla.test.ts` (nuevos) y, después de 2B, `src/lib/jarvis/contexto-servidor.ts`: le suma la lectura del plan.
 - **Prueba:** todo lo que se arrastra se puede hacer con botones; deshacer; 409 conserva el borrador; sin 0742, «Orden sugerido» y el motivo.
 
+### 7E-0 · Mesas
+
+- **Archivos:** `src/components/oficina/mesas-negocio/**`, `public/identidad/mesas/**` y `tests/unitarias/etapa6-mesas.test.ts` (nuevos). No abre `torre-3d.tsx` ni ninguna pantalla.
+- **Hace:** la mesa de cada negocio para `EscenaMesa` del plano 06 (3.5 y 3.7), de dos formas y desde el mismo ángulo: **en 3D**, como pieza que se monta sola, y **en imagen**, para lo que carga primero, el celular y los equipos justos. Desde el frente de su isla, a la altura de los ojos. Recibe cuántas cosas dependen de vos y si hay trabajo en curso; avisa qué objeto se tocó. No lee la base. Sin caras reales, marcas de terceros ni texto inventado, y sin generadores pagos.
+- **Prueba:** las cuatro se reconocen sin logo y en gris; la imagen y el 3D coinciden; 0, 4 y 9 pendientes dan 0, 4 y 6 con «+3»; se detiene fuera de vista, con la pestaña oculta y con movimiento reducido; si el 3D falla, queda la imagen; se informa el peso y los cuadros por segundo medidos en una PC con placa y en un celular.
+
 ### 7E · Escena
 
 - **Archivos:** `src/components/oficina/{torre-3d,ciudad-3d,autos-3d,personajes-3d,interior-3d,acabados-3d}.ts*`, `src/components/cerebro/oficina-reel-mundo.tsx`, `src/lib/oficina/escena.ts`, `tests/unitarias/etapa6-escena.test.ts` (nuevo) y `oficina-escena`.
 - **Hace:** 3.6. Dibuja lo que recibe (7A-0): deja de calcular adentro quién pasea, se reúne o festeja. No lee la base ni calcula estados.
-- **También entrega** la mesa de cada negocio para `EscenaMesa` del plano 06, de dos formas y desde el mismo ángulo: **en 3D**, como pieza que se puede montar sola, con sus objetos tocables, y **en imagen**, para lo que carga primero, el celular y los equipos justos. Desde el frente de su isla, a la altura de los ojos, sin texto inventado. Si el 06 la necesita antes de 7E, esta parte se adelanta sola.
+- **Las mesas de cada negocio** ya vienen de 7E-0: acá se ubican en su isla y se conectan con las señales.
 - **Prueba:** sin hechos, sin nadie tecleando ni caminando y sin tocar nada, a los cinco segundos descansa, no baja la calidad ni pasa al plano; una tecla lo despierta; perder el gráfico conserva el pedido abierto; reducir movimiento no desplaza a nadie; medición igual o mejor que la de 7-0.
 
 ### 7H · Limpieza
