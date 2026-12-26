@@ -25,5 +25,7 @@ html, body { height: 100%; margin: 0; }
 .mj-cuerpo .marco-inbox.marco-inbox.marco-inbox { width: auto; height: auto !important; margin: 0; }
 @media (max-width: 767px) {
   .marco-inbox:not(:has(.cc-marco-chat)) .mj-chat { display: none; }
-  .mj-cabeza p { display: none; }
+  .mj-cabeza { align-items: center; }
+  .mj-cabeza p, .mj-cabeza h1 span { display: none; }
+  .mj-volver { display: block; }
 }
