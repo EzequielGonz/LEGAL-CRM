@@ -82,6 +82,8 @@ export function useMotor({ mundo, negocios, logos, quieto, tapada, listo }: { mu
       if (!tieneVideo()) return en2d(plano);
       setMotor(plano);
       nodo.prepend(stage);
+      // Si la placa corta el 3D, también mientras se arma, queda la foto con las mismas funciones.
+      stage.addEventListener("webglcontextlost", () => { if (!signal.aborted) en2d(plano); }, { signal: corte3d.signal });
       try {
         m = await modulo.montarMotor({ negocios: datos.current, logos: imagenes, letra, nodos: { stage, mundo: nodo }, senal: corte3d.signal });
       } catch (e) {
@@ -90,8 +92,6 @@ export function useMotor({ mundo, negocios, logos, quieto, tapada, listo }: { mu
         return en2d(plano);
       }
       const sala = m.sala!;
-      // Si la placa corta el 3D, queda la foto con las mismas funciones.
-      stage.addEventListener("webglcontextlost", () => { if (!signal.aborted) en2d(plano); }, { signal: corte3d.signal });
       sala.siSeTraba(() => {
         if (signal.aborted) return;
         try {

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { destinoSeguro } from "@/lib/perfil-ruta";
 import { FOTO_ALTA, FOTO_ANCHA, esquinasDePared, fotoPara, matrizHacia } from "@/lib/portada/encuadre";
 import type { PerfilStats } from "@/lib/perfiles-stats";
-import { ESCRITORIOS, IDEAS, ideaDePregunta, negociosDeSala, pendientesDe, respuestaDeIdea, saludo } from "@/lib/portada/sala";
+import { avisoViejo, ESCRITORIOS, IDEAS, ideaDePregunta, negociosDeSala, pendientesDe, respuestaDeIdea, saludo } from "@/lib/portada/sala";
 
 const perfil = (slug: string, humano: number | null, sin_derivar: number | null) => ({ id: `id-${slug}`, slug, accion: { humano, sin_derivar, revision: 0 } }) as unknown as PerfilStats;
 const semana = (respuestas: number | null, captados: number | null) => ({ semana: { desde: "", respuestas, captados, citas: 0, derivados: 0 } }) as never;
@@ -56,6 +56,15 @@ test("sala: con un dato de antes nada afirma que está al día, y se dice la hor
     assert.doesNotMatch(dice, /Está todo contestado|No queda ningún/);
     assert.ok(dice.includes(hora), dice);
   }
+  // Si la actualización falló entera, tampoco: todo lo que se ve es de antes.
+  const todos = negociosDeSala(ESCRITORIOS.map((x) => perfil(x.slug, 0, 0)), Object.fromEntries(ESCRITORIOS.map((x) => [`id-${x.slug}`, semana(0, 0)])), {}, vieja);
+  assert.doesNotMatch(JSON.stringify(saludo(todos, 9)) + todos.map((n) => pendientesDe(n)).join() + respuestaDeIdea("esperan", todos).dice, /al día|Al día|contestado/);
+  assert.ok(todos.every((n) => pendientesDe(n).at(-1)!.includes(hora) && avisoViejo([n]).includes(hora)));
+  // Con horas distintas no se le pone a uno la hora de otro.
+  const mezcla = negociosDeSala([{ ...perfil("juridico", 0, 0), deAntes: "2026-01-02T14:55:00Z" }, { ...perfil("marketing", 0, 0), deAntes: vieja }] as PerfilStats[]);
+  assert.match(avisoViejo(mezcla), /^Hay datos sin actualizar de VITA y Marketing; lo más viejo es del 0?2\/0?1 a las 11:55\.$/);
+  assert.match(mezcla[0].viejo!, /^0?2\/0?1 11:55$/);
+  assert.match(saludo(mezcla, 9).texto, /mirá la hora en cada negocio/);
   // Con gente esperando también se avisa.
   assert.ok(saludo(conVieja(3, 0), 9).texto.includes(hora));
 });

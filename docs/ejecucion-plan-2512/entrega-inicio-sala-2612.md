@@ -53,6 +53,10 @@ También: cuarta cifra en la ficha (captados de la semana), campaña enviando o 
 
 Anotado para después (28 de la revisión): «Volver» desde el detalle lleva a la sala.
 
+## Segunda revisión independiente (26/12, 13:55)
+
+Nada grave. Marcó nueve puntos sobre las ocho correcciones y se arreglaron los nueve, repitiendo sus mismos guiones: cambiar de pestaña podía apagar el 3D; sin conexión seguía «Quedaste al día»; «Depende de vos» quedaba clavado al achicar la ventana; «Editar» se abría solo en otro negocio; un pedido mediano llegaba cortado en el celular; con datos viejos los carteles tapaban el saludo en pantallas chicas; horas distintas para un mismo negocio; la ficha se perdía al volver de un chat después de guardar; y el foco se iba si desaparecía el botón. También se escucha el corte de la placa mientras se arma el 3D, y el menú «Más» cierra en navegadores viejos (estas dos, sin probar en un equipo real).
+
 ## Render terminado (Codex, 26/12)
 
 Rehizo personas, materiales, luces, sombras, ciudad y piso en `sala/{arranque,escena,exterior,interior}.js`, con la misma cámara. Se revisó en PC y celular a las 10, 19:30 y 23, y de cerca en los cuatro escritorios. Las cuatro fotos de respaldo se sacaron de nuevo con ese render. La etiqueta de Automotores pasó al costado de su monitor para no tapar la pantalla de la pared; con menos de 1200 px de ancho los cuatro negocios quedan en fila.

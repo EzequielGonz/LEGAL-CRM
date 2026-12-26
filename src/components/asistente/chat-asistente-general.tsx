@@ -178,6 +178,7 @@ export function ChatAsistenteGeneral({
   useEffect(() => {
     const caja = entrada.current;
     if (!llego || !caja) return;
+    caja.style.maxHeight = "45dvh";
     caja.style.height = `${caja.scrollHeight + 2}px`; // entero, sin renglones cortados
     caja.focus({ preventScroll: true });
     const mostrar = () => caja.scrollIntoView({ block: "center" });
@@ -464,7 +465,7 @@ export function ChatAsistenteGeneral({
       setMensajes(historial);
       setTexto((t) => cajaTrasEnviar(t, contenido));
       setLlego(false);
-      if (entrada.current) entrada.current.style.height = "";
+      if (entrada.current) entrada.current.style.height = entrada.current.style.maxHeight = "";
       setPensando(true);
       try {
         const res = await fetch("/api/asistente/general", {
@@ -748,7 +749,7 @@ export function ChatAsistenteGeneral({
                   {aviso}
                 </p>
               )}
-              {llego && (
+              {llego && texto.trim() && (
                 <p role="status" className={jv ? "jv-nota-chica" : "mb-2 text-sm text-slate-700"}>
                   Tu pedido del inicio todavía no se mandó. Revisalo y tocá Enviar.
                 </p>

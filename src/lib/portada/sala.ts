@@ -19,7 +19,7 @@ export interface NegocioSala {
   /** Cuándo se leyó lo pendiente y la semana, si no es de ahora (ISO). Con un dato viejo nunca se afirma «al día». */
   deAntes: string | null;
   semanaDeAntes: string | null;
-  /** «de las 09:04», para los dibujos; null si lo pendiente es de ahora. */
+  /** «de las 09:04» o «25/12 11:55», para carteles y dibujos; null si lo pendiente es de ahora. */
   viejo: string | null;
   /** Desactivado en la base: no es una falla de lectura. */
   inactivo: boolean;
@@ -47,21 +47,24 @@ export const ESCRITORIOS: readonly Pick<NegocioSala, "slug" | "nombre" | "corto"
 export function negociosDeSala(
   perfiles: PerfilStats[],
   cifras: Record<string, CifrasEnPantalla | null> = {},
-  nombres: Partial<Record<SlugPerfil, { nombre: string }>> = {}
+  nombres: Partial<Record<SlugPerfil, { nombre: string }>> = {},
+  /** Cuándo llegó lo que se muestra, si la última actualización falló entera (ISO). */
+  leidoAntes?: string
 ): NegocioSala[] {
   return ESCRITORIOS.map((e) => {
     const p = perfiles.find((x) => temaDe(x.slug) === e.slug);
     const c = p ? cifras[p.id] : null;
     const semana = c?.semana;
+    const deAntes = p ? masVieja(p.deAntes, leidoAntes) : undefined;
     return {
       ...e,
       nombre: nombres[e.slug]?.nombre || e.nombre,
       captados: p?.accion.sin_derivar ?? null,
       esperan: p?.accion.humano ?? null,
       semana: { escribieron: semana?.respuestas ?? null, captados: semana?.captados ?? null },
-      deAntes: p?.deAntes ?? null,
-      semanaDeAntes: c?.deAntes ?? null,
-      viejo: p?.deAntes ? desdeCuando(p.deAntes) : null,
+      deAntes: deAntes ?? null,
+      semanaDeAntes: (c && masVieja(c.deAntes, leidoAntes)) ?? null,
+      viejo: deAntes ? desdeCuando(deAntes).replace(/^del (\S+) a las /, "$1 ") : null,
       inactivo: perfiles.length > 0 && !p,
     };
   });
@@ -107,7 +110,11 @@ export function pendientesDe(n: NegocioSala, leyendo = false): string[] {
 /** «Los datos de VITA son de las 09:04: todavía no se pudieron actualizar.» o nada. */
 export function avisoViejo(ns: NegocioSala[], de: (n: NegocioSala) => string | null = (n) => masVieja(n.deAntes ?? undefined, n.semanaDeAntes ?? undefined) ?? null): string {
   const viejos = ns.filter(de);
-  return viejos.length ? `Los datos de ${juntar(viejos.map((n) => n.corto))} son ${desdeCuando(masVieja(...viejos.map((n) => de(n)!))!)}: todavía no se pudieron actualizar.` : "";
+  if (!viejos.length) return "";
+  const cuando = desdeCuando(masVieja(...viejos.map((n) => de(n)!))!);
+  const quienes = juntar(viejos.map((n) => n.corto));
+  if (viejos.some((n) => desdeCuando(de(n)!) !== cuando)) return `Hay datos sin actualizar de ${quienes}; lo más viejo es ${cuando}.`;
+  return `Los datos de ${quienes} son ${cuando}: todavía no se pudieron actualizar.`;
 }
 
 export function saludo(ns: NegocioSala[], hora: number, leyendo = false): { titulo: string; texto: string } {
@@ -117,7 +124,9 @@ export function saludo(ns: NegocioSala[], hora: number, leyendo = false): { titu
   if (leyendo) return { titulo: h, texto: "Estoy leyendo los cuatro negocios. Ya podés entrar a cualquiera." };
   if (!alguno) return { titulo: h, texto: "No pude leer quién espera respuesta. Se vuelve a intentar sola en un minuto." };
   const falta = sinLeer(ns, esperan);
-  const viejo = avisoViejo(ns, (n) => n.deAntes);
+  const viejos = ns.filter((n) => n.deAntes);
+  // Corto: la hora de cada uno está en su cartel.
+  const viejo = viejos.length === 1 ? `El dato de ${viejos[0].corto} es ${desdeCuando(viejos[0].deAntes!)}.` : viejos.length ? "Hay datos de antes: mirá la hora en cada negocio." : "";
   if (total === 0) {
     const desde = masVieja(...ns.map((n) => n.deAntes ?? undefined));
     const titulo = desde ? `Nadie esperaba ${momento(desde).startsWith("las") ? "a " : ""}${momento(desde)}` : "Nadie espera tu respuesta";

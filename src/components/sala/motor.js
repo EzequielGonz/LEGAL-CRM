@@ -2254,6 +2254,8 @@ G.armarSala=function(animExterior,animInterior){
     ultima=now;pendiente=false;cuadro(animTime);dibujar();
   }
   addEventListener('resize',resize);
+  // Con la pestaña tapada no hay cuadros: ese hueco no es lentitud.
+  addEventListener('visibilitychange',()=>{medir=desdeT=malas=0});
   addEventListener('pointermove',e=>{if(e.pointerType==='mouse')puntero=[e.clientX/innerWidth*2-1,e.clientY/innerHeight*2-1]},{passive:true});
   const sala={
     vista,ir,anclas,resize,ponerHora,

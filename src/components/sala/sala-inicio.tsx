@@ -161,8 +161,9 @@ export function SalaInicio({
 
   const negocios = useMemo(() => {
     const c: Record<string, CifrasEnPantalla | null> = { ...primeras.cifras, ...conservarCifras(primeras.cifras, vivas ?? {}, primeras.leida) };
-    return negociosDeSala(perfiles, c, marcas);
-  }, [perfiles, vivas, primeras, marcas]);
+    // Si la actualización falló entera, todo lo que se ve es de la última que llegó.
+    return negociosDeSala(perfiles, c, marcas, datosViejos && ultimoOk.current ? new Date(ultimoOk.current).toISOString() : undefined);
+  }, [perfiles, vivas, primeras, marcas, datosViejos, ultimoOk]);
   const logos = useMemo(() => Object.fromEntries(Object.entries(marcas).map(([s, m]) => [s, m?.logo])), [marcas]);
   const { estado, motor, trabado } = useMotor({ mundo, negocios, logos, quieto, tapada: lista, listo: !leyendo });
   const sala = motor?.sala ?? null;
@@ -170,6 +171,15 @@ export function SalaInicio({
   const decidiendo = !!abierto && "decisiones" in abierto;
   const elegido = abierto && "negocio" in abierto ? abierto.negocio : null;
   const idea = abierto && "idea" in abierto ? abierto.idea : null;
+  // Lo que se estaba editando era de ese negocio: si se cierra o se cambia, no queda abierto para el siguiente.
+  useEffect(() => setEditando(false), [elegido]);
+  // Si la ventana se achica, la columna deja de estar al costado: vuelve a abrirse como panel, que sí se cierra.
+  useEffect(() => {
+    const mq = matchMedia(CON_COLUMNA);
+    const alCambiar = () => setVerDecisiones(null);
+    mq.addEventListener("change", alCambiar);
+    return () => mq.removeEventListener("change", alCambiar);
+  }, []);
   const respuesta = useMemo(() => (idea ? respuestaDeIdea(idea, negocios, leyendo) : null), [idea, negocios, leyendo]);
   const dicho = saludo(negocios, hora, leyendo);
 
@@ -220,6 +230,13 @@ export function SalaInicio({
     setAvisoJarvis("");
     setAbierto(que);
   }, []);
+  // Recargar los datos del servidor borra la marca: se repone, para que al volver de otra página siga abierto.
+  const loAbierto = useRef(abierto);
+  loAbierto.current = abierto;
+  useEffect(() => {
+    if (loAbierto.current && paso.current && !cerrando.current && !(window.history.state as { sala?: Abierto } | null)?.sala)
+      window.history.replaceState({ ...window.history.state, sala: loAbierto.current }, "");
+  }, [lectura]);
   const cerrar = useCallback(() => {
     if (cerrando.current) return;
     if (paso.current) {
@@ -228,6 +245,16 @@ export function SalaInicio({
     }
     else setAbierto(null);
   }, []);
+  useEffect(() => {
+    if (!masAbierto) return;
+    const salir = (e: Event) => (e instanceof KeyboardEvent ? e.key === "Escape" : !(e.target as Element).closest("#sv-mas, [popovertarget]")) && setMasAbierto(false);
+    window.addEventListener("keydown", salir);
+    window.addEventListener("pointerdown", salir);
+    return () => {
+      window.removeEventListener("keydown", salir);
+      window.removeEventListener("pointerdown", salir);
+    };
+  }, [masAbierto]);
   useEffect(() => {
     if (!abierto) return;
     const alSalir = (e: KeyboardEvent) => {
@@ -250,6 +277,12 @@ export function SalaInicio({
     // Solo cuando se abre o se cierra algo.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [abierto]);
+
+  // Si llega un dato nuevo y se va el botón que tenía el foco («Responder en VITA»), el foco queda en la respuesta.
+  const ofrece = !!respuesta?.abrir;
+  useEffect(() => {
+    if (!ofrece && document.activeElement === document.body) caja.current?.querySelector<HTMLElement>("[data-foco]")?.focus({ preventScroll: true });
+  }, [ofrece]);
 
   // Al llegar el 3D: la primera vez de la sesión se entra desde afuera y se prenden las luces; después ya está ahí.
   const llego = useRef(false);
@@ -451,12 +484,12 @@ export function SalaInicio({
           <span className="sv-corto">Lista</span>
         </button>
         {/* Sin «popover» (iOS 16, Chrome 109) se abre y se cierra a mano. */}
-        <button type="button" className="sv-boton" popoverTarget="sv-mas" onClick={() => !("popover" in HTMLElement.prototype) && setMasAbierto((v) => !v)}>
+        <button type="button" className="sv-boton" popoverTarget="sv-mas" aria-expanded={masAbierto || undefined} onClick={() => !("popover" in HTMLElement.prototype) && setMasAbierto((v) => !v)}>
           Más
         </button>
       </header>
 
-      <div id="sv-mas" popover="auto" className="sv-madera sv-mas" data-abierto={masAbierto || undefined}>
+      <div id="sv-mas" popover="auto" className="sv-madera sv-mas" data-abierto={masAbierto || undefined} onClick={() => setMasAbierto(false)}>
         <nav aria-label="Más pantallas">
           <ul>
             {ACCESOS.map((a) => (
