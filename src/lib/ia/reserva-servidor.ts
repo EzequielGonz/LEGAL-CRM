@@ -10,7 +10,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { esFuncionFaltante, esTablaFaltante } from "@/lib/base/falta-tabla";
 import { CONFIG_PRESUPUESTO_POR_DEFECTO, inicioDeMesArgentina } from "@/lib/presupuesto/reglas";
 import { leerGastoClaude, leerGastoGeminiConCache, vaciarCachePresupuestoClaude } from "@/lib/presupuesto/servidor";
-import { crearContadorTurno, crearReservasLocales, estimarTurnoUsd, LIMITE_TURNO_USD, TopeDeGastoError, type ContadorTurno, type PrecioPorMillon, type ProveedorGasto } from "@/lib/ia/gasto-turno";
+import { crearContadorTurno, crearReservasLocales, estimarTurnoUsd, LIMITE_TURNO_USD, nombreDeProveedor, TopeDeGastoError, type ContadorTurno, type PrecioPorMillon, type ProveedorGasto } from "@/lib/ia/gasto-turno";
 
 const locales = crearReservasLocales();
 const PRECIO_GEMINI_POR_DEFECTO: PrecioPorMillon = { entradaMillon: CONFIG_PRESUPUESTO_POR_DEFECTO.precioEntradaMillon, salidaMillon: CONFIG_PRESUPUESTO_POR_DEFECTO.precioSalidaMillon };
@@ -39,10 +39,14 @@ const DEPS: DepsReserva = {
       const { config, mesUsd } = await leerGastoClaude(ahora);
       return { gastadoUsd: mesUsd, topeUsd: config.frenar ? config.mensualUsd : null, precio: { entradaMillon: config.precioEntradaMillon, salidaMillon: config.precioSalidaMillon } };
     }
+    // Sin registro de gasto no se puede medir: nunca se lo toma por el de Gemini.
+    if (p !== "gemini") throw new Error(`Sin registro de gasto para ${p}`);
     const { config, gasto } = await leerGastoGeminiConCache(ahora);
     return { gastadoUsd: gasto.mesUsd, topeUsd: config.frenar ? config.mensualUsd : null, precio: { entradaMillon: config.precioEntradaMillon, salidaMillon: config.precioSalidaMillon } };
   },
   reservarEnBase: async (f) => {
+    // La 0721 solo admite estos dos; con otro, la reserva queda en memoria.
+    if (f.proveedor !== "gemini" && f.proveedor !== "claude") return null;
     const { data, error } = await (createAdminClient() as any).rpc("ia_reservar_gasto", {
       p_id: f.id,
       p_proveedor: f.proveedor,
@@ -74,13 +78,13 @@ export async function reservarGasto(o: { proveedor: ProveedorGasto; origen: stri
   try {
     m = await deps.medir(o.proveedor, ahora);
   } catch (err) {
-    if (o.proveedor === "claude") throw new TopeDeGastoError("claude", "mes", "No pude medir el gasto de Claude: no se usa hasta poder medirlo.");
+    if (o.proveedor !== "gemini") throw new TopeDeGastoError(o.proveedor, "mes", `No pude medir el gasto de ${nombreDeProveedor(o.proveedor)}: no se usa hasta poder medirlo.`);
     console.error("[ia/reserva] Sin medir el gasto de Gemini; decide su tope en vivo:", (err as Error)?.message ?? err);
     return { id, proveedor: o.proveedor, restanteMesUsd: null, precio: null, enBase: false };
   }
   const usd = o.usd(m.precio);
   const t = ahora.getTime();
-  const lleno = () => new TopeDeGastoError(o.proveedor, "mes", `Lo que queda del tope del mes de ${o.proveedor === "claude" ? "Claude" : "Gemini"} no alcanza para este pedido.`);
+  const lleno = () => new TopeDeGastoError(o.proveedor, "mes", `Lo que queda del tope del mes de ${nombreDeProveedor(o.proveedor)} no alcanza para este pedido.`);
   if (!locales.reservar(id, o.proveedor, usd, m, t)) throw lleno();
   const enBase = await deps.reservarEnBase({ id, proveedor: o.proveedor, origen: o.origen, rubroId: o.rubroId ?? null, usd, gastadoUsd: m.gastadoUsd, topeUsd: m.topeUsd, desdeMes: inicioDeMesArgentina(ahora).toISOString() }).catch(() => null);
   if (enBase === false) {

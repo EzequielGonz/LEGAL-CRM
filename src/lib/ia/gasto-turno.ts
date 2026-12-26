@@ -5,8 +5,10 @@
  * (o dos turnos a la vez) podía pasarse sin que nadie lo viera. Acá se estima antes, se suma en cada vuelta y se
  * compara contra el límite del turno y lo que queda del mes. Un dato del tope que falta nunca se lee como «hay margen».
  */
+import { EJECUTORES, ejecutorPorId } from "@/lib/ia/registro";
 
-export type ProveedorGasto = "gemini" | "claude";
+/** El identificador del proveedor en el registro («gemini», «claude», «compatible»). */
+export type ProveedorGasto = string;
 
 export interface PrecioPorMillon {
   entradaMillon: number;
@@ -14,7 +16,9 @@ export interface PrecioPorMillon {
 }
 
 /** Límite de un turno en USD. No sube ningún tope: es un freno más, adentro del tope del mes de cada proveedor. */
-export const LIMITE_TURNO_USD: Record<ProveedorGasto, number> = { gemini: 0.5, claude: 1.5 };
+export const LIMITE_TURNO_USD: Record<ProveedorGasto, number> = Object.fromEntries(EJECUTORES.filter((e) => e.tipo === "api").map((e) => [e.id, e.topeUsdPorPedido]));
+
+export const nombreDeProveedor = (p: ProveedorGasto) => ejecutorPorId(p)?.nombre ?? p;
 
 /** Vueltas y salida típicas de una charla con herramientas: con eso se estima la reserva. */
 const VUELTAS_ESTIMADAS = 3;
@@ -73,7 +77,7 @@ export interface ContadorTurno {
 /** Lleva el gasto del turno en curso, vuelta por vuelta. `restanteMesUsd` null = sin freno mensual. */
 export function crearContadorTurno(o: { proveedor: ProveedorGasto; precio: PrecioPorMillon; limiteUsd: number; restanteMesUsd: number | null }): ContadorTurno {
   let total = 0;
-  const nombre = o.proveedor === "gemini" ? "Gemini" : "Claude";
+  const nombre = nombreDeProveedor(o.proveedor);
   return {
     sumar: (u) => {
       total += costoUsd(u, o.precio);
