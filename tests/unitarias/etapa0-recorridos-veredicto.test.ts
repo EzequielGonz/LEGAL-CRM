@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 /** Etapa 0C: cómo decide el corredor de recorridos si algo anda, si es una falla nueva o una ya conocida. */
-const { resumir, destinosReales, cifraDe } = createRequire(import.meta.url)("../laboratorio/recorridos/veredicto.cjs");
+const { marcarConocidas, resumir, destinosReales, cifraDe, juntarPaginas } = createRequire(import.meta.url)("../laboratorio/recorridos/veredicto.cjs");
 
 const c = (ok: boolean, conocida?: string) => ({ recorrido: "r", vista: "pc", paso: "p", esperado: "e", observado: "o", ok, ...(conocida ? { conocida } : {}) });
 
@@ -46,4 +46,32 @@ test("cifra de un texto: la primera, con separador de miles; sin número es null
   assert.equal(cifraDe("(1.204 en total)"), 1204);
   assert.equal(cifraDe("No se pudo contar"), null);
   assert.equal(cifraDe(null), null);
+});
+
+test("conocidas de afuera: marca solo el recorrido, la vista y el paso que dicen", () => {
+  const casos = [c(false), { ...c(false), vista: "cel" }, { ...c(false), paso: "otro" }];
+  const unaVista = marcarConocidas(casos, [{ recorrido: "r", vista: "cel", paso: "p", motivo: "m" }]);
+  assert.deepEqual(unaVista.map((x: { conocida?: string }) => x.conocida), [undefined, "m", undefined]);
+  const lasDos = marcarConocidas(casos, [{ recorrido: "r", paso: "p", motivo: "m" }]);
+  assert.deepEqual(lasDos.map((x: { conocida?: string }) => x.conocida), ["m", "m", undefined]);
+});
+
+test("sin lista de conocidas toda falla es nueva", () => {
+  assert.equal(resumir(marcarConocidas([c(false)], [])).codigo, 1);
+});
+
+test("una entrada incompleta corta la corrida y no tapa nada", () => {
+  assert.throws(() => marcarConocidas([c(false)], [{ recorrido: "r", motivo: "m" }]));
+  assert.throws(() => marcarConocidas([c(false)], {}));
+});
+
+test("una lista paginada se cuenta entera, no solo su primera página", async () => {
+  const paginas = [["a", "b"], ["c", "d"], ["e"]];
+  let n = 0;
+  const todo = await juntarPaginas(async () => paginas[n], async () => ++n < paginas.length);
+  assert.deepEqual(todo, ["a", "b", "c", "d", "e"]);
+});
+
+test("una lista que no termina de paginar es un error, no una cifra", async () => {
+  await assert.rejects(juntarPaginas(async () => ["a"], async () => true, 3), /no se pudo contar/);
 });

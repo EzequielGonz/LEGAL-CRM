@@ -20,6 +20,15 @@ function sql(consulta) {
   return execFileSync("psql", ["-h", "127.0.0.1", "-p", PG, "-U", "postgres", "-d", DB, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1"], { input: consulta, encoding: "utf8" }).trim();
 }
 
+/**
+ * El PIN incorrecto se prueba a propósito y el panel cuenta esos intentos: a los 30, de todas las redes, pausa el
+ * ingreso 15 minutos. Sin volver ese contador a cero, unas pocas corridas seguidas frenaban a la siguiente.
+ * Solo en la base del laboratorio; el freno del panel no cambia.
+ */
+function soltarFrenoDelPin() {
+  sql("update access_origin_limits set failures = 0, locked_until = null where origin_hash = '__general__'");
+}
+
 let navegadorComun = null;
 async function navegador() {
   return (navegadorComun ??= await chromium.launch());
@@ -50,7 +59,7 @@ async function ir(pagina, ruta) {
 
 /** Anotador de pasos de un recorrido y una vista. */
 function anotador(casos, recorrido, vista) {
-  return async function paso(nombre, esperado, comprobar, conocida) {
+  return async function paso(nombre, esperado, comprobar) {
     let ok = false;
     let observado = "";
     try {
@@ -60,7 +69,7 @@ function anotador(casos, recorrido, vista) {
     } catch (e) {
       observado = `error: ${String(e.message).split("\n")[0].slice(0, 200)}`;
     }
-    casos.push({ recorrido, vista, paso: nombre, esperado, observado, ok, ...(conocida ? { conocida } : {}) });
+    casos.push({ recorrido, vista, paso: nombre, esperado, observado, ok });
     return ok;
   };
 }
@@ -78,4 +87,4 @@ async function hasta(leer, ms = 8_000) {
   return v;
 }
 
-module.exports = { BASE, PIN, DB, VISTAS, sql, navegador, cerrarNavegador, contexto, ir, anotador, esperar, hasta, chromium };
+module.exports = { BASE, PIN, DB, VISTAS, sql, soltarFrenoDelPin, navegador, cerrarNavegador, contexto, ir, anotador, esperar, hasta, chromium };

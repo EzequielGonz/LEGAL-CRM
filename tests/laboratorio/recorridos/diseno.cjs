@@ -4,6 +4,9 @@ const { PANTALLAS } = require("../recorrer.cjs");
 
 const PRINCIPALES = ".btn-gold, .btn-gold-sm, .pm-boton--primario, button[type=submit]";
 
+/** Pantallas que mandan a otra a propósito: src/app/laboratorio/page.tsx lleva el perfil a su Bot IA. */
+const REDIRIGEN = { "/laboratorio?perfil=juridico": "/agentes" };
+
 /** Cada acción principal, llevada al medio de la pantalla: lo que sigue encima de ella es algo que la tapa. */
 const tapadas = (p) => p.evaluate((selector) => {
   const malas = [];
@@ -28,19 +31,23 @@ async function mirar(casos, vista, ctx, [nombre, ruta]) {
   p.on("console", (m) => m.type() === "error" && errores.push(m.text().slice(0, 160)));
   p.on("pageerror", (e) => errores.push(`excepción: ${e.message.slice(0, 160)}`));
   let estado = 0;
-  await paso(`${nombre}: abre sin errores de consola`, "responde 200 y la consola queda limpia", async () => {
+  let enSuLugar = false;
+  await paso(`${nombre}: abre sin errores de consola`, "responde 200 en la dirección pedida y la consola queda limpia", async () => {
     estado = (await p.goto(BASE + ruta, { waitUntil: "load", timeout: 30_000 }))?.status() ?? 0;
     await p.waitForTimeout(2_000);
-    return { ok: estado === 200 && errores.length === 0, observado: `${estado}${errores.length ? `; ${errores.length} errores: ${[...new Set(errores)][0]}` : ""}` };
+    // Si redirige (al ingreso o a otra pantalla), se estaría midiendo la pantalla equivocada.
+    const quedo = new URL(p.url()).pathname;
+    enSuLugar = quedo === (REDIRIGEN[ruta] ?? new URL(BASE + ruta).pathname);
+    return { ok: estado === 200 && enSuLugar && errores.length === 0, observado: `${estado}${enSuLugar ? "" : `, quedó en ${quedo}`}${errores.length ? `; ${errores.length} errores: ${[...new Set(errores)][0]}` : ""}` };
   });
   await paso(`${nombre}: sin desborde horizontal`, "el ancho no pasa el de la pantalla", async () => {
     const extra = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    return { ok: estado === 200 && extra <= 1, observado: `${extra} px de más` };
+    return { ok: estado === 200 && enSuLugar && extra <= 1, observado: `${extra} px de más` };
   });
   if (vista.nombre === "cel") {
     await paso(`${nombre}: acciones principales a la vista`, "ninguna queda tapada (elementFromPoint)", async () => {
       const malas = await tapadas(p);
-      return { ok: estado === 200 && malas.length === 0, observado: malas.length ? malas.slice(0, 3).join("; ") : "ninguna tapada" };
+      return { ok: estado === 200 && enSuLugar && malas.length === 0, observado: malas.length ? malas.slice(0, 3).join("; ") : "ninguna tapada" };
     });
   }
   await p.close();

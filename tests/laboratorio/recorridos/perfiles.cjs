@@ -1,5 +1,5 @@
 /** Recorrido 3 · Separación de perfiles: desde Marketing no se ve, no se abre ni se cambia nada de Jurídico. */
-const { BASE, VISTAS, sql, contexto, ir, anotador } = require("./lib.cjs");
+const { BASE, VISTAS, sql, contexto, ir, anotador, hasta } = require("./lib.cjs");
 const { preparar, archivar } = require("./propios.cjs");
 
 function conAdjunto(p) {
@@ -23,22 +23,43 @@ async function deVista(casos, vista) {
   const opp = sql(`select id from opportunities where contact_id = '${yo.contacto}'`);
   const ajenos = (texto) => [yo.nombre, yo.telefono, yo.contacto, yo.chat].filter((x) => texto.includes(x));
 
+  /** Abre una pantalla y devuelve con qué respondió, dónde quedó y qué trae. */
+  const abrir = async (ruta) => {
+    const r = await p.goto(BASE + ruta, { waitUntil: "load", timeout: 30_000 });
+    await p.waitForLoadState("networkidle", { timeout: 1_500 }).catch(() => {});
+    const u = new URL(p.url());
+    return { estado: r?.status() ?? 0, quedo: u.pathname + u.search, html: await p.locator("main").innerHTML() };
+  };
+
   await paso("Por dirección: chat de otro perfil", "no se muestra dentro de Marketing (pasa a su perfil)", async () => {
-    await ir(p, `/panel/marketing/chats/${yo.chat}`);
+    const r = await abrir(`/panel/marketing/chats/${yo.chat}`);
     const u = new URL(p.url()).pathname;
-    return { ok: u === `/inbox/${yo.chat}`, observado: `quedó en ${u.replace(yo.chat, "<chat>")}` };
+    return { ok: r.estado === 200 && u === `/inbox/${yo.chat}`, observado: `${r.estado}, quedó en ${u.replace(yo.chat, "<chat>")}` };
   });
   for (const ruta of [
-    "/conversaciones?perfil=marketing", "/conversaciones?perfil=marketing&grupo=captados", "/hoy?perfil=marketing", "/hoy/responder?perfil=marketing",
+    "/conversaciones?perfil=marketing", "/conversaciones?perfil=marketing&grupo=captados", "/hoy?perfil=marketing&grupo=pide_persona", "/hoy/responder?perfil=marketing",
     "/contactos?perfil=marketing&q=Recorrido", "/contactos/captados?perfil=marketing", "/panel/marketing/chats?q=Recorrido&atencion=todas",
   ]) {
-    await paso(`Por dirección: ${ruta}`, "la pantalla de Marketing no trae nada de Jurídico", async () => {
-      await ir(p, ruta);
-      const html = await p.locator("main").innerHTML();
+    // Los chats de Marketing no tienen la misma pantalla en Jurídico: ahí se exige que abra con su buscador.
+    const conControl = ruta.includes("perfil=marketing");
+    // Ese grupo de Hoy no incluye captados: para ese paso la persona todavía no lo es.
+    const enHoy = ruta.startsWith("/hoy?");
+    await paso(`Por dirección: ${ruta}`, `la pantalla de Marketing abre y no trae nada de Jurídico${conControl ? " (la de Jurídico sí lo muestra)" : ""}`, async () => {
+      // Primero el control: si ni Jurídico la muestra, «no aparece en Marketing» no prueba nada.
+      // Puede tardar hasta que venza la memoria de 30 s del panel.
+      if (enHoy) preparar("dos", { pidePersona: true });
+      const control = !conControl || !!(await hasta(async () => ajenos((await abrir(ruta.replace("perfil=marketing", "perfil=juridico"))).html).length > 0, 35_000));
+      const r = await abrir(ruta);
+      const enSuLugar = r.quedo.split("?")[0] === ruta.split("?")[0];
+      const buscador = conControl || (await p.locator('input[placeholder="Buscar nombre o teléfono"]').count()) > 0;
       // El buscador repite lo tipeado: se compara contra el nombre completo y los identificadores.
-      const vistos = ajenos(html);
-      return { ok: vistos.length === 0, observado: vistos.length ? `aparecen ${vistos.length} datos ajenos` : "cero datos ajenos" };
+      const vistos = ajenos(r.html);
+      return {
+        ok: control && r.estado === 200 && enSuLugar && buscador && vistos.length === 0,
+        observado: `${r.estado}${enSuLugar ? "" : `, quedó en ${r.quedo.split("?")[0]}`}; ${vistos.length ? `aparecen ${vistos.length} datos ajenos` : "cero datos ajenos"}; ${conControl ? `control jurídico encontró=${control}` : `buscador=${buscador}`}`,
+      };
     });
+    if (enHoy) preparar("dos", { pidePersona: true, captado: true });
   }
 
   // La sesión viaja a mano: el cliente de pedidos de Playwright no manda cookies «Secure» por http local.
@@ -58,23 +79,32 @@ async function deVista(casos, vista) {
     });
   }
   await paso("Por exportación", "exportar desde Marketing un contacto de Jurídico no trae filas suyas", async () => {
-    const r = await pedir("GET", `/api/contactos/exportar?perfil=marketing&ids=${yo.contacto}`);
+    // La selección va por identificador de oportunidad.
+    const propio = await pedir("GET", `/api/contactos/exportar?perfil=juridico&ids=${opp}`);
+    const r = await pedir("GET", `/api/contactos/exportar?perfil=marketing&ids=${opp}`);
     const vistos = ajenos(r.cuerpo);
-    return { ok: vistos.length === 0, observado: `${r.estado}, ${vistos.length} datos ajenos` };
+    const control = ajenos(propio.cuerpo).length > 0;
+    return { ok: r.estado === 200 && vistos.length === 0 && control, observado: `marketing ${r.estado} con ${vistos.length} datos ajenos; control jurídico encontró=${control}` };
   });
 
   /** Un pedido cruzado: se rechaza, sin datos ajenos en la respuesta y sin cambiar nada. */
   // Control: con la misma sesión, el propio perfil sí responde. Sin esto, un «no entraste» pasaría por separación.
   await paso("Control de la sesión", "desde Jurídico el mismo pedido trae los mensajes", async () => {
-    const r = await pedir("GET", `/api/conversations/${yo.chat}/messages`);
+    const r = await pedir("GET", `/api/conversations/${yo.chat}/messages?perfil=juridico`);
     return { ok: r.estado === 200 && r.cuerpo.includes("mensaje inventado"), observado: `respondió ${r.estado}` };
+  });
+  await paso("Control de adjuntos", "desde Jurídico los dos pedidos entregan el adjunto", async () => {
+    const estados = [];
+    for (const url of [`/api/adjuntos/mensaje/${yo.entrante}`, `/api/adjuntos/${yo.adjunto}`]) estados.push((await pedir("GET", `${url}?perfil=juridico`)).estado);
+    return { ok: estados.every((e) => e < 400), observado: `respondieron ${estados.join(" y ")}` };
   });
 
   async function rechazo(nombre, metodo, url, data) {
     await paso(nombre, "rechazo (4xx), sin datos ajenos y sin cambios", async () => {
       yo = preparar("dos", { pidePersona: true, captado: true });
       const antes = foto(yo);
-      const r = await pedir(metodo, url, data);
+      // El perfil desde el que se pide viaja siempre: en la dirección, además de la cookie y del cuerpo.
+      const r = await pedir(metodo, `${url}?perfil=marketing`, data);
       const despues = foto(yo);
       // 401 y 429 no cuentan: serían de la sesión, no de la separación.
       const rechazado = r.estado >= 400 && r.estado < 500 && r.estado !== 401 && r.estado !== 429;
