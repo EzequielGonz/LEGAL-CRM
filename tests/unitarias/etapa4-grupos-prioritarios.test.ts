@@ -217,6 +217,8 @@ test("lo grave gana a cualquier motivo, por la incidencia abierta o por lo que a
   assert.equal(motivoGrave([], "Hola", false), null);
   assert.equal(motivoGrave(["queja_cliente_captado", "crisis", "amenaza_legal"], null, false), "Persona en crisis (urgente)");
   assert.equal(motivoGrave([], "Los voy a denunciar", false), "Amenaza o denuncia", "la incidencia todavía no se anotó");
+  assert.equal(motivoGrave([], "Los voy a denunciar", false, true), null, "en Jurídico suele ser contra el empleador");
+  assert.equal(motivoGrave([], "Si me siguen escribiendo los voy a denunciar por acoso", false, true), "Amenaza o denuncia");
   assert.equal(motivoGrave([], "me quiero matar", false), "Persona en crisis (urgente)");
 
   const turnos = new Map([["v-n", [{ resultado: "sin_texto", error: null, created_at: hace(1) }]]]);

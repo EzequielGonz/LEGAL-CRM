@@ -320,7 +320,7 @@ test("la marca «salió al escribir» va en el documento y los adjuntos que disp
   t.mock.restoreAll();
   const conBoton = escenario(t, DE_UNA_PERSONA);
   await cargar();
-  assert.deepEqual(marcas(conBoton), [{ budget_id: PRESUPUESTO }]);
+  assert.deepEqual(marcas(conBoton).map((m) => [m.presupuesto_al_escribir, m.budget_id]), [[undefined, PRESUPUESTO]]);
 });
 
 /** El documento ya había salido por este chat y el servidor se cortó antes de terminar. */

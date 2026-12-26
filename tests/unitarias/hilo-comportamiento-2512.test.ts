@@ -630,7 +630,7 @@ test("el campo y «Enviar» no están adentro de lo que se desplaza en el compos
 
 // ------------------------------------------------------------------ sondeo cortado
 
-for (const [estado, aviso] of [[401, /Volvé a ingresar al panel/], [404, /Este chat no está en este negocio\./]] as const) {
+for (const [estado, aviso] of [[401, /Volvé a ingresar al panel/], [403, /Este chat no está en este negocio\./], [404, /Este chat no está en este negocio\./]] as const) {
   test(`si la lectura contesta ${estado}, el sondeo se corta y queda dicho`, async (t) => {
     const h = await abrir(t);
     h.red.lecturaCaida = estado;

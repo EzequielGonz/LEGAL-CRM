@@ -113,11 +113,11 @@ test("una reserva nueva espera y una vieja no se manda sola", async () => {
   assert.equal(await atiendeElAsistente(id), true, "no se tomó el chat");
 });
 
-test("si no se pudo pausar el chat, queda en duda y no llega a Meta", async () => {
+test("si no se pudo pausar el chat, seguro que no salió: no llega a Meta y se puede reintentar", async () => {
   const { id, phone } = await chat();
   red.fallasRpc.set("claim_manual_send", 1);
-  assert.equal((await mandar(id, randomUUID())).code, "envio_dudoso");
-  assert.deepEqual(await estados(id), ["dudoso"]);
+  assert.equal((await mandar(id, randomUUID())).code, "no_salio");
+  assert.deepEqual(await estados(id), ["no_salio"]);
   assert.equal(red.enviosA(phone).length, 0);
 });
 
@@ -177,7 +177,7 @@ test("lo que se rechaza antes no reserva la clave ni toma el chat: ventana cerra
   assert.match(frenado.error ?? "", /No se puede escribir/);
 
   const ajeno = await chat();
-  assert.equal((await mandar(ajeno.id, randomUUID(), { perfil: "marketing" })).status, 404);
+  assert.equal((await mandar(ajeno.id, randomUUID(), { perfil: "marketing" })).status, 403);
   assert.equal((await mandar(ajeno.id, randomUUID(), { perfil: "inventado" })).status, 400);
   assert.equal((await mandar(ajeno.id, "corta")).status, 400);
 
@@ -195,14 +195,14 @@ test("dos pestañas con negocios distintos: cada una lee y escribe en el suyo, y
   for (const [c, propio, ajeno] of [[vita, "juridico", "marketing"], [mkt, "marketing", "juridico"], [vita, "juridico", "marketing"]] as const) {
     assert.equal((await lectura(c.id, propio)).status, 200);
     const negada = await lectura(c.id, ajeno);
-    assert.equal(negada.status, 404);
+    assert.equal(negada.status, 403);
     assert.equal((await negada.json()).messages, undefined, "no se escapa ningún mensaje");
     const antes = red.enviosA(c.phone).length;
     assert.equal((await mandar(c.id, randomUUID(), { perfil: propio })).status, 200);
-    assert.equal((await mandar(c.id, randomUUID(), { perfil: ajeno })).status, 404);
+    assert.equal((await mandar(c.id, randomUUID(), { perfil: ajeno })).status, 403);
     assert.equal(red.enviosA(c.phone).length, antes + 1);
     const subida = await pedirSubida(pedido(`http://local/api/conversations/${c.id}/subida`, { method: "POST", body: JSON.stringify({ nombre: "nota.pdf", perfil: ajeno }) }), { params: Promise.resolve({ id: c.id }) });
-    assert.equal(subida.status, 404, "tampoco se sube un adjunto desde otro negocio");
+    assert.equal(subida.status, 403, "tampoco se sube un adjunto desde otro negocio");
   }
 });
 

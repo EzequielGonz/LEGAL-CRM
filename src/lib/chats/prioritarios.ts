@@ -73,8 +73,8 @@ const GRAVEDAD = ["crisis", "amenaza_legal", "queja_cliente_captado"];
  * Lo más grave que le pasa a la persona: sus incidencias abiertas y lo último que escribió, porque la recepción tarda
  * unos segundos en anotarlo. Gana a cualquier otro motivo. Pura.
  */
-export function motivoGrave(abiertas: string[], escribio: string | null, captado: boolean): string | null {
-  const tipos = [...abiertas, esCrisis(escribio) ? "crisis" : null, reclamoEnMensaje(escribio, { captado })?.tipo];
+export function motivoGrave(abiertas: string[], escribio: string | null, captado: boolean, juridico = false): string | null {
+  const tipos = [...abiertas, esCrisis(escribio) ? "crisis" : null, reclamoEnMensaje(escribio, { captado, juridico })?.tipo];
   const tipo = GRAVEDAD.find((g) => tipos.includes(g));
   return tipo ? INCIDENCE_LABEL[tipo] : null;
 }
@@ -418,7 +418,7 @@ async function deudasEnTusChats(perfil: SlugPerfil, desde30: string, graves: Map
     const abiertas = suyas.filter((x) => x.capture_state !== "perdido");
     const o = abiertas.find((x) => x.conversation_id === c.conversation_id) ?? abiertas[0];
     const escribio = suyos.filter((m) => m.direction === "entrante").reduce<MensajeDeChatTuyo | null>((u, m) => (!u || Date.parse(m.created_at) > Date.parse(u.created_at) ? m : u), null);
-    const grave = motivoGrave(graves.get(contactId ?? "") ?? [], escribio?.body ?? null, o?.capture_state === "captado");
+    const grave = motivoGrave(graves.get(contactId ?? "") ?? [], escribio?.body ?? null, o?.capture_state === "captado", perfil === "juridico");
     const deuda = deudaEnTuChat(suyos, !!grave);
     // Como en la lista única: a quien diste por perdido o pidió que no le escriban no le debés nada.
     if (!deuda || !clave || (suyas.length > 0 && !o) || o?.attention_category === "detencion") return [];

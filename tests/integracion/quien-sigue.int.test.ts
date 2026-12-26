@@ -300,12 +300,12 @@ test("los demás motivos salen de la base: detenido, reclamo, asistente apagado,
   }
 });
 
-test("con el negocio de otro chat: 404 al leer y al mandar; sin negocio, como hasta ahora", async () => {
+test("con el negocio de otro chat: 403 al leer y al mandar; sin negocio, como hasta ahora", async () => {
   const c = await caso();
-  assert.equal((await ver(c, "marketing")).status, 404);
+  assert.equal((await ver(c, "marketing")).status, 403);
   assert.equal((await ver(c, "inventado")).status, 400);
   assert.equal((await ver(c, null)).status, 200);
-  assert.equal((await mandar(c, "persona", { perfil: "marketing" })).status, 404);
+  assert.equal((await mandar(c, "persona", { perfil: "marketing" })).status, 403);
   assert.equal(red.enviosA(c.phone).length, 0);
   assert.deepEqual((await chat(c)).human_takeover_at, TOMADO.human_takeover_at);
 });
@@ -456,7 +456,7 @@ test("si él escribe mientras atiende el asistente, el asistente se pausa y no s
 
 // ------------------------------------------------------------------ revisión del 25/12
 
-const AMENAZA = "Los voy a denunciar por acoso, mi abogado ya está al tanto";
+const AMENAZA = "Si me siguen escribiendo los voy a denunciar por acoso";
 const CRISIS = "No quiero vivir más, me quiero matar";
 
 test("Meta la rechaza y en el medio entró un reclamo o una crisis: el asistente no vuelve; sin nada en el medio, sí", async (t) => {

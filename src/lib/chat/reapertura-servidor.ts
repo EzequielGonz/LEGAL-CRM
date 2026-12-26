@@ -370,13 +370,14 @@ async function plantillasDeLaLinea(line: ProfileLine, area: Area): Promise<Candi
 
 /** Todo lo que recibe la persona. Los ejemplos no: son para la revisión de Meta y traen enlaces que cambian solos. */
 function huellaDe(components: unknown): string {
+  if (!Array.isArray(components) || !components.length) return ""; // fila vieja del catálogo: no hay contra qué comparar
   const enOrden = (v: unknown): unknown =>
     Array.isArray(v)
       ? v.map(enOrden)
       : v && typeof v === "object"
       ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== "example").sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, enOrden(x)]))
       : v;
-  return createHash("sha256").update(JSON.stringify(enOrden(components ?? []))).digest("hex").slice(0, 32);
+  return createHash("sha256").update(JSON.stringify(enOrden(components))).digest("hex").slice(0, 32);
 }
 
 function opcion(x: Candidata, datos: SourceValues): OpcionPlantilla {
@@ -530,12 +531,14 @@ async function tomarChat(conversationId: string, { previo, hora }: Toma): Promis
 }
 
 /** ¿Escribió algo que tiene que ver una persona? Se mira el texto porque la recepción tarda en dejarlo anotado. */
-async function escribioAlgoGrave(conversationId: string, desde: Date | null, captado: boolean): Promise<boolean> {
+async function escribioAlgoGrave({ id: conversationId, area }: Conversacion, desde: Date | null, captado: boolean): Promise<boolean> {
+  // La misma regla que la recepción: en Jurídico «los voy a denunciar» suele ser contra otro.
+  const juridico = perfilDeArea(area) === "juridico";
   let q = createAdminClient().from("messages").select("body").eq("conversation_id", conversationId).eq("direction", "entrante");
   // Un milisegundo más: `Date` corta los microsegundos y, si no, volvería a entrar ese mismo mensaje.
   if (desde) q = q.gte("created_at", new Date(desde.getTime() + 1).toISOString());
   const nuevos = exigir(await q.order("created_at", { ascending: false }).limit(20), "reapertura: leer lo que escribió") as { body: string | null }[];
-  return nuevos.some((m) => esCrisis(m.body) || !!reclamoEnMensaje(m.body, { captado }));
+  return nuevos.some((m) => esCrisis(m.body) || !!reclamoEnMensaje(m.body, { captado, juridico }));
 }
 
 /**
@@ -549,7 +552,7 @@ async function quedaConUnaPersona(c: Conversacion, toma: Toma): Promise<boolean>
     const atencion = o?.attention_state ?? null;
     if ((exigir(incidencias, "reapertura: releer los reclamos") as unknown[]).length) return true;
     if (ESPERA_PERSONA.includes(atencion ?? "") && atencion !== toma.atencion) return true;
-    return await escribioAlgoGrave(c.id, toma.desde, o?.capture_state === "captado");
+    return await escribioAlgoGrave(c, toma.desde, o?.capture_state === "captado");
   } catch (err) {
     console.error("[chat] No se pudo comprobar si el chat se puede devolver; queda con la persona:", err);
     return true;
@@ -584,7 +587,7 @@ async function devolverAlAsistente(c: Conversacion, line: ProfileLine, toma: Tom
   if (!ahora.asistente.puede || (espera && ahora.atencion !== antes.atencion)) return null;
   try {
     // `puedeSeguir` ya frena a un captado, salvo la venta de Marketing: ahí una queja también es de una persona.
-    if (await escribioAlgoGrave(c.id, toma.desde, ahora.captado)) return null;
+    if (await escribioAlgoGrave(c, toma.desde, ahora.captado)) return null;
   } catch (err) {
     console.error("[chat] No se pudo leer lo que escribió; el chat queda con la persona:", err);
     return null;
@@ -737,7 +740,8 @@ async function enviarPlantilla(conversationId: string, pedido: PedidoReapertura,
   // Esa comprobación actualiza el catálogo: se compara con lo que la persona vio, que puede ser de hace horas.
   const { data: deHoy, error: catalogoError } = await s.from("whatsapp_templates").select("components").eq("id", elegida.tpl.id).maybeSingle();
   if (catalogoError || !deHoy) throw new ReaperturaError("No se envió: no se pudo comprobar la plantilla. Probá de nuevo en un momento.", 502);
-  if (huellaDe((deHoy as any).components) !== (pedido.huella ?? huellaDe(elegida.tpl.components))) {
+  const vista = pedido.huella ?? huellaDe(elegida.tpl.components);
+  if (vista && huellaDe((deHoy as any).components) !== vista) {
     throw new ReaperturaError("La plantilla cambió en Meta. Revisala y mandala de nuevo.");
   }
 
