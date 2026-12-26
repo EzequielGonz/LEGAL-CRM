@@ -5,7 +5,9 @@
 #   3) perfiles y canales de prueba;
 #   4) TODAS las migraciones del repositorio, en orden (Etapa 1: 0100 … 0117 y 0199;
 #      Etapa 2: 0200 en adelante);
-#   5) aviso a la API para que relea la estructura.
+#   5) las que esperan el OK del dueño (docs/ejecucion-plan-2512/migraciones); con PRUEBAS_SIN_PENDIENTES=1 no se
+#      aplican y la base queda igual a la de producción: así se prueba qué pasa al publicar sin ellas;
+#   6) aviso a la API para que relea la estructura.
 # Uso: PSQL="<comando psql>" tests/integracion/preparar_base.sh
 #   Con Docker (por defecto):  docker compose -f tests/integracion/docker-compose.yml exec -T db psql -U postgres
 #   Con un PostgreSQL propio:  PSQL="psql -h localhost -p 5432 -U postgres"
@@ -34,7 +36,7 @@ for f in supabase/migrations/0[1-9][0-9][0-9]_*.sql; do
 done
 # Migraciones que esperan el OK del dueño: viven fuera de supabase/ (ver el LEEME de esa carpeta).
 for f in docs/ejecucion-plan-2512/migraciones/0[1-9][0-9][0-9]_*.sql; do
-  [ -e "$f" ] || continue
+  [ -e "$f" ] && [ "${PRUEBAS_SIN_PENDIENTES:-}" != 1 ] || continue
   echo "  $f"
   run "$DB" < "$f"
 done
