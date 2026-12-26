@@ -10,7 +10,7 @@ const MEMORIA_MS = 31_000;
 const BORRADOR = "Borrador inventado del recorrido";
 
 async function chip(p) {
-  await ir(p, "/perfiles");
+  await ir(p, "/perfiles/detalle");
   const a = p.locator('a[href^="/hoy/responder?perfil=juridico"]:visible').first();
   return cifraDe(await a.innerText().catch(() => null));
 }

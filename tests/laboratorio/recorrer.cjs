@@ -12,7 +12,7 @@ const BASE = process.env.LAB_URL ?? "http://localhost:3100";
 const PIN = process.env.LAB_PIN ?? "73195284";
 const [carpeta = "/tmp/capturas", filtro = ""] = process.argv.slice(2);
 const PANTALLAS = [
-  ["perfiles", "/perfiles"], ["hoy-vita", "/hoy?perfil=juridico"], ["hoy-coberturas", "/hoy?perfil=coberturas_medicas"],
+  ["perfiles", "/perfiles"], ["perfiles-detalle", "/perfiles/detalle"], ["hoy-vita", "/hoy?perfil=juridico"], ["hoy-coberturas", "/hoy?perfil=coberturas_medicas"],
   ["hoy-autos", "/hoy?perfil=agencia_0km"], ["hoy-marketing", "/hoy?perfil=marketing"],
   ["conversaciones", "/conversaciones?perfil=juridico"], ["contactos", "/contactos?perfil=juridico"],
   ["captados", "/contactos/captados?perfil=juridico"], ["resultados", "/resultados?perfil=juridico"],

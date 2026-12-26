@@ -1,0 +1,168 @@
+From 3ff40da24918c6b5a00a8b262d64cf3ac3cfe82a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 12:34:04 +0000
+Subject: [PATCH] =?UTF-8?q?Rescate:=20el=20turno=20que=20le=20cedi=C3=B3?=
+ =?UTF-8?q?=20el=20lugar=20a=20otro=20mensaje=20no=20cuenta=20como=20respu?=
+ =?UTF-8?q?esta?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Si la IA se pausaba (o la línea se cortaba) mientras contestaba y entraba otro
+mensaje, el primer turno se anulaba, el segundo no corría y al reanudar nadie
+contestaba. Ya pasaba en lo publicado. Prueba nueva: falla antes, pasa después.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgniAdapnW5nx2Rao9k5
+---
+ src/lib/ai-agent/agent.ts                     |  4 +-
+ src/lib/ai-agent/reintento.ts                 |  5 ++
+ src/lib/ai-agent/rescate.ts                   |  4 +-
+ .../integracion/turno-cedido-2612.int.test.ts | 75 +++++++++++++++++++
+ 4 files changed, 85 insertions(+), 3 deletions(-)
+ create mode 100644 tests/integracion/turno-cedido-2612.int.test.ts
+
+diff --git a/src/lib/ai-agent/agent.ts b/src/lib/ai-agent/agent.ts
+index 066de27a..3239cf2c 100644
+--- a/src/lib/ai-agent/agent.ts
++++ b/src/lib/ai-agent/agent.ts
+@@ -62,7 +62,7 @@ import { usoDeRespuesta } from "@/lib/claude/precios";
+ import { instruccionesDeRol } from "@/lib/agentes/roles";
+ import { buildSystemPrompt, criterioDelRubro, REGLAS_ESTRICTAS } from "./prompt";
+ import { GUIA_CAPTACION_Y_CIERRE } from "@/lib/agentes/guia-cierre";
+-import { conTiempoYReintento, debeProbarClaude, esFallaTransitoria, MARCA_FALLA_MODELO } from "@/lib/ai-agent/reintento";
++import { conTiempoYReintento, debeProbarClaude, esFallaTransitoria, MARCA_FALLA_MODELO, MARCA_OTRO_ENTRANTE } from "@/lib/ai-agent/reintento";
+ import { COLUMNAS_DE_ESPERA, MIRAR_ATRAS, noCambiaLaEspera, rescatable, salioSoloElPresupuesto, tandaDeLaPersona, ultimoQueCuenta, type MensajeDelChat } from "@/lib/ai-agent/espera";
+ import { marcaDeTiempo } from "@/lib/agentes/tiempo-historial";
+ import { modoDelContacto } from "@/lib/agentes/entrante";
+@@ -1030,7 +1030,7 @@ export type EstadoAntesDeResponder = "sale" | "otra_respuesta" | "otro_entrante"
+ 
+ const MOTIVO_NO_SALE: Record<Exclude<EstadoAntesDeResponder, "sale">, string> = {
+   otra_respuesta: "Ya salió otra respuesta del bot en este chat: no se duplica.",
+-  otro_entrante: "Llegó otro mensaje: lo responde el turno siguiente.",
++  otro_entrante: `${MARCA_OTRO_ENTRANTE}: lo responde el turno siguiente.`,
+   sin_lectura: "No se pudo leer el chat antes de responder: la respuesta no sale.",
+ };
+ 
+diff --git a/src/lib/ai-agent/reintento.ts b/src/lib/ai-agent/reintento.ts
+index a4f83618..c18acd15 100644
+--- a/src/lib/ai-agent/reintento.ts
++++ b/src/lib/ai-agent/reintento.ts
+@@ -9,6 +9,11 @@ import { esFaltaDeCreditoGemini } from "@/lib/ia/credito";
+ export const LLAMADA_MODELO = { tiempoMs: 30_000, reintentos: 1, esperaMs: 1_500 };
+ /** Revisión 15/11: marca del error de un turno cuando falló la IA (el rescate solo reintenta estos). */
+ export const MARCA_FALLA_MODELO = "falla_modelo";
++/**
++ * Con esto empieza el registro de un turno que no salió porque entró otro mensaje. No contestó nada: si el turno de ese otro
++ * mensaje no llega a correr (pausa general o corte de la línea en el medio), el rescate lo tiene que tomar (26/12).
++ */
++export const MARCA_OTRO_ENTRANTE = "Llegó otro mensaje";
+ 
+ /** Revisión 15/11: solo vale reintentar una falla pasajera (tiempo agotado, 429, 5xx o red). Pura. */
+ export function esFallaTransitoria(err: unknown): boolean {
+diff --git a/src/lib/ai-agent/rescate.ts b/src/lib/ai-agent/rescate.ts
+index 85f20938..84ee2177 100644
+--- a/src/lib/ai-agent/rescate.ts
++++ b/src/lib/ai-agent/rescate.ts
+@@ -13,7 +13,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
+ import { anotar, contar, exigir, FallaDeBase } from "@/lib/base/resultado";
+ import { esRespuestaVacia } from "@/lib/webhooks/motivo-vacio";
+ import { runAgentTurn } from "@/lib/ai-agent/agent";
+-import { MARCA_FALLA_MODELO } from "@/lib/ai-agent/reintento";
++import { MARCA_FALLA_MODELO, MARCA_OTRO_ENTRANTE } from "@/lib/ai-agent/reintento";
+ import { COLUMNAS_DE_ESPERA, esperaSinPoderLeerse, MIRAR_ATRAS, rescatable, ultimoQueCuenta, type MensajeDelChat } from "@/lib/ai-agent/espera";
+ import { escritoEnPausa, getAutomationPause, HORAS_PARA_CONTESTAR_LO_PAUSADO, type VentanaDePausa } from "@/lib/automation-pause";
+ import { solicitarAtencion } from "@/lib/captacion";
+@@ -204,6 +204,8 @@ export async function rescatarConversacion(conversationId: string, ahora: Date,
+         // 15/11: un turno en el que falló la IA no cuenta: se reintenta una vez. Una falla de
+         // envío sí cuenta (el mensaje pudo haber salido: no se repite).
+         .or(`resultado.neq.error,error.not.like.${MARCA_FALLA_MODELO}*`)
++        // 26/12: tampoco el que le cedió el lugar a otro mensaje: no contestó nada.
++        .or(`resultado.neq.bloqueado,error.is.null,error.not.like.${MARCA_OTRO_ENTRANTE}*`)
+         .gte("created_at", u.created_at),
+       "rescate: contar los turnos del bot"
+     );
+diff --git a/tests/integracion/turno-cedido-2612.int.test.ts b/tests/integracion/turno-cedido-2612.int.test.ts
+new file mode 100644
+index 00000000..be440269
+--- /dev/null
++++ b/tests/integracion/turno-cedido-2612.int.test.ts
+@@ -0,0 +1,75 @@
++/**
++ * 26/12: la persona escribe dos veces y, mientras el bot piensa la primera respuesta, se pausa la IA. El primer turno se
++ * anula («Llegó otro mensaje: lo responde el turno siguiente») y el segundo no llega a correr. Al reanudar, el rescate
++ * contaba ese registro como un turno hecho y nadie le contestaba nunca. Datos inventados; Meta y el modelo, simulados.
++ */
++import test, { after, before } from "node:test";
++import assert from "node:assert/strict";
++import { RedSimulada, CON_PAUSA, SIN_PAUSA, crearContacto, crearConversacion, esperarApi, fijarPausa, prepararSesionDePrueba, sql } from "./soporte/entorno";
++import { usarModeloAgente } from "@/lib/ai-agent/agent";
++import { rescatarTurnosPerdidos } from "@/lib/ai-agent/rescate";
++import { handleInboundMessage } from "@/lib/inbound";
++import { RUBRO_IDS } from "@/lib/rubros";
++
++process.env.WHATSAPP_MARKETING_PHONE_NUMBER_ID = "100000000000003";
++process.env.WHATSAPP_MARKETING_ACCESS_TOKEN = "token-de-prueba";
++
++const MARKETING = RUBRO_IDS.marketing;
++let red: RedSimulada;
++let como24h = "false";
++/** Lo que tarda el modelo: con esto se elige en qué momento cae la pausa. */
++let pensando: Promise<void> = Promise.resolve();
++let alPensar: () => void = () => {};
++
++before(async () => {
++  red = new RedSimulada();
++  await esperarApi();
++  await prepararSesionDePrueba();
++  await fijarPausa(SIN_PAUSA);
++  como24h = sql(`select coalesce(inbound_24h_enabled, false) from public.rubros where id = '${MARKETING}'`) === "t" ? "true" : "false";
++  sql(`insert into public.ai_agents (area, display_name, system_prompt, active) values ('marketing', 'Agente de prueba', 'Sos un asistente de prueba.', true) on conflict (area) do update set active = true`);
++  sql(`update public.rubros set brand_name = 'Marca de Prueba', agent_presentation_name = 'Asistente de Prueba', inbound_24h_enabled = true where id = '${MARKETING}'`);
++  usarModeloAgente(async () => {
++    alPensar();
++    await pensando;
++    return { parts: [{ text: "Tarda unos diez días y lo podés pagar en partes." }] };
++  });
++});
++after(async () => {
++  usarModeloAgente(null);
++  sql(`update public.ai_agents set active = false where area = 'marketing'`);
++  sql(`update public.rubros set inbound_24h_enabled = ${como24h} where id = '${MARKETING}'`);
++  await fijarPausa(SIN_PAUSA);
++  red.restaurar();
++});
++
++test("la IA se pausa mientras contesta y entra otro mensaje: al reanudar se contesta, una sola vez", async () => {
++  // Lo que dejaron otras pruebas no compite por el lugar del rescate.
++  sql(`update public.messages set created_at = created_at - interval '3 days'`);
++  const c = await crearContacto({ area: "marketing", rubroId: MARKETING });
++  const conv = await crearConversacion(c.id, { area: "marketing", aiEnabled: true });
++  const phone = c.phone as string;
++  const escribe = (body: string) => handleInboundMessage({ area: "marketing", channelType: "whatsapp", externalUserId: phone, phone, body, externalMessageId: `wamid.${Math.random()}` });
++  const respuestas = () => red.enviosA(phone).filter((e) => e.type === "text").length;
++  const latido = (minutos: number) => rescatarTurnosPerdidos({ maximo: 5, ahora: new Date(Date.now() + minutos * 60_000) });
++
++  let seguir = () => {};
++  pensando = new Promise<void>((r) => (seguir = r));
++  const empezo = new Promise<void>((r) => (alPensar = r));
++  const primero = escribe("Hola, ¿cuánto tarda?");
++  await empezo;
++  const desde = new Date().toISOString();
++  await fijarPausa({ ...CON_PAUSA, ai_replies_paused: true });
++  await escribe("¿Y las cuotas?");
++  seguir();
++  await primero;
++  assert.equal(respuestas(), 0, "con la IA en pausa no sale nada");
++  assert.match(sql(`select string_agg(resultado || ':' || error, ';') from public.agent_turn_logs where conversation_id = '${conv}'`), /^bloqueado:Llegó otro mensaje/);
++
++  await fijarPausa({ ...SIN_PAUSA, ai_pause_windows: [{ desde, hasta: new Date().toISOString() }] } as any);
++  await latido(3);
++  assert.equal(respuestas(), 1, "se le contesta al reanudar");
++  await latido(5);
++  await latido(45);
++  assert.equal(respuestas(), 1, "y no se repite");
++});
+-- 
+2.43.0
+

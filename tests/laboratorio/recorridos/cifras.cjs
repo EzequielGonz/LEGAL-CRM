@@ -21,7 +21,7 @@ async function siguiente(p) {
 const leerEsperan = (p, slug) => leerLista(p, `/hoy/responder?perfil=${slug}`);
 
 async function avisos(p) {
-  await ir(p, "/perfiles");
+  await ir(p, "/perfiles/detalle");
   await p.locator('a[href*="/hoy/responder"]').first().waitFor({ state: "attached" }).catch(() => {});
   return p.evaluate(() => [...document.querySelectorAll("a[href]")].filter((a) => a.getClientRects().length)
     .map((a) => ({ href: a.getAttribute("href"), texto: a.innerText.replace(/\s+/g, " ").trim() })));

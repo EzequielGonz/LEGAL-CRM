@@ -135,7 +135,7 @@ export function deudaEnTuChat(mensajes: MensajeDeChatTuyo[], grave = false): { m
 
   const respuesta = ultimo((m) => m.delivery_status !== "fallido" && ((delEquipo(m) && !m.al_escribir) || (!grave && m.sender_type === "agente_ia" && m.origin === "respuesta_entrante")));
   if (persona && despues(ultimo((m) => !!m.al_escribir)) && !despues(respuesta)) {
-    return { motivo: "Te escribió y salió el presupuesto: contestale vos", desde: persona.created_at, texto: persona.body };
+    return { motivo: "Contestale: solo salió el presupuesto", desde: persona.created_at, texto: persona.body };
   }
   return null;
 }
@@ -155,7 +155,7 @@ export function deudaConLaPersona(mensajes: MensajeDeChatTuyo[], p: { abiertas: 
 export function deudaDelAsistente(mensajes: MensajeDeChatTuyo[], turnos: TurnoConTexto[], ahora: Date): ReturnType<typeof deudaEnTuChat> {
   const deuda = deudaEnTuChat(mensajes.filter((m) => m.delivery_status !== "fallido"));
   if (!deuda || ahora.getTime() - Date.parse(deuda.desde) < GRACIA_BOT_MIN * 60_000 || calloAProposito(deuda.desde, turnos)) return null;
-  return { ...deuda, motivo: "Nadie le contestó: solo salió el presupuesto" };
+  return { ...deuda, motivo: "Solo salió el presupuesto" };
 }
 
 /** Alguien a quien le debés algo que la lista única no ve: `deudaEnTuChat`, `deudaDelAsistente` o un presupuesto en duda. */
