@@ -5,6 +5,8 @@ actualizado: 2026-12-26
 
 # Ahora: cada frente
 
+**26/12 06:40 AR — PUBLICADAS las pantallas de velocidad.** `main` y Vercel en `0f10307b` (`dpl_4TpzNDoZeLeBxNWQmq6fAvyacufK`). Con la base ocupada cada pantalla sigue y dice «sin dato». Sin tocar la base. Volver atrás: Vercel a `dpl_BSDznoybeEUAv1jpgxMm8LpefckE`; código en `respaldo/main-20261226-0637` (`621a846d`). Falta mirarlo con campañas enviando. Los errores de las 06:38 son del cambio de tamaño de la base (cerca de un minuto sin responder), no de esta versión.
+
 **26/12 06:26 AR — PUBLICADO en el panel real, segunda tanda** (orden 50, «Publicar todo junto», 05:58). `main` y Vercel en `621a846d` (`dpl_BSDznoybeEUAv1jpgxMm8LpefckE`). El PR 120 quedó unido con eso; lo que se suba después no está publicado hasta un OK nuevo del dueño. La primera tanda salió 04:37 (`6310c4c3`, orden 46).
 
 | Tema | Estado comprobado |
