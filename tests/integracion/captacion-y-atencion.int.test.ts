@@ -59,7 +59,7 @@ async function oportunidad(id: string) {
   return data as any;
 }
 async function salientes(conv: string) {
-  const { data } = await db().from("messages").select("body, origin, sender_type").eq("conversation_id", conv).eq("direction", "saliente");
+  const { data } = await db().from("messages").select("body, origin, sender_type").eq("conversation_id", conv).eq("direction", "saliente").order("created_at");
   return (data ?? []) as any[];
 }
 function fijar24h(valor: boolean) {

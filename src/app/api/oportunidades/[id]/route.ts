@@ -1,3 +1,4 @@
+import { COLUMNAS_DE_ESPERA, MIRAR_ATRAS, salioSoloElPresupuesto, type MensajeDelChat } from "@/lib/ai-agent/espera";
 import { rescatarConversacion } from "@/lib/ai-agent/rescate";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -149,11 +150,13 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
             }
             // 25/12: la pantalla dice cómo quedó de verdad. Si el bot falló, el chat ya volvió a una persona; si no
             // correspondía contestar (horario, pausa, contestador), puede quedar un mensaje esperando.
-            const [chat, ultimo] = await Promise.all([
+            const [chat, ultimos] = await Promise.all([
               supabase.from("conversations").select("ai_enabled").eq("id", opp.conversation_id).maybeSingle(),
-              supabase.from("messages").select("direction").eq("conversation_id", opp.conversation_id).is("duplicate_of", null).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+              supabase.from("messages").select(COLUMNAS_DE_ESPERA).eq("conversation_id", opp.conversation_id).is("duplicate_of", null).order("created_at", { ascending: false }).limit(MIRAR_ATRAS),
             ]);
-            return NextResponse.json({ ok: true, respondio, sigue_con_persona: chat.data?.ai_enabled === false, sin_contestar: !respondio && (!!ultimo.error || ultimo.data?.direction === "entrante") });
+            // 26/12: un presupuesto que salió solo no contestó lo que preguntó.
+            const ultimo = ((ultimos.data ?? []) as unknown as MensajeDelChat[]).find((m) => !salioSoloElPresupuesto(m));
+            return NextResponse.json({ ok: true, respondio, sigue_con_persona: chat.data?.ai_enabled === false, sin_contestar: !respondio && (!!ultimos.error || ultimo?.direction === "entrante") });
           }
         }
         break;

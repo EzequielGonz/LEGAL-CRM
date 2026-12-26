@@ -10,11 +10,16 @@ export interface MensajeDelChat {
   audio_texto_estado?: string | null;
   /** Lo que la persona escribió junto a una foto, un video o un documento. */
   epigrafe?: string | null;
+  /** Marca del presupuesto que salió solo (ver `salioSoloElPresupuesto`), leída sin traer todo el metadata. */
+  al_escribir?: string | boolean | null;
   metadata?: unknown;
 }
 
+/** En `metadata`: el documento del presupuesto (o su foto) salió solo, porque la persona escribió o porque llegó su hora. */
+export const MARCA_PRESUPUESTO_AL_ESCRIBIR = "presupuesto_al_escribir";
+
 /** Lo que se lee de `messages` para estas reglas (el texto de una foto, sin traer todo el metadata). */
-export const COLUMNAS_DE_ESPERA = "direction, sender_type, body, created_at, message_type, audio_texto_estado, epigrafe:metadata->>epigrafe";
+export const COLUMNAS_DE_ESPERA = "direction, sender_type, body, created_at, message_type, audio_texto_estado, epigrafe:metadata->>epigrafe, al_escribir:metadata->>presupuesto_al_escribir";
 
 const TIPOS_LEGIBLES = ["text", "button", "interactive"];
 
@@ -28,11 +33,21 @@ export function rescatable(m: Legible): boolean {
 }
 
 /**
+ * El presupuesto que salió solo no contesta lo que la persona preguntó (26/12): queda guardado después de su mensaje y el
+ * asistente se callaba, como si ya le hubiera respondido. El que manda el equipo no lleva la marca. Pura.
+ */
+export function salioSoloElPresupuesto(m: Pick<MensajeDelChat, "direction" | "al_escribir" | "metadata">): boolean {
+  const marca = m.al_escribir ?? (m.metadata as Record<string, unknown> | null | undefined)?.[MARCA_PRESUPUESTO_AL_ESCRIBIR];
+  return m.direction === "saliente" && (marca === true || marca === "true");
+}
+
+/**
  * Lo que no contesta ni pregunta nada (25/12): un sticker, una reacción o una foto sola no tienen turno propio, y el pedido
- * automático de que lo escriba no responde la consulta. Con eso al final del chat, lo de antes sigue esperando. Pura.
+ * automático de que lo escriba y el presupuesto que salió solo no responden la consulta. Con eso al final del chat, lo de
+ * antes sigue esperando. Pura.
  */
 export function noCambiaLaEspera(m: MensajeDelChat): boolean {
-  return m.direction === "entrante" ? !rescatable(m) : m.body === TEXTO_PEDIDO_TEXTO;
+  return m.direction === "entrante" ? !rescatable(m) : m.body === TEXTO_PEDIDO_TEXTO || salioSoloElPresupuesto(m);
 }
 
 /** El último mensaje que cuenta, de más nuevo a más viejo. Pura. */
