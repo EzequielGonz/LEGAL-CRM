@@ -4,9 +4,9 @@ No va en la publicación de esta noche. Son dos parches, uno encima del otro: `s
 
 **Orden para aplicar**, con `git am` sobre el corte de esta noche: `proxima-tanda` → `proxima-tanda-pruebas` → `silencio-ante-contestador` → **`contestadores-ajuste`** → `lote-05a-en-curso`. Comprobado: entran los cinco sin choques.
 
-**Estado (26/12, 15:40):** implementado y probado; nada publicado. Con el ajuste puesto: 618 de integración y 5.357 unitarias sin fallas, tipos y estilo bien. Meta y el modelo, simulados. No se repitió la batería con el lote 5A encima, solo que entra. Falta una revisión aparte del ajuste.
+**Estado (26/12, 15:20):** implementado y probado; nada publicado. Con el ajuste puesto: 617 de integración y 5.354 unitarias sin fallas, tipos y estilo bien. Meta y el modelo, simulados. No se repitió la batería con el lote 5A encima, solo que entra.
 
-**Qué corrige el ajuste:** «gracias por su consulta, lo charlamos el lunes», contestado en menos de 90 segundos, pasaba por contestador y nadie lo veía. Lo marcó Dirección. Ahora un no, un plan, un día, un pedido o algo de su negocio lo descartan, y lo ve una persona. Las seis frases de Dirección y otras parecidas están en la prueba. Reemplaza a una primera versión del ajuste (`400de32d`) que sacaba la regla entera.
+**Qué corrige el ajuste:** «gracias por su consulta, lo charlamos el lunes», contestado en menos de 90 segundos, pasaba por contestador y nadie lo veía. Lo marcó Dirección. Se sacó la regla por la hora: queda solo lo que se reconoce por el texto, como hoy. Las cinco frases de Dirección y otras 16 parecidas están en la prueba.
 
 ## Por qué pasa
 
@@ -26,20 +26,19 @@ El motivo se guarda en `agent_turn_logs.error` recién desde hoy. Las de antes n
 
 40 chats en 30 días que por esto pasaron a una persona (35 de Marketing, 3 de Jurídico y 2 de Coberturas). Solo conteos, sin leer mensajes:
 
-| | Marketing | Los demás |
-|---|---|---|
-| Ya los reconoce lo publicado | 13 | 2 |
-| Suma el menú corto de esta noche | 3 | 0 |
-| Suma este parche, ya ajustado | 2 | 0 |
-| Siguen yendo a una persona | 17 | 3 |
+| | Chats |
+|---|---|
+| Ya los reconoce lo publicado | 15 |
+| Suma el menú corto de esta noche | 3 |
+| Suma este parche | 0 |
+| Siguen yendo a una persona | 22 |
 
-Sin el ajuste, este parche sumaba 4 en Marketing (20 en total). Con una lista corta de descartes seguían siendo 20, pero deja pasar más frases de personas. Se eligió la lista amplia, que deja 18: ante la duda, lo ve una persona.
+La regla más floja sumaba 2 y la de la hora, algunos más, pero dejaban pasar a personas como si fueran máquinas. La estricta que pidió Dirección (un saludo sin nada propio) no suma ninguno, así que no se agregó. Los 20 o 17 que figuraban antes salían de esas reglas y ya no valen.
 
 ## Qué cambia
 
-1. Si el modelo calló y el mensaje es un saludo de negocio que llegó en 90 segundos o menos, es un contestador aunque termine en pregunta. No vale si dice algo propio o pide algo.
-2. Si el bot calló y no es claro que sea un contestador, pasa a una persona como hoy, pero sin mandar «te contacta un asesor» a algo que contestó en segundos. Hoy, en 5 de los 6 chats que siguieron, lo que volvió llegó en segundos, como de una máquina.
-3. Prioritarios mostraba como «Nadie le contestó» los contestadores que reconoció el modelo: 9 chats en los últimos tres días. Ya no.
+1. Si el bot calló y no es claro que sea un contestador, pasa a una persona como hoy, pero sin mandar «te contacta un asesor» a algo que contestó en segundos. Hoy, en 5 de los 6 chats que siguieron, lo que volvió llegó en segundos, como de una máquina.
+2. Prioritarios mostraba como «Nadie le contestó» los contestadores que reconoció el modelo: 9 chats en los últimos tres días. Ya no.
 
 No cambia los chats que hoy esperan: esos se resuelven a mano.
 

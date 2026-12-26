@@ -1,66 +1,86 @@
-From 238900be0344c45183cc55ca942a842a627bd1a3 Mon Sep 17 00:00:00 2001
+From 184ff0aea98a12b6d27fe2ae8ff58385236c7c04 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Sat, 26 Dec 2026 18:20:53 +0000
-Subject: [PATCH] Contestadores: si el bot calla y el mensaje dice algo propio,
- lo ve una persona aunque haya llegado en segundos
+Date: Sat, 26 Dec 2026 18:13:44 +0000
+Subject: [PATCH] Contestadores: con un saludo y una frase propia es una
+ persona, aunque el bot calle y haya llegado en segundos
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
 
-«Gracias por su consulta, lo charlamos el lunes» en menos de 90 segundos pasaba por contestador. Ahora un no, un plan,
-un día o un pedido lo descartan. Solo cambia el silencio del bot; la función compartida queda igual.
+«Gracias por su consulta, lo charlamos el lunes» en menos de 90 segundos pasaba por contestador y nadie lo veía.
+Vuelve a valer solo lo que se reconoce por el texto. Contado en 30 días, la regla por la hora no sumaba ninguno
+que no fuera dudoso.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01FuLgnjU2cgYcgpxQZDqf75
 ---
- src/lib/agentes/automaticos.ts                | 18 ++++++++--
- .../bot-falla-y-rescate.int.test.ts           |  2 +-
- .../bot-contestador-y-devolver-2512.test.ts   |  5 +++
- .../silencio-ante-maquina-2612.test.ts        | 33 +++++++++++++++++++
- 4 files changed, 55 insertions(+), 3 deletions(-)
+ src/lib/agentes/automaticos.ts                | 11 ----
+ src/lib/ai-agent/agent.ts                     |  4 +-
+ .../bot-falla-y-rescate.int.test.ts           | 10 +---
+ .../bot-contestador-y-devolver-2512.test.ts   |  5 ++
+ .../silencio-ante-maquina-2612.test.ts        | 56 ++++++++++---------
+ 5 files changed, 38 insertions(+), 48 deletions(-)
 
 diff --git a/src/lib/agentes/automaticos.ts b/src/lib/agentes/automaticos.ts
-index 949a06c0..06efbdf9 100644
+index 949a06c0..bbbe3421 100644
 --- a/src/lib/agentes/automaticos.ts
 +++ b/src/lib/agentes/automaticos.ts
-@@ -169,15 +169,29 @@ export function segundosHastaResponder(historial: MensajeHistorial[]): number |
+@@ -169,17 +169,6 @@ export function segundosHastaResponder(historial: MensajeHistorial[]): number |
   */
  export const contestoEnseguida = (segundos: number | null): boolean => segundos !== null && segundos >= 0 && segundos <= 90;
  
-+/**
-+ * Lo que un saludo automático no trae y sí quien escribe: un no, un día, un plan, un pedido o algo de su negocio («lo
-+ * charlamos el lunes», «ya trabajamos con alguien»). Va amplia a propósito: si sobra, el chat lo ve una persona.
-+ */
-+const DICE_ALGO_PROPIO: RegExp[] = [
-+  /\b(?:no|ni|ya|pero|lunes|martes|miercoles|jueves|viernes|sabado|domingo|manana|despues|luego|mas adelante|ahora|por el momento|si|dale|ok)\b/,
-+  /\b(?:duen[oa]|socios?|agencia|trabaj\w+|equivocad[oa]|vuelve|cuanto|precios?|presupuesto|interesa\w*|contame|mandala|digo|hablo|veo|charlo|paso|pasa)\b/,
-+  /\b(?:llam|mand|pas|escrib|cont|avis)(?:anos|enos|inos|ame|ime)\b/,
-+];
-+/** Los «nosotros» de cualquier saludo de negocio; otro («vemos», «hablamos», «tenemos») es de alguien que contesta. */
-+const NOSOTROS_DEL_SALUDO = /\b(?:podemos|podriamos|estamos|somos|(?:respond|contest|atend|contact|comunic|asesor|ayud|brind|ofrec|esper|encontr|agradec)\w*mos)\b/g;
-+
- /**
-  * 26/12: SOLO para cuando el modelo terminó bien y calló, como le pide su guía ante un contestador. Además de lo que se
-  * reconoce por el texto, vale un saludo de negocio que llegó enseguida, aunque pregunte («¿sobre qué es tu consulta?»), si
+-/**
+- * 26/12: SOLO para cuando el modelo terminó bien y calló, como le pide su guía ante un contestador. Además de lo que se
+- * reconoce por el texto, vale un saludo de negocio que llegó enseguida, aunque pregunte («¿sobre qué es tu consulta?»), si
 - * nadie habla de sí ni pide nada. Pura.
-+ * nadie dice nada propio. Pura.
-  */
- export function callaAnteMaquina(texto: string | null | undefined, segundos: number | null): boolean {
-   if (pareceContestador(texto)) return true;
-   const t = normalizar(texto ?? "");
+- */
+-export function callaAnteMaquina(texto: string | null | undefined, segundos: number | null): boolean {
+-  if (pareceContestador(texto)) return true;
+-  const t = normalizar(texto ?? "");
 -  return contestoEnseguida(segundos) && SALUDO_DE_NEGOCIO.some((re) => re.test(t)) && !HABLA_DE_SI.test(t) && !LE_PIDE_AL_NEGOCIO.test(t);
-+  if (!contestoEnseguida(segundos) || !SALUDO_DE_NEGOCIO.some((re) => re.test(t))) return false;
-+  if (HABLA_DE_SI.test(t) || LE_PIDE_AL_NEGOCIO.test(t) || DICE_ALGO_PROPIO.some((re) => re.test(t))) return false;
-+  return !/\w{2,}mos\b/.test(t.replace(NOSOTROS_DEL_SALUDO, " "));
- }
- 
+-}
+-
  /** Ventana y umbrales del tope de bucle. */
+ export const TOPE_BUCLE = {
+   ventanaMin: 15,
+diff --git a/src/lib/ai-agent/agent.ts b/src/lib/ai-agent/agent.ts
+index 422eb748..d91dce68 100644
+--- a/src/lib/ai-agent/agent.ts
++++ b/src/lib/ai-agent/agent.ts
+@@ -71,7 +71,7 @@ import { respuestaAnteCierre } from "@/lib/agentes/ante-cierre";
+ import { suenaARechazo } from "@/lib/hoy/baja";
+ import { cierreDeTanda, ultimoDicho } from "@/lib/hoy/descartes";
+ import { esPostergaFirme, instruccionUltimaRespuesta } from "@/lib/agentes/plantillas-en-historial";
+-import { callaAnteMaquina, contestoEnseguida, motivoParaNoResponder, pareceContestador, segundosHastaResponder, TEXTO_SILENCIO_ANTE_CONTESTADOR, TEXTO_SIN_RESPUESTA } from "@/lib/agentes/automaticos";
++import { contestoEnseguida, motivoParaNoResponder, pareceContestador, segundosHastaResponder, TEXTO_SILENCIO_ANTE_CONTESTADOR, TEXTO_SIN_RESPUESTA } from "@/lib/agentes/automaticos";
+ import { bloqueFichaNegocio, leerFichaNegocio } from "@/lib/agentes/ficha-negocio";
+ import { INSTRUCCION_DATOS_EXCEL, datosExcelParaBot, filasDelRubro, type FilaDeBase } from "@/lib/bases/datos-excel";
+ import { leerFilasDeBase } from "@/lib/bases/filas-del-contacto";
+@@ -793,7 +793,7 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { d
+   // 25/12: la guía le pide dejar la respuesta vacía ante un contestador. Si eso es lo que hay del otro lado, el
+   // silencio es lo que corresponde (regla 24/10): no se reintenta ni se le pide a una persona que lo conteste.
+   callo = sinTexto === "reintentar" && calloPorDecision(uso.motivoVacio);
+-  if (callo && callaAnteMaquina(toolCtx.ultimoEntrante, segundos)) anteContestador = true;
++  if (callo && pareceContestador(toolCtx.ultimoEntrante)) anteContestador = true;
+   else if (sinTexto === "reintentar") throw new Error(ERROR_RESPUESTA_VACIA);
+   if (sinTexto === "pedir_persona") {
+     console.warn(`[agente] Turno sin respuesta en ${conversationId}: pasa a una persona.`);
 diff --git a/tests/integracion/bot-falla-y-rescate.int.test.ts b/tests/integracion/bot-falla-y-rescate.int.test.ts
-index fd6de4df..08f24d1e 100644
+index fd6de4df..a3c762ef 100644
 --- a/tests/integracion/bot-falla-y-rescate.int.test.ts
 +++ b/tests/integracion/bot-falla-y-rescate.int.test.ts
-@@ -139,7 +139,7 @@ test("26/12: el saludo de un negocio que pregunta y llega en segundos es de una
- });
+@@ -129,17 +129,9 @@ async function contestaYCalla(t: { mock: any }, body: string, seg: number) {
+   envejecer(conv);
+   return { ...c, conv, opp };
+ }
+-test("26/12: el saludo de un negocio que pregunta y llega en segundos es de una máquina: no se reintenta ni ocupa a una persona", async (t) => {
+-  const SALUDO = "¡Hola! Gracias por comunicarte con Neumáticos Ejemplo. ¿Sobre qué producto es tu consulta?";
+-  const previas = llamadas;
+-  const p = await contestaYCalla(t, SALUDO, 57);
+-  assert.equal(turnos(p.conv), "bloqueado");
+-  assert.equal(await rescatar(t, p.conv), null);
+-  assert.deepEqual([llamadas - previas, (await chat(p.conv)).ai_enabled, atencion(p.opp), textos(p.phone).length], [1, true, "ia", 0]);
+-});
  test("26/12: si calló y no es claro, lo mira una persona; el aviso «te contacta un asesor» sale solo si no contestó en segundos", async (t) => {
    for (const [seg, avisos] of [[57, []], [600, [AVISO]]] as const) {
 -    const p = await contestaYCalla(t, "Atención al cliente de Rodados Inventados", seg);
@@ -85,14 +105,20 @@ index 121b9b07..29b24710 100644
  });
  
 diff --git a/tests/unitarias/silencio-ante-maquina-2612.test.ts b/tests/unitarias/silencio-ante-maquina-2612.test.ts
-index 1c8403e3..ab71765d 100644
+index 1c8403e3..afcf2e72 100644
 --- a/tests/unitarias/silencio-ante-maquina-2612.test.ts
 +++ b/tests/unitarias/silencio-ante-maquina-2612.test.ts
-@@ -13,6 +13,39 @@ test("si el modelo calló, un saludo de negocio que llega en segundos es de una
-   }
- });
+@@ -1,33 +1,37 @@
+ import test from "node:test";
+ import assert from "node:assert/strict";
+-import { callaAnteMaquina, contestoEnseguida, pareceContestador, segundosHastaResponder } from "@/lib/agentes/automaticos";
++import { contestoEnseguida, pareceContestador, segundosHastaResponder } from "@/lib/agentes/automaticos";
  
-+// Agradecer y decir algo propio (un no, un plan, un día, un pedido) es de alguien del negocio, aunque conteste en segundos.
+-// 26/12: en Marketing el modelo calla ante el saludo automático de un negocio y el código lo tomaba por una falla. Textos inventados.
+-const SALUDO_QUE_PREGUNTA = "¡Hola! Gracias por comunicarte con Neumáticos Ejemplo. ¿Sobre qué producto es tu consulta?";
+-const SALUDO_SOLO = "Bienvenido a Panadería Ficticia, estamos para servirte";
++// 26/12: con un saludo y una frase propia (un plan, un no, un «vemos», un día) es alguien del negocio, no su contestador. Si el
++// bot calla ahí, lo tiene que ver una persona. Textos inventados.
 +const DE_PERSONA = [
 +  "Gracias por su consulta, lo charlamos el lunes",
 +  "Gracias por tu mensaje, lo hablo con los chicos y avisamos",
@@ -114,20 +140,38 @@ index 1c8403e3..ab71765d 100644
 +  "Gracias por elegirnos, pero no",
 +  "Gracias por escribir a la persona equivocada",
 +  "Gracias por comunicarte, soy el dueño",
-+  "Gracias por contactarnos, llamanos mañana a la mañana",
-+  "Gracias por tu mensaje, lo consultamos y te escribimos",
-+  "Gracias por tu consulta, preferimos seguir así",
 +  "Hola, sí, dale",
 +  "",
 +  null,
 +];
-+test("si dice algo propio lo ve una persona, aunque el modelo haya callado y haya llegado en segundos", () => {
-+  for (const t of DE_PERSONA) for (const seg of [5, 40, 57, 90]) assert.equal(callaAnteMaquina(t, seg), false, String(t));
-+});
-+
- test("ante la duda, no: lo ve una persona", () => {
-   assert.equal(callaAnteMaquina(SALUDO_QUE_PREGUNTA, 540), false, "tardó lo que tarda una persona");
-   assert.equal(callaAnteMaquina(SALUDO_QUE_PREGUNTA, null), false, "no contesta a nada nuestro");
+ 
+-test("si el modelo calló, un saludo de negocio que llega en segundos es de una máquina", () => {
+-  for (const t of [SALUDO_QUE_PREGUNTA, SALUDO_SOLO]) {
+-    assert.equal(pareceContestador(t), false, "por el texto solo no alcanza");
+-    assert.equal(callaAnteMaquina(t, 57), true, t);
+-  }
+-});
+-
+-test("ante la duda, no: lo ve una persona", () => {
+-  assert.equal(callaAnteMaquina(SALUDO_QUE_PREGUNTA, 540), false, "tardó lo que tarda una persona");
+-  assert.equal(callaAnteMaquina(SALUDO_QUE_PREGUNTA, null), false, "no contesta a nada nuestro");
+-  assert.equal(callaAnteMaquina(SALUDO_QUE_PREGUNTA, -3), false);
+-  for (const t of [
+-    "Hola, sí, me interesa, ¿cuánto sale?",
+-    "Gracias por tu mensaje, ¿qué horarios tienen?",
+-    "Gracias por escribirme, quiero saber el precio",
+-    "Despidieron sin causa a un empleado del local el viernes pasado y no le pagaron nada",
+-    "", null,
+-  ]) assert.equal(callaAnteMaquina(t, 57), false, String(t));
+-});
+-
+-test("lo que ya se reconocía por el texto sigue igual, tarde lo que tarde", () => {
+-  assert.equal(callaAnteMaquina("Gracias por comunicarte con Taller Inventado. Te respondemos a la brevedad.", 5000), true);
++test("agradecer y decir algo propio es de una persona, aunque el modelo haya callado", () => {
++  for (const t of DE_PERSONA) assert.equal(pareceContestador(t), false, String(t));
+ });
+ 
+ test("cuánto tardó: desde lo último nuestro hasta lo primero que escribió después", () => {
 -- 
 2.43.0
 
