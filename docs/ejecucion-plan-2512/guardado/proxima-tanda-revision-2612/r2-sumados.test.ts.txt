@@ -1,0 +1,34 @@
+import { test } from "node:test";
+import { tickCampaign } from "@/lib/campaigns";
+import { reintentarLimitadosSolos } from "@/lib/envios/reintento-131049-servidor";
+import { attachRecipients } from "@/lib/campaign-recipients";
+import { applyDeliveryStatus } from "@/lib/delivery-status";
+import { errorAlVolverEnBloque } from "@/lib/envios/espera-por-meta";
+import { ANA, BETO, montar } from "/tmp/claude-0/s/261460963513/scratchpad/union-proxima-2/tests/unitarias/soporte/campana-falsa";
+const hace = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+test("E sumados a una terminada", async (t) => {
+  const m = montar(t, { proveedor: "meta" });
+  const f = m.base.filas("campaign_contacts"); f.splice(f.findIndex((x: any) => x.id === BETO.destinatarioId), 1);
+  m.base.filas("campaigns")[0].status = "finalizada";
+  Object.assign(m.destinatario(ANA.destinatarioId), { status: "fallo", error: JSON.stringify([{ code: 131049 }]), sent_at: hace(5 * 1440), send_started_at: hace(5 * 1440), attempts: 1, message_id: "w" });
+  await attachRecipients(m.campaignId, { elegibles: [BETO.contactId], priority: new Map() } as any);
+  const st = m.base.filas("campaigns")[0].status;
+  const r = await reintentarLimitadosSolos();
+  const x = await tickCampaign(m.campaignId, { now: m.now });
+  m.pasarElTiempo(); await tickCampaign(m.campaignId, { now: new Date(m.now.getTime() + 900_000) });
+  console.error("E tras sumar:", st, "| reabiertas:", r.reabiertas, "| motor:", x.action, "| le salió a la persona nueva:", m.envios.some((e) => e.para === BETO.telefono));
+});
+test("C2 el aviso llega con la persona ya tomada", async (t) => {
+  const op: any = { proveedor: "meta" };
+  const m = montar(t, op);
+  const f = m.base.filas("campaign_contacts"); f.splice(f.findIndex((x: any) => x.id === BETO.destinatarioId), 1);
+  await tickCampaign(m.campaignId, { now: m.now });
+  const a = m.destinatario(ANA.destinatarioId); const id = a.message_id; const seg = String(Math.floor(Date.now() / 1000));
+  await applyDeliveryStatus({ id, status: "failed", timestamp: seg, errors: [{ code: 131042 }] });
+  Object.assign(a, { status: "pendiente", claim_token: null, claimed_at: null, send_started_at: null, review_reason: null, error: errorAlVolverEnBloque(131042) });
+  m.pasarElTiempo(); m.base.filas("envio_reservas").length = 0;
+  const real = globalThis.fetch; let hecho = false;
+  t.mock.method(globalThis, "fetch", async (u: any, i?: any) => { if (!hecho && String(u).includes("rpc/envio_reservar")) { hecho = true; await applyDeliveryStatus({ id, status: "read", timestamp: seg }); } return real(u, i); });
+  const r = await tickCampaign(m.campaignId, { now: new Date(m.now.getTime() + 900_000) });
+  console.error("C2 leído mientras está en «enviando»:", r.action, "| mensajes a la misma persona:", m.envios.filter((e) => e.para === ANA.telefono).length);
+});

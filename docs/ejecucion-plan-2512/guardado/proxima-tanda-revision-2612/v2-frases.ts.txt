@@ -1,0 +1,15 @@
+import * as n from "@/lib/citas/llamada-reglas";
+import * as v from "./v2-antes/llamada-reglas";
+const LUNES = new Date("2026-12-28T14:00:00Z");
+const M10 = new Date("2026-12-29T13:00:00Z"), M16 = new Date("2026-12-29T19:00:00Z"), J10 = new Date("2026-12-31T13:00:00Z"), J16 = new Date("2026-12-31T19:00:00Z");
+const fr = ["dale, hasta mañana","hasta mañana!","Buenas tardes","Buena tarde","que tengas buena tarde","que tengan linda tarde","Hasta el martes","gracias, hasta mañana, buenas noches","ok hasta mañana 🙂","hasta mañana a la tarde","hasta mañana trabajo","hasta mañana no puedo","hasta mañana no sé","hasta luego","nos vemos mañana","nos hablamos mañana","mañana hablamos","mañana los espero","mañana me operan","mañana tengo médico","mañana tengo una audiencia","mañana estoy internado","mañana tengo un velorio","mañana es feriado","mañana estoy de guardia","mañana estoy a full","hoy me internan","mañana salgo de la ciudad","mañana voy al hospital","mañana estoy en el juzgado","mañana estoy con mi hijo enfermo","mañana me es imposible","mañana cualquier cosa","mañana tengo que ir al banco","mañana entro temprano","mañana imposible","mañana si","hoy no puedo","el martes me operan","gracias por el aviso, buen finde","buen fin de año","feliz año nuevo","felices fiestas","feliz navidad","buenas, hasta mañana, saludos","que descanses","gracias por la info","gracias por contactarme","mil gracias por todo","muchas gracias por avisarme!","buenísimo, espero el llamado","perfecto, mañana a la mañana","mañana por la mañana","mañana a la tarde","hasta pasado mañana","espero tu llamado mañana","quedo atento","mañana espero su llamado","buenos dias, a que hora me llaman mañana?","dale, mañana a las 10","ok, mañana 10hs","mañana 10 am"];
+for (const [nom, c] of [["mar10", M10],["mar16", M16],["jue10", J10],["jue16",J16]] as const) {
+  console.log("== llamada", nom, "ahora lunes 11h");
+  for (const f of fr) {
+    const p = n.interpretarPreferencia(f, LUNES);
+    const largo = f.length > 40;
+    const camino = largo ? "largo" : p.dia || p.franja ? `MUEVE/CONFIRMA ${p.dia}/${p.franja}` : p.pideCambio || (n.nombraDiaYHora(f) && !n.repiteLaLlamada(f, c)) ? "PIDE CAMBIO" : "persona";
+    const a = v.puedeCambiarLaLlamada(f, c), b = n.puedeCambiarLaLlamada(f, c, LUNES);
+    if (a !== b || camino.startsWith("MUE") || camino.startsWith("PIDE") || b) console.log(f.padEnd(44), camino.padEnd(28), "cancelaba", a, "-> cancela", b);
+  }
+}
