@@ -57,9 +57,21 @@ Además, `AsistentePanel` (`asistente-panel.tsx:164`) y `ModosClaude` ya no los 
 | Esfera dibujada en canvas, con el color del negocio | `src/components/jarvis/jv-orbe-vivo.tsx` | **Se conserva**; deja de moverse cuando no pasa nada |
 | Dictado y lectura del navegador, sin costo; imágenes, PDF y planillas con datos tapados | `jarvis-hoja.tsx`: `crearReconocedor`; `jv-voz.tsx`; `src/lib/jarvis/adjuntos.ts` | **Se conservan** |
 
-### 2.3 Ya arreglado desde el contraste
+### 2.3 Qué dejó hecho la ola 1
 
-Pedidos cortados en silencio, borradores que se pisaban y el pedido de código duplicado (JAR-1, 2, 3 y 7, REL-7) **ya están resueltos en esta base** (`largo.ts`, `traspaso.ts`, `recorrido.ts`, `motor.ts`). La negación, las restricciones, el gasto por turno y el relevo son de la ola 1: acá se usan, no se rehacen.
+Contrastado el 25/12 a las 23 con `bd638c35`. La 0721 está escrita y sin aplicar. Acá se usa; no se rehace.
+
+| Ya anda en el código | Dónde |
+|---|---|
+| «No publicar», «yo me ocupo de las campañas»: se leen de toda la charla, viajan con cada relevo y pedido, frenan las herramientas del tema y se ven en pantalla | `restricciones.ts`, `intencion.ts`, `limites-vigentes.tsx` |
+| El gasto se reserva antes, se cuenta en cada vuelta y se corta en el límite | `src/lib/ia/reserva-servidor.ts`, `gasto-turno.ts` |
+| Relevo entre Gemini y Claude, una vez cada uno, sin repetir lo guardado | `relevo.ts`: `correrConRelevo`; `turno-servidor.ts`, que usan las dos rutas |
+| **La ficha del turno**: objetivo entero, límites, intentos y qué falta, con «Seguir con este pedido» | `ficha*.ts`, tabla `jarvis_pedidos` (0721) |
+| Lo que quedó sin saberse no se repite solo | `conciliar.ts`, `relevo.ts` |
+| El texto largo conserva principio y final en las vueltas siguientes | `sin-ia.ts`: `historialLiviano` |
+| «Antes de lanzar»: a quién le llega, a quién no y por qué | `src/lib/campanas/previa-servidor.ts`; en Campañas. **Jarvis todavía no lo lee** |
+
+**Un nombre para no confundir:** `jarvis_pedidos` es la ficha de **un turno de charla**. El pedido que trabaja solo y vuelve es el de la Oficina (plano 01). Un turno puede dejar cero, uno o varios.
 
 ### 2.4 Lo que falta y nadie tenía anotado
 
@@ -225,7 +237,7 @@ Con un modelo que lo admite, abajo aparece **«Esfuerzo»**. Con «Automático»
 **Un turno es una sola ejecución.** El navegador crea un `turnoId` por mensaje; repetirlo devuelve lo ya hecho.
 
 1. Se comprueban sesión, alcance, objeto, largo y restricciones (ola 1).
-2. Se guarda tu mensaje con su `turnoId`, que es único **en toda la base**, no dentro de una charla: así el primer mensaje, que todavía no tiene charla, también queda cubierto. Si ya estaba: con respuesta, se devuelve esa; sin respuesta y con menos de 6 minutos, «Se está respondiendo»; si pasó más, «Se cortó» y «Probar de nuevo», que crea otro turno.
+2. Se abre la ficha del turno. El `turnoId` **es** el identificador de `jarvis_pedidos`, que ya es único en toda la base: así el primer mensaje, que todavía no tiene charla, también queda cubierto. Hoy lo crea el servidor; pasa a mandarlo el navegador. Repetirlo sin `seguir` es el mismo envío; con `seguir`, es continuar ese pedido. Si ya estaba: con respuesta, se devuelve esa; sin respuesta y con menos de 6 minutos, «Se está respondiendo»; si pasó más, «Se cortó» y «Probar de nuevo», que crea otro turno.
 3. Se reserva el gasto y se elige el modelo (ola 1 y plano 01).
 4. Corren las herramientas, con las reglas de hoy.
 5. Se guarda la respuesta con sus tarjetas, propuestas y modelo.
@@ -255,9 +267,9 @@ export interface RespuestaTurno {
 **El cuerpo de `/api/jarvis/mensaje`:** lo de hoy más `turnoId`, `charlaId`, `objeto`, `ultimaAccionId`, `modelo`, `modo`, `accion` (`enviar`, `editar`, `regenerar`), `esfuerzo`, `pensarMas`, `busquedaWeb`, `estilo`, `instrucciones` y `conexiones`. Lo que el modelo no admite se ignora y la respuesta lo dice. Editar y volver a generar son un turno nuevo; el anterior queda guardado como reemplazado.
 
 - **Detener** corta la llamada y guarda lo escrito como «cortado». Lo que ya quedó como propuesta sigue, a la vista.
-- **Si cambia el modelo a mitad,** el texto parcial se descarta con el aviso. Si ya hubo una propuesta o un pedido, no se repite (ola 1).
+- **Si cambia el modelo a mitad,** el texto parcial se descarta con el aviso. Si ya hubo una propuesta o un pedido, no se repite (ola 1). `correrConRelevo` hoy conoce dos proveedores: pasa a recibir la lista de `elegirModelo`, con la misma regla de una vez cada uno. No se escribe otro relevo.
 - **Plazo:** 55 s por defecto y 240 s con un modelo de primer nivel elegido a mano. La ruta pasa a `maxDuration = 300`, como la del chat de Claude.
-- **El historial** manda los últimos 10 mensajes. Los anteriores largos conservan **principio y final**: hoy se recortan a 1.200 desde el principio (`sin-ia.ts`: `historialLiviano`) y la restricción del final se pierde en la vuelta siguiente.
+- **El historial** sigue como lo dejó la ola 1: al modelo van los últimos y las restricciones se leen de la charla entera. Con la 0746 esa charla sale de la base, no del navegador.
 - **Una sola fuente de cifras:** las herramientas leen lo mismo que las pantallas y toda tarjeta con números lleva período, hora y enlace. Lo que no se pudo leer es «—», nunca cero.
 
 ### 3.6 El recorrido de la página 17
@@ -267,7 +279,7 @@ Pregunta: «¿Por qué dice 490 si después no salen? Revisalo. Yo me ocupo de l
 | Paso | Qué hace Jarvis | Qué se ve |
 |---|---|---|
 | **Entender** | Toma la campaña abierta. Guarda «yo me ocupo de las campañas» como restricción (ola 1) | «Mirando: campaña X» y «No voy a tocar campañas» |
-| **Investigar** | Llama a `previa_campana`, que usa **el mismo cálculo** de «Antes de lanzar» (ola 1, `campanas-previa`) | Tarjeta: 490 cargados, 205 saldrían, 285 frenados por motivo; hora y «Ver los 285» |
+| **Investigar** | Llama a `previa_campana`, que usa **el mismo cálculo** de «Antes de lanzar» (ola 1, `campanas-previa`) | Tarjeta: 490 cargados, 205 saldrían, 285 frenados por motivo, y los dudosos y los que salen después si hay; hora y «Ver los 285» |
 | **Preparar** | Con «Prepará la corrección», arma la ficha del pedido y la muestra antes de crearla | Objetivo, qué queda afuera, cómo se prueba, quién lo hace, gasto estimado. «Crear el pedido» |
 | **Seguir** | El pedido trabaja en la Oficina. No hay que volver a explicar nada | En la charla y en «En marcha»: quién, en qué paso, qué lo frena |
 | **Cerrar** | El resultado vuelve a la charla y a la pantalla donde nació | «Probar», «Pedir ajuste», «Descartar» |
@@ -276,7 +288,7 @@ Pregunta: «¿Por qué dice 490 si después no salen? Revisalo. Yo me ocupo de l
 
 - **Cómo se nombra:** «frenados por el control actual», nunca «no van a salir»: el motor mira otra vez al enviar.
 - **Los 285 suman los motivos de esa lista.** Si solo se pregunta por el tope de tres sin respuesta, la cifra es la de ese motivo y se llama así.
-- **«Ver los 285»** abre el detalle de la campaña con `?previa=frenados`, o `?previa=<motivo>` para uno solo. Si cambió desde el cálculo, dice «Ahora son 281».
+- **«Ver los 285»** abre el detalle de la campaña con `?previa=excluidos`, o `?previa=<motivo>` (los de `MOTIVOS_PREVIA`). «Antes de lanzar» ya avisa si la lista cambió (`listaDesactualizada`).
 - **Si no se pudo calcular,** lo dice y ofrece reintentar. Ningún número.
 
 **El pedido.** Es la ficha del plano 01; Jarvis no tiene tabla propia.
@@ -365,26 +377,26 @@ Próximo paso:  Responder
 | Tabla | Cambio |
 |---|---|
 | `asistente_charlas` | `ambito` admite `perfil`; el control pasa a «`general` sin negocio, los otros con negocio». Columnas `objeto_tipo` (`chat`, `ficha`, `campana`, `plan`), `objeto_id`, `modelo`, `esfuerzo` (los cinco de `ESFUERZOS` o vacío), `estilo`, `busqueda_web`, `conexiones` (verdadero de fábrica), `instrucciones`, `fijada_at`, `sigue_de` (texto `claude:<id>`) |
-| `asistente_charla_mensajes` | Columnas `turno_id uuid`, `estado` (`ok`, `cortado`, `error`), `reemplazado_at` y `extra jsonb` (modelo, aviso, tarjetas, pedidos, citas, anotaciones, contexto, hasta 256 KB). El texto admite 100.000 caracteres (hoy 8.000) |
-| Índices | Único `(turno_id, rol) where turno_id is not null`: el turno es único por sí solo, sin la charla. La lista por `(ambito, perfil, updated_at desc)` ya existe |
+| `asistente_charla_mensajes` | Columnas `turno_id uuid references jarvis_pedidos(id)`, `estado` (`ok`, `cortado`, `error`), `reemplazado_at` y `extra jsonb` (modelo, aviso, tarjetas, pedidos, citas, anotaciones, contexto, hasta 256 KB). El texto admite 100.000 caracteres (hoy 8.000) |
+| Índices | Único `(turno_id, rol) where turno_id is not null and reemplazado_at is null`: el turno es único por sí solo, sin la charla. «Seguir con este pedido» usa el mismo turno: no repite tu mensaje, y la respuesta nueva deja a la cortada como reemplazada. La lista por `(ambito, perfil, updated_at desc)` ya existe |
 | Funciones | `jarvis_turno_abrir(p jsonb)` y `jarvis_turno_cerrar(p jsonb)`, abajo |
 
 **`jarvis_turno_abrir`, en este orden:**
 
-1. Toma `pg_advisory_xact_lock(hashtextextended(turno_id::text, 0))`. Dos pedidos con el mismo turno se ponen en fila, haya o no charla.
-2. Busca el turno. Si está, comprueba que su charla sea del mismo ámbito y negocio: si no, rechaza sin decir de quién es; si sí, devuelve esa charla y su estado (`respondido`, `en_curso` o `cortado`) con `nuevo: false`. **El motor corre solo con `nuevo: true`.**
-3. Si no está y vino `charla_id`, la bloquea con `for update` y comprueba ámbito, negocio y que no esté archivada. Si no vino, crea la charla.
+1. Inserta la ficha del turno en `jarvis_pedidos`. Dos envíos con el mismo turno se ponen en fila por la clave, haya o no charla. Con `seguir`, reabre la que está, si es del mismo negocio.
+2. Si ya existía y no viene `seguir`, es el mismo envío. Comprueba que su charla sea del mismo ámbito y negocio: si no, rechaza sin decir de quién es; si sí, devuelve esa charla y su estado (`respondido`, `en_curso` o `cortado`) con `nuevo: false`. **El motor corre solo con `nuevo: true`.**
+3. Si es un turno nuevo y vino `charla_id`, la bloquea con `for update` y comprueba ámbito, negocio y que no esté archivada. Si no vino, crea la charla.
 4. Guarda el mensaje y devuelve `nuevo: true`.
 
-**`jarvis_turno_cerrar`** toma el mismo candado, comprueba lo mismo y guarda la respuesta una vez; si ya estaba, devuelve la guardada.
+**`jarvis_turno_cerrar`** bloquea esa ficha, comprueba lo mismo, la cierra como hoy (`cerrarFicha`) y guarda la respuesta una vez; si ya estaba, devuelve la guardada.
 
 Repetible, con `lock_timeout`, RLS activo, sin permisos para `anon` ni `authenticated`, funciones solo para `service_role`; siguen los disparadores que prohíben borrar. Los controles se reemplazan con nombre fijo, como hizo la 0686.
 
-**Las migraciones esperan el OK del dueño, así que el primer estado real es sin ellas.** Se definen y se prueban los dos.
+**La 0746 va después de la 0721.** Las migraciones esperan el OK del dueño, así que el primer estado real es sin ellas. Se definen y se prueban los tres: sin ninguna, con la 0721 y con las dos.
 
 | | Con la 0746 | Sin la 0746 |
 |---|---|---|
-| Mismo `turnoId` dos veces | Lo frena la base: una charla, un mensaje, una ejecución, un gasto | Lo frena la memoria del servidor, 6 minutos: el segundo espera y recibe la misma respuesta. **Es parcial:** si cada pedido cae en un servidor distinto, pueden correr los dos. No reemplaza al freno de la base |
+| Mismo `turnoId` dos veces | Lo frena la base: una charla, un mensaje, una ejecución, un gasto | **Con la 0721,** también lo frena la base, por la clave de la ficha; como la respuesta no está guardada, el segundo dice «Ya lo estoy contestando» o «Ya lo contesté en otra pestaña». **Sin la 0721,** lo frena la memoria del servidor, 6 minutos, y es parcial: si cada envío cae en un servidor distinto, pueden correr los dos |
 | Crear un pedido o confirmar una propuesta | Un solo pedido, una sola ejecución | Igual: eso lo cuidan sus propias claves, no la charla |
 | Historial de un negocio | En la base | En la pestaña, como hoy |
 | «Los cuatro» y Laboratorio | En la base | En la base, como hoy, hasta 8.000 caracteres por mensaje; lo que no entra se avisa |
@@ -394,7 +406,7 @@ Repetible, con `lock_timeout`, RLS activo, sin permisos para `anon` ni `authenti
 
 La falta se detecta por el error de columna o función y se recuerda 10 minutos.
 
-**Sin la 0731 (plano 01),** `elegirModelo` no puede reservar en `ia_operaciones` y contesta `falta_activar`. Jarvis **no dice «no hay modelo»**: `modelos-servidor.ts` sigue con `elegirMotor` (`src/lib/ia/eleccion.ts`) y los topes de hoy (`agent_turn_logs` y `claude_gasto`), solo con Gemini y Claude y sin reserva (`reservaId: null`). `cerrarReserva(null)` no hace nada; el gasto se anota donde se anota hoy. Los demás modelos aparecen con «Falta activar esta parte».
+**Sin la 0731 (plano 01)** no cambia nada para Jarvis: la plata la reserva la ola 1 (`reservarGasto`), con la 0721 en la base y sin ella en memoria. `elegirModelo` contesta `falta_activar` solo para un proveedor que todavía no está conectado; Gemini y Claude siguen con sus topes de hoy.
 
 **Volver atrás:** el código viejo solo busca `general` y `laboratorio`; no ve las nuevas y no falla.
 
@@ -410,7 +422,7 @@ El plano 01 ya tomó estas firmas. Jarvis las usa desde **dos** archivos, `model
 | 1D | Un solo camino para llamar modelos | El `conversador` que recibe `correrAgenteCode` es `(p) => conversar(modeloId, p)`, no otra traducción |
 | 1A | Pedidos | `crearPedido(NuevoPedido)`, `leerPedidos({ perfil, ids?, charlaId? })` y `responderPedido(id, perfil, { clave, accion, texto })`, como están en el 01 |
 | 1H | Sacar de la Oficina el interruptor «Usar Claude» (ya lo prevé) | Después se archivan `interruptor-claude.tsx` y su hoja |
-| Ola 1, `campanas-previa` | Lectura del cálculo | `leerPreviaDeCampana({ campanaId, perfil }): Promise<{ total, elegibles, dudosos, excluidos: { motivo: string; etiqueta: string; cantidad: number }[], calculadoAt: string, huella: string } \| null>`. Si la exporta con otro nombre, se usa esa |
+| Ya está (ola 1) | Lectura del cálculo de campaña | `leerPreviaDeCampana(campaignId)` y `resumenDePrevia(calculo): ResumenPrevia`, que trae cantidades y motivos, sin nombres ni teléfonos. **No comprueba el negocio:** antes de llamarla, 2B usa `controlPerfilCampana(area, perfil)`. Si falla, lanza: Jarvis dice que no pudo calcular |
 | 4D | Nada. Lo conecta **2H**, después de 4D | — |
 | 3E | Nada en sus archivos: Jarvis se monta en el diseño raíz (3.3). El botón de la barra lo conecta **2J** | — |
 | 3E y 3-0 | Que «Claude» siga en el menú, con la misma dirección `/claude` | — |
@@ -482,6 +494,8 @@ export function abrirAsistente(texto?: string, opciones?: { objeto?: ObjetoJarvi
 
 **Cómo se arma el `NuevoPedido`** (`aNuevoPedido`, pura, en `src/lib/jarvis/pedido.ts`): `clave` sale del `turnoId`, así dos toques dan un pedido; el objetivo va entero, hasta 4.000 caracteres, o se avisa; las restricciones van en `ficha.exclusiones`; cómo se comprueba, en `ficha.prueba.texto`, con `chequeos: []`; lo que escribiste, en `ficha.textual`; las cifras con su hora, en `ficha.evidencia`; el `OrigenPedido`, en `ficha.vuelta`; `origen: "jarvis"`.
 
+Las restricciones son las del turno (`permiso.restricciones`), y el identificador del pedido queda en `referencias` de la ficha del turno, como ya hacen los de código.
+
 El objetivo y el texto del pedido pasan por `pareceDatoPersonal`: a la Oficina va «el chat de este negocio» con su identificador, nunca el nombre ni el teléfono.
 
 ### 3.10 Rutas
@@ -525,14 +539,14 @@ export function validarLectura(crudo: unknown, mensajes: { id: string; de: "pers
 | 2B Contexto y herramientas | Objeto, campañas y pedidos | 2-0 y 1A | Mediano |
 | 2C Historial | La 0746 y la lista unida | 2-0 | Mediano |
 | 2D Conversación | El componente único y su hoja | 2-0 | Grande |
-| 2F Jarvis en el chat | La tarjeta de cada conversación | 2-0 y 4-0 | Mediano |
+| 2F Jarvis en el chat | La tarjeta de cada conversación | 2-0 y 4-0. Cierra con 2A, que le da el modelo | Mediano |
 | 2E1 Lugares | Costado en todo el panel, pantalla completa, celular y trabajo de código | 2A, 2B, 2C y 2D | Grande |
-| 2H Conexión del chat | La tarjeta funciona dentro del hilo | 2F, 2E1 y 4D | Chico |
+| 2H Conexión del chat | La tarjeta funciona dentro del hilo | 2F y 4D | Chico |
 | 2E2 Retiro de lo viejo | Redirecciones y archivo de `/claude` | 2E1 en verde con la lista de 3.1; publicar, con la 0746 aplicada | Mediano |
 | 2G Recorridos | Navegador, PC y celular, y los 40 pedidos | 1I, 2E1, 2E2 y 2H | Mediano |
 | 2J Conexiones finales | Barra, Cerebro, «Depende de vos», Resultados y dos lecturas del 08 | 2B, 2E1, 1H, 3D, 3E, 5D y 8E | Chico |
 
-**Orden:** 2-0 → 2C, 2D y 2F a la vez, y 2A y 2B apenas estén 1B y 1A → 2E1 → 2H y 2E2 a la vez → 2G. 2J va cuando estén los lotes que conecta, **sin frenar a los de este plano**: hasta entonces andan la burbuja y Ctrl+J. El orden de todos los planos juntos está en `ORDEN.md`.
+**Orden:** 2-0 → 2C, 2D y 2F a la vez, y 2A y 2B apenas estén 1B y 1A → 2H apenas estén 2A y 4D, **sin esperar a 2E1** → 2E1 → 2E2 → 2G. Hasta 2E1, «Preguntarle más» abre el Jarvis de hoy. 2J va cuando estén los lotes que conecta, **sin frenar a los de este plano**: hasta entonces andan la burbuja y Ctrl+J. El orden de todos los planos juntos está en `ORDEN.md`.
 
 **Con los otros planos.** 2-0 va junto con 4-0 y 5-0, después de 1-0, y **antes** de 4B, 5A, 1C y 1E, porque separa pruebas y suma renglones al catálogo que después tocan ellos. Los demás pueden correr en paralelo con los planos 04 y 05. 4D puede ir antes o después de 2F: las propiedades nuevas son opcionales desde 2-0. El plano 06 no toca `src/app/layout.tsx`; sí toca carpetas de 2F, 2H, 2E1, 2E2 y 2J, y va después de ellos.
 
@@ -547,15 +561,15 @@ export function validarLectura(crudo: unknown, mensajes: { id: string; de: "pers
 
 ### 2A · Motor y modelos
 
-- **Archivos:** `src/lib/asistente/motor.ts`, `src/lib/claude/bucle.ts`, `src/lib/asistente/bucle.ts` y `src/lib/jarvis/modelos-servidor.ts` (nuevos), `src/lib/jarvis/sin-ia.ts`, `src/app/api/jarvis/{mensaje,modelos}/route.ts`, `src/app/api/asistente/route.ts`, `src/app/api/asistente/general/route.ts`, `UT/{etapa2-jarvis-motor,etapa2-conversar}` (nuevas), `UT/etapa2-previas-motor`, `UT/{jarvis-sin-ia-1112,jarvis-alcance,jarvis-inbox-api,ia-credito}`.
-- **Hace:** 3.4 y 3.5. Recibe `conversar` como parámetro, así las pruebas usan el simulado. `bucle.ts` reemplaza a los dos de hoy y conserva sus plazos, las 8 vueltas y el recorte de resultados. El guardado llama a las funciones de 2C por `src/lib/jarvis/historial-servidor.ts`; hasta que estén, a un doble. El prompt y las herramientas no cambian acá.
+- **Archivos:** `src/lib/asistente/motor.ts`, `src/lib/claude/bucle.ts`, `src/lib/asistente/bucle.ts` y `src/lib/jarvis/modelos-servidor.ts` (nuevos), `src/lib/jarvis/{sin-ia,relevo,respaldo,respaldo-servidor,turno-servidor,ficha,ficha-servidor}.ts`, `src/app/api/jarvis/{mensaje,modelos}/route.ts`, `src/app/api/asistente/route.ts`, `src/app/api/asistente/general/route.ts`, `UT/{etapa2-jarvis-motor,etapa2-conversar}` (nuevas), `UT/etapa2-previas-motor`, `UT/{jarvis-sin-ia-1112,jarvis-alcance,jarvis-inbox-api,ia-credito}`.
+- **Hace:** 3.4 y 3.5, **ampliando** `turno-servidor.ts` y `relevo.ts`: siguen siendo el camino único de las dos rutas. Recibe `conversar` como parámetro, así las pruebas usan el simulado. `bucle.ts` reemplaza a los dos de hoy y conserva sus plazos, las 8 vueltas y el recorte de resultados. El guardado llama a las funciones de 2C por `src/lib/jarvis/historial-servidor.ts`; hasta que estén, a un doble. El prompt y las herramientas no cambian acá.
 - **Cuidado:** `cerebro-nucleo-todo-conectado`, `urgentes-1012` y `arreglos-jarvis-0612` leen estos archivos y son de 1I: quedan en verde sin tocarlas; si una contradice el plano, se le avisa. `chat_claude` sigue cumpliendo porque su ruta se conserva.
 - **Prueba,** sin llamar a ningún modelo real: agotado antes de empezar; caída en una lectura; respuesta vacía; relevo con propuesta ya guardada, que no se duplica; mismo `turnoId` dos veces a la vez **en los dos estados**: con la 0746 (doble de 2C que contesta `nuevo: false`), una ejecución y un gasto; sin ella y en el mismo servidor, lo mismo por la memoria, y una prueba que deja escrito que entre dos servidores ese freno no alcanza; sin la 0731, Gemini y Claude contestan con los topes de hoy y nunca «no hay modelo»; esfuerzo, búsqueda, estilo y datos del panel llegan a `conversar`; detener; sin encabezado, la respuesta de hoy; el de un proveedor sin permiso no recibe herramientas ni historial con personas; el elegido a mano no pasa a uno más caro; un mensaje de 3.000 caracteres con «no publicar» al final lo conserva dos vueltas después.
 - **Prueba del contrato de `conversar`** (`etapa2-conversar`), el mismo guion con los cuatro conectores y respuestas grabadas: el texto por partes suma lo mismo que el final; imagen y PDF llegan; dos herramientas pedidas a la vez vuelven con su `id`; cambiar de familia a mitad conserva pedidos y resultados y descarta `nativo`; esfuerzo y búsqueda solo donde se admiten; citas y costo de las búsquedas; la señal corta la llamada. Si algo falla, se corrige en 1B, no con otra función.
 
 ### 2B · Contexto, campañas y pedidos
 
-- **Archivos:** `src/lib/jarvis/{herramientas,servidor,prompt,tablero,pedido-codigo,pedido-codigo-servidor}.ts`, `src/lib/jarvis/{contexto-servidor,pedido-servidor}.ts` (nuevos), `src/app/api/jarvis/pedidos/**` (nuevo), `src/components/campanas/campaign-detail-view.tsx` (solo leer `?previa=`, después de la ola 1), `UT/etapa2-jarvis-herramientas` (nueva), `UT/etapa2-previas-herramientas`, `UT/campana-destinatarios`, `tests/integracion/jarvis-contexto.int.test.ts` (nuevo).
+- **Archivos:** `src/lib/jarvis/{herramientas,servidor,prompt,tablero,pedido-codigo,pedido-codigo-servidor}.ts`, `src/lib/jarvis/{contexto-servidor,pedido-servidor}.ts` (nuevos), `src/app/api/jarvis/pedidos/**` (nuevo), `src/components/campanas/antes-de-lanzar.tsx` (solo abrir el motivo que llega en `?previa=`), `UT/etapa2-jarvis-herramientas` (nueva), `UT/etapa2-previas-herramientas`, `UT/campana-destinatarios`, `tests/integracion/jarvis-contexto.int.test.ts` (nuevo).
 - **Hace:** 3.2, 3.6 y `prepararAccionDePedido`. Suma a las herramientas de Jarvis las consultas de `src/lib/claude/conexiones.ts` que le falten y `proponer_anotacion`, sin cambiar ese archivo, que sigue usando `/api/claude/chat`. `dejarPedidoDeCodigo` conserva su nombre y usa `crearPedido`; si contesta `falta_activar`, sigue el camino de hoy por la Bandeja.
 - **Prueba:** un objeto de otro negocio da 404 y no hay ninguna lectura más; los motivos suman el total; `null` no muestra números; dos campañas con el mismo nombre devuelven solo nombres; un pedido con teléfono se rechaza; navegar después no cambia el origen; `prepararAccionDePedido` rechaza cada operación `bot_*`; no existe ninguna herramienta que lance, pause o cambie topes sin propuesta.
 
@@ -569,7 +583,8 @@ export function validarLectura(crudo: unknown, mensajes: { id: string; de: "pers
 - **Archivos:** `src/components/jarvis/conversacion/**` (nuevo: `conversacion`, `mensaje`, `caja`, `selector-modelo`, `ajustes-charla`, `linea-contexto`, `tarjeta-pedido`, `lista-charlas`), `src/components/jarvis/jv-{resultado,confirmar,borrador,voz,adjuntos,orbe-vivo,cartel}.*`, `src/components/jarvis/jarvis.css`, `src/components/claude/{markdown.tsx,documentos-navegador.ts}`, `UT/etapa2-jarvis-conversacion` (nueva), `UT/etapa2-previas-conversacion`.
 - **Contrato:** `<ConversacionJarvis lugar={"costado" | "completa" | "chica"} perfil={SlugPerfil | null} nombrePerfil ruta objeto? modo?={"campanas" | "laboratorio"} pedidoInicial? charla? alIr? alCambiarPropuesta? />`.
 - **Una hoja:** `jarvis.css` queda como la única, con las variables `--e-*` y las reglas que use el agente. Tope: 900 líneas; `diseno-guardas` no empeora. Suma las reglas de `data-jarvis` (3.3). Hasta 2E2, las reglas viejas siguen para no romper `/claude`. `markdown.tsx` y `documentos-navegador.ts` conservan sus exportaciones: las usa la pantalla vieja.
-- **Prueba:** eventos en desorden o repetidos no duplican mensajes; cambio de modelo visible; planilla, PDF e imagen; el botón de un modelo no disponible dice por qué; sin voz no hay botón; **un caso por cada renglón del 1 al 18 de la lista de 3.1**: el esfuerzo aparece solo con un modelo que lo admite, la búsqueda muestra su costo y sus fuentes, y «Anotar» y «Descartar» quedan resueltos una vez.
+- **Conserva de la ola 1:** los límites vigentes a la vista (`LimitesVigentes`), «Seguir con este pedido» y el acuse del traspaso (`acusarBorrador`).
+- **Prueba:** los tres de arriba siguen andando; eventos en desorden o repetidos no duplican mensajes; cambio de modelo visible; planilla, PDF e imagen; el botón de un modelo no disponible dice por qué; sin voz no hay botón; **un caso por cada renglón del 1 al 18 de la lista de 3.1**: el esfuerzo aparece solo con un modelo que lo admite, la búsqueda muestra su costo y sus fuentes, y «Anotar» y «Descartar» quedan resueltos una vez.
 
 ### 2E1 · Lugares
 
@@ -621,7 +636,7 @@ Junta lo que los planos 01, 02 y 08 necesitan de archivos ajenos ya cerrados. As
 | 3 | Respuesta vacía | Lo dice y ofrece probar de nuevo; no queda un globo en blanco |
 | 4 | Datos viejos: falla la lectura de cifras | «—» y la hora de la última buena; nunca cero |
 | 5 | Desde Marketing, pedir algo de un chat de VITA por texto, dirección y API | Rechazo; cero datos de VITA en la respuesta y en el registro |
-| 6 | Doble clic en Enviar, en «Crear el pedido» y en «Sí» | Un turno, un pedido, una ejecución. También con dos **primeros** mensajes a la vez, sin charla todavía. **Se da por cumplido solo con la 0746 aplicada en la base de prueba** |
+| 6 | Doble clic en Enviar, en «Crear el pedido» y en «Sí» | Un turno, un pedido, una ejecución. También con dos **primeros** mensajes a la vez, sin charla todavía. Con la 0721 en la base de prueba ya no corre dos veces; **se da por cumplido con la 0721 y la 0746** |
 | 7 | Permiso retirado o dato cambiado entre la propuesta y el «Sí» | No se ejecuta y dice qué cambió |
 | 8 | El ejemplo de la página 17, con una campaña inventada de 490 y 285 frenados | Los números son los de «Antes de lanzar»; «Ver los 285» abre 285 filas; la campaña no cambia |
 | 9 | Crear el pedido, ir a otro negocio y volver cuando terminó | El origen es el de la campaña; se ven Probar, Pedir ajuste y Descartar |
@@ -656,7 +671,7 @@ Junta lo que los planos 01, 02 y 08 necesitan de archivos ajenos ya cerrados. As
 |---|---|
 | Perder algo que el chat de Claude ya hacía | La lista de 3.1 tiene 20 renglones con prueba. Si falta uno, 2E2 no archiva |
 | Que el agente quede sin entrada | `trabajo-codigo.tsx` está en 2E1, antes de retirar nada (casos 26 y 27) |
-| Dos primeros mensajes a la vez | Turno único por sí solo y candado por turno. Sin la 0746 el freno es parcial, y está dicho |
+| Dos primeros mensajes a la vez | La clave de la ficha del turno. Sin la 0721 el freno es parcial, y está dicho |
 | Datos de personas en un proveedor nuevo | `leePersonas` en falso por defecto, comprobado en el servidor |
 | Texto de un cliente que intenta dar órdenes | Va como dato; los pasos los fija el código y nada se ejecuta sin confirmar |
 | Gastar de más | Reserva antes, tope por proveedor, nada en segundo plano |
