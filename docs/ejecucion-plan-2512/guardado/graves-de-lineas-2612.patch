@@ -1,0 +1,3111 @@
+From 1e10ff1b583a1870e4d341e20ef6cc34bff5044f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 10:21:49 +0000
+Subject: [PATCH 1/5] =?UTF-8?q?Meta:=20avisa=20al=20celular=20cuando=20se?=
+ =?UTF-8?q?=20cae=20una=20l=C3=ADnea=20oficial=20y=20toma=20los=20botones?=
+ =?UTF-8?q?=20que=20toca=20la=20gente?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Un aviso por caída y otro cuando vuelve; una respuesta dudosa de Meta no cuenta como caída. El
+botón de inicio o de pregunta frecuente entra como mensaje, y lo no reconocido va a retenidos.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/revision.ts                           |   9 +-
+ src/lib/webhooks/chats-retenidos.ts           |   3 +-
+ src/lib/webhooks/meta-eventos.ts              |  36 ++++
+ src/lib/webhooks/process.ts                   |  53 ++++--
+ src/lib/webhooks/retenido-repetido.ts         |   9 +-
+ src/lib/whatsapp/calidad-servidor.ts          |  71 +++++++-
+ src/lib/whatsapp/estado-linea.ts              |  13 +-
+ .../integracion/botones-meta-2612.int.test.ts | 113 ++++++++++++
+ tests/unitarias/botones-meta-2612.test.ts     |  44 +++++
+ tests/unitarias/lineas-caidas-2612.test.ts    | 168 ++++++++++++++++++
+ 10 files changed, 494 insertions(+), 25 deletions(-)
+ create mode 100644 src/lib/webhooks/meta-eventos.ts
+ create mode 100644 tests/integracion/botones-meta-2612.int.test.ts
+ create mode 100644 tests/unitarias/botones-meta-2612.test.ts
+ create mode 100644 tests/unitarias/lineas-caidas-2612.test.ts
+
+diff --git a/src/lib/revision.ts b/src/lib/revision.ts
+index 8592b9e8..850ccf9a 100644
+--- a/src/lib/revision.ts
++++ b/src/lib/revision.ts
+@@ -58,11 +58,16 @@ export function summarizeQuarantine(source: string, payload: any): QuarantineSum
+     } else {
+       for (const entry of payload?.entry ?? []) {
+         for (const e of entry?.messaging ?? []) {
+-          if (!e?.message) continue;
++          const dicho = e?.message ? e.message.text ?? "[adjunto]" : e?.postback ? e.postback.title ?? "[botón sin texto]" : null;
++          if (dicho === null) {
++            // 26/12: sin mensaje no hay persona esperando; igual se dice qué es.
++            if (!out.cantidad) out.texto = e?.referral ? "Dato de origen (anuncio o enlace), sin mensaje" : "Aviso de Meta sin mensaje";
++            continue;
++          }
+           out.cantidad++;
+           if (!out.remitente) {
+             out.remitente = e?.sender?.id ?? null;
+-            out.texto = e?.message?.text ?? "[adjunto]";
++            out.texto = dicho;
+           }
+         }
+       }
+diff --git a/src/lib/webhooks/chats-retenidos.ts b/src/lib/webhooks/chats-retenidos.ts
+index 27aec3b3..86d1a49f 100644
+--- a/src/lib/webhooks/chats-retenidos.ts
++++ b/src/lib/webhooks/chats-retenidos.ts
+@@ -1,4 +1,5 @@
+ import type { SlugPerfil } from "@/lib/marca";
++import { idDeBoton, tipoDeEventoMeta } from "@/lib/webhooks/meta-eventos";
+ import { AREA_TO_RUBRO_ID, RUBRO_IDS } from "@/lib/rubros";
+ import type { createAdminClient } from "@/lib/supabase/admin";
+ 
+@@ -27,7 +28,7 @@ export function idDeEntrada(q: Evento, slug: SlugPerfil): string | null {
+   if (q.source === "meta") {
+     const eventos = entries?.[0]?.messaging;
+     if (entries?.length !== 1 || eventos?.length !== 1 || !q.account_id || q.account_id !== entries[0].id) return null;
+-    return idValido(eventos[0]?.message?.mid);
++    return idValido(tipoDeEventoMeta(eventos[0]) === "boton" ? idDeBoton(entries[0].id, eventos[0]) : eventos[0]?.message?.mid);
+   }
+   if (q.source !== "whatsapp") return null;
+   const changes = entries?.[0]?.changes;
+diff --git a/src/lib/webhooks/meta-eventos.ts b/src/lib/webhooks/meta-eventos.ts
+new file mode 100644
+index 00000000..ee47978f
+--- /dev/null
++++ b/src/lib/webhooks/meta-eventos.ts
+@@ -0,0 +1,36 @@
++/**
++ * Qué es cada evento `messaging` de Instagram o Facebook (26/12). Antes solo se miraban los que traían `message`: el
++ * toque de un botón de inicio o de una pregunta frecuente (`postback`) se contestaba «recibido» y no quedaba en
++ * ningún lado. Pura: sin red ni base (usa solo el hash de Node).
++ */
++import { createHash } from "node:crypto";
++
++/**
++ * - `mensaje` y `boton`: lo escribió o tocó una persona, entra al chat.
++ * - `acuse`: entregado, leído o el eco de lo que mandamos nosotros. No hay nada para guardar.
++ * - `reaccion`: se conserva archivada (no espera respuesta).
++ * - `origen`: de dónde viene la persona (anuncio o enlace), sin mensaje. No se inventa uno.
++ * - `desconocido`: queda en retenidos. Nada se descarta sin verlo.
++ */
++export type TipoEventoMeta = "mensaje" | "boton" | "acuse" | "reaccion" | "origen" | "desconocido";
++
++const texto = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v : null);
++
++export function tipoDeEventoMeta(e: any): TipoEventoMeta {
++  if (e?.message) return e.message.is_echo ? "acuse" : "mensaje";
++  if (e?.postback) return texto(e.postback.title) && texto(e?.sender?.id) ? "boton" : "desconocido";
++  if (e?.read || e?.delivery) return "acuse";
++  if (e?.reaction) return "reaccion";
++  return e?.referral ? "origen" : "desconocido";
++}
++
++/**
++ * Identificador de un toque de botón. Es el de Meta; si no viene, se arma con lo que no cambia cuando Meta reenvía el
++ * mismo evento (cuenta, persona, hora y botón), para que no entre dos veces.
++ */
++export function idDeBoton(cuentaId: unknown, e: any): string {
++  const propio = texto(e?.postback?.mid);
++  if (propio) return propio;
++  const partes = [cuentaId, e?.sender?.id, e?.timestamp, e?.postback?.payload, e?.postback?.title];
++  return `postback.${createHash("sha256").update(JSON.stringify(partes)).digest("hex")}`;
++}
+diff --git a/src/lib/webhooks/process.ts b/src/lib/webhooks/process.ts
+index f0c1a738..4c499b9c 100644
+--- a/src/lib/webhooks/process.ts
++++ b/src/lib/webhooks/process.ts
+@@ -11,6 +11,7 @@ import { findLineByPhoneNumberId } from "@/lib/profiles";
+ import { esFallaDeBase } from "@/lib/base/resultado";
+ import { textoGuardable } from "@/lib/webhooks/texto-guardable";
+ import { esRespuestaVacia } from "@/lib/webhooks/motivo-vacio";
++import { idDeBoton, tipoDeEventoMeta } from "@/lib/webhooks/meta-eventos";
+ 
+ /**
+  * Procesamiento de los eventos de Meta, una vez verificada la firma (o
+@@ -239,9 +240,9 @@ export async function processMetaPayload(recibido: any, opciones: OpcionesDeProc
+ 
+   for (const entry of payload?.entry ?? []) {
+     const resolved = resolveAreaAndPlatform(entry?.id);
+-    const events: any[] = (entry?.messaging ?? []).filter((e: any) => e?.message && !e.message.is_echo);
++    const events: any[] = (entry?.messaging ?? []).filter((e: any) => tipoDeEventoMeta(e) !== "acuse");
+     if (!resolved) {
+-      if (events.length) {
++      if (events.some((e) => tipoDeEventoMeta(e) !== "reaccion")) {
+         await lote.retener({
+           source: "meta",
+           reason: "linea_no_asignada",
+@@ -254,16 +255,49 @@ export async function processMetaPayload(recibido: any, opciones: OpcionesDeProc
+     }
+ 
+     for (const event of events) {
++      const tipo = tipoDeEventoMeta(event);
++      const retenido = {
++        source: "meta" as const,
++        reason: "error_procesamiento" as const,
++        accountId: entry?.id ?? null,
++        payload: { object: payload?.object ?? "page", entry: [{ ...entry, messaging: [event] }] },
++        rubroId: rubroDeRetenidoPorArea(resolved.area),
++      };
++      if (tipo !== "mensaje" && tipo !== "boton") {
++        // Sin mensaje no se crea contacto ni chat: queda a la vista. Al reprocesar a mano no hay nada que volver a hacer.
++        if (opciones.desdeMeta) {
++          await lote.retener({
++            ...retenido,
++            detail:
++              tipo === "origen"
++                ? "Llegó el dato de origen (anuncio o enlace) sin ningún mensaje."
++                : tipo === "reaccion"
++                ? "Reacción a un mensaje."
++                : "Llegó un aviso de Instagram o Facebook que el panel no reconoce.",
++            avisoTecnico: tipo === "reaccion",
++          });
++        }
++        continue;
++      }
+       try {
+-        const described = describeMetaMessage(event.message);
++        // 26/12: un botón entra como un texto, con lo que decía el botón.
++        const boton = tipo === "boton" ? event.postback : null;
++        const described = boton ? { body: boton.title as string, messageType: "button", aiReadable: true } : describeMetaMessage(event.message);
++        const origen = event.message?.referral ?? boton?.referral ?? event.referral;
+         const result = await handleInboundMessage({
+           area: resolved.area,
+           channelType: resolved.platform,
+           externalUserId: event.sender.id,
+           body: described.body,
+-          externalMessageId: event.message.mid,
++          externalMessageId: boton ? idDeBoton(entry?.id, event) : event.message.mid,
++          isButtonClick: !!boton,
+           messageType: described.messageType,
+-          metadata: { attachments: event.message.attachments ?? null, page_id: entry.id },
++          metadata: {
++            attachments: event.message?.attachments ?? null,
++            page_id: entry.id,
++            ...(boton ? { button_payload: boton.payload ?? null } : {}),
++            ...(origen ? { referral: origen } : {}),
++          },
+           aiReadable: described.aiReadable,
+           ...opciones.lote,
+         });
+@@ -280,14 +314,7 @@ export async function processMetaPayload(recibido: any, opciones: OpcionesDeProc
+           continue;
+         }
+         console.error("Error procesando webhook de Meta:", err);
+-        await lote.retener({
+-          source: "meta",
+-          reason: "error_procesamiento",
+-          accountId: entry?.id ?? null,
+-          payload: { object: payload?.object ?? "page", entry: [{ ...entry, messaging: [event] }] },
+-          detail: String(err?.message ?? err).slice(0, 2000),
+-          rubroId: rubroDeRetenidoPorArea(resolved.area),
+-        });
++        await lote.retener({ ...retenido, detail: String(err?.message ?? err).slice(0, 2000) });
+       }
+     }
+   }
+diff --git a/src/lib/webhooks/retenido-repetido.ts b/src/lib/webhooks/retenido-repetido.ts
+index 660404e3..583be033 100644
+--- a/src/lib/webhooks/retenido-repetido.ts
++++ b/src/lib/webhooks/retenido-repetido.ts
+@@ -20,7 +20,14 @@ export function huellaDeRetenido(payload: any): object | null {
+       if (!messages.length && !statuses.length) return [];
+       return [{ value: { ...(messages.length ? { messages } : {}), ...(statuses.length ? { statuses } : {}) } }];
+     });
+-    const messaging = lista(e?.messaging).flatMap((m) => (m?.message ? [{ message: { mid: id(m.message.mid) } }] : []));
++    const messaging = lista(e?.messaging).flatMap((m): object[] => {
++      if (m?.message) return [{ message: { mid: id(m.message.mid) } }];
++      if (m?.postback?.mid) return [{ postback: { mid: id(m.postback.mid) } }];
++      // 26/12: un botón sin identificador o un dato de origen se reconocen por quién y cuándo. Los acuses no cuentan.
++      if (m?.postback) return [{ sender: { id: id(m?.sender?.id) }, timestamp: m?.timestamp ?? id(null) }];
++      if (m?.read || m?.delivery || !m?.sender?.id || !m?.timestamp) return [];
++      return [{ sender: { id: m.sender.id }, timestamp: m.timestamp }];
++    });
+     if (!changes.length && !messaging.length) return [];
+     return [{ ...(changes.length ? { changes } : {}), ...(messaging.length ? { messaging } : {}) }];
+   });
+diff --git a/src/lib/whatsapp/calidad-servidor.ts b/src/lib/whatsapp/calidad-servidor.ts
+index 1190f37e..ce2b5107 100644
+--- a/src/lib/whatsapp/calidad-servidor.ts
++++ b/src/lib/whatsapp/calidad-servidor.ts
+@@ -4,11 +4,16 @@
+  * sus campañas en curso y se avisa (Salud del sistema y aviso a los
+  * dispositivos). Las campañas no se reanudan solas: las retoma una persona
+  * cuando la calidad mejora. Solo lee de Meta; no envía mensajes a nadie.
++ *
++ * 26/12: con la misma consulta y el mismo aviso, si una línea activa deja de poder operar (bloqueada, desconectada,
++ * token vencido o sin acceso) se avisa una vez, y otra cuando vuelve. No avisan las líneas cuyo número se pasó a
++ * Wasender, ni las que Meta marca pero siguen funcionando (marcada o con el límite de envíos alcanzado).
+  */
+ import { createAdminClient } from "@/lib/supabase/admin";
+-import { consultarEstadoLinea } from "@/lib/whatsapp/estado-linea";
++import { consultarEstadoLinea, type EstadoLinea, type InformeLinea } from "@/lib/whatsapp/estado-linea";
+ import { sendToDevices } from "@/lib/push";
+ import { exigir } from "@/lib/base/resultado";
++import { esTablaFaltante } from "@/lib/base/falta-tabla";
+ import { NOMBRE_PERFIL } from "@/lib/agentes/rubro";
+ import { slugDeRubro } from "@/lib/rubros";
+ 
+@@ -26,6 +31,10 @@ export interface EstadoCalidadLinea {
+   pausadas: string[];
+   /** Cuándo respondió Meta por última vez para esta línea (no se renueva al conservar una lectura vieja). */
+   leidoAt?: string;
++  /** 26/12: último estado que Meta contestó con certeza (para el aviso de caída). */
++  estado?: EstadoLinea;
++  /** 26/12: desde cuándo no puede operar (ya avisado). */
++  caidaDesde?: string | null;
+ }
+ 
+ export interface EstadoCalidad {
+@@ -43,8 +52,30 @@ export function tocaConsultar(ultima: string | null, ahora: Date): boolean {
+   return !ultima || ahora.getTime() - Date.parse(ultima) >= CADA_MIN * 60_000;
+ }
+ 
++type Acceso = Pick<EstadoCalidadLinea, "estado" | "caidaDesde">;
++
++/** Lo que cuenta para avisar una caída: no todo problema impide operar, ni todo error lo asegura. Pura. */
++export function estadoParaAviso(inf: Pick<InformeLinea, "estado" | "sigueOperando" | "sinCertezaDeCaida">): EstadoLinea {
++  if (inf.sigueOperando) return "conectada";
++  return inf.sinCertezaDeCaida ? "no_comprobado" : inf.estado;
++}
++
++/**
++ * ¿La línea se cayó o volvió? Pura. Una consulta que no se pudo hacer (o variables que faltan) no cambia nada.
++ * «Pendiente» cuenta como caída solo si venía conectada: una línea recién dada de alta no avisa.
++ */
++export function cambioDeAcceso(antes: Acceso | undefined, estado: EstadoLinea, ahora: Date): Acceso & { aviso: "caida" | "vuelta" | null } {
++  const previo: Acceso = { estado: antes?.estado, caidaDesde: antes?.caidaDesde ?? null };
++  if (estado === "no_comprobado" || estado === "sin_credenciales") return { ...previo, aviso: null };
++  if (estado === "conectada") return { estado, caidaDesde: null, aviso: previo.caidaDesde ? "vuelta" : null };
++  if (previo.caidaDesde) return { estado, caidaDesde: previo.caidaDesde, aviso: null };
++  if (estado === "pendiente" && previo.estado !== "conectada") return { estado, caidaDesde: null, aviso: null };
++  return { estado, caidaDesde: ahora.toISOString(), aviso: "caida" };
++}
++
+ export async function leerEstadoCalidad(): Promise<EstadoCalidad> {
+-  const { data } = await createAdminClient().from("system_settings").select("value").eq("key", CLAVE_CALIDAD).maybeSingle();
++  // 26/12: si no se puede leer, lanza. Darlo por vacío repetía los avisos y perdía el de «volvió».
++  const data = exigir(await createAdminClient().from("system_settings").select("value").eq("key", CLAVE_CALIDAD).maybeSingle(), "leer el estado de las líneas");
+   const v = (data as any)?.value;
+   return v && typeof v === "object" ? { at: v.at ?? null, lineas: v.lineas ?? {} } : { at: null, lineas: {} };
+ }
+@@ -67,6 +98,16 @@ export async function pausarPorCalidadMeta(
+   return (data ?? []).map((c) => c.name);
+ }
+ 
++/** Líneas de Meta cuyo número se pasó a Wasender. `null` = no se pudo leer (no es «ninguna»). */
++async function lineasPasadasAWasender(s: ReturnType<typeof createAdminClient>): Promise<Set<string> | null> {
++  const { data, error } = await (s.from("wasender_lineas" as any) as any).select("reemplaza_linea_meta_id").is("archivada_at", null);
++  if (error && !esTablaFaltante(error)) {
++    console.error("[calidad] No se pudo leer qué líneas se pasaron a Wasender:", error.message);
++    return null;
++  }
++  return new Set(((data ?? []) as { reemplaza_linea_meta_id: string | null }[]).flatMap((w) => w.reemplaza_linea_meta_id ?? []));
++}
++
+ /** Lo corre el latido. Como mucho una consulta a Meta por línea cada 10 minutos. */
+ export async function vigilarCalidadLineas(ahora = new Date()): Promise<unknown> {
+   const s = createAdminClient();
+@@ -76,7 +117,11 @@ export async function vigilarCalidadLineas(ahora = new Date()): Promise<unknown>
+   // guardaba la consulta como hecha y la pausa por calidad baja quedaba 10 minutos sin mirar).
+   const lineas = exigir(await s.from("profile_lines").select("id, label, rubro_id, credential_key").eq("active", true), "leer las líneas para la calidad de Meta");
+   const nuevo: EstadoCalidad = { at: ahora.toISOString(), lineas: {} };
++  // 26/12: esas líneas están activas pero se dejaron de usar en Meta a propósito. Si no se puede leer, no se decide
++  // ninguna caída en esta vuelta (se conserva lo anterior) y la calidad se mira igual.
++  const pasadas = await lineasPasadasAWasender(s);
+   const avisos: { texto: string; rubroId: string; lineaId: string }[] = [];
++  const accesos: { cambio: "caida" | "vuelta"; texto: string; rubroId: string; lineaId: string }[] = [];
+   for (const l of (lineas ?? []) as { id: string; label: string; rubro_id: string; credential_key: string }[]) {
+     const inf = await consultarEstadoLinea(l.credential_key, { memoria: true });
+     const antes = previo.lineas[l.id];
+@@ -85,6 +130,10 @@ export async function vigilarCalidadLineas(ahora = new Date()): Promise<unknown>
+       if (antes) nuevo.lineas[l.id] = antes;
+       continue;
+     }
++    const { aviso, ...acceso } = pasadas?.has(l.id) ? { aviso: null } : cambioDeAcceso(antes, pasadas ? estadoParaAviso(inf) : "no_comprobado", ahora);
++    if (aviso) {
++      accesos.push({ cambio: aviso, texto: aviso === "caida" ? `Línea ${l.label}: ${inf.etiqueta}. Tocá para verlo en Salud.` : `Línea ${l.label}: Meta la informa funcionando otra vez.`, rubroId: l.rubro_id, lineaId: l.id });
++    }
+     if (inf.calidad === "baja") {
+       const pausadas = await pausarPorCalidadMeta(l, inf.calidad, s);
+       const nuevaBaja = antes?.calidad !== "baja";
+@@ -95,15 +144,16 @@ export async function vigilarCalidadLineas(ahora = new Date()): Promise<unknown>
+         desde: nuevaBaja ? ahora.toISOString() : antes?.desde ?? ahora.toISOString(),
+         leidoAt: ahora.toISOString(),
+         pausadas: Array.from(new Set([...(antes?.pausadas ?? []), ...pausadas])),
++        ...acceso,
+       };
+       if (nuevaBaja || pausadas.length) {
+         avisos.push({ texto: `Línea ${l.label}: calidad baja en Meta.${pausadas.length ? ` Se pausó: ${pausadas.join(", ")}.` : " No quedan campañas en curso en esa línea."}`, rubroId: l.rubro_id, lineaId: l.id });
+       }
+     } else {
+-      nuevo.lineas[l.id] = { label: l.label, rubroId: l.rubro_id, calidad: inf.calidad, desde: null, pausadas: [], leidoAt: ahora.toISOString() };
++      nuevo.lineas[l.id] = { label: l.label, rubroId: l.rubro_id, calidad: inf.calidad, desde: null, pausadas: [], leidoAt: ahora.toISOString(), ...acceso };
+     }
+   }
+-  await s.from("system_settings").upsert({ key: CLAVE_CALIDAD, value: nuevo as any }, { onConflict: "key" });
++  const guardado = await s.from("system_settings").upsert({ key: CLAVE_CALIDAD, value: nuevo as any }, { onConflict: "key" });
+   for (const { texto, rubroId, lineaId } of avisos) {
+     try {
+       const perfil = slugDeRubro(rubroId);
+@@ -112,5 +162,16 @@ export async function vigilarCalidadLineas(ahora = new Date()): Promise<unknown>
+       console.error("[calidad] No se pudo enviar el aviso:", err);
+     }
+   }
+-  return { lineas: Object.values(nuevo.lineas).map((l) => `${l.label}: ${l.calidad ?? "sin dato"}`), avisos: avisos.map((a) => a.texto) };
++  // 26/12: el aviso de calidad sale aunque no se haya guardado (las campañas ya se pausaron y la próxima vuelta no
++  // sabría cuáles). El de caída o vuelta no: la próxima vuelta lo detecta de nuevo y avisar ahora repetiría.
++  exigir(guardado, "guardar el estado de las líneas");
++  for (const { cambio, texto, rubroId, lineaId } of accesos) {
++    try {
++      const perfil = slugDeRubro(rubroId);
++      await sendToDevices({ title: `${cambio === "caida" ? "Línea sin funcionar" : "La línea volvió"} · ${NOMBRE_PERFIL[perfil]}`, body: texto, url: `/salud?perfil=${perfil}`, tag: `linea-acceso:${lineaId}`, kind: "aviso", eventKey: `linea-${cambio}:${lineaId}:${ahora.toISOString().slice(0, 16)}`, rubroId });
++    } catch (err) {
++      console.error("[calidad] No se pudo enviar el aviso:", err);
++    }
++  }
++  return { lineas: Object.values(nuevo.lineas).map((l) => `${l.label}: ${l.calidad ?? "sin dato"}`), avisos: [...avisos, ...accesos].map((a) => a.texto) };
+ }
+diff --git a/src/lib/whatsapp/estado-linea.ts b/src/lib/whatsapp/estado-linea.ts
+index 95701ecc..654c70a8 100644
+--- a/src/lib/whatsapp/estado-linea.ts
++++ b/src/lib/whatsapp/estado-linea.ts
+@@ -22,6 +22,10 @@ export interface InformeLinea {
+   nombreVerificado: string | null;
+   calidad: string | null;
+   nombreEstado: string | null;
++  /** 26/12: Meta marca un problema, pero la línea sigue funcionando (no es una caída). */
++  sigueOperando?: boolean;
++  /** 26/12: el error no alcanza para afirmar que la línea no puede operar (límite de pedidos, un intermediario). */
++  sinCertezaDeCaida?: boolean;
+ }
+ 
+ const CAMPOS = "display_phone_number,verified_name,status,code_verification_status,quality_rating,name_status";
+@@ -36,6 +40,9 @@ const PROBLEMAS: Record<string, string> = {
+   RATE_LIMITED: "con el límite de envíos alcanzado",
+ };
+ 
++/** 26/12: con estos estados el número sigue recibiendo y respondiendo. */
++const SIGUE_OPERANDO = ["FLAGGED", "RATE_LIMITED"];
++
+ const CALIDAD: Record<string, string> = { GREEN: "alta", YELLOW: "media", RED: "baja", UNKNOWN: "sin calificar" };
+ 
+ function informe(estado: EstadoLinea, etiqueta: string, detalle: string, extra: Partial<InformeLinea> = {}): InformeLinea {
+@@ -53,7 +60,7 @@ export function interpretarNumero(j: Record<string, unknown>): InformeLinea {
+     nombreEstado: typeof j.name_status === "string" ? j.name_status.toUpperCase() : null,
+   };
+   if (PROBLEMAS[status]) {
+-    return informe("con_problema", `Con problema: ${PROBLEMAS[status]}`, `Meta informa el número como ${PROBLEMAS[status]}. No se puede enviar hasta resolverlo en el Administrador de WhatsApp.`, extra);
++    return informe("con_problema", `Con problema: ${PROBLEMAS[status]}`, `Meta informa el número como ${PROBLEMAS[status]}. No se puede enviar hasta resolverlo en el Administrador de WhatsApp.`, { ...extra, ...(SIGUE_OPERANDO.includes(status) ? { sigueOperando: true } : {}) });
+   }
+   if (status === "PENDING" || status === "UNVERIFIED") {
+     return informe(
+@@ -76,10 +83,10 @@ export function interpretarNumero(j: Record<string, unknown>): InformeLinea {
+ /** Interpreta un error de la API de Meta. Pura. */
+ export function interpretarError(httpStatus: number, codigo: number | null, subcodigo: number | null): InformeLinea {
+   if (codigo === 190 || httpStatus === 401) {
+-    return informe("token_invalido", "Token inválido o vencido", "Meta rechazó el token de acceso de esta línea (inválido, vencido o revocado). Hay que generar uno nuevo y cargarlo en Vercel.");
++    return informe("token_invalido", "Token inválido o vencido", "Meta rechazó el token de acceso de esta línea (inválido, vencido o revocado). Hay que generar uno nuevo y cargarlo en Vercel.", codigo === 190 ? {} : { sinCertezaDeCaida: true });
+   }
+   if (codigo === 100 || codigo === 10 || codigo === 200 || subcodigo === 33 || httpStatus === 403 || httpStatus === 404) {
+-    return informe("sin_acceso", "Sin acceso al número", "Meta no encuentra ese número con este token: el identificador del número es incorrecto o el token no tiene acceso a esa cuenta.");
++    return informe("sin_acceso", "Sin acceso al número", "Meta no encuentra ese número con este token: el identificador del número es incorrecto o el token no tiene acceso a esa cuenta.", codigo === 10 || codigo === 200 || subcodigo === 33 ? {} : { sinCertezaDeCaida: true });
+   }
+   return informe("no_comprobado", "No se pudo comprobar", `Meta no respondió como se esperaba (código ${codigo ?? httpStatus}). Probá de nuevo en unos minutos.`);
+ }
+diff --git a/tests/integracion/botones-meta-2612.int.test.ts b/tests/integracion/botones-meta-2612.int.test.ts
+new file mode 100644
+index 00000000..ffd69bb9
+--- /dev/null
++++ b/tests/integracion/botones-meta-2612.int.test.ts
+@@ -0,0 +1,113 @@
++/**
++ * lineas-05 (26/12): el toque de un botón en Instagram o Facebook entra como mensaje; el origen de un anuncio sin
++ * mensaje y lo que no se reconoce quedan en retenidos. De punta a punta por la ruta firmada. Datos inventados; la IA
++ * está en pausa: no se manda nada.
++ */
++import test, { after, before } from "node:test";
++import assert from "node:assert/strict";
++import { createHmac, randomUUID } from "node:crypto";
++import { CON_PAUSA, RedSimulada, SIN_PAUSA, db, esperarApi, fijarPausa } from "./soporte/entorno";
++import { POST as meta } from "@/app/api/webhooks/meta/route";
++
++const SECRETO = "secreto-de-firma-solo-para-pruebas";
++const PAGINA = "200000000000001";
++const CUENTA_IG = "200000000000002";
++const antes: Record<string, string | undefined> = {};
++let red: RedSimulada;
++
++before(async () => {
++  for (const [k, v] of Object.entries({ META_APP_SECRET: SECRETO, FACEBOOK_CIVIL_PAGE_ID: PAGINA, INSTAGRAM_CIVIL_BUSINESS_ID: CUENTA_IG })) {
++    antes[k] = process.env[k];
++    process.env[k] = v;
++  }
++  red = new RedSimulada();
++  await esperarApi();
++  await fijarPausa(CON_PAUSA);
++});
++after(async () => {
++  await fijarPausa(SIN_PAUSA);
++  red.restaurar();
++  for (const [k, v] of Object.entries(antes)) {
++    if (v === undefined) delete process.env[k];
++    else process.env[k] = v;
++  }
++});
++
++async function ok<T>(p: PromiseLike<{ data: T; error: any }>): Promise<T> {
++  const r = await p;
++  assert.equal(r.error, null, r.error?.message);
++  return r.data;
++}
++
++async function llega(object: "page" | "instagram", cuenta: string, evento: object): Promise<number> {
++  const raw = JSON.stringify({ object, entry: [{ id: cuenta, time: Date.now(), messaging: [evento] }] });
++  const firma = `sha256=${createHmac("sha256", SECRETO).update(raw).digest("hex")}`;
++  return (await meta(new Request("http://local/api/webhooks/meta", { method: "POST", body: raw, headers: { "content-type": "application/json", "x-hub-signature-256": firma } }))).status;
++}
++
++const persona = () => `psid-${randomUUID()}`;
++const base = (de: string, a: string) => ({ sender: { id: de }, recipient: { id: a }, timestamp: Date.now() });
++const mensajesDe = async (de: string) => {
++  const ids = (await ok(db().from("contact_identities").select("contact_id").eq("external_user_id", de))) as any[];
++  if (!ids.length) return [];
++  const chats = (await ok(db().from("conversations").select("id").in("contact_id", ids.map((i) => i.contact_id)))) as any[];
++  return (await ok(db().from("messages").select("body, message_type, direction, sender_type, metadata, external_message_id").in("conversation_id", chats.map((c) => c.id)))) as any[];
++};
++const retenidosDe = async (de: string) =>
++  (await ok(db().from("webhook_quarantine").select("reason, payload, detail, reviewed_at").contains("payload", { entry: [{ messaging: [{ sender: { id: de } }] }] }))) as any[];
++
++for (const [object, cuenta, conMid] of [["page", PAGINA, true], ["instagram", CUENTA_IG, true], ["page", PAGINA, false]] as const) {
++  test(`lineas-05: un botón en ${object} ${conMid ? "con" : "sin"} identificador entra una sola vez como mensaje`, async () => {
++    const de = persona();
++    const evento = { ...base(de, cuenta), postback: { ...(conMid ? { mid: `m_${randomUUID()}` } : {}), title: "Quiero que me asesoren", payload: "ASESORAR", referral: { source: "ADS", type: "OPEN_THREAD", ad_id: "999" } } };
++    assert.equal(await llega(object, cuenta, evento), 200);
++    assert.equal(await llega(object, cuenta, evento), 200);
++    const m = await mensajesDe(de);
++    assert.equal(m.length, 1);
++    assert.equal(m[0].body, "Quiero que me asesoren");
++    assert.equal(m[0].message_type, "button");
++    assert.equal(m[0].direction, "entrante");
++    assert.equal(m[0].metadata.page_id, cuenta);
++    assert.equal(m[0].metadata.referral.ad_id, "999");
++    assert.equal((await retenidosDe(de)).length, 0);
++  });
++}
++
++test("lineas-05: el origen de un anuncio sin mensaje va a retenidos, sin inventar un mensaje ni duplicarse", async () => {
++  const de = persona();
++  const evento = { ...base(de, PAGINA), referral: { source: "ADS", type: "OPEN_THREAD", ad_id: "999" } };
++  assert.equal(await llega("page", PAGINA, evento), 200);
++  assert.equal(await llega("page", PAGINA, evento), 200);
++  assert.equal((await mensajesDe(de)).length, 0);
++  const r = await retenidosDe(de);
++  assert.equal(r.filter((x) => !x.reviewed_at).length, 1);
++  assert.match(r[0].detail, /anuncio/i);
++});
++
++test("lineas-05: lo que no se reconoce queda en retenidos; los acuses y los ecos no", async () => {
++  const de = persona();
++  assert.equal(await llega("page", PAGINA, { ...base(de, PAGINA), optin: { ref: "x" } }), 200);
++  assert.equal((await retenidosDe(de)).filter((x) => !x.reviewed_at).length, 1);
++  const otra = persona();
++  for (const e of [{ read: { watermark: 1 } }, { delivery: { watermark: 1 } }, { message: { mid: `m_${randomUUID()}`, is_echo: true, text: "x" } }]) {
++    assert.equal(await llega("page", PAGINA, { ...base(otra, PAGINA), ...e }), 200);
++  }
++  assert.equal((await retenidosDe(otra)).length, 0);
++  assert.equal((await mensajesDe(otra)).length, 0);
++});
++
++test("lineas-05: una reacción se conserva archivada: no queda como persona esperando", async () => {
++  const de = persona();
++  assert.equal(await llega("instagram", CUENTA_IG, { ...base(de, CUENTA_IG), reaction: { mid: "m_x", action: "react", emoji: "x" } }), 200);
++  const r = await retenidosDe(de);
++  assert.equal(r.length, 1);
++  assert.ok(r[0].reviewed_at);
++});
++
++test("lineas-05: un botón por una cuenta sin perfil queda retenido", async () => {
++  const de = persona();
++  assert.equal(await llega("page", "200000000000999", { ...base(de, "200000000000999"), postback: { mid: `m_${randomUUID()}`, title: "Hola" } }), 200);
++  const r = await retenidosDe(de);
++  assert.equal(r.length, 1);
++  assert.equal(r[0].reason, "linea_no_asignada");
++});
+diff --git a/tests/unitarias/botones-meta-2612.test.ts b/tests/unitarias/botones-meta-2612.test.ts
+new file mode 100644
+index 00000000..f71bd224
+--- /dev/null
++++ b/tests/unitarias/botones-meta-2612.test.ts
+@@ -0,0 +1,44 @@
++/** lineas-05 (26/12): qué es cada evento de Instagram o Facebook. Datos inventados. */
++import test from "node:test";
++import assert from "node:assert/strict";
++import { idDeBoton, tipoDeEventoMeta } from "@/lib/webhooks/meta-eventos";
++import { huellaDeRetenido } from "@/lib/webhooks/retenido-repetido";
++import { idDeEntrada } from "@/lib/webhooks/chats-retenidos";
++import { summarizeQuarantine } from "@/lib/revision";
++import { RUBRO_IDS } from "@/lib/rubros";
++
++const quien = { sender: { id: "p1" }, timestamp: 1000 };
++const boton = { ...quien, postback: { title: "Quiero info", payload: "INFO" } };
++const retenido = (evento: object) => ({ object: "page", entry: [{ id: "pagina", messaging: [evento] }] });
++
++test("lineas-05: cada evento se clasifica; lo que no se conoce no se descarta", () => {
++  assert.equal(tipoDeEventoMeta({ ...quien, message: { mid: "m" } }), "mensaje");
++  assert.equal(tipoDeEventoMeta({ ...quien, message: { mid: "m", is_echo: true } }), "acuse");
++  assert.equal(tipoDeEventoMeta(boton), "boton");
++  assert.equal(tipoDeEventoMeta({ ...quien, postback: {} }), "desconocido", "sin texto no se inventa uno");
++  assert.equal(tipoDeEventoMeta({ ...quien, read: {} }), "acuse");
++  assert.equal(tipoDeEventoMeta({ ...quien, delivery: {} }), "acuse");
++  assert.equal(tipoDeEventoMeta({ ...quien, reaction: {} }), "reaccion");
++  assert.equal(tipoDeEventoMeta({ ...quien, referral: {} }), "origen");
++  for (const raro of [{ ...quien, optin: {} }, {}, null]) assert.equal(tipoDeEventoMeta(raro), "desconocido");
++});
++
++test("lineas-05: el identificador de un botón es el de Meta o uno que no cambia al reenviarlo", () => {
++  assert.equal(idDeBoton("pagina", { ...quien, postback: { mid: "m1", title: "x" } }), "m1");
++  assert.equal(idDeBoton("pagina", boton), idDeBoton("pagina", structuredClone(boton)));
++  assert.notEqual(idDeBoton("pagina", boton), idDeBoton("pagina", { ...boton, timestamp: 1001 }));
++  assert.match(idDeBoton("pagina", boton), /^postback\.[a-f0-9]{64}$/);
++});
++
++test("lineas-05: un botón retenido se enlaza con su chat, se resume y no se repite", () => {
++  const fila = { source: "meta", reason: "error_procesamiento", rubro_id: RUBRO_IDS.juridico, account_id: "pagina", payload: retenido(boton) };
++  assert.equal(idDeEntrada(fila, "juridico"), idDeBoton("pagina", boton));
++  assert.deepEqual(summarizeQuarantine("meta", fila.payload), { remitente: "p1", texto: "Quiero info", cantidad: 1 });
++  assert.deepEqual(huellaDeRetenido(fila.payload), { entry: [{ messaging: [quien] }] });
++  assert.deepEqual(huellaDeRetenido(retenido({ ...quien, postback: { mid: "m1" } })), { entry: [{ messaging: [{ postback: { mid: "m1" } }] }] });
++  assert.equal(huellaDeRetenido(retenido({ ...quien, read: {} })), null);
++});
++
++test("lineas-05: un origen sin mensaje no cuenta como persona y se dice qué es", () => {
++  assert.deepEqual(summarizeQuarantine("meta", retenido({ ...quien, referral: {} })), { remitente: null, texto: "Dato de origen (anuncio o enlace), sin mensaje", cantidad: 0 });
++});
+diff --git a/tests/unitarias/lineas-caidas-2612.test.ts b/tests/unitarias/lineas-caidas-2612.test.ts
+new file mode 100644
+index 00000000..9418f617
+--- /dev/null
++++ b/tests/unitarias/lineas-caidas-2612.test.ts
+@@ -0,0 +1,168 @@
++/**
++ * lineas-04 (26/12): una línea oficial activa que deja de poder operar avisa una vez al celular, y otra vez cuando
++ * vuelve. Meta, la base y los teléfonos están simulados: no sale nada a la red.
++ */
++import test, { type TestContext } from "node:test";
++import assert from "node:assert/strict";
++import { telefonosFalsos } from "./soporte/avisos-telefono";
++import type { ReglaFetch } from "./soporte/base-falsa";
++import { vaciarMemoriaEstados } from "@/lib/whatsapp/estado-linea";
++import { vigilarCalidadLineas } from "@/lib/whatsapp/calidad-servidor";
++import { RUBRO_IDS } from "@/lib/rubros";
++
++type Meta = "marcada" | "limitada" | "roja_marcada" | "roja" | "limite_app" | "intermediario_404" | "intermediario_401" | "permiso" | "conectada" | "bloqueada" | "desconectada" | "pendiente" | "token" | "sin_acceso" | "sin_red" | "error_meta";
++
++const RESPUESTAS: Record<Exclude<Meta, "sin_red">, [number, object]> = {
++  conectada: [200, { status: "CONNECTED", quality_rating: "GREEN" }],
++  marcada: [200, { status: "FLAGGED", quality_rating: "GREEN" }],
++  limitada: [200, { status: "RATE_LIMITED", quality_rating: "GREEN" }],
++  roja: [200, { status: "CONNECTED", quality_rating: "RED" }],
++  roja_marcada: [200, { status: "FLAGGED", quality_rating: "RED" }],
++  limite_app: [403, { error: { code: 4 } }],
++  intermediario_404: [404, {}],
++  intermediario_401: [401, {}],
++  permiso: [403, { error: { code: 200 } }],
++  bloqueada: [200, { status: "BANNED", quality_rating: "GREEN" }],
++  desconectada: [200, { status: "DISCONNECTED" }],
++  pendiente: [200, { status: "PENDING" }],
++  token: [401, { error: { code: 190 } }],
++  sin_acceso: [400, { error: { code: 100, error_subcode: 33 } }],
++  error_meta: [500, { error: { code: 2 } }],
++};
++
++function escenario(t: TestContext, base: { reemplazos?: ReglaFetch; guardar?: ReglaFetch; campanas?: ReglaFetch } = {}) {
++  let meta: Meta = "conectada";
++  let guardado: unknown = null;
++  let hora = Date.parse("2026-12-26T12:00:00Z");
++  process.env.LINEA_X_PHONE_NUMBER_ID = "900000000000001";
++  process.env.LINEA_X_ACCESS_TOKEN = "token-de-prueba";
++  t.after(() => {
++    delete process.env.LINEA_X_PHONE_NUMBER_ID;
++    delete process.env.LINEA_X_ACCESS_TOKEN;
++  });
++  t.mock.method(console, "error", () => {});
++  const { avisos, pedidos } = telefonosFalsos(
++    t,
++    [{ id: "celular" }],
++    [
++      ...Object.values(base),
++      { tabla: "profile_lines", filas: [{ id: "linea-1", label: "Principal", rubro_id: RUBRO_IDS.marketing, credential_key: "LINEA_X" }] },
++      { tabla: "system_settings", metodo: "GET", get filas() { return guardado ? [{ value: guardado }] : []; } },
++    ],
++    () => {
++      if (meta === "sin_red") throw new TypeError("fetch failed");
++      const [status, cuerpo] = RESPUESTAS[meta];
++      // Un intermediario contesta sin JSON.
++      if (meta.startsWith("intermediario")) return new Response("<html></html>", { status });
++      return Response.json(cuerpo, { status });
++    }
++  );
++  /** Una vuelta del latido, 11 minutos después de la anterior. Devuelve los avisos nuevos. */
++  return async (estado: Meta, nuevos: { title: string; body?: string }[] = []) => {
++    meta = estado;
++    hora += 11 * 60_000;
++    vaciarMemoriaEstados();
++    const antes = avisos.length;
++    const desde = pedidos.length;
++    try {
++      await vigilarCalidadLineas(new Date(hora));
++    } finally {
++      nuevos.push(...avisos.slice(antes));
++    }
++    const escrito = pedidos.slice(desde).find((p) => p.tabla === "system_settings" && p.metodo === "POST");
++    if (escrito) guardado = ([] as any[]).concat(escrito.cuerpo)[0].value;
++    return avisos.slice(antes);
++  };
++}
++
++for (const caida of ["bloqueada", "desconectada", "token", "sin_acceso"] as const) {
++  test(`lineas-04: ${caida} avisa una sola vez, y otra cuando vuelve`, async (t) => {
++    const vuelta = escenario(t);
++    assert.equal((await vuelta("conectada")).length, 0);
++    const alCaer = await vuelta(caida);
++    assert.equal(alCaer.length, 1);
++    assert.match(alCaer[0].title, /Línea sin funcionar · Marketing/);
++    assert.match(alCaer[0].body!, /Principal/);
++    assert.equal((await vuelta(caida)).length, 0);
++    assert.equal((await vuelta("sin_red")).length, 0, "una consulta fallida no cambia nada");
++    assert.equal((await vuelta("error_meta")).length, 0);
++    assert.equal((await vuelta(caida)).length, 0, "sigue siendo la misma caída");
++    const alVolver = await vuelta("conectada");
++    assert.equal(alVolver.length, 1);
++    assert.match(alVolver[0].title, /volvió/i);
++    assert.equal((await vuelta("conectada")).length, 0);
++  });
++}
++
++test("lineas-04: una falla de red sola no es una caída", async (t) => {
++  const vuelta = escenario(t);
++  for (const estado of ["conectada", "sin_red", "conectada", "error_meta", "conectada"] as const) assert.equal((await vuelta(estado)).length, 0, estado);
++});
++
++test("lineas-04: «pendiente» avisa solo si la línea venía conectada (una recién dada de alta no)", async (t) => {
++  const vuelta = escenario(t);
++  assert.equal((await vuelta("pendiente")).length, 0);
++  assert.equal((await vuelta("pendiente")).length, 0);
++  assert.equal((await vuelta("conectada")).length, 0);
++  assert.equal((await vuelta("pendiente")).length, 1);
++});
++
++test("lineas-04: si no se puede leer lo guardado, no se vuelve a avisar ni se pisa", async (t) => {
++  const { avisos, pedidos } = telefonosFalsos(t, [{ id: "celular" }], [{ tabla: "system_settings", metodo: "GET", falla: {} }]);
++  await assert.rejects(vigilarCalidadLineas(new Date()));
++  assert.equal(avisos.length, 0);
++  assert.equal(pedidos.filter((p) => p.tabla === "system_settings" && p.metodo === "POST").length, 0);
++});
++
++test("lineas-04: un límite de pedidos o una respuesta de un intermediario no son una caída", async (t) => {
++  const vuelta = escenario(t);
++  for (const estado of ["conectada", "limite_app", "conectada", "intermediario_404", "conectada", "intermediario_401", "conectada"] as const) {
++    assert.equal((await vuelta(estado)).length, 0, estado);
++  }
++  // Un permiso quitado (error que Meta identifica) sí lo es.
++  assert.equal((await vuelta("permiso")).length, 1);
++  // Y una respuesta dudosa estando caída no la da por vuelta.
++  assert.equal((await vuelta("limite_app")).length, 0);
++  assert.equal((await vuelta("permiso")).length, 0);
++});
++
++test("lineas-04: marcada o con el límite alcanzado sigue funcionando: no es caída, y desde caída cuenta como vuelta", async (t) => {
++  const vuelta = escenario(t);
++  for (const estado of ["conectada", "marcada", "limitada", "conectada", "limitada"] as const) assert.equal((await vuelta(estado)).length, 0, estado);
++  assert.equal((await vuelta("desconectada")).length, 1);
++  const alVolver = await vuelta("limitada");
++  assert.equal(alVolver.length, 1);
++  assert.match(alVolver[0].title, /volvió/i);
++});
++
++test("lineas-04: calidad roja con el número marcado manda solo el aviso de calidad", async (t) => {
++  const vuelta = escenario(t);
++  await vuelta("conectada");
++  const avisos = await vuelta("roja_marcada");
++  assert.deepEqual(avisos.map((a) => a.title), ["Calidad baja en una línea · Marketing"]);
++});
++
++test("calidad baja: si no se puede guardar, el aviso de calidad sale igual y el de caída espera", async (t) => {
++  const vuelta = escenario(t, {
++    guardar: { tabla: "system_settings", metodo: "POST", falla: {} },
++    campanas: { tabla: "campaigns", metodo: "PATCH", filas: [{ name: "Campaña A" }] },
++  });
++  const avisos: { title: string; body?: string }[] = [];
++  await assert.rejects(vuelta("roja", avisos));
++  assert.equal(avisos.length, 1);
++  assert.match(avisos[0].body!, /Campaña A/);
++  const deCaida: { title: string }[] = [];
++  await assert.rejects(vuelta("desconectada", deCaida));
++  assert.equal(deCaida.length, 0);
++});
++
++test("lineas-04: una línea cuyo número se pasó a Wasender no avisa", async (t) => {
++  const vuelta = escenario(t, { reemplazos: { tabla: "wasender_lineas", metodo: "GET", filas: [{ reemplaza_linea_meta_id: "linea-1" }] } });
++  for (const estado of ["conectada", "desconectada", "token", "conectada"] as const) assert.equal((await vuelta(estado)).length, 0, estado);
++});
++
++test("lineas-04: si no se puede leer qué líneas se pasaron a Wasender, no se avisa caída (la calidad baja sí)", async (t) => {
++  const vuelta = escenario(t, { reemplazos: { tabla: "wasender_lineas", metodo: "GET", falla: {} } });
++  assert.equal((await vuelta("desconectada")).length, 0);
++  assert.equal((await vuelta("roja")).length, 1);
++});
+-- 
+2.43.0
+
+
+From ed0ff5f1eb4779905745f5748b6d816f87395917 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 10:21:49 +0000
+Subject: [PATCH 2/5] =?UTF-8?q?L=C3=ADneas=20por=20QR:=20un=20corte=20cort?=
+ =?UTF-8?q?o=20no=20deja=20el=20bot=20apagado=20y=20lo=20retenido=20se=20v?=
+ =?UTF-8?q?e=20en=20Salud?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Al volver la línea, el bot retoma solo los chats que apagó el corte. Los mensajes sin número se
+guardan y se ven. No deja reemplazar la línea oficial por una que no puede enviar.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/app/api/campaigns/tick/route.ts           |   9 +
+ src/components/salud/salud-vista.tsx          |   3 +
+ src/lib/salud/avisar-fallas.ts                |   3 +
+ src/lib/salud/fallas.ts                       |  32 ++-
+ src/lib/wasender/corte.ts                     |  55 ++++
+ src/lib/wasender/entrada.ts                   | 162 ++++++++++-
+ src/lib/wasender/lineas.ts                    |   6 +-
+ src/lib/wasender/reglas.ts                    |  15 +
+ src/lib/wasender/retenidos.ts                 |  48 ++++
+ tests/integracion/lineas-qr-2612.int.test.ts  | 260 ++++++++++++++++++
+ tests/unitarias/control-rubros-envios.test.ts |   2 +
+ tests/unitarias/lineas-qr-2612.test.ts        |  73 +++++
+ 12 files changed, 661 insertions(+), 7 deletions(-)
+ create mode 100644 src/lib/wasender/corte.ts
+ create mode 100644 src/lib/wasender/retenidos.ts
+ create mode 100644 tests/integracion/lineas-qr-2612.int.test.ts
+ create mode 100644 tests/unitarias/lineas-qr-2612.test.ts
+
+diff --git a/src/app/api/campaigns/tick/route.ts b/src/app/api/campaigns/tick/route.ts
+index b7c49e10..eae4f750 100644
+--- a/src/app/api/campaigns/tick/route.ts
++++ b/src/app/api/campaigns/tick/route.ts
+@@ -22,6 +22,7 @@ import { cerrarDescartesAutomaticos } from "@/lib/hoy/descartes-motor";
+ import { cerrarCaidos } from "@/lib/seguimiento/caidos-motor";
+ import { sincronizarCatalogosSiToca } from "@/lib/plantillas/auto-asignar";
+ import { rescatarTurnosPerdidos } from "@/lib/ai-agent/rescate";
++import { retomarCortesPendientes } from "@/lib/wasender/entrada";
+ import { vigilarCalidadLineas } from "@/lib/whatsapp/calidad-servidor";
+ import { procesarPedidoPlantillas } from "@/lib/plantillas/pedido-meta";
+ import { reintentarLimitadosSolos } from "@/lib/envios/reintento-131049-servidor";
+@@ -178,6 +179,14 @@ export async function POST(request: Request) {
+     //    respuesta y sin turno del bot registrado se reintenta una vez, con la
+     //    misma compuerta (pausa, chat tomado, detención, captado, horario).
+     let rescate: unknown = null;
++    // 26/12: antes, los chats que quedaron esperando a una línea por QR que ya volvió.
++    if (Date.now() - inicio < 20_000) {
++      try {
++        await retomarCortesPendientes({ presupuestoMs: 5_000 });
++      } catch (err) {
++        console.error("[latido] No se pudieron devolver los chats tras un corte:", err);
++      }
++    }
+     if (Date.now() - inicio < 20_000) {
+       try {
+         rescate = await rescatarTurnosPerdidos({ presupuestoMs: 10_000, maximo: 1 });
+diff --git a/src/components/salud/salud-vista.tsx b/src/components/salud/salud-vista.tsx
+index 9891c43a..56ae49c0 100644
+--- a/src/components/salud/salud-vista.tsx
++++ b/src/components/salud/salud-vista.tsx
+@@ -181,6 +181,9 @@ export function SaludVista({ slug, base, wasender, fallas, errores }: { slug: Sl
+                       <div className="min-w-0">
+                         <p className="text-sm font-semibold text-[var(--e-texto)] [overflow-wrap:anywhere]">{f.titulo}</p>
+                         <p className="text-sm text-[var(--e-texto-2)]">{f.alcance === "sistema" ? "De todo el sistema" : "De este perfil"}</p>
++                        {f.detalle?.map((d, i) => (
++                          <p key={i} className="mt-1 text-sm text-[var(--e-texto-2)] [overflow-wrap:anywhere]">{d}</p>
++                        ))}
+                       </div>
+                       <Boton href={f.href}>{f.accion}</Boton>
+                     </li>
+diff --git a/src/lib/salud/avisar-fallas.ts b/src/lib/salud/avisar-fallas.ts
+index 4fbd18e3..a18b50cd 100644
+--- a/src/lib/salud/avisar-fallas.ts
++++ b/src/lib/salud/avisar-fallas.ts
+@@ -19,6 +19,9 @@ export const UMBRAL_AVISO: Record<string, number> = {
+   bot: 1,
+   audios: 3,
+   retenidos: 1,
++  // 26/12: un mensaje sin número ya es una persona sin respuesta; una firma suelta puede ser ruido, repetida no.
++  wasender_sin_numero: 1,
++  wasender_firma: 3,
+ };
+ 
+ /** Qué fallas se avisan. Los seguimientos y los archivos pendientes los reintenta el latido (o se resuelven desde Salud). Pura. */
+diff --git a/src/lib/salud/fallas.ts b/src/lib/salud/fallas.ts
+index c09f154d..9d38a249 100644
+--- a/src/lib/salud/fallas.ts
++++ b/src/lib/salud/fallas.ts
+@@ -13,6 +13,7 @@ import { rutaDePerfil } from "@/lib/perfil-ruta";
+ import { enlaceEsperan } from "@/lib/cifras";
+ import { FallaDeBase, contarSiExiste } from "@/lib/base/resultado";
+ import type { SlugPerfil } from "@/lib/marca";
++import { DETALLE_FIRMA_DISTINTA, DETALLE_SIN_NUMERO, DETALLE_SIN_SECRETO, resumirSinNumero } from "@/lib/wasender/retenidos";
+ 
+ export interface Falla {
+   clave: string;
+@@ -23,12 +24,14 @@ export interface Falla {
+   accion: string;
+   href: string;
+   alcance: "perfil" | "sistema";
++  /** 26/12: renglones para leer en Salud (lo que no se ve en ninguna otra pantalla). No viajan en el aviso al celular. */
++  detalle?: string[];
+ }
+ 
+ const AREAS: Record<SlugPerfil, string[]> = { juridico: ["civil", "penal"], agencia_0km: ["agencia_0km"], coberturas_medicas: ["coberturas_medicas"], marketing: ["marketing"] };
+ 
+ /** Arma la lista a partir de los conteos. Pura: se prueba sola. */
+-export function armarFallas(slug: SlugPerfil, c: { fallidos24h: number; seguimientos: number; bot24h: number; archivos: number; retenidos: number; audios24h?: number; wasender24h?: number; mensajesDeCita?: number }): Falla[] {
++export function armarFallas(slug: SlugPerfil, c: { fallidos24h: number; seguimientos: number; bot24h: number; archivos: number; retenidos: number; audios24h?: number; wasender24h?: number; mensajesDeCita?: number; sinNumero?: { cantidad: number; detalle: string[] }; firma?: { cantidad: number; lineas: string[] } }): Falla[] {
+   const n = (x: number, uno: string, varios: string) => (x === 1 ? uno : varios.replace("{n}", x.toLocaleString("es-AR")));
+   const lista: Falla[] = [];
+   if (c.fallidos24h > 0) lista.push({ clave: "fallidos", titulo: n(c.fallidos24h, "1 mensaje no salió en las últimas 24 horas", "{n} mensajes no salieron en las últimas 24 horas"), cantidad: c.fallidos24h, accion: "Ver las campañas", href: rutaDePerfil(slug, "campanas"), alcance: "perfil" });
+@@ -45,6 +48,14 @@ export function armarFallas(slug: SlugPerfil, c: { fallidos24h: number; seguimie
+   // 4/12 · auditoría: entrantes de una línea por QR que fallaron al procesarse. Quedaban en una tabla que nadie leía.
+   const wasender = c.wasender24h ?? 0;
+   if (wasender > 0) lista.push({ clave: "wasender_entrantes", titulo: n(wasender, "1 mensaje de una línea por QR no se pudo procesar en las últimas 24 horas", "{n} mensajes de líneas por QR no se pudieron procesar en las últimas 24 horas"), cantidad: wasender, accion: "Ver las líneas por QR", href: `/wasender?perfil=${slug}`, alcance: "perfil" });
++  // 26/12: lo que las líneas por QR retienen. Con firma inválida no se muestra contenido: solo cuántos y en qué línea.
++  const sinNumero = c.sinNumero?.cantidad ?? 0;
++  if (sinNumero > 0) lista.push({ clave: "wasender_sin_numero", titulo: n(sinNumero, "1 mensaje de una línea por QR llegó sin número y quedó retenido", "{n} mensajes de líneas por QR llegaron sin número y quedaron retenidos"), cantidad: sinNumero, detalle: c.sinNumero!.detalle, accion: "Ver las líneas por QR", href: `/wasender?perfil=${slug}`, alcance: "perfil" });
++  const firma = c.firma?.cantidad ?? 0;
++  if (firma > 0) {
++    const cuales = c.firma!.lineas.map((l) => `«${l}»`).join(", ");
++    lista.push({ clave: "wasender_firma", titulo: `${c.firma!.lineas.length > 1 ? "Las líneas por QR" : "La línea por QR"} ${cuales} ${c.firma!.lineas.length > 1 ? "están" : "está"} recibiendo avisos que no validan (${n(firma, "1 aviso", "{n} avisos")}): lo que traen no se procesa`, cantidad: firma, accion: "Ver las líneas por QR", href: `/wasender?perfil=${slug}`, alcance: "perfil" });
++  }
+   return lista;
+ }
+ 
+@@ -85,7 +96,20 @@ export async function leerFallas(slug: SlugPerfil, ahora: Date = new Date(), { l
+     const r = await q;
+     return loQueSePueda && r.error ? 0 : contarSiExiste(r, "contar las fallas");
+   };
+-  const [fallidos24h, seguimientos, bot24h, archivos, retenidos, audios24h, wasender24h, mensajesDeCita] = await Promise.all([
++  // 26/12: retenidos de las líneas por QR de este perfil.
++  const retenidosQr = async (columnas: string, detalles: string[]) => {
++    const r: any = await (s.from("wasender_eventos" as any) as any)
++      .select(columnas, { count: "exact" })
++      .eq("resultado", "retenido")
++      .in("detalle", detalles)
++      .gte("created_at", desde)
++      .eq("wasender_lineas.rubro_id", rubroId)
++      .order("created_at", { ascending: false })
++      .limit(500);
++    if (r.error && !loQueSePueda) throw new FallaDeBase("leer lo retenido de las líneas por QR", r.error);
++    return { filas: (r.error ? [] : r.data ?? []) as any[], total: Number(r.error ? 0 : r.count ?? 0) };
++  };
++  const [fallidos24h, seguimientos, bot24h, archivos, retenidos, audios24h, wasender24h, mensajesDeCita, sinNumero, firma] = await Promise.all([
+     contarFallidos24h(AREAS[slug], ahora).then((n) => {
+       if (n === null && !loQueSePueda) throw new FallaDeBase("contar los mensajes que no salieron", {});
+       return n ?? 0;
+@@ -112,8 +136,10 @@ export async function leerFallas(slug: SlugPerfil, ahora: Date = new Date(), { l
+         .in("appointments.status", ["pendiente", "confirmada"])
+         .gte("appointments.starts_at", new Date(ahora.getTime() - 7 * 86_400_000).toISOString())
+     ),
++    retenidosQr("payload, wasender_lineas!inner(rubro_id, nombre)", [DETALLE_SIN_NUMERO]).then((r) => resumirSinNumero(r.filas)),
++    retenidosQr("wasender_lineas!inner(rubro_id, nombre)", [DETALLE_FIRMA_DISTINTA, DETALLE_SIN_SECRETO]).then((r) => ({ cantidad: r.total, lineas: [...new Set(r.filas.map((f) => String(f.wasender_lineas?.nombre ?? "sin nombre")))] })),
+   ]);
+-  return armarFallas(slug, { fallidos24h, seguimientos, bot24h, archivos, retenidos, audios24h, wasender24h, mensajesDeCita });
++  return armarFallas(slug, { fallidos24h, seguimientos, bot24h, archivos, retenidos, audios24h, wasender24h, mensajesDeCita, sinNumero, firma });
+ }
+ 
+ /** `null` = no se pudo leer. */
+diff --git a/src/lib/wasender/corte.ts b/src/lib/wasender/corte.ts
+new file mode 100644
+index 00000000..63b82e4b
+--- /dev/null
++++ b/src/lib/wasender/corte.ts
+@@ -0,0 +1,55 @@
++/**
++ * Cortes temporales de una línea por QR (26/12). Mientras la línea está conectando o desconectada el bot no puede
++ * contestar y el chat queda para una persona; antes quedaba así para siempre. Ahora esa toma queda anotada y, al
++ * volver la línea, se devuelven SOLO esos chats, si nadie los tocó ni hay motivo para que los siga una persona.
++ * Puras: se prueban solas.
++ */
++import { rescatable, type MensajeDelChat } from "@/lib/ai-agent/espera";
++
++/** Evento de `wasender_eventos` que anota la toma. */
++export const EVENTO_CORTE = "corte_toma";
++
++export interface LineaParaCorte {
++  estado: string | null;
++  habilitada: boolean;
++  responde_con_bot: boolean;
++  modo_prueba: boolean;
++  archivada_at: string | null;
++}
++
++/** Línea preparada para que conteste el bot (le falte o no la conexión). El modo prueba tiene su propio ida y vuelta. */
++const atiendeElBot = (l: LineaParaCorte) => l.habilitada && l.responde_con_bot && !l.archivada_at && !l.modo_prueba;
++
++/** ¿Lo único que impide contestar es un corte que se arregla solo? Sin sesión o apagada a mano no lo es. */
++export function esCorteTemporal(l: LineaParaCorte, habilitadoGlobal: boolean): boolean {
++  return habilitadoGlobal && atiendeElBot(l) && (l.estado === "connecting" || l.estado === "disconnected");
++}
++
++export function puedeRetomarTrasCorte(l: LineaParaCorte, habilitadoGlobal: boolean): boolean {
++  return habilitadoGlobal && atiendeElBot(l) && l.estado === "connected";
++}
++
++export interface ChatTomado {
++  ai_enabled: boolean | null;
++  human_takeover_at: string | null;
++  wasender_toma_automatica_at: string | null;
++}
++
++/** ¿El chat sigue exactamente como lo dejó el corte? Cualquier toma, devolución o pausa posterior cambia una de las horas. */
++export function sigueTomadoPorElCorte(c: ChatTomado, toma: string): boolean {
++  const igual = (x: string | null) => !!x && Date.parse(x) === Date.parse(toma);
++  return c.ai_enabled === false && igual(c.wasender_toma_automatica_at) && igual(c.human_takeover_at);
++}
++
++/** Lo que puede tardar el pedido del mensaje entre anotar la toma y apagar el bot (es su tope de ejecución). */
++const TOMA_EN_VUELO_MS = 60_000;
++
++/** ¿La toma está anotada pero todavía no se aplicó? Cerrar la anotación ahí dejaría el chat apagado sin registro. */
++export function tomaEnVuelo(c: ChatTomado, toma: string, ahora: Date): boolean {
++  return c.ai_enabled === true && ahora.getTime() - Date.parse(toma) < TOMA_EN_VUELO_MS;
++}
++
++/** ¿El rescate puede contestar lo que quedó esperando? Tiene que poder leerlo y estar dentro de su franja. */
++export function loPuedeContestarElBot(m: MensajeDelChat, ahora: Date, maxMin: number): boolean {
++  return rescatable(m) && ahora.getTime() - Date.parse(m.created_at) <= maxMin * 60_000;
++}
+diff --git a/src/lib/wasender/entrada.ts b/src/lib/wasender/entrada.ts
+index 71071373..e36d9f85 100644
+--- a/src/lib/wasender/entrada.ts
++++ b/src/lib/wasender/entrada.ts
+@@ -17,6 +17,16 @@ import { lineaInterna } from "@/lib/wasender/lineas";
+ import { wasenderHabilitado } from "@/lib/wasender/envio";
+ import { antesDeProcesar, cambiosDevolver, cambiosTomar, despuesDeProcesar } from "@/lib/wasender/prueba";
+ import type { Area } from "@/lib/supabase/database.types";
++import { esCorteTemporal, EVENTO_CORTE, puedeRetomarTrasCorte, sigueTomadoPorElCorte, tomaEnVuelo, loPuedeContestarElBot } from "@/lib/wasender/corte";
++import { COLUMNAS_DE_ESPERA, sinContenido, type MensajeDelChat } from "@/lib/ai-agent/espera";
++import { RESCATE } from "@/lib/ai-agent/rescate";
++import { DETALLE_SIN_NUMERO, DETALLE_SIN_SECRETO, DETALLE_FIRMA_DISTINTA, retenidoSinNumero } from "@/lib/wasender/retenidos";
++import { DEVUELTO_AL_ASISTENTE } from "@/lib/atencion/chat";
++import { esperaAUnaPersona, INCIDENCIAS_DE_UNA_PERSONA } from "@/lib/atencion/espera-persona";
++import { contactBlockReason, detencionSinVerificar } from "@/lib/detention";
++import { puedePedirBaja } from "@/lib/hoy/baja";
++import { descarteDe, diceAhoraNo } from "@/lib/hoy/descartes";
++import { esEnojoConNosotros } from "@/lib/agentes/crisis-y-enojo";
+ import { anotar, contar, exigir, FallaDeBase } from "@/lib/base/resultado";
+ 
+ /**
+@@ -105,10 +115,145 @@ async function tomarSiSigueConIa(supabase: Db, conversationId: string, ahora: Da
+   exigir(await (supabase.from("conversations") as any).update(cambiosTomar(ahora)).eq("id", conversationId).eq("ai_enabled", true), "tomar el chat de la IA");
+ }
+ 
++/**
++ * 26/12: toma por un corte temporal. Primero se anota y después se apaga el bot: al revés, si la anotación fallaba, el
++ * chat quedaba apagado para siempre. Si no llega a tomarlo, la anotación no coincide con nada.
++ */
++async function tomarPorCorte(supabase: Db, linea: any, conversationId: string) {
++  const ahora = new Date();
++  exigir(
++    await (supabase.from("wasender_eventos" as any) as any).insert({
++      linea_id: linea.id,
++      evento: EVENTO_CORTE,
++      resultado: "recibido",
++      detalle: "La línea estaba sin conexión: el bot retoma el chat cuando vuelva.",
++      payload: { conversationId, toma: ahora.toISOString() },
++    }),
++    "anotar el chat que espera a la línea"
++  );
++  await tomarSiSigueConIa(supabase, conversationId, ahora);
++  // La línea pudo volver mientras se tomaba el chat: ese aviso ya pasó y no se repite. Con el chat ya tomado se relee.
++  const actual = await lineaInterna(linea.id, supabase);
++  if (actual) await retomarTrasCorte(supabase, actual, conversationId);
++}
++
++/** Con cuántos chats se trabaja en una vuelta y cuánto puede tardar: lo que falte lo sigue el latido. */
++const TANDA_CORTE = 200;
++const PRESUPUESTO_CORTE_MS = 20_000;
++
++/**
++ * Anotación: `recibido` = pendiente de devolver (aviso de reconexión y latido); `ignorado` = ya no se devuelve sola
++ * porque nadie contestaría lo que quedó, pero sí con el próximo mensaje; `procesado` = resuelta.
++ */
++type Devolucion = "procesado" | "ignorado" | "recibido";
++
++/**
++ * 26/12: la línea volvió. Devuelve al bot los chats que tomó el sistema por el corte; nunca los que tomó una persona,
++ * los que esperan a una ni los de quien está detenido o dio a entender que no quiere seguir. Con `conversationId` hay un
++ * mensaje nuevo que se va a contestar. Lo que no se puede leer queda pendiente, no frena a los demás y se lanza al final.
++ */
++async function retomarTrasCorte(supabase: Db, linea: any, conversationId?: string, presupuestoMs = PRESUPUESTO_CORTE_MS): Promise<void> {
++  if (!puedeRetomarTrasCorte(linea, wasenderHabilitado())) return;
++  const inicio = Date.now();
++  let consulta = (supabase.from("wasender_eventos" as any) as any).select("id, payload, resultado").eq("linea_id", linea.id).eq("evento", EVENTO_CORTE).in("resultado", conversationId ? ["recibido", "ignorado"] : ["recibido"]);
++  if (conversationId) consulta = consulta.eq("payload->>conversationId", conversationId);
++  const pendientes = (exigir(await consulta.order("created_at", { ascending: false }).limit(TANDA_CORTE), "leer los chats que esperan a la línea") ?? []) as { id: string; resultado: string; payload: { conversationId: string; toma: string } }[];
++  let falla: unknown = null;
++  for (const p of pendientes) {
++    if (Date.now() - inicio >= presupuestoMs) break;
++    try {
++      const resultado = await devolverTrasCorte(supabase, linea, p.payload.conversationId, p.payload.toma, !!conversationId);
++      if (resultado !== p.resultado) await anotar((supabase.from("wasender_eventos" as any) as any).update({ resultado }).eq("id", p.id), "cerrar la espera de la línea");
++    } catch (err) {
++      console.error(`[wasender] No se pudo devolver el chat ${p.payload.conversationId} tras el corte:`, (err as Error)?.message ?? err);
++      falla ??= err;
++    }
++  }
++  if (falla) throw falla;
++}
++
++/** El latido sigue lo que quedó pendiente: el aviso de reconexión llega una sola vez y puede no alcanzar o fallar. */
++export async function retomarCortesPendientes({ presupuestoMs = 5_000 } = {}, supabase: Db = createAdminClient()): Promise<void> {
++  const inicio = Date.now();
++  const filas = (exigir(
++    await (supabase.from("wasender_eventos" as any) as any).select("linea_id").eq("evento", EVENTO_CORTE).eq("resultado", "recibido").order("created_at", { ascending: false }).limit(1000),
++    "leer las líneas con chats que esperan"
++  ) ?? []) as { linea_id: string | null }[];
++  let falla: unknown = null;
++  for (const id of new Set(filas.map((f) => f.linea_id))) {
++    const resta = presupuestoMs - (Date.now() - inicio);
++    if (resta <= 0) break;
++    if (!id) continue;
++    try {
++      const linea = await lineaInterna(id, supabase);
++      if (linea) await retomarTrasCorte(supabase, linea, undefined, resta);
++    } catch (err) {
++      falla ??= err;
++    }
++  }
++  if (falla) throw falla;
++}
++
++async function devolverTrasCorte(supabase: Db, linea: any, conversationId: string, toma: string, hayMensajeNuevo: boolean): Promise<Devolucion> {
++  const chat = exigir(
++    await supabase.from("conversations").select("contact_id, ai_enabled, human_takeover_at, wasender_toma_automatica_at").eq("id", conversationId).maybeSingle(),
++    "leer el chat que esperaba a la línea"
++  ) as any;
++  // Recién anotada y con el bot todavía encendido: el pedido del mensaje está por apagarlo.
++  if (chat && tomaEnVuelo(chat, toma, new Date())) return "recibido";
++  if (!chat || !sigueTomadoPorElCorte(chat, toma)) return "procesado";
++
++  const bloqueo = await contactBlockReason(chat.contact_id);
++  if (bloqueo) return detencionSinVerificar(bloqueo) ? "recibido" : "procesado";
++
++  const [opps, incidencias, mensajes] = await Promise.all([
++    supabase.from("opportunities").select("attention_state, capture_state").eq("contact_id", chat.contact_id).eq("rubro_id", linea.rubro_id),
++    (supabase.from("incidences") as any).select("id").eq("contact_id", chat.contact_id).eq("status", "abierta").in("kind", [...INCIDENCIAS_DE_UNA_PERSONA]).limit(1),
++    supabase.from("messages").select(`${COLUMNAS_DE_ESPERA}, audio_texto`).eq("conversation_id", conversationId).gte("created_at", toma).order("created_at", { ascending: false }).limit(200),
++  ]);
++  const oportunidades = (exigir(opps, "leer la atención") ?? []) as { attention_state: string | null; capture_state: string | null }[];
++  const desdeElCorte = (exigir(mensajes, "leer lo que se escribió durante el corte") ?? []) as unknown as (MensajeDelChat & { audio_texto: string | null })[];
++  // También lo que dijo en un audio o escribió junto a una foto.
++  const escribio = desdeElCorte.filter((m) => m.direction === "entrante").flatMap((m) => [m.body ?? null, m.audio_texto, m.epigrafe ?? null]);
++  const esperaPersona = esperaAUnaPersona({
++    atenciones: oportunidades.map((o) => o.attention_state),
++    captado: oportunidades.some((o) => o.capture_state === "captado"),
++    incidenciaAbierta: ((exigir(incidencias, "leer las incidencias") ?? []) as unknown[]).length > 0,
++    escribio,
++  });
++  const leContestaron = desdeElCorte.some((m) => m.sender_type === "admin");
++  const noQuiereSeguir = escribio.some((t) => !!t && (!!descarteDe(t) || puedePedirBaja(t) || diceAhoraNo(t) || esEnojoConNosotros(t)));
++  if (esperaPersona || leContestaron || noQuiereSeguir) return "procesado";
++  // Sin un mensaje nuevo, lo que quedó lo contesta el rescate. Si no puede, el chat sigue a la vista para una persona.
++  const sinContestar = desdeElCorte.find((m) => m.direction === "entrante" && !sinContenido(m));
++  if (!hayMensajeNuevo && sinContestar && !loPuedeContestarElBot(sinContestar, new Date(), RESCATE.maxMin)) return "ignorado";
++
++  // Con las dos horas en la condición: si alguien lo tomó en este instante, no se pisa.
++  const devueltos = exigir(
++    await (supabase.from("conversations") as any)
++      .update(DEVUELTO_AL_ASISTENTE)
++      .eq("id", conversationId)
++      .eq("ai_enabled", false)
++      .eq("human_takeover_at", toma)
++      .eq("wasender_toma_automatica_at", toma)
++      .select("id"),
++    "devolver el chat al bot tras el corte"
++  ) as { id: string }[] | null;
++  if (devueltos?.length) {
++    exigir(await supabase.from("conversations").update({ status: "en_conversacion" }).eq("id", conversationId).eq("status", "requiere_atencion_humana"), "sacar el chat de «espera a una persona»");
++  }
++  return "procesado";
++}
++
+ /** Mensaje de una persona por una línea de Wasender. */
+ async function procesarEntrante(supabase: Db, linea: any, ev: Extract<EventoWasender, { tipo: "mensaje" }>): Promise<string> {
+   if (!ev.telefono) {
+-    await registrarEvento(supabase, { linea_id: linea.id, evento: "mensaje", resultado: "retenido", detalle: "Llegó sin número de teléfono (identificador interno sin número).", payload: { claveId: ev.claveId, tipo: ev.tipoMensaje } });
++    // 26/12: se guarda lo que dijo (la firma ya se comprobó). Con `exigir`: si no queda guardado, el webhook responde
++    // 5xx para que Wasender lo reintente.
++    exigir(
++      await (supabase.from("wasender_eventos" as any) as any).insert({ linea_id: linea.id, evento: "mensaje", resultado: "retenido", detalle: DETALLE_SIN_NUMERO, payload: retenidoSinNumero(ev) }),
++      "guardar el mensaje sin número"
++    );
+     return "retenido";
+   }
+   if (await yaGuardado(supabase, ev.claveId)) return "duplicado";
+@@ -118,6 +263,13 @@ async function procesarEntrante(supabase: Db, linea: any, ev: Extract<EventoWase
+   const puedeResponder =
+     wasenderHabilitado() && linea.habilitada && linea.responde_con_bot && !linea.archivada_at && linea.estado === "connected";
+ 
++  // 26/12: si el aviso de reconexión no llegó (o falló), el chat se devuelve con este mensaje.
++  if (puedeResponder && !conversation.ai_enabled) {
++    await retomarTrasCorte(supabase, linea, conversation.id);
++    const actual = exigir(await supabase.from("conversations").select("ai_enabled, human_takeover_at, wasender_toma_automatica_at").eq("id", conversation.id).maybeSingle(), "releer el chat");
++    if (actual) Object.assign(conversation, actual);
++  }
++
+   // Antes: en modo prueba se devuelve a la IA si el chat lo tomó el modo prueba;
+   // si la línea no puede responder, el chat queda para una persona.
+   const estadoChat = {
+@@ -128,7 +280,8 @@ async function procesarEntrante(supabase: Db, linea: any, ev: Extract<EventoWase
+   if (puedeResponder && antesDeProcesar(estadoChat, !!linea.modo_prueba) === "devolver_a_ia") {
+     exigir(await (supabase.from("conversations") as any).update(cambiosDevolver()).eq("id", conversation.id), "devolver el chat a la IA");
+   } else if (!puedeResponder && conversation.ai_enabled) {
+-    await tomarSiSigueConIa(supabase, conversation.id, new Date());
++    if (esCorteTemporal(linea, wasenderHabilitado())) await tomarPorCorte(supabase, linea, conversation.id);
++    else await tomarSiSigueConIa(supabase, conversation.id, new Date());
+   }
+ 
+   // 13/11 · El archivo se baja una sola vez: lo usan el guardado y la transcripción del audio. 25/12: si falla, no queda
+@@ -520,7 +673,7 @@ export async function procesarWebhook(
+     await registrarSinFirma(supabase, {
+       linea_id: linea.id,
+       evento,
+-      detalle: secreto ? "La firma no coincide con el secreto de la línea." : "La línea no tiene su secreto guardado.",
++      detalle: secreto ? DETALLE_FIRMA_DISTINTA : DETALLE_SIN_SECRETO,
+       payload: entrada.payload,
+     });
+     return { ok: false, motivo: "firma_invalida", resultados: [] };
+@@ -567,6 +720,9 @@ export async function procesarWebhook(
+           }
+         }
+         exigir(guardado, "actualizar el estado de la línea");
++        // Los mensajes que vengan en este mismo aviso ya ven el estado nuevo.
++        linea = { ...linea, estado: ev.estado, ...(sinSesion ? { habilitada: false } : {}) };
++        await retomarTrasCorte(supabase, linea);
+         resultados.push(`sesion:${ev.estado}`);
+       } else if (ev.tipo === "mensaje") {
+         if (!ev.deMi) {
+diff --git a/src/lib/wasender/lineas.ts b/src/lib/wasender/lineas.ts
+index e05a452a..c0650629 100644
+--- a/src/lib/wasender/lineas.ts
++++ b/src/lib/wasender/lineas.ts
+@@ -6,7 +6,7 @@ import { CODIGO_DIFERIDO, motivoDiferidoFrenado } from "@/lib/entorno/diferidos"
+ import { frenarSalida } from "@/lib/entorno/salidas";
+ import { actualizarWebhook, conectarLinea, crearLinea as crearEnWasender, desconectarLinea, obtenerQr, verLinea, WasenderError, type ClienteDeps } from "@/lib/wasender/cliente";
+ import { qrComoImagen } from "@/lib/wasender/qr";
+-import { esNumeroDeMeta, pideQr, puedeHabilitar, requiereRevincular, telefonoValido, ultimosDigitos } from "@/lib/wasender/reglas";
++import { esNumeroDeMeta, motivoNoPuedeReemplazar, pideQr, puedeHabilitar, requiereRevincular, telefonoValido, ultimosDigitos } from "@/lib/wasender/reglas";
+ import { direccionWebhook, recibeEnEsteEntorno } from "@/lib/wasender/webhook-url";
+ import { limiteDiarioEfectivo } from "@/lib/wasender/ritmo";
+ import { anotar, exigir, type ErrorBase } from "@/lib/base/resultado";
+@@ -399,6 +399,10 @@ export async function editarLinea(
+         "ver si otra línea ya reemplaza esa línea de Meta"
+       );
+       if (otra) throw new ErrorLinea(`Esa línea de Meta ya la reemplaza «${otra.nombre}».`, 409);
++      // 26/12: la que reemplaza tiene que poder enviar.
++      const habilitada = typeof update.habilitada === "boolean" ? update.habilitada : !!fila.habilitada;
++      const motivo = motivoNoPuedeReemplazar({ estado: fila.estado, habilitada, tieneClave: !!fila.api_key_cifrada });
++      if (motivo) throw new ErrorLinea(motivo, 409);
+     }
+     update.reemplaza_linea_meta_id = metaId;
+     update.reemplaza_desde = metaId ? new Date().toISOString() : null;
+diff --git a/src/lib/wasender/reglas.ts b/src/lib/wasender/reglas.ts
+index 26ac6898..b5b06bd0 100644
+--- a/src/lib/wasender/reglas.ts
++++ b/src/lib/wasender/reglas.ts
+@@ -57,6 +57,21 @@ export function ultimosDigitos(telefono: string): string {
+   return d ? `…${d.slice(-4)}` : "";
+ }
+ 
++/**
++ * 26/12: por qué una línea por QR no puede reemplazar a la oficial (null = puede). Desde el reemplazo todo sale por
++ * ella: si no puede enviar, el negocio queda sin salida por los dos lados.
++ */
++export function motivoNoPuedeReemplazar(l: { estado: string | null; habilitada: boolean; tieneClave: boolean }): string | null {
++  const falta = !puedeHabilitar(l.estado)
++    ? "no está conectada. Conectala escaneando el QR"
++    : !l.tieneClave
++      ? "todavía no tiene su clave guardada. Tocá «Ver estado»"
++      : !l.habilitada
++        ? "tiene los envíos apagados. Prendé «Envía mensajes»"
++        : null;
++  return falta ? `Todavía no puede reemplazar a la línea oficial: esta línea ${falta} y volvé a elegirla. Si la reemplazara ahora, no saldría ningún mensaje.` : null;
++}
++
+ /** Una línea solo se habilita para enviar si está conectada. */
+ export function puedeHabilitar(estado: string | null | undefined): boolean {
+   return (estado ?? "").toLowerCase() === "connected";
+diff --git a/src/lib/wasender/retenidos.ts b/src/lib/wasender/retenidos.ts
+new file mode 100644
+index 00000000..1544c2cb
+--- /dev/null
++++ b/src/lib/wasender/retenidos.ts
+@@ -0,0 +1,48 @@
++/**
++ * Lo que una línea por QR retiene (26/12). Antes quedaba en `wasender_eventos` sin verse en ninguna pantalla.
++ * El motivo se reconoce por estos textos, que solo escribe el servidor (el nombre del evento lo manda quien llama).
++ */
++export const DETALLE_SIN_NUMERO = "Llegó sin número de teléfono (identificador interno sin número).";
++export const DETALLE_FIRMA_DISTINTA = "La firma no coincide con el secreto de la línea.";
++export const DETALLE_SIN_SECRETO = "La línea no tiene su secreto guardado.";
++
++/** Mismo tope que el de un mensaje no reconocido que se guarda como llegó (`eventos.ts`). */
++const TOPE = 50_000;
++
++/** Lo que se guarda de un mensaje sin número, ya con la firma comprobada. Pura. */
++export function retenidoSinNumero(ev: {
++  claveId: string;
++  tipoMensaje: string;
++  nombre: string | null;
++  cuerpo: string;
++  metadata: Record<string, unknown>;
++  archivo: { contenido: Record<string, unknown> } | null;
++  original?: Record<string, unknown>;
++}): Record<string, unknown> {
++  const mensaje = ev.original ?? ev.archivo?.contenido;
++  return {
++    claveId: ev.claveId,
++    tipo: ev.tipoMensaje,
++    nombre: ev.nombre,
++    remitente: ev.metadata.wasender_jid ?? null,
++    cuerpo: ev.cuerpo.slice(0, TOPE),
++    ...(mensaje && JSON.stringify(mensaje).length < TOPE ? { mensaje } : {}),
++  };
++}
++
++export interface FilaSinNumero {
++  payload: { claveId?: string; nombre?: string | null; cuerpo?: string } | null;
++  wasender_lineas: { nombre: string } | null;
++}
++
++/** Los mensajes retenidos sin número, una vez cada uno (Wasender entrega dos veces), con línea y texto. Pura. */
++export function resumirSinNumero(filas: FilaSinNumero[], muestra = 5): { cantidad: number; detalle: string[] } {
++  const unicos = new Map<string, FilaSinNumero>();
++  filas.forEach((f, i) => unicos.set(f.payload?.claveId ?? `fila-${i}`, f));
++  const detalle = [...unicos.values()].slice(0, muestra).map((f) => {
++    const texto = String(f.payload?.cuerpo ?? "").replace(/\s+/g, " ").trim();
++    const corto = texto.length > 300 ? `${texto.slice(0, 300)}…` : texto;
++    return `Línea «${f.wasender_lineas?.nombre ?? "sin nombre"}»${f.payload?.nombre ? ` · ${f.payload.nombre}` : ""}: ${corto || "(sin texto guardado)"}`;
++  });
++  return { cantidad: unicos.size, detalle };
++}
+diff --git a/tests/integracion/lineas-qr-2612.int.test.ts b/tests/integracion/lineas-qr-2612.int.test.ts
+new file mode 100644
+index 00000000..2ebbfc34
+--- /dev/null
++++ b/tests/integracion/lineas-qr-2612.int.test.ts
+@@ -0,0 +1,260 @@
++// Líneas por QR (26/12): cortes temporales, mensajes retenidos y reemplazo de la línea oficial. Base de pruebas y red simulada. Datos inventados.
++import test, { after, before } from "node:test";
++import assert from "node:assert/strict";
++import { randomUUID } from "node:crypto";
++
++import { RedSimulada, SIN_PAUSA, crearContacto, esperarApi, fijarPausa, prepararSesionDePrueba, sql, telefonoFicticio } from "./soporte/entorno";
++import { procesarWebhook } from "@/lib/wasender/entrada";
++import { editarLinea } from "@/lib/wasender/lineas";
++import { cifrar } from "@/lib/wasender/cifrado";
++import { leerFallas } from "@/lib/salud/fallas";
++import { usarModeloAgente } from "@/lib/ai-agent/agent";
++import { rescatarTurnosPerdidos } from "@/lib/ai-agent/rescate";
++import { createAdminClient } from "@/lib/supabase/admin";
++
++const JURIDICO = "11111111-1111-1111-1111-111111111111";
++const SECRETO = "secreto-de-prueba";
++let red: RedSimulada;
++
++before(async () => {
++  red = new RedSimulada();
++  await esperarApi();
++  await prepararSesionDePrueba();
++  await fijarPausa(SIN_PAUSA);
++  process.env.WASENDER_HABILITADO = "true";
++  process.env.WASENDER_CLAVE_CIFRADO = "clave-de-cifrado-solo-de-prueba";
++});
++after(() => red.restaurar());
++
++function nuevaLinea(extra: { estado?: string; habilitada?: boolean; clave?: boolean; modoPrueba?: boolean } = {}) {
++  const { estado = "connected", habilitada = true, clave = true, modoPrueba = false } = extra;
++  const nombre = `PRUEBA ${randomUUID().slice(0, 8)}`;
++  const id = sql(
++    `insert into public.wasender_lineas (rubro_id, area, nombre, telefono, estado, habilitada, responde_con_bot, modo_prueba, api_key_cifrada, webhook_secret_cifrado) values ('${JURIDICO}', 'civil', '${nombre}', '+${telefonoFicticio()}', '${estado}', ${habilitada}, true, ${modoPrueba}, ${clave ? `'${cifrar("llave-de-prueba")}'` : "null"}, '${cifrar(SECRETO)}') returning id`
++  ).split("\n")[0];
++  return { id, nombre };
++}
++
++const enviar = (lineaId: string, payload: unknown, firma = SECRETO) => procesarWebhook({ lineaId, firma, payload }, { esperar: async () => {} });
++const sesion = (lineaId: string, status: string) => enviar(lineaId, { event: "session.status", data: { status } });
++function mensaje(remoteJid: string, texto: string, fromMe = false) {
++  return { event: "messages.upsert", data: { messages: [{ key: { id: `PRUEBA${randomUUID().replace(/-/g, "").toUpperCase()}`, fromMe, remoteJid }, message: { conversation: texto }, messageTimestamp: 1 }] } };
++}
++const escribe = (lineaId: string, telefono: string, texto = "Hola, quiero consultar", fromMe = false) => enviar(lineaId, mensaje(`${telefono}@s.whatsapp.net`, texto, fromMe));
++const persona = async () => (await crearContacto({ area: "civil", rubroId: JURIDICO })).phone as string;
++const chat = (telefono: string) =>
++  sql(`select c.ai_enabled || '|' || c.status from public.conversations c join public.contacts p on p.id = c.contact_id where p.phone like '%${telefono.replace(/\D/g, "")}'`);
++const idChat = (telefono: string) => sql(`select c.id from public.conversations c join public.contacts p on p.id = c.contact_id where p.phone like '%${telefono.replace(/\D/g, "")}'`);
++
++test("lineas-02: al volver de un corte, el bot retoma los chats que tomó el sistema", async () => {
++  const l = nuevaLinea();
++  const vieja = await persona();
++  await escribe(l.id, vieja);
++  await sesion(l.id, "connecting");
++  const nueva = await persona();
++  await escribe(l.id, nueva);
++  await escribe(l.id, vieja);
++  assert.match(chat(nueva), /^false\|/, "durante el corte no contesta el bot");
++  await sesion(l.id, "connected");
++  assert.equal(chat(nueva), "true|en_conversacion");
++  assert.equal(chat(vieja), "true|en_conversacion");
++});
++
++test("lineas-02: no devuelve lo que tomó o pidió una persona, ni las bajas", async () => {
++  const l = nuevaLinea();
++  const [delCelular, delPanel, contestado, pidio, baja, yaPausado] = [await persona(), await persona(), await persona(), await persona(), await persona(), await persona()];
++  await escribe(l.id, yaPausado);
++  sql(`update public.conversations set ai_enabled = false, status = 'requiere_atencion_humana' where id = '${idChat(yaPausado)}'`);
++  await sesion(l.id, "disconnected");
++  for (const t of [delCelular, delPanel, contestado, pidio, baja, yaPausado]) await escribe(l.id, t);
++  await escribe(l.id, delCelular, "Te escribo yo", true);
++  sql(`update public.conversations set human_takeover_at = now() + interval '1 minute' where id = '${idChat(delPanel)}'`);
++  sql(`insert into public.messages (conversation_id, sender_type, direction, body) values ('${idChat(contestado)}', 'admin', 'saliente', 'Ya te llamo')`);
++  sql(`update public.opportunities set attention_state = 'requiere_humano' where contact_id = (select contact_id from public.conversations where id = '${idChat(pidio)}')`);
++  await escribe(l.id, baja, "No me escriban más");
++  await sesion(l.id, "connected");
++  for (const t of [delCelular, delPanel, contestado, pidio, baja, yaPausado]) assert.match(chat(t), /^false\|/);
++});
++
++test("lineas-02: si no llega el aviso de reconexión, retoma con el próximo mensaje; el bot vuelve a contestar", async () => {
++  sql(`insert into public.ai_agents (area, display_name, system_prompt, active) values ('civil', 'Agente de prueba', 'Prueba', true) on conflict (area) do update set active = true`);
++  sql(`update public.rubros set brand_name = 'Estudio de Prueba', agent_presentation_name = 'Asistente de Prueba', inbound_24h_enabled = true where id = '${JURIDICO}'`);
++  let turnos = 0;
++  usarModeloAgente(async () => {
++    turnos++;
++    throw new Error("falla de prueba del modelo");
++  });
++  try {
++    const l = nuevaLinea({ estado: "disconnected" });
++    const t = await persona();
++    await escribe(l.id, t);
++    assert.equal(turnos, 0);
++    sql(`update public.wasender_lineas set estado = 'connected' where id = '${l.id}'`);
++    await escribe(l.id, t, "¿Siguen ahí?");
++    assert.ok(turnos > 0, "el bot volvió a tomar el turno");
++  } finally {
++    usarModeloAgente(null);
++    sql(`update public.ai_agents set active = false where area = 'civil'`);
++  }
++});
++
++test("lineas-02: con la línea apagada o en modo prueba, la reconexión no devuelve nada por el corte", async () => {
++  const apagada = nuevaLinea({ habilitada: false });
++  const a = await persona();
++  await escribe(apagada.id, a);
++  sql(`update public.wasender_lineas set habilitada = true where id = '${apagada.id}'`);
++  await sesion(apagada.id, "connected");
++  assert.match(chat(a), /^false\|/);
++});
++
++/** Cliente de la base con una tabla intervenida, para forzar el orden de dos pedidos o una lectura que falla. */
++function intervenir(tabla: string, cambiar: (q: any) => void) {
++  const real: any = createAdminClient();
++  return new Proxy(real, {
++    get(t, p) {
++      if (p !== "from") return typeof t[p] === "function" ? t[p].bind(t) : t[p];
++      return (nombre: string) => {
++        const q = t.from(nombre);
++        if (nombre === tabla) cambiar(q);
++        return q;
++      };
++    },
++  }) as any;
++}
++
++const anotaciones = (lineaId: string) => sql(`select string_agg(resultado, ',') from public.wasender_eventos where linea_id = '${lineaId}' and evento = 'corte_toma'`);
++
++/** Corre hacia atrás el corte: mensajes, hora de la toma y anotación. */
++function envejecer(lineaId: string, telefono: string, minutos: number) {
++  const id = idChat(telefono);
++  const hace = `now() - interval '${minutos} minutes 1 second'`;
++  sql(`update public.messages set created_at = created_at - interval '${minutos} minutes' where conversation_id = '${id}'`);
++  sql(`update public.conversations set human_takeover_at = ${hace}, wasender_toma_automatica_at = ${hace} where id = '${id}'`);
++  sql(`update public.wasender_eventos set payload = payload || jsonb_build_object('toma', (select human_takeover_at from public.conversations where id = '${id}')) where linea_id = '${lineaId}' and evento = 'corte_toma' and payload->>'conversationId' = '${id}'`);
++}
++
++for (const cuando of ["antes", "despues"] as const) {
++  test(`lineas-02: si «conectada» llega mientras se toma el chat (${cuando} de anotarlo), no queda apagado`, async () => {
++    const l = nuevaLinea({ estado: "disconnected" });
++    const t = await persona();
++    const supabase = intervenir("wasender_eventos", (q) => {
++      const insert = q.insert.bind(q);
++      q.insert = (fila: any) =>
++        fila.evento !== "corte_toma"
++          ? insert(fila)
++          : (async () => {
++              if (cuando === "antes") await sesion(l.id, "connected");
++              const r = await insert(fila);
++              if (cuando === "despues") await sesion(l.id, "connected");
++              return r;
++            })();
++    });
++    await procesarWebhook({ lineaId: l.id, firma: SECRETO, payload: mensaje(`${t}@s.whatsapp.net`, "Hola") }, { supabase, esperar: async () => {} });
++    assert.equal(chat(t), "true|en_conversacion");
++    assert.equal(anotaciones(l.id), "procesado");
++  });
++}
++
++test("lineas-02: tras un corte largo no se devuelve sin que nadie conteste; vuelve con el próximo mensaje", async () => {
++  const l = nuevaLinea({ estado: "disconnected" });
++  const t = await persona();
++  await escribe(l.id, t);
++  envejecer(l.id, t, 180);
++  await sesion(l.id, "connected");
++  assert.equal(chat(t), "false|requiere_atencion_humana", "sigue a la vista, esperando a una persona");
++  await escribe(l.id, t, "¿Hola?");
++  assert.equal(chat(t), "true|en_conversacion");
++});
++
++test("lineas-02: tras un corte corto se devuelve y el rescate contesta lo que quedó", async () => {
++  sql(`insert into public.ai_agents (area, display_name, system_prompt, active) values ('civil', 'Agente de prueba', 'Prueba', true) on conflict (area) do update set active = true`);
++  sql(`update public.rubros set brand_name = 'Estudio de Prueba', agent_presentation_name = 'Asistente de Prueba', inbound_24h_enabled = true where id = '${JURIDICO}'`);
++  let turnos = 0;
++  usarModeloAgente(async () => {
++    turnos++;
++    throw new Error("falla de prueba del modelo");
++  });
++  try {
++    const l = nuevaLinea({ estado: "disconnected" });
++    const t = await persona();
++    await escribe(l.id, t);
++    envejecer(l.id, t, 10);
++    await sesion(l.id, "connected");
++    assert.equal(chat(t), "true|en_conversacion");
++    await rescatarTurnosPerdidos({ maximo: 50 });
++    assert.ok(turnos > 0);
++  } finally {
++    usarModeloAgente(null);
++    sql(`update public.ai_agents set active = false where area = 'civil'`);
++  }
++});
++
++test("lineas-02: lo que dijo en un audio durante el corte también frena la devolución", async () => {
++  const l = nuevaLinea({ estado: "disconnected" });
++  const t = await persona();
++  await escribe(l.id, t);
++  sql(`insert into public.messages (conversation_id, sender_type, direction, body, message_type, audio_texto, audio_texto_estado) values ('${idChat(t)}', 'prospecto', 'entrante', '[Audio]', 'audio', 'No, gracias, no me interesa', 'hecha')`);
++  await sesion(l.id, "connected");
++  assert.match(chat(t), /^false\|/);
++});
++
++test("lineas-02: un chat que no se puede leer no deja apagados a los demás, y el latido retoma lo que faltó", async () => {
++  const l = nuevaLinea({ estado: "disconnected" });
++  const [primero, roto] = [await persona(), await persona()];
++  await escribe(l.id, primero);
++  await escribe(l.id, roto);
++  const idRoto = idChat(roto);
++  const supabase = intervenir("conversations", (q) => {
++    const select = q.select.bind(q);
++    q.select = (columnas: string, ...resto: unknown[]) => {
++      const consulta = select(columnas, ...resto);
++      if (!columnas.startsWith("contact_id, ai_enabled")) return consulta;
++      const eq = consulta.eq.bind(consulta);
++      consulta.eq = (col: string, valor: string) => (valor === idRoto ? { maybeSingle: async () => ({ data: null, error: { message: "falla de prueba" } }) } : eq(col, valor));
++      return consulta;
++    };
++  });
++  const r = await procesarWebhook({ lineaId: l.id, firma: SECRETO, payload: { event: "session.status", data: { status: "connected" } } }, { supabase });
++  assert.equal(r.reintentar, true);
++  assert.equal(chat(primero), "true|en_conversacion", "el que se podía leer vuelve igual");
++  assert.match(chat(roto), /^false\|/);
++  const { retomarCortesPendientes } = (await import("@/lib/wasender/entrada")) as any;
++  await retomarCortesPendientes({ presupuestoMs: 0 });
++  assert.match(chat(roto), /^false\|/, "sin tiempo, queda pendiente");
++  await retomarCortesPendientes();
++  assert.equal(chat(roto), "true|en_conversacion");
++});
++
++test("lineas-03: lo retenido se ve en Salud, con el texto si la firma es válida", async () => {
++  const l = nuevaLinea();
++  const sinNumero = mensaje("999999999999999@lid", "Necesito ayuda con un despido");
++  await enviar(l.id, sinNumero);
++  await enviar(l.id, sinNumero);
++  for (let i = 0; i < 3; i++) await enviar(l.id, mensaje(`${telefonoFicticio()}@s.whatsapp.net`, "TEXTO SIN FIRMA"), "otra-clave");
++  assert.equal(sql(`select count(*) from public.wasender_eventos where linea_id = '${l.id}' and payload->>'cuerpo' = 'Necesito ayuda con un despido'`) !== "0", true);
++  const fallas = await leerFallas("juridico");
++  const sin = fallas.find((f) => f.clave === "wasender_sin_numero");
++  assert.equal(sin?.cantidad, 1, "la entrega repetida cuenta una vez");
++  assert.ok(sin?.detalle?.some((d) => d.includes("Necesito ayuda con un despido") && d.includes(l.nombre)));
++  const firma = fallas.find((f) => f.clave === "wasender_firma");
++  assert.equal(firma?.cantidad, 3);
++  assert.ok(firma?.titulo.includes(l.nombre));
++  assert.ok(!JSON.stringify(fallas).includes("TEXTO SIN FIRMA"));
++});
++
++test("lineas-08: solo reemplaza a la línea oficial una línea conectada, habilitada y con clave", async () => {
++  const meta = sql(`select id from public.profile_lines where rubro_id = '${JURIDICO}' and area = 'civil' limit 1`) ||
++    sql(`insert into public.profile_lines (rubro_id, area, label, credential_key) values ('${JURIDICO}', 'civil', 'PRUEBA oficial', 'PRUEBA') returning id`).split("\n")[0];
++  for (const [extra, motivo] of [
++    [{ estado: "disconnected" }, /no está conectada/],
++    [{ habilitada: false }, /envíos apagados/],
++    [{ clave: false }, /clave/],
++  ] as const) {
++    const l = nuevaLinea(extra);
++    await assert.rejects(editarLinea(l.id, { reemplaza_linea_meta_id: meta }), motivo);
++  }
++  const buena = nuevaLinea();
++  assert.equal((await editarLinea(buena.id, { reemplaza_linea_meta_id: meta })).reemplaza_linea_meta_id, meta);
++  sql(`update public.wasender_lineas set estado = 'disconnected' where id = '${buena.id}'`);
++  assert.equal((await editarLinea(buena.id, { reemplaza_linea_meta_id: null })).reemplaza_linea_meta_id, null, "quitar el reemplazo siempre se puede");
++});
+diff --git a/tests/unitarias/control-rubros-envios.test.ts b/tests/unitarias/control-rubros-envios.test.ts
+index 3a86df82..379baa86 100644
+--- a/tests/unitarias/control-rubros-envios.test.ts
++++ b/tests/unitarias/control-rubros-envios.test.ts
+@@ -273,6 +273,8 @@ const CASOS: Record<string, (t: TestContext) => Promise<void>> = {
+         const r = await c.pedir(waLinea.PATCH, { ...base, perfil: dueno, metodo: "PATCH", cuerpo: { reemplaza_linea_meta_id: DE[otro].lineaMeta } });
+         rechazado(c, antes, r, [marcaDe(otro)], 400, /línea de Meta no es de este perfil/);
+       }
++      // 26/12: para reemplazar, la línea tiene que poder enviar.
++      Object.assign(fila(c, "wasender_lineas", d.lineaWa), { habilitada: true, api_key_cifrada: "clave-inventada" });
+       pasa(await c.pedir(waLinea.PATCH, { ...base, perfil: dueno, metodo: "PATCH", cuerpo: { reemplaza_linea_meta_id: d.lineaMeta } }), "reemplazar su línea de Meta");
+ 
+       const archivar = { ...base, cuerpo: { accion: "archivar", motivo: "prueba" } };
+diff --git a/tests/unitarias/lineas-qr-2612.test.ts b/tests/unitarias/lineas-qr-2612.test.ts
+new file mode 100644
+index 00000000..02bba093
+--- /dev/null
++++ b/tests/unitarias/lineas-qr-2612.test.ts
+@@ -0,0 +1,73 @@
++// Líneas por QR (26/12): reglas puras de cortes, retenidos y reemplazo de la línea oficial.
++import test from "node:test";
++import assert from "node:assert/strict";
++
++import { esCorteTemporal, puedeRetomarTrasCorte, sigueTomadoPorElCorte, tomaEnVuelo, loPuedeContestarElBot, type LineaParaCorte } from "@/lib/wasender/corte";
++import { resumirSinNumero, retenidoSinNumero } from "@/lib/wasender/retenidos";
++import { motivoNoPuedeReemplazar } from "@/lib/wasender/reglas";
++import { armarFallas } from "@/lib/salud/fallas";
++import { fallasParaAvisar } from "@/lib/salud/avisar-fallas";
++
++const linea: LineaParaCorte = { estado: "connecting", habilitada: true, responde_con_bot: true, modo_prueba: false, archivada_at: null };
++const CERO = { fallidos24h: 0, seguimientos: 0, bot24h: 0, archivos: 0, retenidos: 0 };
++
++test("solo conectando o desconectada, con la línea preparada para el bot, es un corte temporal", () => {
++  assert.equal(esCorteTemporal(linea, true), true);
++  assert.equal(esCorteTemporal({ ...linea, estado: "disconnected" }, true), true);
++  for (const cambio of [{ estado: "connected" }, { estado: "logged_out" }, { habilitada: false }, { responde_con_bot: false }, { modo_prueba: true }, { archivada_at: "2026-12-01" }]) {
++    assert.equal(esCorteTemporal({ ...linea, ...cambio }, true), false, JSON.stringify(cambio));
++  }
++  assert.equal(esCorteTemporal(linea, false), false);
++  assert.equal(puedeRetomarTrasCorte(linea, true), false);
++  assert.equal(puedeRetomarTrasCorte({ ...linea, estado: "connected" }, true), true);
++});
++
++test("se devuelve solo si nadie tocó el chat después del corte", () => {
++  const toma = "2026-12-26T10:00:00.000Z";
++  const chat = { ai_enabled: false, human_takeover_at: "2026-12-26T10:00:00+00:00", wasender_toma_automatica_at: toma };
++  assert.equal(sigueTomadoPorElCorte(chat, toma), true);
++  assert.equal(sigueTomadoPorElCorte({ ...chat, human_takeover_at: "2026-12-26T10:00:01+00:00" }, toma), false);
++  assert.equal(sigueTomadoPorElCorte({ ...chat, human_takeover_at: null }, toma), false);
++  assert.equal(sigueTomadoPorElCorte({ ...chat, wasender_toma_automatica_at: null }, toma), false);
++  assert.equal(sigueTomadoPorElCorte({ ...chat, ai_enabled: true }, toma), false);
++});
++
++test("una toma recién anotada y sin aplicar no se cierra; el bot retoma solo lo que puede contestar", () => {
++  const toma = "2026-12-26T10:00:00.000Z";
++  const alosSegundos = (s: number) => new Date(Date.parse(toma) + s * 1000);
++  const encendido = { ai_enabled: true, human_takeover_at: null, wasender_toma_automatica_at: null };
++  assert.equal(tomaEnVuelo(encendido, toma, alosSegundos(5)), true);
++  assert.equal(tomaEnVuelo(encendido, toma, alosSegundos(120)), false);
++  assert.equal(tomaEnVuelo({ ...encendido, ai_enabled: false }, toma, alosSegundos(5)), false);
++  const texto = { direction: "entrante", body: "Hola", created_at: toma, message_type: "text" };
++  assert.equal(loPuedeContestarElBot(texto, alosSegundos(10 * 60), 60), true);
++  assert.equal(loPuedeContestarElBot(texto, alosSegundos(3 * 3600), 60), false);
++  assert.equal(loPuedeContestarElBot({ ...texto, message_type: "audio" }, alosSegundos(60), 60), false);
++});
++
++test("lo retenido sin número guarda el texto, cuenta una vez y respeta el tope", () => {
++  const p = retenidoSinNumero({ claveId: "A", tipoMensaje: "text", nombre: null, cuerpo: "x".repeat(60_000), metadata: {}, archivo: null, original: { grande: "y".repeat(60_000) } });
++  assert.equal((p.cuerpo as string).length, 50_000);
++  assert.equal("mensaje" in p, false);
++  const fila = { payload: { claveId: "A", cuerpo: "z".repeat(400) }, wasender_lineas: { nombre: "Prueba" } };
++  const r = resumirSinNumero([fila, fila]);
++  assert.equal(r.cantidad, 1);
++  assert.ok(r.detalle[0].length < 340);
++});
++
++test("la línea oficial solo se reemplaza con una línea que puede enviar, y el motivo se entiende", () => {
++  const buena = { estado: "connected", habilitada: true, tieneClave: true };
++  assert.equal(motivoNoPuedeReemplazar(buena), null);
++  assert.match(motivoNoPuedeReemplazar({ ...buena, estado: "disconnected" })!, /no está conectada/);
++  assert.match(motivoNoPuedeReemplazar({ ...buena, habilitada: false })!, /envíos apagados/);
++  assert.match(motivoNoPuedeReemplazar({ ...buena, tieneClave: false })!, /clave/);
++});
++
++test("Salud avisa lo retenido; al celular, la firma inválida solo cuando se repite y sin texto de nadie", () => {
++  const sinNumero = { cantidad: 1, detalle: ["Línea «Prueba»: texto privado"] };
++  const con = (avisos: number) => armarFallas("juridico", { ...CERO, sinNumero, firma: { cantidad: avisos, lineas: ["Prueba"] } });
++  assert.deepEqual(con(1).map((f) => f.clave), ["wasender_sin_numero", "wasender_firma"]);
++  assert.deepEqual(fallasParaAvisar(con(1)).map((f) => f.clave), ["wasender_sin_numero"]);
++  assert.deepEqual(fallasParaAvisar(con(3)).map((f) => f.clave), ["wasender_sin_numero", "wasender_firma"]);
++  assert.ok(con(3).every((f) => !f.titulo.includes("texto privado")));
++});
+-- 
+2.43.0
+
+
+From 4dc73ef0714284088f86756dcb28c9f2c0347780 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 10:21:49 +0000
+Subject: [PATCH 3/5] =?UTF-8?q?Bot:=20respeta=20=C2=ABAgente=C2=BB=20desti?=
+ =?UTF-8?q?ldado=20y=20contesta=20lo=20que=20entr=C3=B3=20durante=20una=20?=
+ =?UTF-8?q?pausa=20larga?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Sin «Agente», el chat queda para una persona con el motivo a la vista. Al reanudar la pausa, el
+rescate toma de a poco lo que quedó, dentro de las 23 horas.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/app/api/acceso/pausa/route.ts             |  11 +-
+ src/lib/ai-agent/agent.ts                     |  13 +-
+ src/lib/ai-agent/espera.ts                    |  10 +
+ src/lib/ai-agent/rescate.ts                   | 136 +++++++--
+ src/lib/atencion/crisis.ts                    |   2 +
+ src/lib/atencion/linea-sin-agente.ts          |  34 +++
+ src/lib/automation-pause.ts                   |  36 +++
+ src/lib/captacion/reglas.ts                   |   3 +
+ src/lib/contacto/origen.ts                    |   4 +-
+ src/lib/inbound.ts                            |  30 +-
+ src/lib/linea-de-envio.ts                     |  22 ++
+ src/lib/messaging.ts                          |  19 +-
+ .../integracion/bot-linea-y-pausa.int.test.ts | 274 ++++++++++++++++++
+ .../linea-sin-agente-y-pausa-2612.test.ts     |  60 ++++
+ 14 files changed, 616 insertions(+), 38 deletions(-)
+ create mode 100644 src/lib/atencion/linea-sin-agente.ts
+ create mode 100644 tests/integracion/bot-linea-y-pausa.int.test.ts
+ create mode 100644 tests/unitarias/linea-sin-agente-y-pausa-2612.test.ts
+
+diff --git a/src/app/api/acceso/pausa/route.ts b/src/app/api/acceso/pausa/route.ts
+index 4cc34f3a..07eb2d03 100644
+--- a/src/app/api/acceso/pausa/route.ts
++++ b/src/app/api/acceso/pausa/route.ts
+@@ -11,7 +11,7 @@ import {
+   verifyPin,
+   comprobarPinConTope,
+ } from "@/lib/acceso/pin";
+-import { getAutomationPause } from "@/lib/automation-pause";
++import { getAutomationPause, historialDePausas } from "@/lib/automation-pause";
+ import { requireSession } from "@/lib/acceso/autorizacion";
+ import { respuestaErrorInterno } from "@/lib/error-publico";
+ import { anotar } from "@/lib/base/resultado";
+@@ -48,6 +48,10 @@ export async function POST(request: Request) {
+   const state = await ensurePinState();
+ 
+   const before = await getAutomationPause();
++  // 26/12: sin lo guardado, reanudar pisaría los tramos en pausa y lo que entró ahí quedaría sin contestar. Pausar sí.
++  if (before.readError && (body?.ai_replies_paused === false || body?.outbound_automations_paused === false)) {
++    return NextResponse.json({ error: "No se pudo leer la pausa general, así que no se cambió nada. Probá de nuevo en unos segundos." }, { status: 503 });
++  }
+   const after = {
+     ai_replies_paused:
+       typeof body.ai_replies_paused === "boolean" ? body.ai_replies_paused : before.aiRepliesPaused,
+@@ -58,9 +62,12 @@ export async function POST(request: Request) {
+   };
+ 
+   const supabase = createAdminClient();
++  const ahora = new Date();
+   const value = {
+     ...after,
+-    since: new Date().toISOString(),
++    // 26/12: los tramos en pausa quedan anotados para contestar al reanudar lo que entró en el medio.
++    ...historialDePausas(before, after.ai_replies_paused, ahora),
++    since: ahora.toISOString(),
+     reason:
+       after.ai_replies_paused || after.outbound_automations_paused
+         ? "Pausa general activa por decisión desde el panel."
+diff --git a/src/lib/ai-agent/agent.ts b/src/lib/ai-agent/agent.ts
+index 54121db9..04a7fb92 100644
+--- a/src/lib/ai-agent/agent.ts
++++ b/src/lib/ai-agent/agent.ts
+@@ -27,6 +27,7 @@ import { analyzeLead } from "@/lib/marketing/analysis";
+ import { aprobarPresupuesto, briefVenta, marcarAceptacion, pedirPresupuesto, registrarVenta } from "@/lib/marketing/presupuestos";
+ import { esAceptacion } from "@/lib/marketing/venta";
+ import { getAutomationPause } from "@/lib/automation-pause";
++import { atenderLineaSinAgente, detencionPorBaja } from "@/lib/atencion/linea-sin-agente";
+ import { agentReadiness, getProfile, profileIdForArea } from "@/lib/profiles";
+ import type { Area } from "@/lib/supabase/database.types";
+ import { ensureOpportunity } from "@/lib/opportunities";
+@@ -68,7 +69,7 @@ import { modoDelContacto } from "@/lib/agentes/entrante";
+ import { historialConPlantillas } from "@/lib/agentes/historial-servidor";
+ import { respuestaAnteCierre } from "@/lib/agentes/ante-cierre";
+ import { suenaARechazo } from "@/lib/hoy/baja";
+-import { cierreDeTanda, ultimoDicho, type CierreClaro } from "@/lib/hoy/descartes";
++import { cierreDeTanda, ultimoDicho } from "@/lib/hoy/descartes";
+ import { esPostergaFirme, instruccionUltimaRespuesta } from "@/lib/agentes/plantillas-en-historial";
+ import { motivoParaNoResponder, pareceContestador, TEXTO_SILENCIO_ANTE_CONTESTADOR, TEXTO_SIN_RESPUESTA } from "@/lib/agentes/automaticos";
+ import { bloqueFichaNegocio, leerFichaNegocio } from "@/lib/agentes/ficha-negocio";
+@@ -375,6 +376,15 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { d
+   const bloqueo = await contactBlockReason(contact.id);
+   if (bloqueo && (bloqueo.minorReported || !bloqueo.detentionId)) return;
+ 
++  // 26/12 (lineas-06): con «Agente» destildado en la línea por la que se contestaría, el bot no responde. Si algo no se
++  // pudo leer o guardar, no se responde y se vuelve a mirar.
++  try {
++    if (await atenderLineaSinAgente(supabase, conversationId)) return;
++  } catch (err) {
++    console.error(`[agente] No se pudo resolver si la línea de ${conversationId} contesta con el bot:`, (err as Error)?.message ?? err);
++    return "sin_salir";
++  }
++
+   // ¿Viene de una campaña? Se busca en campaign_contacts por contact_id (no
+   // por contacts.campaign_id, que solo queda seteado en el flujo viejo de
+   // importación directa a una campaña) la más reciente en la que participó.
+@@ -990,7 +1000,6 @@ async function captacionSinRegistrar(ctx: ToolContext) {
+ }
+ 
+ /** La baja que se lee en el mensaje, con los mismos datos que usa el descarte automático. */
+-const detencionPorBaja = (c: CierreClaro): NonNullable<ToolContext["pendingDetention"]> => ({ motivo: "no_contacto", menor: false, nota: `Pidió la baja por escrito: ${c.descarte.etiqueta.toLowerCase()}.`, motivoAtencion: c.motivoAtencion });
+ 
+ const INSTRUCCION_RESPUESTA: Record<string, string> = {
+   disculpa_breve: "Respondé solo una disculpa breve y cordial, sin insistir ni ofrecer nada más.",
+diff --git a/src/lib/ai-agent/espera.ts b/src/lib/ai-agent/espera.ts
+index 7821ade0..7802a4b0 100644
+--- a/src/lib/ai-agent/espera.ts
++++ b/src/lib/ai-agent/espera.ts
+@@ -58,6 +58,16 @@ export function ultimoQueCuenta<T extends MensajeDelChat>(delMasNuevo: T[]): T |
+   return delMasNuevo.find((m) => !noCambiaLaEspera(m)) ?? null;
+ }
+ 
++/**
++ * El audio o la foto sin texto que quedó sin respuesta, cuando no hay ninguna pregunta legible esperando (26/12). Al
++ * recibirlo se pide que lo escriba; si el bot estaba en pausa, el rescate lo pide al reanudar. Pura.
++ */
++export function esperaSinPoderLeerse<T extends MensajeDelChat>(delMasNuevo: T[]): T | null {
++  const m = delMasNuevo.find((x) => !sinContenido(x) && !/^\[(?:Reacción|Sticker|Mensaje no compatible)/.test(x.body ?? ""));
++  if (!m || m.direction !== "entrante" || rescatable(m)) return null;
++  return ultimoQueCuenta(delMasNuevo)?.direction === "entrante" ? null : m;
++}
++
+ /** Cuántos mensajes se miran hacia atrás: una tanda de fotos o stickers no llega a tanto. */
+ export const MIRAR_ATRAS = 20;
+ 
+diff --git a/src/lib/ai-agent/rescate.ts b/src/lib/ai-agent/rescate.ts
+index a3f22c1a..681e2acb 100644
+--- a/src/lib/ai-agent/rescate.ts
++++ b/src/lib/ai-agent/rescate.ts
+@@ -5,20 +5,26 @@
+  * con la misma compuerta de siempre: pausa general, chat tomado, contacto
+  * detenido, captado, agente activo y horario. Caso real: «Ya compré» quedó
+  * cinco horas sin respuesta el 24/10.
++ *
++ * 26/12: además, lo que entró durante una pausa de la IA ya levantada se
++ * contesta de a poco, hasta 23 horas después de escrito.
+  */
+ import { createAdminClient } from "@/lib/supabase/admin";
+ import { anotar, contar, esFallaDeBase, exigir } from "@/lib/base/resultado";
+ import { esRespuestaVacia } from "@/lib/webhooks/motivo-vacio";
+ import { runAgentTurn } from "@/lib/ai-agent/agent";
+ import { MARCA_FALLA_MODELO } from "@/lib/ai-agent/reintento";
+-import { COLUMNAS_DE_ESPERA, MIRAR_ATRAS, rescatable, ultimoQueCuenta, type MensajeDelChat } from "@/lib/ai-agent/espera";
+-import { getAutomationPause } from "@/lib/automation-pause";
++import { COLUMNAS_DE_ESPERA, esperaSinPoderLeerse, MIRAR_ATRAS, rescatable, ultimoQueCuenta, type MensajeDelChat } from "@/lib/ai-agent/espera";
++import { escritoEnPausa, getAutomationPause, HORAS_PARA_CONTESTAR_LO_PAUSADO, type VentanaDePausa } from "@/lib/automation-pause";
+ import { contactBlockReason } from "@/lib/detention";
+ import { ensureOpportunity } from "@/lib/opportunities";
+ import { agentReadiness } from "@/lib/profiles";
+ import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
+ import { loadContactCalendar } from "@/lib/contacto/calendario";
+-import { decidirRespuestaEntrante } from "@/lib/contacto/origen";
++import { decidirRespuestaEntrante, type DecisionEntrante } from "@/lib/contacto/origen";
++import { atenderLineaSinAgente } from "@/lib/atencion/linea-sin-agente";
++import { pedirTexto } from "@/lib/inbound";
++import type { Area } from "@/lib/supabase/database.types";
+ import { geminiFrenadoPorCredito } from "@/lib/ia/credito-servidor";
+ 
+ /** Desde cuándo y hasta cuándo se busca un mensaje sin responder. */
+@@ -62,16 +68,85 @@ export async function rescatarTurnosPerdidos({ presupuestoMs = 15_000, maximo =
+       else console.error(`[rescate] No se pudo revisar la conversación ${m.conversation_id}:`, err);
+     }
+   }
++  // 26/12 (lineas-07): con lugar en este latido, sigue lo que entró durante una pausa, el que más esperó primero.
++  for (const { id, ventanas } of hechos.length < maximo ? await pendientesDeLaPausa(ahora, vistos) : []) {
++    if (hechos.length >= maximo || Date.now() - t0 > presupuestoMs) break;
++    vistos.add(id);
++    try {
++      const r = await rescatarConversacion(id, ahora, { maxMin: HORAS_PARA_CONTESTAR_LO_PAUSADO * 60, trasPausa: ventanas });
++      if (r) hechos.push(r);
++    } catch (err) {
++      console.error(`[rescate] No se pudo contestar lo que quedó de la pausa en ${id}:`, err);
++    }
++  }
+   return { revisadas: vistos.size, rescatadas: hechos.length };
+ }
+ 
++/** Chats con mensajes entrados durante una pausa ya levantada que el bot todavía podría contestar, de más viejo a más nuevo. */
++async function pendientesDeLaPausa(ahora: Date, yaVistos: Set<string>): Promise<{ id: string; ventanas: VentanaDePausa[] }[]> {
++  const pausa = await getAutomationPause();
++  const ventanas = pausa.ventanas ?? [];
++  if (pausa.aiRepliesPaused || !ventanas.length) return [];
++  const desde = Math.max(ahora.getTime() - HORAS_PARA_CONTESTAR_LO_PAUSADO * 3600_000, Math.min(...ventanas.map((v) => Date.parse(v.desde))));
++  const hasta = Math.min(ahora.getTime() - RESCATE.minMin * 60_000, Math.max(...ventanas.map((v) => Date.parse(v.hasta))));
++  if (desde > hasta) return [];
++  const s = createAdminClient();
++  const filas = (exigir(await s
++    .from("messages")
++    .select("conversation_id, created_at, conversations!inner(ai_enabled, turn_rescue_at, area, contacts(rubro_id))")
++    .eq("direction", "entrante")
++    .eq("conversations.ai_enabled", true)
++    .gte("created_at", new Date(desde).toISOString())
++    .lte("created_at", new Date(hasta).toISOString())
++    .order("created_at", { ascending: true })
++    .limit(1000), "rescate: buscar lo que entró durante la pausa") ?? []) as unknown as { conversation_id: string; created_at: string; conversations: { turn_rescue_at: string | null; area: Area; contacts: { rubro_id: string | null } | null } }[];
++  const ids = new Set<string>();
++  // 26/12: un área apagada o fuera de horario se aparta acá. Recorrerla gastaba el presupuesto de cada latido en los
++  // mismos chats (van primero por antigüedad) y a los demás no se llegaba nunca.
++  const compuertas = new Map<string, boolean>();
++  for (const m of filas) {
++    const usado = m.conversations.turn_rescue_at;
++    if (yaVistos.has(m.conversation_id) || !escritoEnPausa(ventanas, m.created_at) || (usado && Date.parse(usado) >= Date.parse(m.created_at))) continue;
++    const { area, contacts } = m.conversations;
++    const clave = `${area}|${contacts?.rubro_id ?? ""}`;
++    if (!compuertas.has(clave)) compuertas.set(clave, (await compuertaDelRescate(area, contacts?.rubro_id ?? null, ahora)).responder);
++    if (compuertas.get(clave)) ids.add(m.conversation_id);
++  }
++  return [...ids].map((id) => ({ id, ventanas }));
++}
++
++/** La misma compuerta que un mensaje recién llegado, para un área y un perfil, con el chat sin tomar. */
++async function compuertaDelRescate(area: Area, rubroDelContacto: string | null, ahora: Date): Promise<DecisionEntrante> {
++  const s = createAdminClient();
++  const pause = await getAutomationPause();
++  const rubroId = rubroDelContacto ?? AREA_TO_RUBRO_ID[area] ?? null;
++  const { data: rubro } = rubroId ? await s.from("rubros").select("*").eq("id", rubroId).maybeSingle() : { data: null as any };
++  const { data: agente } = await s.from("ai_agents").select("active").eq("area", area).maybeSingle();
++  const agenteActivo = !!agente?.active && !pause.aiRepliesPaused && (await agentReadiness(area)).ready;
++  const { calendar } = await loadContactCalendar(ahora);
++  return decidirRespuestaEntrante(
++    {
++      entrante24hHabilitado: (rubro as any)?.inbound_24h_enabled === true,
++      agenteActivo,
++      pausaIa: pause.aiRepliesPaused,
++      chatTomado: false,
++      legible: true,
++      detenido: false,
++      captado: false,
++      ventanaAbierta: true,
++    },
++    ahora,
++    calendar
++  );
++}
++
+ /**
+  * 13/11: exportada para «Devolver al bot» desde la ficha. Con `maxMin` se amplía la
+  * franja (por defecto, la del rescate automático): al devolver un chat, el bot
+  * contesta el mensaje que quedó esperando si es de las últimas horas. La compuerta
+  * es la misma (pausa, detención, captado, agente activo y horario).
+  */
+-export async function rescatarConversacion(conversationId: string, ahora: Date, opts: { maxMin?: number; minMin?: number; sinAviso?: boolean } = {}): Promise<string | null> {
++export async function rescatarConversacion(conversationId: string, ahora: Date, opts: { maxMin?: number; minMin?: number; sinAviso?: boolean; trasPausa?: VentanaDePausa[] } = {}): Promise<string | null> {
+   const s = createAdminClient();
+   // 1) El último mensaje del chat tiene que ser de la persona, de texto y en la franja. Un sticker, una reacción o una foto
+   //    después no cambian que sigue esperando (25/12).
+@@ -81,10 +156,14 @@ export async function rescatarConversacion(conversationId: string, ahora: Date,
+     .eq("conversation_id", conversationId)
+     .order("created_at", { ascending: false })
+     .limit(MIRAR_ATRAS), "rescate: leer los últimos mensajes");
+-  const u = ultimoQueCuenta((ultimos ?? []) as MensajeDelChat[]);
++  const mensajes = (ultimos ?? []) as MensajeDelChat[];
++  // 26/12: el rescate solo (no «Devolver al bot») también toma un audio o una foto sin texto que entró en una pausa.
++  const sinLeer = opts.trasPausa || opts.maxMin === undefined ? esperaSinPoderLeerse(mensajes) : null;
++  const u = sinLeer ?? ultimoQueCuenta(mensajes);
+   const edadMin = u ? (ahora.getTime() - Date.parse(u.created_at)) / 60_000 : -1;
+   const enFranja = edadMin >= (opts.minMin ?? RESCATE.minMin) && edadMin <= (opts.maxMin ?? RESCATE.maxMin);
+   if (!u || u.direction !== "entrante" || !enFranja) return null;
++  if (opts.trasPausa && !escritoEnPausa(opts.trasPausa, u.created_at)) return null;
+   // 2) Ningún turno del bot registrado después (respondido, retenido o bloqueado ya se ve en el panel).
+   // 19/12 (tanda T3): es un freno. Si el conteo no se pudo leer, no se rescata (antes una falla contaba 0 y
+   // el bot podía contestar dos veces el mismo mensaje); se vuelve a mirar en el próximo latido.
+@@ -108,11 +187,19 @@ export async function rescatarConversacion(conversationId: string, ahora: Date,
+   const { data: conv } = await s.from("conversations").select("*, contacts(*)").eq("id", conversationId).maybeSingle();
+   const c: any = conv;
+   if (!c || !c.ai_enabled || !c.contacts) return null;
++  // Un chat cerrado mientras duraba la pausa no se reabre solo.
++  if (opts.trasPausa && c.status === "cerrado_perdido") return null;
+   // 3) Una sola vez por mensaje: se reserva con comparación (dos latidos juntos no lo rescatan dos veces).
+   const previo: string | null = c.turn_rescue_at ?? null;
+   if (previo && Date.parse(previo) >= Date.parse(u.created_at)) return null;
+   // 26/12: con las respuestas en pausa no se gasta el único rescate del mensaje. Al reanudar, el próximo latido lo toma.
+-  if ((await getAutomationPause()).aiRepliesPaused) return null;
++  const pausaActual = await getAutomationPause();
++  if (pausaActual.aiRepliesPaused) return null;
++  // Entró durante una pausa y lo toma el rescate solo (no «Devolver al bot»): vale tanto para lo último de la pausa,
++  // que todavía está en la franja común, como para lo de horas antes.
++  const porLaPausa = (!!opts.trasPausa || opts.maxMin === undefined) && escritoEnPausa(pausaActual.ventanas ?? [], u.created_at);
++  // Fuera de una pausa, lo que no se puede leer ya se pidió al recibirlo.
++  if (sinLeer && !porLaPausa) return null;
+   let q: any = (s.from("conversations") as any).update({ turn_rescue_at: ahora.toISOString() }).eq("id", conversationId);
+   q = previo ? q.eq("turn_rescue_at", previo) : q.is("turn_rescue_at", null);
+   const { data: reservada } = await q.select("id").maybeSingle();
+@@ -123,7 +210,8 @@ export async function rescatarConversacion(conversationId: string, ahora: Date,
+   // 4) Misma compuerta que un mensaje recién llegado.
+   const contact = c.contacts;
+   const bloqueo = await contactBlockReason(contact.id);
+-  if (bloqueo && (bloqueo.minorReported || !bloqueo.detentionId)) return null;
++  // Tras una pausa, a quien está detenido no se le escribe horas después.
++  if (bloqueo && (porLaPausa || bloqueo.minorReported || !bloqueo.detentionId)) return null;
+   try {
+     const opp = await ensureOpportunity({ contactId: contact.id, conversationId });
+     let captado = opp.row?.capture_state === "captado";
+@@ -139,27 +227,19 @@ export async function rescatarConversacion(conversationId: string, ahora: Date,
+     }
+     return null;
+   }
+-  const pause = await getAutomationPause();
+-  const rubroId = contact.rubro_id ?? AREA_TO_RUBRO_ID[c.area] ?? null;
+-  const { data: rubro } = rubroId ? await s.from("rubros").select("*").eq("id", rubroId).maybeSingle() : { data: null as any };
+-  const { data: agente } = await s.from("ai_agents").select("active").eq("area", c.area).maybeSingle();
+-  const agenteActivo = !!agente?.active && !pause.aiRepliesPaused && (await agentReadiness(c.area)).ready;
+-  const { calendar } = await loadContactCalendar(ahora);
+-  const decision = decidirRespuestaEntrante(
+-    {
+-      entrante24hHabilitado: (rubro as any)?.inbound_24h_enabled === true,
+-      agenteActivo,
+-      pausaIa: pause.aiRepliesPaused,
+-      chatTomado: !c.ai_enabled,
+-      legible: true,
+-      detenido: false,
+-      captado: false,
+-      ventanaAbierta: true,
+-    },
+-    ahora,
+-    calendar
+-  );
+-  if (!decision.responder) return null;
++  const decision = await compuertaDelRescate(c.area, contact.rubro_id, ahora);
++  if (!decision.responder) {
++    // Lo de la pausa tiene horas por delante: si ahora no corresponde (fuera de horario), no gasta su único intento.
++    if (porLaPausa) await liberar();
++    return null;
++  }
++  if (sinLeer) {
++    // El mismo texto fijo que habría salido al recibirlo. Por una línea sin «Agente», a una persona.
++    if (await atenderLineaSinAgente(s, conversationId)) return null;
++    const pedido = await pedirTexto(s, conversationId, ahora);
++    if (pedido === "reintentar") await liberar();
++    return pedido === "enviado" ? conversationId : null;
++  }
+   const quedo = await runAgentTurn(conversationId, { desdeRescate: true, sinAviso: opts.sinAviso }).catch(async (err) => {
+     if (err?.sinDerivar) await liberar();
+     throw err;
+diff --git a/src/lib/atencion/crisis.ts b/src/lib/atencion/crisis.ts
+index 117d9938..3bb74596 100644
+--- a/src/lib/atencion/crisis.ts
++++ b/src/lib/atencion/crisis.ts
+@@ -39,6 +39,8 @@ export async function atenderCrisis(input: {
+       body: TEXTO_CRISIS,
+       origin: "respuesta_entrante",
+       finalAckToken: typeof permiso === "string" ? permiso : null,
++      // 26/12: las líneas de ayuda salen aunque la línea tenga destildado «Agente».
++      aunSinAgente: true,
+     });
+   };
+   try {
+diff --git a/src/lib/atencion/linea-sin-agente.ts b/src/lib/atencion/linea-sin-agente.ts
+new file mode 100644
+index 00000000..606631e6
+--- /dev/null
++++ b/src/lib/atencion/linea-sin-agente.ts
+@@ -0,0 +1,34 @@
++/**
++ * 26/12 (lineas-06): lo que se hace con quien escribe a una línea que tiene destildado «Agente»: queda para una persona,
++ * con el motivo a la vista. Una baja escrita se registra igual y no pide que nadie la conteste. Lo usan la entrada de
++ * mensajes (aunque el turno del bot no vaya a correr: fuera de horario, agente apagado, adjunto), el agente y el rescate.
++ */
++import type { createAdminClient } from "@/lib/supabase/admin";
++import { exigir } from "@/lib/base/resultado";
++import { COLUMNAS_DE_ESPERA, MIRAR_ATRAS, tandaDeLaPersona, type MensajeDelChat } from "@/lib/ai-agent/espera";
++import { registrarDetencion, solicitarAtencion } from "@/lib/captacion";
++import { cierreDeTanda, type CierreClaro } from "@/lib/hoy/descartes";
++import { lineaSinAgenteDelChat } from "@/lib/linea-de-envio";
++
++/** La detención que corresponde a una baja escrita. */
++export const detencionPorBaja = (c: CierreClaro) => ({ motivo: "no_contacto" as const, menor: false, nota: `Pidió la baja por escrito: ${c.descarte.etiqueta.toLowerCase()}.`, motivoAtencion: c.motivoAtencion });
++
++/** `true` si la línea no contesta con el bot y el chat ya quedó atendido. Lanza si algo no se pudo leer o guardar. */
++export async function atenderLineaSinAgente(supabase: ReturnType<typeof createAdminClient>, conversationId: string): Promise<boolean> {
++  const chat = exigir(
++    await supabase.from("conversations").select("id, area, line_id, contact_id, ai_enabled, channels(type)").eq("id", conversationId).maybeSingle(),
++    "línea sin agente: leer el chat"
++  ) as any;
++  if (!chat?.ai_enabled) return false;
++  const linea = await lineaSinAgenteDelChat(chat, supabase);
++  if (!linea) return false;
++  const filas = (exigir(
++    await supabase.from("messages").select(`${COLUMNAS_DE_ESPERA}, audio_texto`).eq("conversation_id", conversationId).order("created_at", { ascending: false }).limit(MIRAR_ATRAS),
++    "línea sin agente: leer los últimos mensajes"
++  ) ?? []) as unknown as (MensajeDelChat & { audio_texto?: string | null })[];
++  const dichos = tandaDeLaPersona(filas.reverse()).map((m) => (m.audio_texto_estado === "hecha" && m.audio_texto) || m.epigrafe || m.body);
++  const cierre = cierreDeTanda(dichos);
++  if (cierre?.detencion) await registrarDetencion({ contactId: chat.contact_id, actor: "ia", ...detencionPorBaja(cierre) });
++  else await solicitarAtencion({ contactId: chat.contact_id, conversationId, motivo: "linea_sin_agente", actor: "sistema", nota: `La línea «${linea.label}» tiene destildado «Agente».` });
++  return true;
++}
+diff --git a/src/lib/automation-pause.ts b/src/lib/automation-pause.ts
+index 8044b534..859182df 100644
+--- a/src/lib/automation-pause.ts
++++ b/src/lib/automation-pause.ts
+@@ -24,6 +24,37 @@ export interface AutomationPause {
+    * pausa y el panel muestra el problema para corregirlo.
+    */
+   configProblem?: string;
++  /** 26/12: desde cuándo están en pausa las respuestas de la IA (solo mientras lo están). */
++  aiPausedSince?: string | null;
++  /** 26/12: pausas de la IA ya levantadas en las últimas 23 h: lo que entró ahí todavía se puede contestar. */
++  ventanas?: VentanaDePausa[];
++}
++
++export interface VentanaDePausa {
++  desde: string;
++  hasta: string;
++}
++
++/** Pasado esto, el canal ya no deja contestar con texto libre (un margen antes de las 24 h). */
++export const HORAS_PARA_CONTESTAR_LO_PAUSADO = 23;
++
++/**
++ * 26/12 (lineas-07): lo que hay que guardar sobre las pausas de la IA al cambiar la pausa general. Anota cuándo empezó y,
++ * al reanudar, el tramo que duró; los tramos viejos se descartan. Cambiar solo los envíos no mueve nada. Pura.
++ */
++export function historialDePausas(antes: AutomationPause, iaPausada: boolean, ahora: Date): { ai_paused_since: string | null; ai_pause_windows: VentanaDePausa[] } {
++  const limite = ahora.getTime() - HORAS_PARA_CONTESTAR_LO_PAUSADO * 3600_000;
++  const ventanas = (antes.ventanas ?? []).filter((v) => Date.parse(v.hasta) > limite);
++  // Una pausa anterior a este cambio no dejó su comienzo: vale el último cambio anotado, que nunca es anterior al real.
++  const desde = antes.aiRepliesPaused ? antes.aiPausedSince ?? antes.since : null;
++  if (iaPausada) return { ai_paused_since: desde ?? ahora.toISOString(), ai_pause_windows: ventanas };
++  return { ai_paused_since: null, ai_pause_windows: desde ? [...ventanas, { desde, hasta: ahora.toISOString() }] : ventanas };
++}
++
++/** ¿El mensaje entró mientras las respuestas de la IA estaban en pausa? Pura. */
++export function escritoEnPausa(ventanas: VentanaDePausa[], creado: string): boolean {
++  const t = Date.parse(creado);
++  return ventanas.some((v) => t >= Date.parse(v.desde) && t <= Date.parse(v.hasta));
+ }
+ 
+ /**
+@@ -55,7 +86,12 @@ export function parseAutomationPause(row: { value?: unknown } | null | undefined
+   const missing: string[] = [];
+   if (typeof value.ai_replies_paused !== "boolean") missing.push("respuestas de la IA (ai_replies_paused)");
+   if (typeof value.outbound_automations_paused !== "boolean") missing.push("envíos automáticos (outbound_automations_paused)");
++  const ventanas = (Array.isArray(value.ai_pause_windows) ? value.ai_pause_windows : []).filter(
++    (v): v is VentanaDePausa => !!v && !Number.isNaN(Date.parse(v.desde)) && !Number.isNaN(Date.parse(v.hasta))
++  );
+   return {
++    ...(typeof value.ai_paused_since === "string" ? { aiPausedSince: value.ai_paused_since } : {}),
++    ...(ventanas.length ? { ventanas } : {}),
+     aiRepliesPaused: value.ai_replies_paused !== false,
+     outboundPaused: value.outbound_automations_paused !== false,
+     since: typeof value.since === "string" ? value.since : null,
+diff --git a/src/lib/captacion/reglas.ts b/src/lib/captacion/reglas.ts
+index 93ec7b0f..75eed074 100644
+--- a/src/lib/captacion/reglas.ts
++++ b/src/lib/captacion/reglas.ts
+@@ -213,6 +213,7 @@ export const MOTIVOS_ATENCION = [
+   "contacto_detenido_escribio",
+   "llego_por_linea_archivada",
+   "mensaje_no_compatible",
++  "linea_sin_agente",
+   // Reclamo serio (13/11): lo único que queda como incidencia de una persona
+   "amenaza_legal",
+   "queja_cliente_captado",
+@@ -312,6 +313,8 @@ export const TRATAMIENTO_ATENCION: Record<MotivoAtencion, TratamientoAtencion> =
+   llego_por_linea_archivada: T("comercial", "Escribió a la línea de Penal (sin uso en Meta): responde una persona", { principal: true, pausarChat: true }),
+   // 26/12: lo primero que mandó tras una campaña no se puede leer: que no se pierda.
+   mensaje_no_compatible: T("comercial", "Mandó un mensaje que WhatsApp no deja ver: responde una persona", { principal: true, pausarChat: true }),
++  // 26/12: escribió a una línea oficial que tiene destildado «Agente».
++  linea_sin_agente: T("comercial", "Escribió a una línea con «Agente» destildado: responde una persona", { principal: true, pausarChat: true }),
+ 
+   // 13/11 (decisión de la responsable): «una incidencia tiene que ser un
+   // reclamo serio, un problema real». Solo estos dos motivos abren una
+diff --git a/src/lib/contacto/origen.ts b/src/lib/contacto/origen.ts
+index 568440b3..d33b7173 100644
+--- a/src/lib/contacto/origen.ts
++++ b/src/lib/contacto/origen.ts
+@@ -90,7 +90,8 @@ export type DecisionEntrante =
+         | "reclamo_serio"
+         | "agente_inactivo"
+         | "ventana_cerrada"
+-        | "fuera_de_horario_sin_24h";
++        | "fuera_de_horario_sin_24h"
++        | "linea_sin_agente";
+     };
+ 
+ /**
+@@ -117,6 +118,7 @@ export function decidirRespuestaEntrante(
+ }
+ 
+ export const MOTIVO_ENTRANTE_TEXT: Record<Exclude<DecisionEntrante, { responder: true }>["motivo"], string> = {
++  linea_sin_agente: "La línea tiene destildado «Agente»: queda para una persona",
+   pausa_general: "Pausa general de respuestas de la IA: el mensaje queda para atención manual",
+   chat_tomado: "Una persona tomó la conversación: la IA no responde",
+   no_legible: "El mensaje no es legible para el agente (audio, imagen o archivo): queda para una persona",
+diff --git a/src/lib/inbound.ts b/src/lib/inbound.ts
+index 8d4ae651..89506fe9 100644
+--- a/src/lib/inbound.ts
++++ b/src/lib/inbound.ts
+@@ -30,7 +30,8 @@ import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
+ import { fechaAR } from "@/lib/fecha-ar";
+ import { decidirLineaArchivada } from "@/lib/juridico/linea-unica";
+ import { TEXTO_PEDIDO_TEXTO, correspondePedidoTexto, detectarFuente, identificadoresValidos } from "@/lib/fuente";
+-import { AutomaticSendBlockedError, sendOutboundMessage } from "@/lib/messaging";
++import { atenderLineaSinAgente } from "@/lib/atencion/linea-sin-agente";
++import { AutomaticSendBlockedError, bloqueoReintentable, sendOutboundMessage } from "@/lib/messaging";
+ import { audioDeAdjunto, transcribirEntrante, type AudioCrudo } from "@/lib/audios/transcribir";
+ 
+ export interface InboundResult {
+@@ -621,6 +622,20 @@ async function afterInboundSaved({
+     }
+   }
+ 
++  // 3 quater) 26/12 (lineas-06): por una línea con «Agente» destildado, una persona. Va antes de la compuerta: fuera de
++  //    horario, con el agente apagado, en pausa o con un adjunto el turno no corre y nadie se enteraba.
++  if (!sinTurno) {
++    try {
++      if (await atenderLineaSinAgente(supabase, conversation.id)) {
++        result.respuesta = { responder: false, motivo: "linea_sin_agente" };
++        return result;
++      }
++    } catch (err) {
++      // Se sigue: el agente lo vuelve a mirar y el envío automático tampoco sale por esa línea.
++      console.error("[linea sin agente] No se pudo pasar a atención humana:", err);
++    }
++  }
++
+   // 4) Respuesta automática según el origen «respuesta a un entrante»: 24 h
+   //    si el perfil la habilitó, el agente está activo, no hay pausa y el
+   //    chat no está tomado; si no, el horario general (parche 2.0, 6.3).
+@@ -780,18 +795,25 @@ async function frenarLlamadaDeCaptado({ contactId, opportunityId, baja, now }: {
+ /**
+  * Reserva del pedido de texto (una vez cada 30 min) con comparación y
+  * reemplazo: si dos audios llegan juntos, solo uno cambia la marca y envía.
++ * «reintentar»: no salió nada porque la base o la línea no respondieron (se devuelve la marca).
+  */
+-async function pedirTexto(supabase: ReturnType<typeof createAdminClient>, conversationId: string, now: Date) {
++export async function pedirTexto(supabase: ReturnType<typeof createAdminClient>, conversationId: string, now: Date): Promise<"enviado" | "no" | "reintentar"> {
+   const { data: actual } = await supabase.from("conversations").select("text_request_at").eq("id", conversationId).maybeSingle();
+   const previo: string | null = (actual as any)?.text_request_at ?? null;
+-  if (!correspondePedidoTexto(previo ? new Date(previo) : null, now)) return;
++  if (!correspondePedidoTexto(previo ? new Date(previo) : null, now)) return "no";
+   let q: any = supabase.from("conversations").update({ text_request_at: now.toISOString() }).eq("id", conversationId);
+   q = previo ? q.eq("text_request_at", previo) : q.is("text_request_at", null);
+   const { data: reservada } = await q.select("id").maybeSingle();
+-  if (!reservada) return;
++  if (!reservada) return "no";
+   try {
+     await sendOutboundMessage({ conversationId, senderType: "agente_ia", body: TEXTO_PEDIDO_TEXTO, origin: "respuesta_entrante" });
++    return "enviado";
+   } catch (err) {
+     if (!(err instanceof AutomaticSendBlockedError)) console.error("[adjuntos] No se pudo pedir el texto:", err);
++    else if (bloqueoReintentable(err)) {
++      await anotar(supabase.from("conversations").update({ text_request_at: previo }).eq("id", conversationId), "adjuntos: devolver la marca del pedido de texto");
++      return "reintentar";
++    }
++    return "no";
+   }
+ }
+diff --git a/src/lib/linea-de-envio.ts b/src/lib/linea-de-envio.ts
+index 4840d777..97684a01 100644
+--- a/src/lib/linea-de-envio.ts
++++ b/src/lib/linea-de-envio.ts
+@@ -9,6 +9,7 @@ import { anotar, exigir, FallaDeBase } from "@/lib/base/resultado";
+ import { areaDeEntradaMeta, esLineaPenal } from "@/lib/juridico/linea-unica";
+ import { profileIdForArea, type ProfileLine } from "@/lib/profiles";
+ import { claveMetaDelArea } from "@/lib/wasender/equivalencias";
++import { salidaDeConversacion } from "@/lib/wasender/proveedor";
+ 
+ type Db = ReturnType<typeof createAdminClient>;
+ type Chat = { area: string; line_id: string | null };
+@@ -60,6 +61,27 @@ export async function lineaDeEnvio(
+   };
+ }
+ 
++/**
++ * 26/12 (lineas-06): la línea por la que se contestaría tiene destildado «Agente», o `null` si el bot puede contestar.
++ * Vale la línea por la que se va a salir: con la del chat apagada sale por la nueva, que responde con el bot (orden 44).
++ * Un chat sin línea sale por la conexión de siempre del área. Pura.
++ */
++export function lineaSinAgente<L extends Pick<ProfileLine, "id" | "active" | "answers_with_agent" | "credential_key">>(chat: Chat, lineas: L[]): L | null {
++  const actual = chat.line_id ? lineas.find((l) => l.id === chat.line_id) : undefined;
++  const clave = claveMetaDelArea(areaDeEntradaMeta(chat.area));
++  const sale = actual ? (actual.active ? actual : undefined) : lineas.find((l) => l.active && l.credential_key === clave);
++  return sale && sale.answers_with_agent === false ? sale : null;
++}
++
++/** Lo mismo para un chat de la base. Las líneas por QR tienen su propio interruptor. Lanza si no se pudo leer. */
++export async function lineaSinAgenteDelChat(chat: Chat & { id: string; channels?: { type: string } | null }, supabase: Db): Promise<ProfileLine | null> {
++  if (chat.channels && chat.channels.type !== "whatsapp") return null;
++  const lineas = (exigir(await supabase.from("profile_lines").select("*"), "leer si la línea contesta con el bot") ?? []) as ProfileLine[];
++  const linea = lineaSinAgente(chat, lineas);
++  if (!linea || (await salidaDeConversacion(chat.id, supabase)).proveedor === "wasender") return null;
++  return linea;
++}
++
+ type ChatConCanal = { id: string; line_id: string | null; channels?: { type: string } | null };
+ 
+ /**
+diff --git a/src/lib/messaging.ts b/src/lib/messaging.ts
+index 24440a25..52eccfb0 100644
+--- a/src/lib/messaging.ts
++++ b/src/lib/messaging.ts
+@@ -13,7 +13,7 @@ import { exigirSalida, frenarSalida } from "@/lib/entorno/salidas";
+ import { reaplicarEstadosGuardados } from "@/lib/delivery-status";
+ import { frenaPorTopeVerificado, ORIGENES_CON_TOPE } from "@/lib/contacto/tope";
+ import { esFallaDeBase } from "@/lib/base/resultado";
+-import { claveDeEnvio } from "@/lib/linea-de-envio";
++import { claveDeEnvio, lineaSinAgenteDelChat } from "@/lib/linea-de-envio";
+ 
+ /**
+  * Una salida automática no se hizo porque, al revalidar inmediatamente antes
+@@ -93,6 +93,8 @@ export class AutomaticSendBlockedError extends Error {
+         ? "La persona ya recibió 3 mensajes automáticos sin contestar: no se envió."
+         : reason === "linea_no_disponible"
+         ? detail ?? "No hay una línea activa por la que enviar."
++        : reason === "linea_sin_agente"
++        ? `La línea${detail ? ` «${detail}»` : ""} tiene destildado «Agente»: el bot no contesta por ahí.`
+         : reason === "entorno_de_prueba"
+         ? detail ?? "No salió: este entorno es de prueba."
+         : reason === BLOQUEO_SIN_VERIFICAR
+@@ -161,6 +163,7 @@ export async function sendOutboundMessage({
+   clock = () => new Date(),
+   media = null,
+   alLlamarProveedor,
++  aunSinAgente = false,
+ }: {
+   conversationId: string;
+   senderType: MessageSenderType;
+@@ -179,6 +182,8 @@ export async function sendOutboundMessage({
+   clock?: () => Date;
+   /** Avisa justo antes de llamar al proveedor: si algo falla antes, seguro no salió nada. */
+   alLlamarProveedor?: () => void;
++  /** 26/12: sale aunque la línea tenga destildado «Agente». Solo las líneas de ayuda ante una crisis. */
++  aunSinAgente?: boolean;
+ }) {
+   // 25/12: fuera de producción no sale. Va primero, antes de tomar el chat o gastar un permiso: la base es la misma
+   // que usa producción y el bot quedaría pausado por un mensaje que nunca salió.
+@@ -277,6 +282,18 @@ export async function sendOutboundMessage({
+       }
+       if (!destino.ok) throw new AutomaticSendBlockedError("linea_no_disponible", destino.motivo);
+     }
++    // 26/12 (lineas-06): ninguna respuesta automática (tampoco las de texto fijo) sale por una línea con «Agente»
++    // destildado. Lo que inicia la empresa (campañas, seguimientos, recordatorios) no cambia.
++    if (channelType === "whatsapp" && origen === "respuesta_entrante" && salida?.proveedor !== "wasender" && !aunSinAgente) {
++      let sinAgente: Awaited<ReturnType<typeof lineaSinAgenteDelChat>>;
++      try {
++        sinAgente = await lineaSinAgenteDelChat(conversation as any, supabase);
++      } catch (err) {
++        if (!esFallaDeBase(err)) throw err;
++        throw new AutomaticSendBlockedError(BLOQUEO_SIN_VERIFICAR, "la línea del chat");
++      }
++      if (sinAgente) throw new AutomaticSendBlockedError("linea_sin_agente", sinAgente.label);
++    }
+     // Revalidación atómica inmediatamente antes de enviar. El recordatorio de la
+     // llamada (05/12) sale aunque el chat quedó en pausa al captar: esa pausa es
+     // para la gestión comercial de la IA, no para avisarle el día del llamado.
+diff --git a/tests/integracion/bot-linea-y-pausa.int.test.ts b/tests/integracion/bot-linea-y-pausa.int.test.ts
+new file mode 100644
+index 00000000..ee9176eb
+--- /dev/null
++++ b/tests/integracion/bot-linea-y-pausa.int.test.ts
+@@ -0,0 +1,274 @@
++/**
++ * 26/12 · lineas-06 y lineas-07, contra PostgreSQL y PostgREST reales: con «Agente» destildado en la línea por la que se
++ * contesta, el bot no responde y el chat queda para una persona; y lo que entró durante una pausa larga se contesta de a
++ * poco al reanudar. Datos inventados, Meta y el modelo simulados: nada sale afuera.
++ */
++import test, { after, before } from "node:test";
++import assert from "node:assert/strict";
++import { RedSimulada, SIN_PAUSA, crearContacto, crearConversacion, db, esperarApi, fijarPausa, pedido, prepararSesionDePrueba, sql } from "./soporte/entorno";
++import { usarModeloAgente } from "@/lib/ai-agent/agent";
++import { rescatarTurnosPerdidos } from "@/lib/ai-agent/rescate";
++import { handleInboundMessage } from "@/lib/inbound";
++import { registrarDetencion } from "@/lib/captacion";
++import { POST as pausa } from "@/app/api/acceso/pausa/route";
++import { TEXTO_PEDIDO_TEXTO } from "@/lib/fuente";
++
++const JURIDICO = "11111111-1111-1111-1111-111111111111";
++const PIN = () => process.env.ACCESS_PIN && /^[0-9]{6}$/.test(process.env.ACCESS_PIN) ? process.env.ACCESS_PIN : "482915";
++
++let red: RedSimulada;
++let llamadas = 0;
++
++before(async () => {
++  red = new RedSimulada();
++  await esperarApi();
++  await prepararSesionDePrueba();
++  await fijarPausa(SIN_PAUSA);
++  sql(`insert into public.ai_agents (area, display_name, system_prompt, active) values ('civil', 'Agente de prueba', 'Prueba.', true) on conflict (area) do update set active = true`);
++  sql(`update public.rubros set brand_name = 'Estudio de Prueba', agent_presentation_name = 'Asistente de Prueba', inbound_24h_enabled = true where id = '${JURIDICO}'`);
++  usarModeloAgente(async () => (llamadas++, { parts: [{ text: "Hola, contame." }] }));
++});
++after(async () => {
++  await fijarPausa(SIN_PAUSA);
++  sql(`update public.ai_agents set active = false where area = 'civil'`);
++  sql(`update public.rubros set inbound_24h_enabled = false where id = '${JURIDICO}'`);
++  usarModeloAgente(null);
++  red.restaurar();
++});
++
++let n = 0;
++async function linea(campos: { agente: boolean; activa?: boolean }) {
++  const clave = `PRUEBA_AGENTE_${++n}`;
++  process.env[`${clave}_PHONE_NUMBER_ID`] = `9000${n}`;
++  process.env[`${clave}_ACCESS_TOKEN`] = "valor-de-prueba";
++  const { data, error } = await (db().from("profile_lines") as any)
++    .insert({ rubro_id: JURIDICO, area: "civil", label: `Línea de prueba ${n}`, credential_key: clave, answers_with_agent: campos.agente, active: campos.activa ?? true })
++    .select("id")
++    .single();
++  assert.ifError(error);
++  return data.id as string;
++}
++const apagarLineas = () => sql(`update public.profile_lines set active = false where rubro_id = '${JURIDICO}'`);
++
++async function persona(lineId: string | null) {
++  const c = await crearContacto({ area: "civil", rubroId: JURIDICO });
++  const conv = await crearConversacion(c.id, { area: "civil" });
++  if (lineId) sql(`update public.conversations set line_id = '${lineId}' where id = '${conv}'`);
++  return { ...c, conv };
++}
++const escribe = (p: { phone: string }, body: string, lineId: string | null) =>
++  handleInboundMessage({ area: "civil", channelType: "whatsapp", externalUserId: p.phone, phone: p.phone, body, lineId, externalMessageId: `wamid.ag.${p.phone}.${Math.random()}` } as any);
++const envios = (phone: string) => red.enviosA(phone).length;
++const chat = async (conv: string) => (await db().from("conversations").select("ai_enabled, status, turn_rescue_at").eq("id", conv).single()).data as any;
++const motivo = (conv: string) => sql(`select attention_state || '|' || coalesce(attention_reason, '') from public.opportunities where conversation_id = '${conv}'`);
++
++test("lineas-06: con «Agente» destildado el bot no contesta y el chat queda para una persona, con el motivo", async () => {
++  apagarLineas();
++  const sinAgente = await linea({ agente: false });
++  const p = await persona(sinAgente);
++  const antes = llamadas;
++  await escribe(p, "Hola, tuve un accidente", sinAgente);
++  assert.equal(envios(p.phone), 0);
++  assert.equal(llamadas, antes, "ni se llama al modelo");
++  assert.equal((await chat(p.conv)).ai_enabled, false);
++  assert.equal(motivo(p.conv), "requiere_humano|linea_sin_agente");
++});
++
++test("lineas-06: tampoco salen las respuestas fijas (pedido de que lo escriba) por una línea sin agente", async () => {
++  apagarLineas();
++  const sinAgente = await linea({ agente: false });
++  const p = await persona(sinAgente);
++  await handleInboundMessage({ area: "civil", channelType: "whatsapp", externalUserId: p.phone, phone: p.phone, body: "[Audio]", messageType: "audio", lineId: sinAgente, externalMessageId: `wamid.au.${p.phone}` } as any);
++  assert.equal(envios(p.phone), 0);
++});
++
++test("lineas-06: una baja por la línea sin agente se registra y no queda como consulta para una persona", async () => {
++  apagarLineas();
++  const sinAgente = await linea({ agente: false });
++  const p = await persona(sinAgente);
++  await escribe(p, "No me escriban más", sinAgente);
++  assert.equal(envios(p.phone), 0);
++  assert.equal(sql(`select count(*) from public.contact_detentions where contact_id = '${p.id}' and lifted_at is null`), "1");
++});
++
++test("lineas-06: línea vieja apagada con «Agente» en falso y línea nueva activa con bot: se contesta", async () => {
++  apagarLineas();
++  const vieja = await linea({ agente: false, activa: false });
++  await linea({ agente: true });
++  const p = await persona(vieja);
++  await escribe(p, "Hola, tuve un accidente", null);
++  assert.equal(envios(p.phone), 1);
++  assert.equal((await chat(p.conv)).ai_enabled, true);
++});
++
++/** Reanudar o pausar desde la ruta del panel, como lo hace la pantalla. */
++async function panel(iaPausada: boolean) {
++  const r = await pausa(pedido("http://panel.pruebas.invalid/api/acceso/pausa", { method: "POST", body: JSON.stringify({ pin: PIN(), ai_replies_paused: iaPausada }) }) as any);
++  assert.equal(r.status, 200, await r.clone().text());
++}
++/** La pausa arrancó hace 4 horas. */
++const pausaVieja = () => sql(`update public.system_settings set value = jsonb_set(value, '{ai_paused_since}', to_jsonb((now() - interval '4 hours')::text)) || jsonb_build_object('since', now() - interval '4 hours') where key = 'automation_pause'`);
++const hace = (conv: string, intervalo: string) => sql(`update public.messages set created_at = now() - interval '${intervalo}' where conversation_id = '${conv}'`);
++
++test("lineas-07: lo que entró en una pausa de horas se contesta al reanudar, de a uno y una sola vez", async () => {
++  apagarLineas();
++  const l = await linea({ agente: true });
++  sql(`update public.messages set created_at = created_at - interval '3 days'`);
++  await panel(true);
++  pausaVieja();
++  const a = await persona(l);
++  const b = await persona(l);
++  const tomado = await persona(l);
++  const baja = await persona(l);
++  const antes = await persona(l);
++  for (const p of [a, b, tomado, baja, antes]) await escribe(p, "Hola, tuve un accidente", l);
++  hace(a.conv, "3 hours");
++  hace(b.conv, "2 hours");
++  hace(tomado.conv, "2 hours");
++  hace(baja.conv, "2 hours");
++  hace(antes.conv, "10 hours"); // anterior a la pausa: no es de la pausa
++  sql(`update public.conversations set ai_enabled = false where id = '${tomado.conv}'`);
++  await registrarDetencion({ contactId: baja.id, motivo: "no_contacto", actor: "operador", nota: "Prueba" });
++  assert.deepEqual([a, b].map((p) => envios(p.phone)), [0, 0]);
++  await rescatarTurnosPerdidos();
++  assert.equal(envios(a.phone) + envios(b.phone), 0, "en pausa no sale nada");
++
++  await panel(false);
++  await rescatarTurnosPerdidos();
++  assert.deepEqual([envios(a.phone), envios(b.phone)], [1, 0], "de a uno, el que más esperó primero");
++  await rescatarTurnosPerdidos();
++  await rescatarTurnosPerdidos();
++  await rescatarTurnosPerdidos();
++  assert.deepEqual([a, b, tomado, baja, antes].map((p) => envios(p.phone)), [1, 1, 0, 0, 0]);
++});
++
++test("lineas-07: pasadas las 23 horas no se contesta, y otra pausa no borra la anterior", async () => {
++  apagarLineas();
++  const l = await linea({ agente: true });
++  sql(`update public.messages set created_at = created_at - interval '3 days'`);
++  await panel(true);
++  pausaVieja();
++  const p = await persona(l);
++  const vencido = await persona(l);
++  await escribe(p, "Hola, tuve un accidente", l);
++  await escribe(vencido, "Hola, tuve un accidente", l);
++  hace(p.conv, "2 hours");
++  hace(vencido.conv, "24 hours");
++  await panel(false);
++  await panel(true);
++  await panel(false);
++  for (let i = 0; i < 3; i++) await rescatarTurnosPerdidos();
++  assert.deepEqual([envios(p.phone), envios(vencido.phone)], [1, 0]);
++});
++
++test("lineas-07: lo último de la pausa no gasta su intento fuera de horario ni le contesta a quien pidió la baja", async (t) => {
++  apagarLineas();
++  const l = await linea({ agente: true });
++  sql(`update public.messages set created_at = created_at - interval '3 days'`);
++  await fijarPausa({ ai_replies_paused: true, outbound_automations_paused: false });
++  const p = await persona(l);
++  const baja = await persona(l);
++  await escribe(p, "Hola, tuve un accidente", l);
++  await escribe(baja, "Hola, tuve un accidente", l);
++  await registrarDetencion({ contactId: baja.id, motivo: "no_contacto", actor: "operador", nota: "Prueba" });
++  // Un domingo, con el tramo en pausa guardado y los dos mensajes de hace media hora.
++  const domingo = new Date("2027-01-03T15:00:00Z");
++  const haceMedia = new Date(domingo.getTime() - 30 * 60_000).toISOString();
++  sql(`update public.messages set created_at = '${haceMedia}' where conversation_id in ('${p.conv}', '${baja.conv}')`);
++  await fijarPausa({ ...SIN_PAUSA, ai_pause_windows: [{ desde: "2027-01-03T10:00:00Z", hasta: "2027-01-03T14:45:00Z" }] });
++  sql(`update public.rubros set inbound_24h_enabled = false where id = '${JURIDICO}'`);
++  t.after(() => void sql(`update public.rubros set inbound_24h_enabled = true where id = '${JURIDICO}'`));
++  await rescatarTurnosPerdidos({ ahora: domingo, maximo: 5 });
++  assert.deepEqual([envios(p.phone), (await chat(p.conv)).turn_rescue_at], [0, null]);
++  sql(`update public.rubros set inbound_24h_enabled = true where id = '${JURIDICO}'`);
++  await rescatarTurnosPerdidos({ ahora: domingo, maximo: 5 });
++  assert.deepEqual([envios(p.phone), envios(baja.phone)], [1, 0]);
++});
++
++/** Un audio o una foto sin texto, como llega de Meta: el agente no lo puede leer. */
++const mandaAudio = (p: { phone: string }, lineId: string | null) =>
++  handleInboundMessage({ area: "civil", channelType: "whatsapp", externalUserId: p.phone, phone: p.phone, body: "[Audio]", messageType: "audio", aiReadable: false, lineId, externalMessageId: `wamid.au.${p.phone}.${Math.random()}` } as any);
++
++test("lineas-06: un audio que el bot no puede leer, por una línea sin agente, queda para una persona", async () => {
++  apagarLineas();
++  const sinAgente = await linea({ agente: false });
++  const p = await persona(sinAgente);
++  await mandaAudio(p, sinAgente);
++  assert.equal(envios(p.phone), 0);
++  assert.equal((await chat(p.conv)).ai_enabled, false);
++  assert.equal(motivo(p.conv), "requiere_humano|linea_sin_agente");
++  assert.equal(sql(`select coalesce(text_request_at::text, '') from public.conversations where id = '${p.conv}'`), "", "no gasta la marca del pedido de texto");
++});
++
++test("lineas-06: fuera de horario y sin 24 h, lo escrito a una línea sin agente igual queda para una persona", async (t) => {
++  apagarLineas();
++  const sinAgente = await linea({ agente: false });
++  const p = await persona(sinAgente);
++  sql(`update public.rubros set inbound_24h_enabled = false where id = '${JURIDICO}'`);
++  t.after(() => void sql(`update public.rubros set inbound_24h_enabled = true where id = '${JURIDICO}'`));
++  await handleInboundMessage({ area: "civil", channelType: "whatsapp", externalUserId: p.phone, phone: p.phone, body: "Hola, tuve un accidente", lineId: sinAgente, externalMessageId: `wamid.no.${p.phone}`, now: new Date("2027-01-03T03:00:00Z") } as any);
++  assert.equal(envios(p.phone), 0);
++  assert.equal(motivo(p.conv), "requiere_humano|linea_sin_agente");
++});
++
++test("lineas-07: los chats de un área que no puede responder no traban a los demás", async () => {
++  apagarLineas();
++  const l = await linea({ agente: true });
++  sql(`update public.messages set created_at = created_at - interval '3 days'`);
++  sql(`update public.ai_agents set active = false where area = 'penal'`);
++  await panel(true);
++  pausaVieja();
++  const trabados: string[] = [];
++  for (let i = 0; i < 3; i++) {
++    const c = await crearContacto({ area: "penal", rubroId: JURIDICO });
++    const conv = await crearConversacion(c.id, { area: "penal" });
++    sql(`insert into public.messages (conversation_id, sender_type, direction, body, created_at) values ('${conv}', 'prospecto', 'entrante', 'Hola', now() - interval '3 hours')`);
++    trabados.push(conv);
++  }
++  const civil = await persona(l);
++  await escribe(civil, "Hola, tuve un accidente", l);
++  hace(civil.conv, "2 hours");
++  await panel(false);
++  const r = (await rescatarTurnosPerdidos()) as { revisadas: number; rescatadas: number };
++  assert.deepEqual(r, { revisadas: 1, rescatadas: 1 }, "los de Penal ni se recorren");
++  assert.equal(envios(civil.phone), 1);
++  for (const conv of trabados) assert.equal((await chat(conv)).turn_rescue_at, null);
++});
++
++test("lineas-07: el audio que entró en la pausa recibe al reanudar el pedido de que lo escriba, una sola vez", async () => {
++  apagarLineas();
++  const l = await linea({ agente: true });
++  sql(`update public.messages set created_at = created_at - interval '3 days'`);
++  await panel(true);
++  pausaVieja();
++  const p = await persona(l);
++  await mandaAudio(p, l);
++  hace(p.conv, "2 hours");
++  assert.equal(envios(p.phone), 0);
++  await panel(false);
++  const antes = llamadas;
++  for (let i = 0; i < 3; i++) await rescatarTurnosPerdidos();
++  assert.equal(envios(p.phone), 1);
++  assert.equal(llamadas, antes, "es un texto fijo: no se llama al modelo");
++  assert.equal(sql(`select body from public.messages where conversation_id = '${p.conv}' and direction = 'saliente'`), TEXTO_PEDIDO_TEXTO);
++});
++
++test("pausa general: si no se pudo leer lo guardado, reanudar no lo pisa", async () => {
++  await panel(true);
++  pausaVieja();
++  const guardado = () => sql(`select value::text from public.system_settings where key = 'automation_pause'`);
++  const antes = guardado();
++  const real = globalThis.fetch;
++  globalThis.fetch = (async (url: any, init?: any) =>
++    String(url?.url ?? url).includes("system_settings?select=value&key=eq.automation_pause")
++      ? new Response(JSON.stringify({ message: "caída simulada" }), { status: 500 })
++      : real(url, init)) as typeof fetch;
++  try {
++    const r = await pausa(pedido("http://panel.pruebas.invalid/api/acceso/pausa", { method: "POST", body: JSON.stringify({ pin: PIN(), ai_replies_paused: false }) }) as any);
++    assert.equal(r.status, 503);
++  } finally {
++    globalThis.fetch = real;
++  }
++  assert.equal(guardado(), antes);
++  await panel(false);
++});
+diff --git a/tests/unitarias/linea-sin-agente-y-pausa-2612.test.ts b/tests/unitarias/linea-sin-agente-y-pausa-2612.test.ts
+new file mode 100644
+index 00000000..b49e5dac
+--- /dev/null
++++ b/tests/unitarias/linea-sin-agente-y-pausa-2612.test.ts
+@@ -0,0 +1,60 @@
++/** 26/12 · lineas-06 y lineas-07: las reglas puras. Datos inventados. */
++import { esperaSinPoderLeerse } from "@/lib/ai-agent/espera";
++import test from "node:test";
++import assert from "node:assert/strict";
++import { escritoEnPausa, historialDePausas, parseAutomationPause } from "@/lib/automation-pause";
++import { lineaSinAgente } from "@/lib/linea-de-envio";
++import { claveMetaDelArea } from "@/lib/wasender/equivalencias";
++
++const linea = (id: string, active: boolean, answers_with_agent: boolean, credential_key = `PRUEBA_${id}`) => ({ id, active, answers_with_agent, credential_key });
++const chat = (line_id: string | null) => ({ area: "civil", line_id });
++
++test("lineas-06: decide la línea por la que se contesta", () => {
++  const apagado = linea("a", true, false);
++  assert.equal(lineaSinAgente(chat("a"), [apagado]), apagado);
++  assert.equal(lineaSinAgente(chat("a"), [linea("a", true, true)]), null);
++  // Línea vieja apagada y sin agente: sale por la nueva, que sí tiene bot.
++  assert.equal(lineaSinAgente(chat("v"), [linea("v", false, false), linea("n", true, true)]), null);
++  // Sin línea, vale la conexión de siempre del área.
++  const deSiempre = linea("s", true, false, claveMetaDelArea("civil"));
++  assert.equal(lineaSinAgente(chat(null), [deSiempre]), deSiempre);
++  assert.equal(lineaSinAgente(chat(null), [linea("otra", true, false)]), null);
++  assert.equal(lineaSinAgente(chat(null), []), null);
++});
++
++const ahora = new Date("2026-12-26T15:00:00Z");
++const leer = (value: Record<string, unknown>) => parseAutomationPause({ value: { outbound_automations_paused: false, ...value } });
++
++test("lineas-07: se anota cuándo empezó la pausa y, al reanudar, el tramo", () => {
++  const inicio = historialDePausas(leer({ ai_replies_paused: false }), true, new Date("2026-12-26T10:00:00Z"));
++  assert.deepEqual(inicio, { ai_paused_since: "2026-12-26T10:00:00.000Z", ai_pause_windows: [] });
++  // Cambiar los envíos en el medio no corre el comienzo.
++  const medio = historialDePausas(leer({ ai_replies_paused: true, since: "2026-12-26T12:00:00Z", ...inicio }), true, ahora);
++  assert.equal(medio.ai_paused_since, inicio.ai_paused_since);
++  const fin = historialDePausas(leer({ ai_replies_paused: true, ...medio }), false, ahora);
++  assert.deepEqual(fin.ai_pause_windows, [{ desde: inicio.ai_paused_since, hasta: ahora.toISOString() }]);
++  assert.equal(fin.ai_paused_since, null);
++  assert.equal(escritoEnPausa(fin.ai_pause_windows, "2026-12-26T11:00:00Z"), true);
++  assert.equal(escritoEnPausa(fin.ai_pause_windows, "2026-12-26T09:59:00Z"), false);
++  assert.equal(escritoEnPausa(fin.ai_pause_windows, "2026-12-26T15:01:00Z"), false);
++});
++
++test("lineas-07: una pausa de antes del cambio usa el último cambio anotado, y los tramos vencidos se descartan", () => {
++  const vieja = historialDePausas(leer({ ai_replies_paused: true, since: "2026-12-26T12:00:00Z" }), false, ahora);
++  assert.deepEqual(vieja.ai_pause_windows, [{ desde: "2026-12-26T12:00:00Z", hasta: ahora.toISOString() }]);
++  const despues = historialDePausas(leer({ ai_replies_paused: false, ...vieja }), false, new Date(ahora.getTime() + 24 * 3600_000));
++  assert.deepEqual(despues.ai_pause_windows, []);
++  // Sin saber desde cuándo, no se inventa un tramo.
++  assert.deepEqual(historialDePausas(leer({ ai_replies_paused: true }), false, ahora).ai_pause_windows, []);
++});
++
++test("un audio sin transcribir queda esperando solo si no hay una pregunta legible antes ni una respuesta después", () => {
++  const m = (direction: string, message_type: string, body: string) => ({ direction, message_type, body, created_at: "2026-12-26T12:00:00Z" });
++  const audio = m("entrante", "audio", "[Audio]");
++  const respuesta = m("saliente", "text", "Hola");
++  assert.equal(esperaSinPoderLeerse([audio, respuesta]), audio);
++  assert.equal(esperaSinPoderLeerse([m("entrante", "sticker", "[Sticker]"), audio]), audio);
++  assert.equal(esperaSinPoderLeerse([audio, m("entrante", "text", "Tuve un accidente")]), null);
++  assert.equal(esperaSinPoderLeerse([respuesta, audio]), null);
++  assert.equal(esperaSinPoderLeerse([m("entrante", "unsupported", "[Mensaje no compatible]"), respuesta]), null);
++});
+-- 
+2.43.0
+
+
+From eb7ec3b02aa3e5bfe22e0dcae05490ce5def8b8e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 11:35:11 +0000
+Subject: [PATCH 4/5] =?UTF-8?q?Corte=20de=20una=20l=C3=ADnea=20por=20QR:?=
+ =?UTF-8?q?=20el=20chat=20vuelve=20al=20bot=20solo=20si=20alguien=20le=20v?=
+ =?UTF-8?q?a=20a=20contestar?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Se devuelve de a uno por latido, como contesta el rescate, y con su misma compuerta: fuera de
+horario, con el agente apagado o pasados 45 minutos, el chat sigue a la vista para una persona.
+Además, el rescate de la pausa no revisa de nuevo lo ya contestado, y la calidad baja pausa las
+campañas aunque no se pueda leer lo guardado.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/ai-agent/rescate.ts                   | 28 ++++++++--
+ src/lib/wasender/entrada.ts                   | 31 ++++++++---
+ src/lib/whatsapp/calidad-servidor.ts          | 13 +++--
+ .../integracion/bot-linea-y-pausa.int.test.ts | 17 ++++++
+ tests/integracion/lineas-qr-2612.int.test.ts  | 52 ++++++++++++++++---
+ tests/unitarias/lineas-caidas-2612.test.ts    | 15 ++++++
+ 6 files changed, 137 insertions(+), 19 deletions(-)
+
+diff --git a/src/lib/ai-agent/rescate.ts b/src/lib/ai-agent/rescate.ts
+index 681e2acb..f6837126 100644
+--- a/src/lib/ai-agent/rescate.ts
++++ b/src/lib/ai-agent/rescate.ts
+@@ -14,7 +14,7 @@ import { anotar, contar, esFallaDeBase, exigir } from "@/lib/base/resultado";
+ import { esRespuestaVacia } from "@/lib/webhooks/motivo-vacio";
+ import { runAgentTurn } from "@/lib/ai-agent/agent";
+ import { MARCA_FALLA_MODELO } from "@/lib/ai-agent/reintento";
+-import { COLUMNAS_DE_ESPERA, esperaSinPoderLeerse, MIRAR_ATRAS, rescatable, ultimoQueCuenta, type MensajeDelChat } from "@/lib/ai-agent/espera";
++import { COLUMNAS_DE_ESPERA, esperaSinPoderLeerse, MIRAR_ATRAS, noCambiaLaEspera, rescatable, ultimoQueCuenta, type MensajeDelChat } from "@/lib/ai-agent/espera";
+ import { escritoEnPausa, getAutomationPause, HORAS_PARA_CONTESTAR_LO_PAUSADO, type VentanaDePausa } from "@/lib/automation-pause";
+ import { contactBlockReason } from "@/lib/detention";
+ import { ensureOpportunity } from "@/lib/opportunities";
+@@ -112,11 +112,33 @@ async function pendientesDeLaPausa(ahora: Date, yaVistos: Set<string>): Promise<
+     if (!compuertas.has(clave)) compuertas.set(clave, (await compuertaDelRescate(area, contacts?.rubro_id ?? null, ahora)).responder);
+     if (compuertas.get(clave)) ids.add(m.conversation_id);
+   }
+-  return [...ids].map((id) => ({ id, ventanas }));
++  const contestados = ids.size ? await yaContestados(s, ids, new Date(desde).toISOString()) : ids;
++  return [...ids].filter((id) => !contestados.has(id)).map((id) => ({ id, ventanas }));
++}
++
++/**
++ * Chats en los que lo último lo dijimos nosotros. Van primero por antigüedad: sin apartarlos, cada latido gastaba su
++ * tiempo en revisarlos de nuevo. Mira los más nuevos; el que no alcance a ver lo descarta después `rescatarConversacion`.
++ */
++async function yaContestados(s: ReturnType<typeof createAdminClient>, ids: Set<string>, desde: string): Promise<Set<string>> {
++  const filas = (exigir(await s
++    .from("messages")
++    .select(`conversation_id, ${COLUMNAS_DE_ESPERA}`)
++    .gte("created_at", desde)
++    .order("created_at", { ascending: false })
++    .limit(1000), "rescate: ver qué chats de la pausa ya se contestaron") ?? []) as unknown as (MensajeDelChat & { conversation_id: string })[];
++  const mirados = new Set<string>();
++  const contestados = new Set<string>();
++  for (const m of filas) {
++    if (!ids.has(m.conversation_id) || mirados.has(m.conversation_id) || noCambiaLaEspera(m)) continue;
++    mirados.add(m.conversation_id);
++    if (m.direction === "saliente") contestados.add(m.conversation_id);
++  }
++  return contestados;
+ }
+ 
+ /** La misma compuerta que un mensaje recién llegado, para un área y un perfil, con el chat sin tomar. */
+-async function compuertaDelRescate(area: Area, rubroDelContacto: string | null, ahora: Date): Promise<DecisionEntrante> {
++export async function compuertaDelRescate(area: Area, rubroDelContacto: string | null, ahora: Date): Promise<DecisionEntrante> {
+   const s = createAdminClient();
+   const pause = await getAutomationPause();
+   const rubroId = rubroDelContacto ?? AREA_TO_RUBRO_ID[area] ?? null;
+diff --git a/src/lib/wasender/entrada.ts b/src/lib/wasender/entrada.ts
+index e36d9f85..e8d6f0e8 100644
+--- a/src/lib/wasender/entrada.ts
++++ b/src/lib/wasender/entrada.ts
+@@ -19,7 +19,7 @@ import { antesDeProcesar, cambiosDevolver, cambiosTomar, despuesDeProcesar } fro
+ import type { Area } from "@/lib/supabase/database.types";
+ import { esCorteTemporal, EVENTO_CORTE, puedeRetomarTrasCorte, sigueTomadoPorElCorte, tomaEnVuelo, loPuedeContestarElBot } from "@/lib/wasender/corte";
+ import { COLUMNAS_DE_ESPERA, sinContenido, type MensajeDelChat } from "@/lib/ai-agent/espera";
+-import { RESCATE } from "@/lib/ai-agent/rescate";
++import { compuertaDelRescate } from "@/lib/ai-agent/rescate";
+ import { DETALLE_SIN_NUMERO, DETALLE_SIN_SECRETO, DETALLE_FIRMA_DISTINTA, retenidoSinNumero } from "@/lib/wasender/retenidos";
+ import { DEVUELTO_AL_ASISTENTE } from "@/lib/atencion/chat";
+ import { esperaAUnaPersona, INCIDENCIAS_DE_UNA_PERSONA } from "@/lib/atencion/espera-persona";
+@@ -147,6 +147,15 @@ const PRESUPUESTO_CORTE_MS = 20_000;
+  */
+ type Devolucion = "procesado" | "ignorado" | "recibido";
+ 
++/**
++ * Una pasada por los chats que esperan. El rescate contesta uno por latido y con su compuerta (horario, agente, pausa):
++ * se devuelve de a uno y solo si ahora puede contestar. `sinLugar`: los demás siguen a la vista hasta la próxima.
++ */
++interface PasadaCorte { sinLugar: boolean; botContesta: () => Promise<boolean> }
++
++/** Hasta qué edad del mensaje se devuelve un chat: deja un cuarto de hora de la franja del rescate para que llegue su turno. */
++const ESPERA_MAX_CORTE_MIN = 45;
++
+ /**
+  * 26/12: la línea volvió. Devuelve al bot los chats que tomó el sistema por el corte; nunca los que tomó una persona,
+  * los que esperan a una ni los de quien está detenido o dio a entender que no quiere seguir. Con `conversationId` hay un
+@@ -157,12 +166,17 @@ async function retomarTrasCorte(supabase: Db, linea: any, conversationId?: strin
+   const inicio = Date.now();
+   let consulta = (supabase.from("wasender_eventos" as any) as any).select("id, payload, resultado").eq("linea_id", linea.id).eq("evento", EVENTO_CORTE).in("resultado", conversationId ? ["recibido", "ignorado"] : ["recibido"]);
+   if (conversationId) consulta = consulta.eq("payload->>conversationId", conversationId);
+-  const pendientes = (exigir(await consulta.order("created_at", { ascending: false }).limit(TANDA_CORTE), "leer los chats que esperan a la línea") ?? []) as { id: string; resultado: string; payload: { conversationId: string; toma: string } }[];
++  const pendientes = (exigir(await consulta.order("created_at", { ascending: true }).limit(TANDA_CORTE), "leer los chats que esperan a la línea") ?? []) as { id: string; resultado: string; payload: { conversationId: string; toma: string } }[];
+   let falla: unknown = null;
++  let compuerta: Promise<boolean> | null = null;
++  const pasada: PasadaCorte = {
++    sinLugar: false,
++    botContesta: () => (compuerta ??= compuertaDelRescate(linea.area as Area, linea.rubro_id, new Date()).then((d) => d.responder)),
++  };
+   for (const p of pendientes) {
+-    if (Date.now() - inicio >= presupuestoMs) break;
++    if (pasada.sinLugar || Date.now() - inicio >= presupuestoMs) break;
+     try {
+-      const resultado = await devolverTrasCorte(supabase, linea, p.payload.conversationId, p.payload.toma, !!conversationId);
++      const resultado = await devolverTrasCorte(supabase, linea, p.payload.conversationId, p.payload.toma, conversationId ? null : pasada);
+       if (resultado !== p.resultado) await anotar((supabase.from("wasender_eventos" as any) as any).update({ resultado }).eq("id", p.id), "cerrar la espera de la línea");
+     } catch (err) {
+       console.error(`[wasender] No se pudo devolver el chat ${p.payload.conversationId} tras el corte:`, (err as Error)?.message ?? err);
+@@ -194,7 +208,8 @@ export async function retomarCortesPendientes({ presupuestoMs = 5_000 } = {}, su
+   if (falla) throw falla;
+ }
+ 
+-async function devolverTrasCorte(supabase: Db, linea: any, conversationId: string, toma: string, hayMensajeNuevo: boolean): Promise<Devolucion> {
++/** `pasada`: `null` cuando hay un mensaje nuevo que se va a contestar ahora mismo. */
++async function devolverTrasCorte(supabase: Db, linea: any, conversationId: string, toma: string, pasada: PasadaCorte | null): Promise<Devolucion> {
+   const chat = exigir(
+     await supabase.from("conversations").select("contact_id, ai_enabled, human_takeover_at, wasender_toma_automatica_at").eq("id", conversationId).maybeSingle(),
+     "leer el chat que esperaba a la línea"
+@@ -226,7 +241,11 @@ async function devolverTrasCorte(supabase: Db, linea: any, conversationId: strin
+   if (esperaPersona || leContestaron || noQuiereSeguir) return "procesado";
+   // Sin un mensaje nuevo, lo que quedó lo contesta el rescate. Si no puede, el chat sigue a la vista para una persona.
+   const sinContestar = desdeElCorte.find((m) => m.direction === "entrante" && !sinContenido(m));
+-  if (!hayMensajeNuevo && sinContestar && !loPuedeContestarElBot(sinContestar, new Date(), RESCATE.maxMin)) return "ignorado";
++  if (pasada && sinContestar) {
++    if (!loPuedeContestarElBot(sinContestar, new Date(), ESPERA_MAX_CORTE_MIN)) return "ignorado";
++    pasada.sinLugar = true;
++    if (!(await pasada.botContesta())) return "recibido";
++  }
+ 
+   // Con las dos horas en la condición: si alguien lo tomó en este instante, no se pisa.
+   const devueltos = exigir(
+diff --git a/src/lib/whatsapp/calidad-servidor.ts b/src/lib/whatsapp/calidad-servidor.ts
+index ce2b5107..6406131a 100644
+--- a/src/lib/whatsapp/calidad-servidor.ts
++++ b/src/lib/whatsapp/calidad-servidor.ts
+@@ -111,7 +111,13 @@ async function lineasPasadasAWasender(s: ReturnType<typeof createAdminClient>):
+ /** Lo corre el latido. Como mucho una consulta a Meta por línea cada 10 minutos. */
+ export async function vigilarCalidadLineas(ahora = new Date()): Promise<unknown> {
+   const s = createAdminClient();
+-  const previo = await leerEstadoCalidad();
++  // 26/12: si no se puede leer lo guardado, la calidad se mira igual (pausar protege la línea). Lo demás espera: sin lo
++  // anterior no se sabe qué cambió, y guardar encima lo perdería.
++  let sinLeer: unknown = null;
++  const previo = await leerEstadoCalidad().catch((err): EstadoCalidad => {
++    sinLeer = err;
++    return { at: null, lineas: {} };
++  });
+   if (!tocaConsultar(previo.at, ahora)) return "consultado hace menos de 10 min";
+   // 19/12: si no se pueden leer las líneas, lanza y no se guarda la hora (antes una falla daba «sin líneas», se
+   // guardaba la consulta como hecha y la pausa por calidad baja quedaba 10 minutos sin mirar).
+@@ -136,7 +142,7 @@ export async function vigilarCalidadLineas(ahora = new Date()): Promise<unknown>
+     }
+     if (inf.calidad === "baja") {
+       const pausadas = await pausarPorCalidadMeta(l, inf.calidad, s);
+-      const nuevaBaja = antes?.calidad !== "baja";
++      const nuevaBaja = !sinLeer && antes?.calidad !== "baja";
+       nuevo.lineas[l.id] = {
+         label: l.label,
+         rubroId: l.rubro_id,
+@@ -153,7 +159,7 @@ export async function vigilarCalidadLineas(ahora = new Date()): Promise<unknown>
+       nuevo.lineas[l.id] = { label: l.label, rubroId: l.rubro_id, calidad: inf.calidad, desde: null, pausadas: [], leidoAt: ahora.toISOString(), ...acceso };
+     }
+   }
+-  const guardado = await s.from("system_settings").upsert({ key: CLAVE_CALIDAD, value: nuevo as any }, { onConflict: "key" });
++  const guardado = sinLeer ? null : await s.from("system_settings").upsert({ key: CLAVE_CALIDAD, value: nuevo as any }, { onConflict: "key" });
+   for (const { texto, rubroId, lineaId } of avisos) {
+     try {
+       const perfil = slugDeRubro(rubroId);
+@@ -164,6 +170,7 @@ export async function vigilarCalidadLineas(ahora = new Date()): Promise<unknown>
+   }
+   // 26/12: el aviso de calidad sale aunque no se haya guardado (las campañas ya se pausaron y la próxima vuelta no
+   // sabría cuáles). El de caída o vuelta no: la próxima vuelta lo detecta de nuevo y avisar ahora repetiría.
++  if (!guardado) throw sinLeer;
+   exigir(guardado, "guardar el estado de las líneas");
+   for (const { cambio, texto, rubroId, lineaId } of accesos) {
+     try {
+diff --git a/tests/integracion/bot-linea-y-pausa.int.test.ts b/tests/integracion/bot-linea-y-pausa.int.test.ts
+index ee9176eb..63f73211 100644
+--- a/tests/integracion/bot-linea-y-pausa.int.test.ts
++++ b/tests/integracion/bot-linea-y-pausa.int.test.ts
+@@ -142,6 +142,23 @@ test("lineas-07: lo que entró en una pausa de horas se contesta al reanudar, de
+   assert.deepEqual([a, b, tomado, baja, antes].map((p) => envios(p.phone)), [1, 1, 0, 0, 0]);
+ });
+ 
++test("lineas-07: los chats de la pausa que ya se contestaron no se vuelven a revisar en cada latido", async () => {
++  apagarLineas();
++  const l = await linea({ agente: true });
++  sql(`update public.messages set created_at = created_at - interval '3 days'`);
++  await panel(true);
++  pausaVieja();
++  const contestado = await persona(l);
++  await escribe(contestado, "Hola, tuve un accidente", l);
++  hace(contestado.conv, "3 hours");
++  await panel(false);
++  assert.equal((((await rescatarTurnosPerdidos({ maximo: 0 })) as any) ?? {}).revisadas, 0);
++  sql(`insert into public.messages (conversation_id, sender_type, direction, body) values ('${contestado.conv}', 'admin', 'saliente', 'Ya te llamo')`);
++  const r = (await rescatarTurnosPerdidos()) as { revisadas: number; rescatadas: number };
++  assert.deepEqual(r, { revisadas: 0, rescatadas: 0 });
++  assert.equal(envios(contestado.phone), 0);
++});
++
+ test("lineas-07: pasadas las 23 horas no se contesta, y otra pausa no borra la anterior", async () => {
+   apagarLineas();
+   const l = await linea({ agente: true });
+diff --git a/tests/integracion/lineas-qr-2612.int.test.ts b/tests/integracion/lineas-qr-2612.int.test.ts
+index 2ebbfc34..1a6f730d 100644
+--- a/tests/integracion/lineas-qr-2612.int.test.ts
++++ b/tests/integracion/lineas-qr-2612.int.test.ts
+@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
+ import { randomUUID } from "node:crypto";
+ 
+ import { RedSimulada, SIN_PAUSA, crearContacto, esperarApi, fijarPausa, prepararSesionDePrueba, sql, telefonoFicticio } from "./soporte/entorno";
+-import { procesarWebhook } from "@/lib/wasender/entrada";
++import { procesarWebhook, retomarCortesPendientes } from "@/lib/wasender/entrada";
+ import { editarLinea } from "@/lib/wasender/lineas";
+ import { cifrar } from "@/lib/wasender/cifrado";
+ import { leerFallas } from "@/lib/salud/fallas";
+@@ -46,7 +46,21 @@ const chat = (telefono: string) =>
+   sql(`select c.ai_enabled || '|' || c.status from public.conversations c join public.contacts p on p.id = c.contact_id where p.phone like '%${telefono.replace(/\D/g, "")}'`);
+ const idChat = (telefono: string) => sql(`select c.id from public.conversations c join public.contacts p on p.id = c.contact_id where p.phone like '%${telefono.replace(/\D/g, "")}'`);
+ 
+-test("lineas-02: al volver de un corte, el bot retoma los chats que tomó el sistema", async () => {
++/** Para que la compuerta del rescate deje contestar: el bot del área prendido y con atención las 24 horas. */
++function botPrendido(si: boolean) {
++  sql(`insert into public.ai_agents (area, display_name, system_prompt, active) values ('civil', 'Agente de prueba', 'Prueba', ${si}) on conflict (area) do update set active = ${si}`);
++  sql(`update public.rubros set brand_name = 'Estudio de Prueba', agent_presentation_name = 'Asistente de Prueba', inbound_24h_enabled = ${si} where id = '${JURIDICO}'`);
++}
++async function conBot<T>(hacer: () => Promise<T>): Promise<T> {
++  botPrendido(true);
++  try {
++    return await hacer();
++  } finally {
++    botPrendido(false);
++  }
++}
++
++test("lineas-02: al volver de un corte, el bot retoma los chats que tomó el sistema, de a uno por latido", () => conBot(async () => {
+   const l = nuevaLinea();
+   const vieja = await persona();
+   await escribe(l.id, vieja);
+@@ -56,10 +70,35 @@ test("lineas-02: al volver de un corte, el bot retoma los chats que tomó el sis
+   await escribe(l.id, vieja);
+   assert.match(chat(nueva), /^false\|/, "durante el corte no contesta el bot");
+   await sesion(l.id, "connected");
+-  assert.equal(chat(nueva), "true|en_conversacion");
++  assert.equal(chat(nueva), "true|en_conversacion", "primero el que más esperó");
++  assert.equal(chat(vieja), "false|requiere_atencion_humana", "el rescate contesta uno por latido: el otro sigue a la vista");
++  await retomarCortesPendientes();
+   assert.equal(chat(vieja), "true|en_conversacion");
++}));
++
++test("lineas-02: si el bot no puede contestar ahora, el chat sigue a la vista y vuelve cuando puede", async () => {
++  botPrendido(false);
++  const l = nuevaLinea({ estado: "disconnected" });
++  const t = await persona();
++  await escribe(l.id, t);
++  await sesion(l.id, "connected");
++  assert.equal(chat(t), "false|requiere_atencion_humana");
++  assert.equal(anotaciones(l.id), "recibido");
++  await conBot(() => retomarCortesPendientes());
++  assert.equal(chat(t), "true|en_conversacion");
+ });
+ 
++test("lineas-02: a los 50 minutos ya no se devuelve solo: al rescate no le queda tiempo", () => conBot(async () => {
++  const l = nuevaLinea({ estado: "disconnected" });
++  const [viejo, reciente] = [await persona(), await persona()];
++  await escribe(l.id, viejo);
++  await escribe(l.id, reciente);
++  envejecer(l.id, viejo, 50);
++  await sesion(l.id, "connected");
++  assert.equal(chat(viejo), "false|requiere_atencion_humana");
++  assert.equal(chat(reciente), "true|en_conversacion", "el que ya no se devuelve no le saca el lugar");
++}));
++
+ test("lineas-02: no devuelve lo que tomó o pidió una persona, ni las bajas", async () => {
+   const l = nuevaLinea();
+   const [delCelular, delPanel, contestado, pidio, baja, yaPausado] = [await persona(), await persona(), await persona(), await persona(), await persona(), await persona()];
+@@ -198,11 +237,11 @@ test("lineas-02: lo que dijo en un audio durante el corte también frena la devo
+   assert.match(chat(t), /^false\|/);
+ });
+ 
+-test("lineas-02: un chat que no se puede leer no deja apagados a los demás, y el latido retoma lo que faltó", async () => {
++test("lineas-02: un chat que no se puede leer no deja apagados a los demás, y el latido retoma lo que faltó", () => conBot(async () => {
+   const l = nuevaLinea({ estado: "disconnected" });
+   const [primero, roto] = [await persona(), await persona()];
++  await escribe(l.id, roto); // va primero, por antigüedad: es el que podría trabar al otro
+   await escribe(l.id, primero);
+-  await escribe(l.id, roto);
+   const idRoto = idChat(roto);
+   const supabase = intervenir("conversations", (q) => {
+     const select = q.select.bind(q);
+@@ -218,12 +257,11 @@ test("lineas-02: un chat que no se puede leer no deja apagados a los demás, y e
+   assert.equal(r.reintentar, true);
+   assert.equal(chat(primero), "true|en_conversacion", "el que se podía leer vuelve igual");
+   assert.match(chat(roto), /^false\|/);
+-  const { retomarCortesPendientes } = (await import("@/lib/wasender/entrada")) as any;
+   await retomarCortesPendientes({ presupuestoMs: 0 });
+   assert.match(chat(roto), /^false\|/, "sin tiempo, queda pendiente");
+   await retomarCortesPendientes();
+   assert.equal(chat(roto), "true|en_conversacion");
+-});
++}));
+ 
+ test("lineas-03: lo retenido se ve en Salud, con el texto si la firma es válida", async () => {
+   const l = nuevaLinea();
+diff --git a/tests/unitarias/lineas-caidas-2612.test.ts b/tests/unitarias/lineas-caidas-2612.test.ts
+index 9418f617..53bb16ef 100644
+--- a/tests/unitarias/lineas-caidas-2612.test.ts
++++ b/tests/unitarias/lineas-caidas-2612.test.ts
+@@ -142,6 +142,21 @@ test("lineas-04: calidad roja con el número marcado manda solo el aviso de cali
+   assert.deepEqual(avisos.map((a) => a.title), ["Calidad baja en una línea · Marketing"]);
+ });
+ 
++test("calidad baja: si no se puede leer lo guardado, las campañas se pausan igual y no se guarda nada encima", async (t) => {
++  let enCurso = [{ name: "Campaña A" }];
++  const vuelta = escenario(t, {
++    guardar: { tabla: "system_settings", metodo: "GET", falla: {} },
++    campanas: { tabla: "campaigns", metodo: "PATCH", get filas() { const f = enCurso; enCurso = []; return f; } },
++  });
++  const primera: { title: string; body?: string }[] = [];
++  await assert.rejects(vuelta("roja", primera));
++  assert.equal(primera.length, 1);
++  assert.match(primera[0].body!, /Campaña A/);
++  const segunda: { title: string }[] = [];
++  await assert.rejects(vuelta("roja", segunda));
++  assert.equal(segunda.length, 0, "sin nada nuevo que pausar, no repite el aviso en cada latido");
++});
++
+ test("calidad baja: si no se puede guardar, el aviso de calidad sale igual y el de caída espera", async (t) => {
+   const vuelta = escenario(t, {
+     guardar: { tabla: "system_settings", metodo: "POST", falla: {} },
+-- 
+2.43.0
+
+
+From 1795464b580994981bac52670dcc064f8c029299 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 11:55:08 +0000
+Subject: [PATCH 5/5] =?UTF-8?q?Contestadores:=20reconoce=20el=20men=C3=BA?=
+ =?UTF-8?q?=20corto=20que=20pide=20=C2=ABel=20n=C3=BAmero=20de=20la=20opci?=
+ =?UTF-8?q?=C3=B3n=C2=BB?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Con dos opciones no lo reconocía: el bot le agradecía a una máquina y pasaba el chat a una
+persona. Pasó hoy en Marketing. Una persona que enumera dos cosas sigue siendo una persona.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/agentes/automaticos.ts          |  8 +++++++-
+ tests/unitarias/menu-corto-2612.test.ts | 23 +++++++++++++++++++++++
+ 2 files changed, 30 insertions(+), 1 deletion(-)
+ create mode 100644 tests/unitarias/menu-corto-2612.test.ts
+
+diff --git a/src/lib/agentes/automaticos.ts b/src/lib/agentes/automaticos.ts
+index 8901e7d2..81ee1cfe 100644
+--- a/src/lib/agentes/automaticos.ts
++++ b/src/lib/agentes/automaticos.ts
+@@ -97,6 +97,12 @@ const SENALES_AUTOMATICO_1511: RegExp[] = [
+   /\bresponderemos (?:em breve|o mais breve)\b|\bmensagem automatica\b/,
+ ];
+ 
++/**
++ * 26/12: menú corto. Con dos opciones numeradas sola no alcanza (una persona también enumera), pero junto con «escribí el
++ * número de la opción» es de máquina. Caso real: el bot le agradeció a un menú y lo pasó a una persona.
++ */
++const PIDE_EL_NUMERO_DE_OPCION = /\b(?:escrib|ingres|marc|respond|envi|digit|seleccion|indic|presion|tipe|elij|eleg)\w* (?:(?:solo|solamente|unicamente|con) )?(?:el|un) numero (?:de (?:la |tu |su )?opcion|de la lista|correspondiente|que correspond)/;
++
+ /** ¿El mensaje parece un contestador automático y no una persona? Pura. */
+ export function esRespuestaAutomatica(texto: string | null | undefined): boolean {
+   const t = normalizar(texto ?? "");
+@@ -106,7 +112,7 @@ export function esRespuestaAutomatica(texto: string | null | undefined): boolean
+   if (SENALES_AUTOMATICO_1511.some((re) => re.test(t))) return true;
+   // Menú numerado: tres o más opciones en líneas que empiezan con número o emoji de número.
+   const opciones = (texto ?? "").split(/\n/).filter((l) => /^\s*(?:\d{1,2}\s*[).:\-–]|[0-9]️?⃣)/.test(l));
+-  return opciones.length >= 3;
++  return opciones.length >= 3 || (opciones.length === 2 && PIDE_EL_NUMERO_DE_OPCION.test(t));
+ }
+ 
+ /**
+diff --git a/tests/unitarias/menu-corto-2612.test.ts b/tests/unitarias/menu-corto-2612.test.ts
+new file mode 100644
+index 00000000..5c313268
+--- /dev/null
++++ b/tests/unitarias/menu-corto-2612.test.ts
+@@ -0,0 +1,23 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++import { esRespuestaAutomatica, motivoParaNoResponder } from "@/lib/agentes/automaticos";
++
++// 26/12: con un menú de dos opciones el bot agradecía como a una persona y pasaba el chat a la cola humana.
++const MENU = "Escribe solo el número de la opción, por ejemplo, si deseas continuar con la sucursal de Salta escribe: 1\n\n1️⃣ Sí\n2️⃣ Deseo otra sucursal";
++const SALUDO = `¡Hola! Bienvenido a Neumáticos Ejemplo. Te estás comunicando con la sucursal de Salta. ¿Te gustaría continuar? ${MENU}`;
++
++test("un menú de dos opciones que pide el número es un contestador", () => {
++  for (const t of [MENU, SALUDO, "Marcá el número correspondiente:\n1) Ventas\n2) Taller", "Ingrese el número de su opción\n1. Turnos\n2. Precios"]) assert.equal(esRespuestaAutomatica(t), true, t);
++  const m = (direction: string, body: string, created_at: string) => ({ direction, body, created_at, sender_type: direction === "saliente" ? "agente_ia" : "prospecto" });
++  assert.equal(motivoParaNoResponder([m("saliente", "Hola, ¿te muestro la propuesta?", "2026-12-26T11:46:03Z"), m("entrante", SALUDO, "2026-12-26T11:47:00Z")], new Date("2026-12-26T11:47:06Z")), "respuesta_automatica");
++});
++
++test("una persona que enumera o habla de un menú no es un contestador", () => {
++  for (const t of [
++    "1) sí\n2) no me queda claro",
++    "Tengo dos dudas:\n1. cuánto tarda\n2. si es por mes",
++    "Escribí el número de la opción y no me contesta nadie",
++    "te escribo el número de mi socio\n1. Juan\n2. Ana",
++    "Quiero la opción 2",
++  ]) assert.equal(esRespuestaAutomatica(t), false, t);
++});
+-- 
+2.43.0
+

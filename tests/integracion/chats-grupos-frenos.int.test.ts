@@ -23,6 +23,8 @@ const JURIDICO = RUBRO_IDS.juridico;
 const hace = (horas: number) => new Date(Date.now() - horas * 3600_000).toISOString();
 let red: RedSimulada;
 let turnosDelBot = 0;
+/** Todos los archivos comparten la base y corren en fila: el asistente y el horario quedan como estaban. */
+let como24h = "false";
 
 before(async () => {
   red = new RedSimulada();
@@ -30,6 +32,7 @@ before(async () => {
   await prepararSesionDePrueba();
   await fijarPausa(SIN_PAUSA);
   sql(`insert into public.ai_agents (area, display_name, system_prompt, active) values ('civil', 'Agente de prueba', 'Sos un asistente de prueba.', true) on conflict (area) do update set active = true`);
+  como24h = sql(`select coalesce(inbound_24h_enabled, false) from public.rubros where id = '${JURIDICO}'`) === "t" ? "true" : "false";
   sql(`update public.rubros set brand_name = 'Estudio de Prueba', agent_presentation_name = 'Asistente de Prueba', inbound_24h_enabled = true where id = '${JURIDICO}'`);
   usarModeloAgente(async () => {
     turnosDelBot++;
@@ -37,8 +40,8 @@ before(async () => {
   });
 });
 after(() => {
-  // Encendido, el agente le contesta a la persona de la prueba que siga en esta misma base.
-  sql(`update public.ai_agents set active = false where area = 'civil'; update public.rubros set inbound_24h_enabled = false where id = '${JURIDICO}'`);
+  sql(`update public.ai_agents set active = false where area = 'civil'`);
+  sql(`update public.rubros set inbound_24h_enabled = ${como24h} where id = '${JURIDICO}'`);
   usarModeloAgente(null);
   red.restaurar();
 });
