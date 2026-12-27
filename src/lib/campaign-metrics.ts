@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import { FallaDeBase, esFallaDeBase } from "@/lib/base/resultado";
 import { turnoDeCifras } from "@/lib/cifras/turnos";
+import { seguirHastaGuardar } from "@/lib/cifras/medicion";
 import { crearEnCamino } from "@/lib/cifras/memoria";
 import { alDiaSiSePuede } from "@/lib/cifras/edad";
 
@@ -59,7 +60,7 @@ export function etiquetasCampana(campaignId: string): string[] {
 export const SEGUNDOS_CACHE_TERMINADA = 300;
 /** 26/12: si ya hay una lectura igual en camino (otra pantalla, otra persona, la renovación de la caché), se comparte. */
 const enCamino = crearEnCamino<CampaignMetrics | null>();
-const leerCompartida = (campaignId: string) => enCamino(campaignId, () => leerCampaignMetrics(campaignId));
+const leerCompartida = (campaignId: string) => seguirHastaGuardar(enCamino(campaignId, () => leerCampaignMetrics(campaignId)));
 
 const campanaEnMemoria = (campaignId: string, terminada: boolean) =>
   unstable_cache(() => leerCompartida(campaignId), [terminada ? "campaign-metrics-300" : "campaign-metrics-60", campaignId], {

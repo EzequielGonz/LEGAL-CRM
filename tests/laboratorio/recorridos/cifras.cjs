@@ -1,6 +1,7 @@
 /** Recorrido 5 · Cifras que abren su lista: cada una abre exactamente lo que cuenta, en los cuatro perfiles. */
 const { VISTAS, contexto, ir, anotador, esperar } = require("./lib.cjs");
 const { cifraDe, juntarPaginas } = require("./veredicto.cjs");
+const { DE_PERFIL, leerLista } = require("./lista-chats.cjs");
 
 const PERFILES = ["juridico", "coberturas_medicas", "agencia_0km", "marketing"];
 
@@ -16,17 +17,11 @@ async function siguiente(p) {
   return true;
 }
 
-/** Cifra y filas de «Esperan respuesta». */
-async function leerEsperan(p, slug) {
-  await ir(p, `/hoy/responder?perfil=${slug}`);
-  const cifra = cifraDe(await p.locator("main h1 span").first().textContent({ timeout: 8_000 }).catch(() => null));
-  const filas = await p.locator("main section li").count();
-  const texto = await p.locator("main").innerText();
-  return { cifra, filas, texto };
-}
+/** Cifra, filas y texto de «Esperan respuesta»: ahora es un filtro de Chats, la dirección de siempre lleva ahí. */
+const leerEsperan = (p, slug) => leerLista(p, `/hoy/responder?perfil=${slug}`);
 
 async function avisos(p) {
-  await ir(p, "/perfiles");
+  await ir(p, "/perfiles/detalle");
   await p.locator('a[href*="/hoy/responder"]').first().waitFor({ state: "attached" }).catch(() => {});
   return p.evaluate(() => [...document.querySelectorAll("a[href]")].filter((a) => a.getClientRects().length)
     .map((a) => ({ href: a.getAttribute("href"), texto: a.innerText.replace(/\s+/g, " ").trim() })));
@@ -38,23 +33,15 @@ async function deVista(casos, vista) {
   const p = await ctx.newPage();
   let enlaces = await avisos(p);
   for (const slug of PERFILES) {
-    const buscar = (ruta, texto) => () => enlaces.find((e) => e.href.startsWith(ruta) && e.href.includes(`perfil=${slug}`) && texto.test(e.texto));
+    const buscar = (ruta, texto) => () => enlaces.find((e) => e.href.startsWith(ruta) && (ruta === DE_PERFIL[slug] || e.href.includes(`perfil=${slug}`)) && texto.test(e.texto));
     for (const [nombre, elegir, contar] of [
       ["esperan respuesta", buscar("/hoy/responder", /esperan? respuesta/), async () => {
         const l = await leerEsperan(p, slug);
-        return { n: l.filas, extra: `título=${l.cifra} filas=${l.filas}`, coincide: l.cifra === l.filas };
+        return { n: l.filas, extra: `lista=${l.cifra} filas=${l.filas}`, coincide: l.cifra === l.filas };
       }],
-      ["sin derivar", buscar("/conversaciones", /sin derivar/), async (a) => {
-        await ir(p, a.href);
-        const ver = p.locator("main").getByRole("link", { name: /^Ver los \d/ }).first();
-        if (!(await ver.count())) {
-          const n = (await personas(p)).length;
-          return { n, extra: `filas=${n}`, coincide: true };
-        }
-        // Lista recortada: se abre «Ver los N» y se cuentan las filas de todas sus páginas.
-        await ir(p, await ver.getAttribute("href"));
-        const n = (await juntarPaginas(() => p.locator("#lista li").evaluateAll((filas) => filas.map((_, i) => i)), () => siguiente(p))).length;
-        return { n, extra: `filas en la lista completa=${n}`, coincide: true };
+      ["sin derivar", buscar(DE_PERFIL[slug], /sin derivar/), async (a) => {
+        const l = await leerLista(p, a.href);
+        return { n: l.filas, extra: `grupo=${l.grupo} lista=${l.cifra} filas=${l.filas}`, coincide: l.grupo === "Captados" && l.cifra === l.filas };
       }],
       ["en total", buscar("/contactos/captados", /en total/), async (a) => {
         await ir(p, a.href);
@@ -87,21 +74,14 @@ async function deVista(casos, vista) {
       const cifra = cifraDe(/Responder a [\d.]+ persona/.exec(await boton.textContent())?.[0]);
       await boton.click();
       await p.locator('main a[href^="/hoy/responder"]').first().click();
-      await p.waitForURL(/\/hoy\/responder/);
-      await p.locator("main section li").first().waitFor();
-      const filas = await p.locator("main section li").count();
+      await p.waitForURL((u) => u.pathname === DE_PERFIL[slug] && u.searchParams.get("atencion") === "esperan");
+      const { filas } = await leerLista(p, new URL(p.url()).pathname + new URL(p.url()).search);
       return { ok: cifra === filas, observado: `botón=${cifra} filas=${filas}` };
     });
-    await paso(`${slug}: cifra de Chats`, "el anillo de Activos dice lo mismo que la lista", async () => {
-      await ir(p, `/conversaciones?perfil=${slug}`);
-      const ver = p.locator('main a[href^="/hoy/responder"]').first();
-      // La cifra está en el anillo: si no se ve, no hay cifra (no se lee de atributos de algo oculto).
-      const anillo = p.locator(".cc-ring [role=img]").first();
-      const cifra = (await anillo.isVisible()) ? cifraDe(await anillo.getAttribute("aria-label")) : null;
-      const href = await ver.getAttribute("href");
-      await ir(p, href);
-      const filas = await p.locator("main section li").count();
-      return { ok: cifra === filas, observado: `${cifra === null ? "la cifra no se ve" : `anillo=${cifra}`} filas=${filas}` };
+    await paso(`${slug}: cifra de cada grupo de Chats`, "Captados, Prioritarios, Seguimiento e Incidencias dicen lo mismo que su lista", async () => {
+      const vistos = [];
+      for (const grupo of ["captados", "prioritarios", "seguimiento", "incidencias"]) vistos.push(await leerLista(p, `${DE_PERFIL[slug]}?grupo=${grupo}`));
+      return { ok: vistos.every((l) => l.cifra !== null && l.cifra === l.filas && !l.avisos.length), observado: vistos.map((l) => `${l.grupo}: cifra=${l.cifra} filas=${l.filas}${l.registro ? ` y ${l.registro} de registro` : ""}${l.avisos.length ? ` avisos=${l.avisos.length}` : ""}`).join("; ") };
     });
   }
   await ctx.close();

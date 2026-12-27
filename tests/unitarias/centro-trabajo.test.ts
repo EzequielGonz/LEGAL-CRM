@@ -190,7 +190,7 @@ test("centro de trabajo: sin «todos los negocios», sin modo vista previa y sin
   // Solo lee: el único fetch es la búsqueda; nada llama a Claude, Jarvis ni la Oficina directo.
   assert.equal((src.match(/fetch\(/g) ?? []).length, 1);
   assert.match(src, /fetch\("\/api\/cerebro\/central"/);
-  const page = fuente("src/app/perfiles/page.tsx");
+  const page = fuente("src/app/perfiles/detalle/page.tsx");
   assert.match(page, /<CentroTrabajo/);
   assert.doesNotMatch(page, /esPreviewPanel|beta=/);
 });
@@ -214,7 +214,7 @@ test("los destinos del borrador solo completan la caja: no envían nada solos", 
   assert.doesNotMatch(fuente("src/components/asistente/chat-asistente-general.tsx"), /tomarBorrador/);
 });
 
-// 19/12 (revisión): la paleta lleva a /perfiles#central estando ya en /perfiles. router.push no avisaba
+// 19/12 (revisión): la paleta lleva a /perfiles/detalle#central estando ya en /perfiles/detalle. router.push no avisaba
 // «hashchange» y la vista quedaba en «Mi trabajo». Ventana falsa: anota cada paso, en orden.
 function ventanaFalsa(inicial: string, ids: string[]) {
   const pasos: string[] = [];
@@ -255,8 +255,8 @@ function ventanaFalsa(inicial: string, ids: string[]) {
   return { w: w as unknown as VentanaAncla, pasos, eventos, url: () => url.href };
 }
 
-test("centro: desde la paleta, ya en /perfiles, «Centro de trabajo» abre «Con IA» y «Cambiar de perfil» vuelve a «Mi trabajo»", () => {
-  const { w, pasos, eventos, url } = ventanaFalsa("https://panel.example/perfiles", ["central"]);
+test("centro: desde la paleta, ya en /perfiles/detalle, «Centro de trabajo» abre «Con IA» y «Cambiar de perfil» vuelve a «Mi trabajo»", () => {
+  const { w, pasos, eventos, url } = ventanaFalsa("https://panel.example/perfiles/detalle", ["central"]);
   // Como el centro de trabajo: la vista sale del ancla al montar y en cada aviso.
   let vista = vistaDeHash(w.location.hash);
   const avisos: { oldURL: string; newURL: string }[] = [];
@@ -267,28 +267,28 @@ test("centro: desde la paleta, ya en /perfiles, «Centro de trabajo» abre «Con
   });
   assert.equal(vista, "manual");
 
-  const ida = cambioDeAncla("/perfiles#central", url());
-  assert.equal(ida, "/perfiles#central");
+  const ida = cambioDeAncla("/perfiles/detalle#central", url());
+  assert.equal(ida, "/perfiles/detalle#central");
   irAlAncla(ida!, w);
   assert.equal(vista, "asistido");
   // Como el navegador: la dirección (con estado nulo, para que Next la adopte), la vista al ancla y el aviso.
-  assert.deepEqual(pasos, ["push null /perfiles#central", "ir a #central", "aviso hashchange"]);
-  assert.deepEqual(avisos, [{ oldURL: "https://panel.example/perfiles", newURL: "https://panel.example/perfiles#central" }]);
+  assert.deepEqual(pasos, ["push null /perfiles/detalle#central", "ir a #central", "aviso hashchange"]);
+  assert.deepEqual(avisos, [{ oldURL: "https://panel.example/perfiles/detalle", newURL: "https://panel.example/perfiles/detalle#central" }]);
 
   pasos.length = 0;
-  const vuelta = cambioDeAncla("/perfiles", url());
-  assert.equal(vuelta, "/perfiles");
+  const vuelta = cambioDeAncla("/perfiles/detalle", url());
+  assert.equal(vuelta, "/perfiles/detalle");
   irAlAncla(vuelta!, w);
   assert.equal(vista, "manual");
-  assert.deepEqual(pasos, ["push null /perfiles", "arriba 0", "aviso hashchange"]);
-  assert.equal(url(), "https://panel.example/perfiles");
+  assert.deepEqual(pasos, ["push null /perfiles/detalle", "arriba 0", "aviso hashchange"]);
+  assert.equal(url(), "https://panel.example/perfiles/detalle");
 });
 
 test("centro: un ancla mal escrita o que no está en la página no rompe el salto y avisa igual", () => {
-  const { w, pasos } = ventanaFalsa("https://panel.example/perfiles", ["central"]);
-  irAlAncla("/perfiles#%E0%A4%A", w);
-  irAlAncla("/perfiles#empresa", w);
-  assert.deepEqual(pasos, ["push null /perfiles#%E0%A4%A", "aviso hashchange", "push null /perfiles#empresa", "aviso hashchange"]);
+  const { w, pasos } = ventanaFalsa("https://panel.example/perfiles/detalle", ["central"]);
+  irAlAncla("/perfiles/detalle#%E0%A4%A", w);
+  irAlAncla("/perfiles/detalle#empresa", w);
+  assert.deepEqual(pasos, ["push null /perfiles/detalle#%E0%A4%A", "aviso hashchange", "push null /perfiles/detalle#empresa", "aviso hashchange"]);
 });
 
 test("centro y paleta: la vista sigue a la dirección (avisos del navegador y de la paleta, y Next al día)", () => {

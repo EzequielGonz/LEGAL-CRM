@@ -17,13 +17,20 @@ window.mejorarExterior = function mejorarExterior({ THREE: T, scene, renderer })
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
-    draw(canvas.getContext('2d'), width, height);
+    draw(canvas.getContext('2d',{willReadFrequently:true}), width, height);
     const texture = new T.CanvasTexture(canvas);
     texture.colorSpace = T.SRGBColorSpace;
     texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     return texture;
   }
-  const basic = (color, extra = {}) => new T.MeshBasicMaterial({color, ...extra});
+  // ponerHora modifica la ganancia de los materiales básicos. Conservar el
+  // albedo de cada pieza por separado evita perder piso, cubierta y casco.
+  const painted=[];
+  function basic(color,extra={}){
+    const material=new T.MeshBasicMaterial({color,...extra});
+    if(color!==0xffffff)painted.push([material,material.color.clone()]);
+    return material;
+  }
   function add(geometry, material, parent = root) {
     const obj = new T.Mesh(geometry, material);
     parent.add(obj);
@@ -100,13 +107,27 @@ window.mejorarExterior = function mejorarExterior({ THREE: T, scene, renderer })
   crown.setAttribute('position',new T.Float32BufferAttribute(leafPos,3));crown.setAttribute('uv',new T.Float32BufferAttribute(leafUV,2));crown.setIndex(leafIndex);
   const bars=new T.CylinderGeometry(.55,1,1,7), batches=new Map();
   const dummy=new T.Object3D(), up=new T.Vector3(0,1,0);
+  // Tonos diurnos por plano de profundidad, en espacio lineal.
+  const mist=new T.Color('#bed1dc'),sun=new T.Color('#f4eada');
+  const brick=new T.Color('#b97c5d'),pane=new T.Color('#8aabbc');
   function instance(geometry,position,scale,color,angle=0,quaternion=null) {
     dummy.position.set(...position); dummy.scale.set(...scale);
     dummy.rotation.set(0,angle,0);
     if(quaternion) dummy.quaternion.copy(quaternion);
     dummy.updateMatrix();
     if(!batches.has(geometry)) batches.set(geometry,[]);
-    batches.get(geometry).push([dummy.matrix.clone(),new T.Color(color)]);
+    const night=new T.Color(color),day=night.clone();
+    const distance=Math.hypot(position[0],position[2]);
+    if(distance>40)day.lerp(mist,.58);
+    else if(distance>35)day.lerp(mist,.37);
+    else if(distance>28){
+      if(color==='#cbab78'||color==='#73858a')day.copy(pane);
+      else if(color==='#624941'||color==='#574941')day.lerp(brick,.64);
+      day.lerp(mist,.15);
+    }else if(distance>16)day.lerp(sun,.17);
+    else if(color==='#ffe2a6')day.set('#a9afb0');
+    else day.multiplyScalar(1.36);
+    batches.get(geometry).push([dummy.matrix.clone(),night,day]);
   }
   function beam(a,b,radius,color) {
     const start=new T.Vector3(...a), end=new T.Vector3(...b);
@@ -156,18 +177,28 @@ window.mejorarExterior = function mejorarExterior({ THREE: T, scene, renderer })
       const left=cell*128, floors=15+(cell%4)*4, columns=cell%4===1?4:6+cell%3;
       ctx.fillStyle=['#a9b3b8','#c3b8a6','#8f9ea8','#b4a08d','#bcc2c1','#9aa6ab','#cbbfa9','#a3aeb4'][cell];ctx.fillRect(left,0,128,512);
       for(let i=0;i<260;i++){ctx.fillStyle=azar()<.5?'rgba(255,255,255,.05)':'rgba(40,46,52,.05)';ctx.fillRect(left+azar()*128,azar()*512,1+azar()*5,4+azar()*26)}
+      // El horizonte reflejado es continuo a lo ancho de una fachada.
+      const glazing=cell%3===2;
       for(let row=0;row<floors;row++) {
         const y=Math.floor(row*512/floors), rh=Math.floor(512/floors);
         ctx.fillStyle='rgba(38,44,52,.4)';ctx.fillRect(left,y,128,2);ctx.fillStyle='rgba(255,250,238,.3)';ctx.fillRect(left,y+2,128,1);
         for(let col=0;col<columns;col++) {
           const x=left+col*128/columns+2, cw=128/columns-3;
-          ctx.fillStyle='#4d5a64';ctx.fillRect(x-1,y+3,cw+2,rh-4);
+          ctx.fillStyle=glazing?'#7090a3':'#667983';ctx.fillRect(x-1,y+3,cw+2,rh-4);
           const g=ctx.createLinearGradient(0,y+4,0,y+rh-3),n=azar();
-          g.addColorStop(0,n<.2?'#a9c6d8':'#7b9db4');g.addColorStop(1,n<.2?'#6d8da4':'#46647b');
-          ctx.fillStyle=g;ctx.fillRect(x+1,y+5,cw-2,rh-8);
+          const high=row/floors<.47+.11*Math.sin(col*.7+cell);
+          g.addColorStop(0,high?'#c3dfec':n<.21?'#aec9da':'#8aafc3');
+          g.addColorStop(1,high?'#83aec6':glazing?'#638295':'#556e80');
+          ctx.fillStyle=g;
+          if(glazing)ctx.fillRect(x,y+1,cw+1,rh-2);
+          else ctx.fillRect(x+1,y+5,cw-2,rh-8);
           ctx.fillStyle='rgba(18,28,38,.45)';ctx.fillRect(x+1,y+5,cw-2,2);
-          if(azar()<.34){ctx.fillStyle='rgba(226,218,202,.6)';ctx.fillRect(x+1,y+6,cw-2,2+azar()*rh*.4);}
+          if(azar()<(glazing?.085:.26)){ctx.fillStyle='rgba(226,218,202,.6)';ctx.fillRect(x+1,y+6,cw-2,2+azar()*rh*.4);}
           ctx.fillStyle='rgba(255,252,244,.4)';ctx.fillRect(x-1,y+rh-2,cw+2,1);
+          if(cell%3===0){
+            ctx.fillStyle='rgba(255,238,214,.72)';ctx.fillRect(x-2,y,3,rh);
+            ctx.fillStyle='rgba(38,55,70,.25)';ctx.fillRect(x+1,y+1,3,rh-1);
+          }
         }
       }
     }
@@ -179,10 +210,12 @@ window.mejorarExterior = function mejorarExterior({ THREE: T, scene, renderer })
     function point(u,y,v){return [x+cs*u+sn*v,y,z-sn*u+cs*v];}
     const corners=[[-width/2,depth/2],[width/2,depth/2],[width/2,-depth/2],[-width/2,-depth/2]];
     for(let s=0;s<4;s++){
-      const a=corners[s],b=corners[(s+1)%4],tile=(index+s)%8;
+      const a=corners[s],b=corners[(s+1)%4],tile=index%8;
       const l=(tile*128+2)/1024, r=((tile+1)*128-2)/1024;
-      const v=Math.min(.998,.40+height*.045);
-      quad(point(a[0],base,a[1]),point(b[0],base,b[1]),point(b[0],base+height,b[1]),point(a[0],base+height,a[1]),[l,.004,r,.004,r,v,l,v],s===0?1:s===3?.89:.72);
+      const floors=15+(tile%4)*4;
+      const v=Math.min(.998,Math.round(height/.51)/floors);
+      const light=Math.max(0,-Math.sin(angle+s*turn/4)-.42*Math.cos(angle+s*turn/4));
+      quad(point(a[0],base,a[1]),point(b[0],base,b[1]),point(b[0],base+height,b[1]),point(a[0],base+height,a[1]),[l,.004,r,.004,r,v,l,v],.74+.31*light+.085*(index%3));
     }
     instance(cube,[x,base+height+.045,z],[width+.07,.09,depth+.07],'#526573',angle);
     if(index%3===0) instance(cube,point(0,base+height+.27,0),[width*.44,.46,depth*.54],'#314453',angle);
@@ -197,6 +230,13 @@ window.mejorarExterior = function mejorarExterior({ THREE: T, scene, renderer })
       const yy=base+height+.12;
       instance(cube,point(0,yy,depth*.5),[width,.035,.03],'#a7c3c6',angle);
       beam(point(0,yy,0),point(0,yy+.85,0),.032,'#566879');
+    }
+    if(index%4===2){
+      // Losas voladas y una medianera vertical rompen la repetición de la grilla.
+      for(let floor=1;floor<height/.54;floor++){
+        instance(cube,point(-width*.21,base+floor*.54,depth*.51),[width*.55,.046,.16],'#879399',angle);
+      }
+      instance(cube,point(width*.065,base+height*.5,depth*.51),[.065,height,.13],'#697b85',angle);
     }
     for(let k=0;k<3;k++){
       const u=(random()-.5)*width*.78;
@@ -293,7 +333,11 @@ window.mejorarExterior = function mejorarExterior({ THREE: T, scene, renderer })
         vec3 dark=mix(vec3(.003,.009,.018),vec3(.009,.022,.037),fresnel);
         dark+=vec3(.006,.011,.02)*(small-.3)*.38;
         vec3 reflected=(light*.37+halo*.055)*broken*(.65+.35*shoreline);
-        vec3 claro=uTono*(.62+.5*fresnel+.42*(ripple-.4)*(.4+coarse));
+        // El cielo y las torres se quiebran en bandas sobre el agua diurna.
+        float tower=smoothstep(.38,.77,n2(vec2(a*90.+drift*64.,3.7)));
+        vec3 claro=uTono*(.57+.57*fresnel+.43*(ripple-.4)*(.4+coarse));
+        claro*=1.-.26*tower*shoreline;
+        claro+=vec3(.16,.18,.19)*glint*fresnel;
         gl_FragColor=vec4(mix(dark+reflected,claro,uDia),1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -327,17 +371,44 @@ window.mejorarExterior = function mejorarExterior({ THREE: T, scene, renderer })
     const p=pathCurve.getPointAt(u), dir=pathCurve.getTangentAt(u);
     p.x+=dir.z*offset;p.z-=dir.x*offset;return p;
   }
-  function strip(left,right,y,color){
-    const pos=[],ix=[];
+  // Pavimento curvo. Las juntas y la oclusión de cada apoyo se hornean
+  // sobre la misma UV longitudinal, sin una malla por baldosa.
+  const paving=canvasTexture(2048,128,(ctx,w,h)=>{
+    ctx.fillStyle='#777e80';ctx.fillRect(0,0,w,h);
+    for(let j=0;j<4;j++)for(let i=-1;i<64;i++){
+      const x=i*32+(j%2)*16;
+      ctx.fillStyle=['#bcb8ad','#bcbeb7','#c4c1b7','#afb5b6'][Math.floor(azar()*4)];
+      ctx.fillRect(x+1,j*32+1,31,31);
+    }
+    for(let i=0;i<11000;i++){
+      ctx.fillStyle=azar()>.5?'#36404518':'#ffffff26';
+      ctx.fillRect(azar()*w,azar()*h,1+azar()*2,1);
+    }
+    const rim=ctx.createLinearGradient(0,0,0,h);
+    for(const [t,c] of [[0,'#1825319e'],[.19,'#18253100'],[.82,'#18253100'],[1,'#18253189']])rim.addColorStop(t,c);
+    ctx.fillStyle=rim;ctx.fillRect(0,0,w,h);
+    for(const u of [.08,.21,.39,.52,.72,.92]){
+      ctx.save();ctx.translate(w*u-17,h*.19);ctx.scale(48,97);
+      const gradient=ctx.createRadialGradient(0,0,0,0,0,1);
+      gradient.addColorStop(0,'#13263399');gradient.addColorStop(1,'#13263300');
+      ctx.fillStyle=gradient;ctx.fillRect(-1,-1,2,2);ctx.restore();
+    }
+  });
+  function strip(left,right,y,color,map=null){
+    const pos=[],ix=[],uv=[];
     for(let i=0;i<=72;i++){
-      for(const offset of [left,right]){const p=atPath(i/72,offset);pos.push(p.x,y,p.z);}
+      for(const offset of [left,right]){
+        const p=atPath(i/72,offset);pos.push(p.x,y,p.z);
+        uv.push(i/72,offset===left?0:1);
+      }
       if(i){const a=i*2;ix.push(a-2,a-1,a,a-1,a+1,a);}
     }
-    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(ix);
-    add(g,basic(color,{side:T.DoubleSide}));
+    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(ix);
+    add(g,basic(color,{side:T.DoubleSide,map}));
   }
-  strip(-1.8,1.32,-.86,'#253e3b'); strip(-.54,.62,-.81,'#58646a');
-  strip(.60,.65,-.80,'#aaa494');strip(-.57,-.54,-.80,'#777c77');
+  strip(-1.8,1.32,-.86,'#29423b');strip(-.54,.62,-.81,'#8898a4',paving);
+  strip(.60,.65,-.80,'#929189');strip(-.57,-.54,-.80,'#777c77');
   const gardenColors=['#16372f','#24493d','#304e3f','#41624c','#52705b'];
   for(let i=0;i<40;i++){
     const u=(i+.2)/41, p=atPath(u,i%3?1.02+random()*.18:-1.15);
@@ -363,11 +434,12 @@ window.mejorarExterior = function mejorarExterior({ THREE: T, scene, renderer })
     instance(cube,[p.x,y+.086,p.z],[.16,.032,.16],'#534f48');
     lanterns.push([p.x,y,p.z]);
   }
+  const groups=[];
   for(const [geometry,list] of batches){
     const material=geometry===crown?basic(0xffffff,{map:leaves,alphaTest:.48,side:T.DoubleSide}):basic(0xffffff);
     const obj=new T.InstancedMesh(geometry,material,list.length);
     list.forEach(([matrix,color],i)=>{obj.setMatrixAt(i,matrix);obj.setColorAt(i,color);});
-    root.add(obj);
+    root.add(obj);groups.push([obj,list]);
   }
   // Glows are depth-tested quads; they illuminate only the visible lamp air.
   const bloom=canvasTexture(64,64,(ctx)=>{
@@ -423,16 +495,35 @@ window.mejorarExterior = function mejorarExterior({ THREE: T, scene, renderer })
     traffic.instanceMatrix.needsUpdate=true;
   }
   const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)');
-  let lastStep=-1;
+  let lastStep=-1,previousMap=null,previousDay=-1,previousTone=-1;
+  function updateDay(){
+    const day=water.material.uniforms.uDia.value,tone=water.material.uniforms.uTono.value.x;
+    const daylight=fachada.map===atlasDia;
+    // La hora puede volver al mismo valor. Restaurar los pigmentos aunque
+    // sólo haya cambiado la ganancia que pone el reloj de la sala.
+    for(const [m,pigment] of painted){
+      m.color.copy(pigment).multiplyScalar(.78+.74*day);
+      m.color.r*=1+1.6*(tone-.13);
+    }
+    for(const [obj] of groups)obj.material.color.setRGB(1+(tone-.13)*1.6,1,1-(tone-.13)*1.45);
+    active.visible=!daylight;
+    if(day===previousDay&&tone===previousTone&&fachada.map===previousMap)return;
+    previousDay=day;previousTone=tone;previousMap=fachada.map;
+    for(const [obj,list] of groups){
+      list.forEach(([,night,sunlit],i)=>obj.setColorAt(i,tint.copy(night).lerp(sunlit,day)));
+      obj.instanceColor.needsUpdate=true;
+    }
+  }
   function animate(seconds) {
     const t=reduced?.matches?0:seconds;
+    updateDay();
     clock.value=t%3600;
     moverTrafico(t);
     const phase=t*.042+.48;
     boat.position.set(-19.8+Math.cos(phase)*7,-2.08+Math.sin(t*.61)*.017,-13.7+Math.sin(phase)*2.2);
     boat.rotation.set(Math.sin(t*.46)*.015,Math.atan2(-Math.cos(phase)*2.2,-Math.sin(phase)*7),0);
     const step=Math.floor(t*4);
-    if(step!==lastStep) {
+    if(active.visible&&step!==lastStep) {
       for(let i=0;i<liveWindows.length;i++){
         const level=Math.sin(i*8.7+t*.12)+.6*Math.cos(i*4.1+t*.17);
         active.setColorAt(i,tint.copy(dark).lerp(amber,T.MathUtils.smoothstep(level,.4,1.1)*.9));

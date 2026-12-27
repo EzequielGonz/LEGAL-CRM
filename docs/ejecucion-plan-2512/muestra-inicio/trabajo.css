@@ -1,5 +1,5 @@
 /* Pantalla de trabajo. Luz desde arriba a la izquierda: canto claro arriba/izquierda, sombra abajo/derecha. */
-#trabajo{position:fixed;inset:0;z-index:40;overflow:hidden;background:#171513;color:#f6ead6;font:15px/1.45 'Inter Tight',system-ui,sans-serif;text-align:left;-webkit-font-smoothing:antialiased}
+#trabajo{position:fixed;inset:0;z-index:40;overflow:clip;background:#171513;color:#f6ead6;font:15px/1.45 'Inter Tight',system-ui,sans-serif;text-align:left;-webkit-font-smoothing:antialiased}
 #trabajo[hidden]{display:none}
 #trabajo *{box-sizing:border-box;margin:0;padding:0}
 #trabajo h1,#trabajo h2,#trabajo h3{font-family:inherit;letter-spacing:-.01em;line-height:1.2;text-transform:none}
@@ -45,7 +45,7 @@
 #trabajo .tr-bt:active,#trabajo .tr-teclas button:active{transform:translateY(2px)}
 #trabajo .tr-principal{color:#211408;background:linear-gradient(160deg,#f4cd98,#d39a62 55%,#b47e4a);text-shadow:0 1px 0 rgba(255,240,215,.45)}
 #trabajo .tr-ancho{width:100%}
-#trabajo .tr-solo-movil{display:none}
+#trabajo .tr-solo-movil,#trabajo .tr-corto,#trabajo .tr-etapa{display:none}
 
 /* ---- lista ---- */
 #trabajo .tr-lista{grid-area:lista;display:flex;flex-direction:column;overflow:hidden}
@@ -102,7 +102,8 @@
 #trabajo .tr-camino li.hecho::before{background:radial-gradient(circle at 35% 30%,#6a5a48,#1d150d 70%);box-shadow:0 1px 2px rgba(0,0,0,.6)}
 #trabajo .tr-camino li.hecho::after{background:#33261a}
 #trabajo .tr-camino li.aqui::before{transform:scale(1.35);background:radial-gradient(circle at 35% 30%,#ffd9a0,#b96f27 70%);box-shadow:0 0 0 2px #221a12,0 2px 4px rgba(0,0,0,.5)}
-#trabajo .tr-estampa{position:absolute;right:14px;bottom:5px;padding:1px 10px;border:3px double #8a2d17;border-radius:4px;color:#8a2d17;font-size:17px;font-weight:700;transform:rotate(-7deg);background:rgba(251,244,230,.85)}
+#trabajo .tr-estampa{position:absolute;right:16px;bottom:5px;padding:1px 10px;border:3px double #6e1f0c;border-radius:4px;color:#6e1f0c;font-size:17px;font-weight:700;transform:rotate(-5deg);background:#fff}
+#trabajo .tr-carpeta.ida .tr-hoja-c p{padding-right:120px;min-height:26px}
 #trabajo .tr-estampa.cae{animation:tr-sella .2s ease-out}
 @keyframes tr-sella{from{opacity:0;transform:scale(1.7) rotate(-7deg)}}
 /* VITA: carpeta de cartulina con solapa */
@@ -191,7 +192,7 @@
 #trabajo[data-n=agencia_0km] .tr-barra::after{right:13px}
 #trabajo[data-n=agencia_0km] .tr-ficha{border-radius:3px;transform:skewX(-7deg)}
 
-@media (min-width:761px) and (max-width:1199px){
+@media (min-width:761px) and (max-width:1199px) and (min-height:501px),(min-width:1001px) and (max-width:1199px){
  #trabajo .tr-mesa{grid-template-columns:250px minmax(0,1fr) 312px;gap:10px;padding:10px}
  #trabajo .tr-msjs{padding:16px 14px}
  #trabajo .tr-msjs li{max-width:90%}
@@ -201,7 +202,7 @@
  #trabajo .tr-persona{grid-template-columns:32px minmax(0,1fr);column-gap:8px;padding:10px 9px}
  #trabajo .tr-teclas button{font-size:13px;line-height:1.2}
 }
-@media (max-width:760px){
+@media (max-width:760px),(max-height:500px) and (max-width:1000px){
  #trabajo .tr-mesa{gap:8px;padding:8px;grid-template:auto minmax(0,1fr)/minmax(0,1fr);grid-template-areas:'barra' 'uno'}
  #trabajo .tr-lista,#trabajo .tr-charla,#trabajo .tr-jarvis{grid-area:uno;display:none}
  #trabajo[data-vista=lista] .tr-lista,#trabajo[data-vista=charla] .tr-charla,#trabajo[data-vista=jarvis] .tr-jarvis{display:flex;animation:tr-entra .2s ease-out}
@@ -212,8 +213,12 @@
  #trabajo .tr-barra p{font-size:12px}
  #trabajo .tr-sello{width:42px;height:42px}
  #trabajo .tr-sello img{width:38px;height:38px}
- #trabajo .tr-volver{padding:0;font-size:24px}
- #trabajo .tr-volver span+span{display:none}
+ #trabajo .tr-volver{padding:0 12px;font-size:15px;white-space:nowrap}
+ #trabajo .tr-volver .tr-largo{display:none}
+ #trabajo .tr-volver .tr-corto{display:inline}
+ #trabajo .tr-escribir{flex-direction:row;align-items:flex-end}
+ #trabajo .tr-escribir textarea{flex:1}
+ #trabajo .tr-msjs li{max-width:90%}
  #trabajo[data-n=juridico] .tr-barra,#trabajo[data-n=coberturas_medicas] .tr-barra{padding:14px}
  #trabajo[data-n=marketing] .tr-barra{border-left-width:10px}
  #trabajo[data-n=marketing] .tr-barra::after{display:none}
@@ -233,8 +238,57 @@
  #trabajo .tr-escribir textarea{min-height:66px;font-size:16px}
  #trabajo .tr-pedir input,#trabajo .tr-hoja textarea{font-size:16px}
 }
-@media (max-height:700px){#trabajo .tr-carpeta .tr-hoja-c p{display:none}#trabajo .tr-escribir textarea{min-height:56px}}
 @media (prefers-reduced-motion:reduce){#trabajo,#trabajo *,#trabajo *::before,#trabajo *::after{animation:none!important;transition:none!important}}
 /* los mensajes se esfuman al pasar bajo la carpeta, en vez de cortarse de golpe */
 #trabajo .tr-msjs{-webkit-mask-image:linear-gradient(transparent,#000 28px);mask-image:linear-gradient(transparent,#000 28px)}
 #trabajo[data-n=juridico] .tr-sello img{filter:brightness(1.35) saturate(1.2) drop-shadow(0 0 1px #e2bd78)}
+
+/* los textos largos no se salen, y «Pedir» queda centrado */
+#trabajo .tr-respuestas p,#trabajo .tr-respuestas b,#trabajo .tr-caja p,#trabajo .tr-hoja-c p{overflow-wrap:anywhere}
+#trabajo .tr-opciones{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+#trabajo .tr-opciones .tr-bt{font-size:13.5px}
+#trabajo .tr-pedir .tr-bt{flex:none;display:grid;place-items:center}
+#trabajo .tr-solapas button b{font-weight:500;font-variant-numeric:tabular-nums}
+/* las tarjetas quedan por dentro del filete y de la costura */
+#trabajo[data-n=juridico] #tr-personas,#trabajo[data-n=coberturas_medicas] #tr-personas{padding:4px 8px 6px;margin:0 9px 14px}
+#trabajo[data-n=juridico] .tr-persona,#trabajo[data-n=coberturas_medicas] .tr-persona{transform:none}
+#trabajo[data-n=juridico] .tr-solapas,#trabajo[data-n=coberturas_medicas] .tr-solapas{margin-inline:16px}
+
+/* poca altura (zoom al 200 %, celular acostado, portátil baja): primero la charla y Enviar */
+@media (max-height:700px){
+ #trabajo .tr-mesa{gap:8px;padding:8px}
+ #trabajo .tr-barra{padding-block:6px}
+ #trabajo .tr-sello{width:40px;height:40px}
+ #trabajo .tr-sello img{width:34px;height:34px}
+ #trabajo .tr-barra h1{font-size:18px}
+ #trabajo .tr-barra p{display:none}
+ #trabajo .tr-ch-cab{padding-block:6px}
+ #trabajo .tr-ch-cab h2{font-size:16px}
+ #trabajo .tr-ch-cab p{font-size:12px}
+ #trabajo .tr-carpeta{margin-top:8px;padding-top:0}
+ #trabajo .tr-rotulo,#trabajo .tr-camino,#trabajo .tr-estampa,#trabajo .tr-carpeta::before,#trabajo .tr-carpeta::after{display:none}
+ #trabajo .tr-carpeta .tr-hoja-c{padding-block:6px;border-radius:var(--radio);border-width:2px;clip-path:none}
+ #trabajo .tr-carpeta .tr-hoja-c p{margin:0;padding-right:0;min-height:0;font-size:13px;line-height:1.3}
+ #trabajo .tr-etapa{display:inline;font-weight:700}
+ #trabajo .tr-msjs{gap:8px;padding-block:12px}
+ #trabajo .tr-msjs p{padding:8px 12px}
+ #trabajo .tr-msjs small{margin-top:3px}
+ #trabajo .tr-escribir{flex-direction:row;align-items:flex-end;padding-block:8px}
+ #trabajo .tr-escribir textarea{flex:1;min-height:48px;height:48px;padding-block:6px}
+ #trabajo[data-n] .tr-escribir{padding-bottom:12px}
+ #trabajo .tr-j-cab{padding-block:6px}
+ #trabajo .tr-pedir{padding-block:8px 10px}
+ #trabajo .tr-pedir label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+}
+@media (max-height:500px){
+ #trabajo .tr-solapas{grid-template-columns:repeat(4,auto)}
+ #trabajo[data-n] .tr-solapas{margin:8px 12px 2px}
+}
+@media (max-height:500px) and (max-width:1000px){
+ #trabajo[data-vista=charla] .tr-barra,#trabajo[data-vista=jarvis] .tr-barra{display:none}
+ #trabajo[data-vista=charla] .tr-mesa,#trabajo[data-vista=jarvis] .tr-mesa{grid-template:minmax(0,1fr)/minmax(0,1fr);grid-template-areas:'uno'}
+ #trabajo .tr-asoma{min-height:44px;padding-block:4px}
+ #trabajo .tr-asoma b{display:none}
+ #trabajo .tr-asoma .tr-lente{width:28px;height:28px}
+}
+@media (max-height:360px){#trabajo .tr-ch-cab p{display:none}#trabajo .tr-ch-cab{padding-block:2px}#trabajo .tr-mesa{padding:4px}}

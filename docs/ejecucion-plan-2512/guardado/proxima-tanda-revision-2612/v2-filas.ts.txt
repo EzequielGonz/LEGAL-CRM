@@ -1,0 +1,5 @@
+import { checkRow } from "@/lib/bases/validate";
+import * as hoy from "@/lib/bases/mapping"; import * as main from "./v2-mapping-main";
+const r = [["Teléfono casa","Celular"],["Teléfono alternativo","Celular"],["Teléfono del trabajador","Celular"]];
+for (const [a,b] of r) { const f = { Nombre: "Ana", [a]: "11 6789-0199", [b]: "" }; console.log(a,"+",b,"vacío | hoy publicado:", main.resolveRowFields(f, main.detectColumns(Object.keys(f))).phone_raw, "| con arreglo:", JSON.stringify(checkRow(f,1)).slice(0,220)); }
+for (const c of [["Celular con WhatsApp","Teléfono fijo"],["Celular del trabajador","Teléfono fijo"],["Teléfono fijo","Celular del trabajador"],["Celular del asegurado","Tel. fijo"],["Celular del trabajador","Teléfono 2"]]) console.log(c.join(" + "), "| hoy:", main.detectColumns(["Nombre",...c]).phone, "| con arreglo:", hoy.detectColumns(["Nombre",...c]).phone);

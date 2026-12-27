@@ -418,7 +418,7 @@ const CASOS = [
         await listaLista();
         ok(`${slug} · menú: abre en Prioritarios`, (await leerGrupos())[1].actual, p.url());
         await segundoToque(`${slug} · menú`);
-        await p.goto(`${BASE}/perfiles`, { waitUntil: "load", timeout: 90_000 });
+        await p.goto(`${BASE}/perfiles/detalle`, { waitUntil: "load", timeout: 90_000 });
         await tocar(p.locator(`a[href^='/hoy/responder?perfil=${slug}']:visible`).first());
         await p.waitForURL((u) => u.pathname === NEGOCIOS[slug].lista, { timeout: 45_000 });
         await segundoToque(`${slug} · inicio`);
@@ -985,7 +985,7 @@ const CASOS = [
   {
     n: 21, tanda: "filas", titulo: "Contestó hace 8 días en un chat tuyo: sigue en Prioritarios, al final y con su antigüedad",
     correr: porVista(["pc", "nota", "cel"], async () => {
-      const URGENTES = /^(Captado: volvió|Pide hablar|Consulta de|Te contestó: lo|Nadie le contestó|Tu mensaje no salió|Te escribió y salió)/;
+      const URGENTES = /^(Captado: volvió|Pide hablar|Consulta de|Te contestó: lo|Nadie le contestó|Tu mensaje no salió|Contestale: solo salió|Solo salió el presupuesto)/;
       for (const slug of SLUGS) {
         await irLista(slug, "?grupo=prioritarios");
         const filas = await leerFilas();
@@ -1077,7 +1077,7 @@ const CASOS = [
         ok(`${slug}: el tramo muestra esas y solo esas`, faltan.length > 0 && filas.join() === faltan.join(), { faltan: faltan.length, filas: filas.length });
         ok(`${slug}: lo dice arriba`, (await p.locator(`${RAIZ_LISTA} .overflow-y-auto`).innerText()).startsWith(`${faltan.length} por derivar`));
         if (slug === "juridico") await foto("tramo");
-        await p.goto(`${BASE}/perfiles`, { waitUntil: "load", timeout: 90_000 });
+        await p.goto(`${BASE}/perfiles/detalle`, { waitUntil: "load", timeout: 90_000 });
         const aviso = p.locator("a:visible", { hasText: /captados? sin derivar/ }).and(p.locator(`[href*='${slug}'], [href^='${NEGOCIOS[slug].lista}?']`)).first();
         const n = Number((await aviso.innerText({ timeout: 30_000 })).match(/\d+/)[0]);
         const href = await aviso.getAttribute("href");

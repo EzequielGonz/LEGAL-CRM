@@ -12,7 +12,7 @@ window.armarSala=function(animExterior,animInterior){
   const OJO=[[1.0,1.78,1.75,46],[.95,1.74,1.8,46],[-.95,1.7,1.75,46],[-.78,1.62,1.62,46]];
   const local=([x,z,a],lx,y,lz)=>[x+lx*cos(a)+lz*sin(a),y,z-lx*sin(a)+lz*cos(a)];
   const vista={
-    general:()=>isTall?[4.3,2.75,6.6,.75,1.62,-1,70]:[4.75,2.62,6.45,-.35,1.62,-.95,46],
+    general:()=>isTall?[4.6,2.7,7.9,1.35,1.5,-1,74]:[4.75,2.62,6.45,-.35,1.62,-.95,46],
     afuera:()=>isTall?[5.6,2.2,6.95,1.3,1.75,-1.6,58]:[5.7,1.95,6.9,-.9,1.9,-1.4,38],
     pared:()=>isTall?[1.6,1.95,2.6,1.6,1.55,-4,66]:[1.15,2.2,1.05,1.52,2.12,-4,45],
     puesto:i=>{const o=OJO[i],e=local(PUESTOS[i],...o),t=local(PUESTOS[i],0,isTall?.98:1.12,-.12);return [...e,...t,isTall?62:o[3]]}
@@ -63,7 +63,7 @@ window.armarSala=function(animExterior,animInterior){
   let pulso=0,pulsoHasta=0;
   const presupuesto=[560000,1050000,1840000,3400000];
   let ancho=1,alto=1,corrimiento=0,corrHasta=0,bajada=0,bajHasta=0,puntero=[0,0],par=[0,0];
-  let move=null,activo=true,last=performance.now(),ultima=0,medir=0,marcas=0,rapidas=0,pendiente=false,lentos=0;
+  let move=null,activo=true,last=performance.now(),ultima=0,medir=0,marcas=0,rapidas=0,pendiente=false,lentos=0,malas=0,primeros=0,desdeT=0,dibujos=0,alTrabarse=null;
   nivel=innerWidth<700?1:2;
   if(matchMedia('(pointer: coarse)').matches)nivel=1;
   const nodo=$('mundo'),anclas=[];
@@ -92,10 +92,16 @@ window.armarSala=function(animExterior,animInterior){
     colocar();
   }
   const p3=new T.Vector3();
+  // Las chapas que se pisan se escalonan: la del escritorio de atrás sube y estira su hilo.
   function colocar(){
-    anclas.forEach((el,i)=>{
-      const q=local(PUESTOS[i],0,i===3?1.5:1.55,-.2);p3.set(...q).project(camera);
-      el.style.transform=`translate(${((p3.x*.5+.5)*ancho).toFixed(1)}px,${((-p3.y*.5+.5)*alto).toFixed(1)}px)`;
+    const cajas=anclas.map((el,i)=>{
+      // La de Automotores va al costado de su monitor: arriba taparía la pantalla de la pared.
+      const q=i===3?local(PUESTOS[i],.8,1.0,-.1):local(PUESTOS[i],0,1.55,-.2);p3.set(...q).project(camera);
+      const b=el.firstChild;return {el,b,x:(p3.x*.5+.5)*ancho,y:(-p3.y*.5+.5)*alto,w:b.offsetWidth/2+5,h:b.offsetHeight+7};
+    }).sort((a,b)=>b.y-a.y);
+    cajas.forEach((c,k)=>{const y0=c.y;
+      for(let v=0;v<3;v++)for(const o of cajas.slice(0,k))if(Math.abs(c.x-o.x)<c.w+o.w&&c.y>o.y-o.h&&c.y-c.h<o.y)c.y=o.y-o.h;
+      c.el.style.transform=`translate(${c.x.toFixed(1)}px,${c.y.toFixed(1)}px)`;c.b.style.setProperty('--hilo',(16+y0-c.y).toFixed(0)+'px');
     });
   }
   const suave=u=>u*u*u*(u*(6*u-15)+10);
@@ -112,11 +118,20 @@ window.armarSala=function(animExterior,animInterior){
     if(nivel<antes)lentos=1;
     if(nivel!==antes){mirror.visible=nivel>0;resize()}
   }
+  // Dos medidas seguidas por debajo de 5 cuadros por segundo, o una por debajo de 1: el equipo no da. Cuenta también
+  // durante la entrada, salvo los tres primeros cuadros, que preparan los materiales.
+  function vigilar(now){
+    if(primeros<3){primeros++;return}
+    if(!desdeT||now-desdeT>30000){desdeT=now;dibujos=0;return}
+    dibujos++;if(now-desdeT<2500)return;
+    const fps=dibujos*1000/(now-desdeT);malas=fps<1?2:fps<5?malas+1:0;desdeT=now;dibujos=0;
+    if(malas>1)alTrabarse?.();
+  }
   let cuadro=()=>{};
   function ciclo(now){
     requestAnimationFrame(ciclo);
     const dt=Math.min(.12,(now-last)/1000);last=now;
-    if(!activo||document.hidden){medir=0;return}
+    if(document.hidden||(!activo&&!pendiente)){medir=desdeT=0;return} // en reposo, un dato nuevo se dibuja una vez
     const acerca=(v,h,q)=>Math.abs(h-v)<.0006?h:v+(h-v)*Math.min(1,dt*q);
     const quieta=!move&&luz===luzHasta&&corrimiento===corrHasta&&bajada===bajHasta;
     if(!reduced)animTime+=dt;
@@ -128,9 +143,12 @@ window.armarSala=function(animExterior,animInterior){
     // En reposo, 30 cuadros por segundo alcanzan; en viaje, todos los que dé el equipo.
     if(quieta&&!pendiente&&(reduced||now-ultima<31))return;
     if(quieta&&!reduced)calidad(now);
+    if(!reduced)vigilar(now);
     ultima=now;pendiente=false;cuadro(animTime);dibujar();
   }
   addEventListener('resize',resize);
+  // Con la pestaña tapada no hay cuadros: ese hueco no es lentitud.
+  addEventListener('visibilitychange',()=>{medir=desdeT=malas=0});
   addEventListener('pointermove',e=>{if(e.pointerType==='mouse')puntero=[e.clientX/innerWidth*2-1,e.clientY/innerHeight*2-1]},{passive:true});
   const sala={
     vista,ir,anclas,resize,ponerHora,
@@ -138,8 +156,9 @@ window.armarSala=function(animExterior,animInterior){
     correr(x,y=0){corrHasta=x;bajHasta=y;pendiente=true},
     pensar(v){pulsoHasta=v?1:0;pendiente=true},
     cadaCuadro(f){cuadro=f},
+    siSeTraba(f){alTrabarse=f},
     repintar(){pendiente=true},
-    pausar(v){activo=!v;last=performance.now();medir=0},
+    pausar(v){activo=!v;last=performance.now();medir=desdeT=0},
     quieto(v){reduced=v;if(move){pose=move.a;move.ok();move=null}pendiente=true},
     foto(){const c=document.createElement('canvas');c.width=96;c.height=54;const g=c.getContext('2d');g.drawImage($('stage'),0,0,96,54);return c.toDataURL('image/jpeg',.8)},
     prueba(){return {nivel,pose:pose.slice(),luz,move:!!move,llamadas:renderer.info.render.calls}}

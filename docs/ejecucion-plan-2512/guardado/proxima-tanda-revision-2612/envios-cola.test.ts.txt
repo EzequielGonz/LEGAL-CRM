@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { tickAllActiveCampaigns, tickCampaign } from "@/lib/campaigns";
+import { applyDeliveryStatus } from "@/lib/delivery-status";
+import { reintentarLimitadosSolos } from "@/lib/envios/reintento-131049-servidor";
+import { errorAlVolverEnBloque, recuperableEnBloque } from "@/lib/envios/espera-por-meta";
+import { ANA, BETO, montar } from "/tmp/claude-0/s/261460963513/scratchpad/union-proxima-2/tests/unitarias/soporte/campana-falsa";
+const decir = (...x: unknown[]) => console.error(...x);
+const hace = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+const seg = () => String(Math.floor(Date.now() / 1000));
+/** Igual que la ruta. */
+const volver = (f: any, codigo: number) => { if (f.status === "revisar" && !f.send_uncertain && recuperableEnBloque(f)) { Object.assign(f, { status: "pendiente", claim_token: null, claimed_at: null, send_started_at: null, review_reason: null, error: errorAlVolverEnBloque(codigo) }); return 1; } return 0; };
+
+test("terminada con pago y 131049: vuelve sola", async (t) => {
+  const m = montar(t, { proveedor: "meta" });
+  const c = m.base.filas("campaigns")[0];
+  Object.assign(c, { status: "finalizada", finished_at: hace(6 * 1440) });
+  Object.assign(m.destinatario(ANA.destinatarioId), { status: "fallo", error: JSON.stringify([{ code: 131049 }]), sent_at: hace(5 * 1440), send_started_at: hace(5 * 1440), attempts: 1 });
+  Object.assign(m.destinatario(BETO.destinatarioId), { status: "revisar", error: "Error 131042 · Problema de pago", send_uncertain: false, sent_at: hace(6 * 1440), send_started_at: hace(6 * 1440), attempts: 1 });
+  decir("vueltos por la persona:", volver(m.destinatario(BETO.destinatarioId), 131042), "| campaña:", c.status);
+  const r = await reintentarLimitadosSolos();
+  decir("latido 131049:", JSON.stringify(r), "| campaña:", c.status);
+  const x = await tickCampaign(m.campaignId, { now: m.now });
+  decir("motor:", x.action, "| le salió a:", m.envios.map((e) => (e.para === BETO.telefono ? "la del pago, sin que nadie reanude" : "la del 131049")).join());
+});
+
+for (const [orden, estado] of [["antes de volver a la cola", "delivered"], ["después de volver a la cola", "read"]] as const) {
+  test("aviso " + estado + " " + orden, async (t) => {
+    const m = montar(t, { proveedor: "meta" });
+    await tickCampaign(m.campaignId, { now: m.now });
+    const ana = m.destinatario(ANA.destinatarioId);
+    const id = ana.message_id;
+    await applyDeliveryStatus({ id, status: "failed", timestamp: seg(), errors: [{ code: 131042 }] });
+    if (orden.startsWith("antes")) await applyDeliveryStatus({ id, status: estado, timestamp: seg() });
+    const antes = ana.status;
+    const n = volver(ana, 131042);
+    if (orden.startsWith("después")) await applyDeliveryStatus({ id, status: estado, timestamp: seg() });
+    m.base.filas("envio_reservas").length = 0;
+    m.pasarElTiempo();
+    await tickCampaign(m.campaignId, { now: new Date(m.now.getTime() + 900_000) });
+    decir(estado, orden, "| antes de volver:", antes, "| vueltos:", n, "| mensajes a la misma persona:", m.envios.filter((e) => e.para === ANA.telefono).length, "| estado del mensaje:", m.base.filas("messages").map((x) => x.delivery_status).join());
+  });
+}
