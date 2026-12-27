@@ -1,0 +1,181 @@
+From 161bbafb82be7e3186a9ede3d3d9b320d1b4074e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 00:00:36 +0000
+Subject: [PATCH] =?UTF-8?q?Marketing:=20al=20captado=20con=20presupuesto?=
+ =?UTF-8?q?=20pedido=20que=20contesta=20el=20d=C3=ADa=20de=20la=20llamada?=
+ =?UTF-8?q?=20se=20le=20toma=20y=20se=20le=20confirma?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Al aceptar la llamada el bot queda apagado, pero la recepción seguía dando el chat por «lo sigue el bot»: el día que elegía
+no se tomaba, no se le confirmaba y no se marcaba que había vuelto a escribir. Ahora esa regla vale solo mientras el bot
+atiende el chat.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/inbound.ts                            |  13 +-
+ ...ado-marketing-presupuesto-2612.int.test.ts | 117 ++++++++++++++++++
+ 2 files changed, 128 insertions(+), 2 deletions(-)
+ create mode 100644 tests/integracion/captado-marketing-presupuesto-2612.int.test.ts
+
+diff --git a/src/lib/inbound.ts b/src/lib/inbound.ts
+index cfe5b8da..24cd3e02 100644
+--- a/src/lib/inbound.ts
++++ b/src/lib/inbound.ts
+@@ -520,10 +520,18 @@ async function afterInboundSaved({
+   }
+ 
+   // Marketing (16/10): «Pide presupuesto» capta, pero la venta sigue con la IA hasta el cierre.
++  // 26/12: solo mientras el bot atiende el chat. Al aceptar la llamada queda apagado: si acá se lo daba por «con la IA»,
++  // el día que elegía la persona no se tomaba, no se le confirmaba y no se marcaba que había vuelto a escribir.
+   const pidioLlamada = captado;
++  let ventaDelBot = false;
+   if (area === "marketing" && captado) {
+-    const { data: ml } = await supabase.from("marketing_leads").select("sale_stage").eq("contact_id", contact.id).maybeSingle();
+-    if (["presupuesto_pedido", "presupuesto_enviado"].includes((ml as any)?.sale_stage)) captado = false;
++    // El chat se vuelve a leer: la captación pudo apagar el bot mientras entraba este mensaje.
++    const [{ data: ml }, { data: chat }] = await Promise.all([
++      supabase.from("marketing_leads").select("sale_stage").eq("contact_id", contact.id).maybeSingle(),
++      supabase.from("conversations").select("ai_enabled").eq("id", conversation.id).maybeSingle(),
++    ]);
++    ventaDelBot = ["presupuesto_pedido", "presupuesto_enviado"].includes((ml as any)?.sale_stage);
++    if (ventaDelBot && ((chat as any)?.ai_enabled ?? conversation.ai_enabled)) captado = false;
+   }
+ 
+   // 2 bis) Reclamo serio (13/11): una amenaza legal o denuncia contra nosotros, o
+@@ -556,6 +564,7 @@ async function afterInboundSaved({
+       else if (await entregarPresupuestoPendiente(conversation.id)) {
+         (conversation as any).ai_enabled = true;
+         salioElPresupuesto = true;
++        if (ventaDelBot) captado = false; // salió el presupuesto y el chat volvió al bot
+       }
+     } catch (err) {
+       console.error("[presupuesto] No se pudo resolver el presupuesto pendiente:", err);
+diff --git a/tests/integracion/captado-marketing-presupuesto-2612.int.test.ts b/tests/integracion/captado-marketing-presupuesto-2612.int.test.ts
+new file mode 100644
+index 00000000..557c8d7b
+--- /dev/null
++++ b/tests/integracion/captado-marketing-presupuesto-2612.int.test.ts
+@@ -0,0 +1,117 @@
++// Marketing (26/12): quien pidió presupuesto y después aceptó la llamada queda captado y con el bot apagado. Si contesta qué
++// día le queda bien, se toma; si escribe otra cosa, lo ve una persona. Antes no pasaba ninguna de las dos.
++import test, { after, before } from "node:test";
++import assert from "node:assert/strict";
++import { RedSimulada, SIN_PAUSA, crearContacto, crearConversacion, db, esperarApi, fijarPausa, prepararSesionDePrueba, sql } from "./soporte/entorno";
++import { usarModeloAgente } from "@/lib/ai-agent/agent";
++import { registrarCaptacion } from "@/lib/captacion";
++import { handleInboundMessage } from "@/lib/inbound";
++import { loadContactCalendar } from "@/lib/contacto/calendario";
++import { isContactAllowed } from "@/lib/contacto/reglas";
++import { ensureOpportunity } from "@/lib/opportunities";
++import { RUBRO_IDS } from "@/lib/rubros";
++
++process.env.WHATSAPP_MARKETING_PHONE_NUMBER_ID = "100000000000003";
++process.env.WHATSAPP_MARKETING_ACCESS_TOKEN = "token-de-prueba";
++const MARKETING = RUBRO_IDS.marketing;
++const RESPUESTA = "Tarda dos semanas desde que lo aprobás.";
++let red: RedSimulada;
++let turnos = 0;
++let como24h = "false";
++
++before(async () => {
++  red = new RedSimulada();
++  const base = globalThis.fetch;
++  globalThis.fetch = (async (i: any, o: any) =>
++    String(i?.url ?? i).includes("/storage/v1/object/sign/") ? Response.json({ signedURL: "/object/sign/x?token=prueba" }) : base(i, o)) as typeof fetch;
++  await esperarApi();
++  await prepararSesionDePrueba();
++  await fijarPausa(SIN_PAUSA);
++  sql(`insert into public.ai_agents (area, display_name, system_prompt, active) values ('marketing', 'Agente de prueba', 'Sos un asistente de prueba.', true) on conflict (area) do update set active = true`);
++  como24h = sql(`select coalesce(inbound_24h_enabled, false) from public.rubros where id = '${MARKETING}'`) === "t" ? "true" : "false";
++  sql(`update public.rubros set brand_name = 'Marca de Prueba', agent_presentation_name = 'Asistente de Prueba', inbound_24h_enabled = true where id = '${MARKETING}'`);
++  usarModeloAgente(async () => {
++    turnos++;
++    return { parts: [{ text: RESPUESTA }] };
++  });
++});
++after(() => {
++  sql(`update public.ai_agents set active = false where area = 'marketing'`);
++  sql(`update public.rubros set inbound_24h_enabled = ${como24h} where id = '${MARKETING}'`);
++  usarModeloAgente(null);
++  red.restaurar();
++});
++
++/** Pidió presupuesto y aceptó la llamada, sin decir el día. `bot`: cómo quedó el chat. */
++async function captado(bot: boolean, etapa: "presupuesto_pedido" | "presupuesto_enviado" = "presupuesto_pedido") {
++  const c = await crearContacto({ area: "marketing", rubroId: MARKETING });
++  const conv = await crearConversacion(c.id, { area: "marketing", aiEnabled: true });
++  const opp = (await ensureOpportunity({ contactId: c.id, conversationId: conv })).id;
++  const frase = "Dale, que me llamen";
++  const m = await db().from("messages").insert({ conversation_id: conv, sender_type: "prospecto", direction: "entrante", body: frase } as never).select("id").single();
++  assert.equal(m.error, null);
++  const lead = await db().from("marketing_leads").select("id").eq("contact_id", c.id).maybeSingle();
++  const venta = lead.data
++    ? await db().from("marketing_leads").update({ sale_stage: etapa } as never).eq("contact_id", c.id)
++    : await db().from("marketing_leads").insert({ contact_id: c.id, sale_stage: etapa } as never);
++  assert.equal(venta.error, null);
++  const r = await registrarCaptacion({
++    opportunityId: opp, actor: "ia", aceptacion: true, evidencia: "Aceptó la llamada", datos: { negocio: "Ferretería inventada", necesidad: "sitio web" }, zona: "Rosario",
++    evidenciaMensajeId: (m.data as any).id, prueba: { cita: frase, basis: "cita_textual" },
++  } as any);
++  assert.equal(r.captado, true, JSON.stringify(r));
++  assert.equal((await db().from("conversations").update({ ai_enabled: bot, status: bot ? "en_conversacion" : "requiere_atencion_humana" } as never).eq("id", conv)).error, null);
++  return { id: c.id, conv, opp, phone: c.phone as string };
++}
++const escribe = (phone: string, body: string) => handleInboundMessage({ area: "marketing", channelType: "whatsapp", externalUserId: phone, phone, body, externalMessageId: `wamid.${Math.random()}` });
++const fila = async (id: string) => (await db().from("opportunities").select("attention_state, attention_reason, capture_state").eq("id", id).single()).data as any;
++const cita = async (id: string) => (await db().from("appointments").select("starts_at, llamada_estado").eq("opportunity_id", id).eq("kind", "llamada").single()).data as any;
++/** Un día hábil de acá a dos días o más, sea cual sea el día en que corre la prueba. */
++const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
++const diaHabil = [2, 3, 4].map((n) => new Date(Date.now() - 3 * 3_600_000 + n * 86_400_000).getUTCDay()).find((n) => n >= 1 && n <= 5)!;
++
++test("con el bot apagado contesta qué día: la llamada queda ese día y se le confirma; fuera de horario, la confirma una persona", async () => {
++  const k = await captado(false);
++  assert.equal((await cita(k.opp)).llamada_estado, "a_confirmar");
++  const r = await escribe(k.phone, `El ${DIAS[diaHabil]} a la tarde`);
++  assert.equal((r.respuesta as any).motivo, "captado_mensaje_posterior");
++  const c = await cita(k.opp);
++  const ar = new Date(Date.parse(c.starts_at) - 3 * 3_600_000);
++  assert.deepEqual([ar.getUTCDay(), c.llamada_estado], [diaHabil, "confirmado"]);
++  // La confirmación sale de 8 a 21. Fuera de esa franja el día se toma igual y queda para una persona: vale a la hora que corra.
++  const enHorario = isContactAllowed(new Date(), (await loadContactCalendar(new Date())).calendar);
++  assert.deepEqual([red.enviosA(k.phone).length, (await fila(k.opp)).attention_state], enHorario ? [1, "ia"] : [0, "requiere_humano"]);
++  assert.equal(turnos, 0, "no contesta el modelo");
++});
++test("con el bot apagado escribe otra cosa: queda para una persona y no sale nada solo", async () => {
++  const k = await captado(false);
++  await escribe(k.phone, "Che, te quería contar que cambiamos el rubro del local y ahora vendemos otra cosa");
++  const o = await fila(k.opp);
++  assert.deepEqual([o.attention_state, o.attention_reason, o.capture_state], ["requiere_humano", "mensaje_posterior_captado", "captado"]);
++  assert.equal(red.enviosA(k.phone).length, 0);
++});
++for (const etapa of ["presupuesto_pedido", "presupuesto_enviado"] as const) {
++  test(`con el bot encendido la venta la sigue el bot, como hasta ahora (${etapa})`, async () => {
++    const k = await captado(true, etapa);
++    const antes = turnos;
++    await escribe(k.phone, "¿Cuánto tarda?");
++    assert.equal(turnos, antes + 1);
++    assert.equal(red.enviosA(k.phone).length, 1);
++    assert.notEqual((await fila(k.opp)).attention_reason, "mensaje_posterior_captado");
++  });
++}
++test("con el presupuesto ya enviado y el bot apagado también lo ve una persona", async () => {
++  const k = await captado(false, "presupuesto_enviado");
++  await escribe(k.phone, "Lo estuve mirando con mi socio y tenemos un par de dudas sobre lo que incluye");
++  assert.deepEqual([(await fila(k.opp)).attention_state, red.enviosA(k.phone).length], ["requiere_humano", 0]);
++});
++test("con el bot apagado y el presupuesto listo: sale el documento, el chat vuelve al bot y no se pide una persona", async () => {
++  const k = await captado(false);
++  const b = await db().from("marketing_budgets").insert({ contact_id: k.id, conversation_id: k.conv, detalle_pedido: "x", estado: "listo", archivo_path: "x/1.pdf", archivo_nombre: "p.pdf", adjuntos: [], listo_at: new Date().toISOString() } as never);
++  assert.equal(b.error, null);
++  await escribe(k.phone, "¿Me explicás cómo sigue y cuánto tarda?");
++  const tipos = red.enviosA(k.phone).map((e) => e.type);
++  const o = await fila(k.opp);
++  if (o.attention_state === "ia") assert.deepEqual(tipos, ["document", "text"]);
++  else assert.fail(JSON.stringify({ tipos, o }));
++});
+-- 
+2.43.0
+
