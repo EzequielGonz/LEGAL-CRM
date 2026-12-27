@@ -22,7 +22,7 @@ El lote 5A entra encima sin conflictos y con los tipos bien. Sus pruebas no se r
 
 ## Orden completo sobre la tanda cerrada
 
-`proxima-tanda` · `proxima-tanda-pruebas` · `silencio-ante-contestador` · `contestadores-ajuste` · `proxima-tanda-arreglos` · `-arreglos-2` · `-arreglos-3` · `proxima-tanda-captado-marketing` · `proxima-tanda-revision-codex` · `lote-05a-en-curso`
+`proxima-tanda` · `proxima-tanda-pruebas` · `silencio-ante-contestador` · `contestadores-ajuste` · `proxima-tanda-arreglos` · `-arreglos-2` · `-arreglos-3` · `proxima-tanda-captado-marketing` · `proxima-tanda-revision-codex` · `-arreglos-4` · `lote-05a-en-curso`
 
 ## Qué no se probó
 
