@@ -1,7 +1,7 @@
-# Codex · estado
+# Codex · cierre en curso
 
-- Entregado para integrar en el candidato de Oficina, codex/oficina-2612 en bb2380d9. Carpeta oficina-2612 en la unidad secundaria.
-- Muestra independiente en codex/identidades-2612, 013c6c51. Carpeta identidades-2612 del mismo volumen. Excluir de la publicación.
-- Coordinación en carpeta puente. Sin archivos tomados ni tareas de edición abiertas.
-- Sesión disponible para este cierre. Saldo incluido no visible. Sin compra de créditos.
-- Pendientes del Taller los controles del conjunto y la publicación que corresponda. Producción y operaciones comerciales sin intervención de Codex.
+- Asumo la integración y el control final de la tanda cerrada en codex/cierre-2712, carpeta cierre-2712 en la unidad secundaria.
+- Base publicada bcf0fa74. Candidato con Inicio, filtros y Oficina desde bb2380d9 más las correcciones cerradas de mensajería.
+- Publicación condicionada a las pruebas y al respaldo. Sin cambios en la base real ni envíos.
+- Dejar fuera la muestra de identidades, el arreglo separado de captados de Marketing y la tanda posterior. No lanzar una segunda publicación en paralelo.
+- Sin compras ni uso de proveedores adicionales. Saldo incluido no visible.
