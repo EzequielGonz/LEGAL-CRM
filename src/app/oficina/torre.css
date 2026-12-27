@@ -1129,3 +1129,29 @@
     animation: none;
   }
 }
+
+/* La ficha y los controles reciben la misma luz lateral que el mostrador. */
+.tr .tr-panel {
+  background-image:
+    radial-gradient(115% 42% at 0 0, color-mix(in srgb, var(--tr-oro) 8%, transparent), transparent),
+    linear-gradient(110deg, var(--tr-sup), var(--tr-fondo));
+  box-shadow: inset 1px 0 var(--tr-linea), var(--tr-sombra);
+}
+.tr .tr-panel-cab {
+  background-image: linear-gradient(122deg, color-mix(in srgb, var(--tr-oro) 6%, transparent), transparent);
+}
+.tr .tr-panel-cab h2, .tr .tr-agente-nombre {
+  font-weight: 650;
+  letter-spacing: -.015em;
+}
+.tr .tr-agente, .tr .tr-panel .tr-btn-sec {
+  box-shadow: inset 0 1px var(--tr-linea), 0 3px 7px rgb(0 0 0 / 16%);
+}
+.tr .tr-agente[data-previsto] {
+  border-inline-start: 3px solid var(--tr-oro);
+  background-image: repeating-linear-gradient(120deg, transparent 0 5px, rgb(255 255 255 / 2%) 5px 6px);
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .tr .tr-agente:hover { transform: translateY(-1px); }
+  .tr .tr-agente:active { transform: translateY(1px); }
+}

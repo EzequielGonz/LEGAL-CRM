@@ -287,96 +287,102 @@ export function PanelAgente({
           <div className="tr-panel-cuerpo">
             <p className="tr-estado">
               <Punto estado={agente.estado} />
-              <b>{textoDeEstado(agente.estado, leida)}</b>
+              <b>{agente.previsto ? "Puesto previsto" : textoDeEstado(agente.estado, leida)}</b>
               <span className="tr-meta">
                 Piso {pisoTorre(agente.piso).etiqueta} · {pisoTorre(agente.piso).nombre}
                 {agente.equipo > 1 ? ` · equipo de ${agente.equipo}` : ""}
               </span>
             </p>
-            <section className="tr-bloque" aria-label="Qué está haciendo">
-              <h3>Qué está haciendo</h3>
-              <p>{agente.tarea ?? (agente.estado !== "en_pausa" ? "Sin tarea con título." : leida ? "Nada ahora. Está libre para lo que le pidas." : "No pude leer sus tareas ahora. Probá recargar en un rato.")}</p>
-            </section>
-            <section className="tr-bloque" aria-label="Última entrega">
-              <h3>Última entrega</h3>
-              {entrega ? (
-                <p>
-                  {entrega.titulo}
-                  <span className="tr-meta">
-                    {" "}
-                    · {entrega.estado}
-                    {entrega.at ? ` · ${hace(entrega.at)}` : ""}
-                  </span>
-                </p>
-              ) : (
-                <p className="tr-sec">{leida ? "Todavía no entregó nada." : "No pude leer sus entregas ahora."}</p>
-              )}
-            </section>
-            <section className="tr-bloque" aria-label="Preguntas rápidas">
-              <h3>Preguntale</h3>
-              <div className="tr-sugerencias">
-                {SUGERENCIAS.map((s) => (
-                  <button key={s.id} type="button" className="tr-btn tr-btn-sec" onClick={() => preguntar(s.id, s.texto)}>
-                    {s.texto}
-                  </button>
-                ))}
-              </div>
-              {mensajes.length > 0 && (
-                <ol className="tr-charla" aria-live="polite">
-                  {mensajes.map((m, i) => (
-                    <li key={i} data-de={m.de}>
-                      <span className="tr-meta">{m.de === "vos" ? "Vos" : agente.nombre}</span>
-                      {m.texto}
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </section>
-            {agente.area ? (
-              <form className="tr-bloque tr-pedido" onSubmit={mandar}>
-                <label htmlFor={`${titulo}-pedido`} className="tr-rotulo">
-                  Pedile algo
-                </label>
-                <textarea
-                  id={`${titulo}-pedido`}
-                  rows={3}
-                  value={texto}
-                  aria-invalid={!!avisoLargo}
-                  aria-describedby={avisoLargo ? `${titulo}-largo` : undefined}
-                  onChange={(e) => setTexto(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void mandar(e);
-                  }}
-                  placeholder={`Ej.: ${agente.rubro ? "Revisá las últimas charlas del bot y marcá las respuestas flojas." : "Armame un borrador para la semana que viene."}`}
-                />
-                <p className="tr-meta">Va a la mesa de entrada de su sector. El resultado vuelve para tu decisión.</p>
-                {avisoLargo && (
-                  <p id={`${titulo}-largo`} className="tr-err" role="status">
-                    {avisoLargo}
-                  </p>
-                )}
-                <div className="tr-fila">
-                  <button type="submit" className="tr-btn" disabled={enviando || !!avisoLargo} aria-busy={enviando}>
-                    {enviando ? "Mandando…" : "Mandar pedido"}
-                  </button>
-                  {avisoLargo ? null : agente.rubro ? (
-                    <button type="button" className="tr-btn tr-btn-sec" onClick={abrirEnSuJarvis}>
-                      Abrir en Jarvis
-                    </button>
-                  ) : (
-                    <a className="tr-btn tr-btn-sec" href={enlaceJarvis(agente.area, nombre, texto)}>
-                      Abrir en Jarvis
-                    </a>
-                  )}
-                </div>
-                {resultado && (
-                  <p className={resultado.ok ? "tr-ok" : "tr-err"} role={resultado.ok ? "status" : "alert"}>
-                    {resultado.texto}
-                  </p>
-                )}
-              </form>
+            {agente.previsto ? (
+              <p className="tr-sec">Esta especialidad está en diseño. Todavía no tiene un agente asignado ni recibe pedidos.</p>
             ) : (
-              <p className="tr-sec">Este puesto no recibe pedidos directos: hablalo con el Director.</p>
+              <>
+                <section className="tr-bloque" aria-label="Qué está haciendo">
+                  <h3>Qué está haciendo</h3>
+                  <p>{agente.tarea ?? (agente.estado !== "en_pausa" ? "Sin tarea con título." : leida ? "Nada ahora. Está libre para lo que le pidas." : "No pude leer sus tareas ahora. Probá recargar en un rato.")}</p>
+                </section>
+                <section className="tr-bloque" aria-label="Última entrega">
+                  <h3>Última entrega</h3>
+                  {entrega ? (
+                    <p>
+                      {entrega.titulo}
+                      <span className="tr-meta">
+                        {" "}
+                        · {entrega.estado}
+                        {entrega.at ? ` · ${hace(entrega.at)}` : ""}
+                      </span>
+                    </p>
+                  ) : (
+                    <p className="tr-sec">{leida ? "Todavía no entregó nada." : "No pude leer sus entregas ahora."}</p>
+                  )}
+                </section>
+                <section className="tr-bloque" aria-label="Preguntas rápidas">
+                  <h3>Preguntale</h3>
+                  <div className="tr-sugerencias">
+                    {SUGERENCIAS.map((s) => (
+                      <button key={s.id} type="button" className="tr-btn tr-btn-sec" onClick={() => preguntar(s.id, s.texto)}>
+                        {s.texto}
+                      </button>
+                    ))}
+                  </div>
+                  {mensajes.length > 0 && (
+                    <ol className="tr-charla" aria-live="polite">
+                      {mensajes.map((m, i) => (
+                        <li key={i} data-de={m.de}>
+                          <span className="tr-meta">{m.de === "vos" ? "Vos" : agente.nombre}</span>
+                          {m.texto}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </section>
+                {agente.area ? (
+                  <form className="tr-bloque tr-pedido" onSubmit={mandar}>
+                    <label htmlFor={`${titulo}-pedido`} className="tr-rotulo">
+                      Pedile algo
+                    </label>
+                    <textarea
+                      id={`${titulo}-pedido`}
+                      rows={3}
+                      value={texto}
+                      aria-invalid={!!avisoLargo}
+                      aria-describedby={avisoLargo ? `${titulo}-largo` : undefined}
+                      onChange={(e) => setTexto(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void mandar(e);
+                      }}
+                      placeholder={`Ej.: ${agente.rubro ? "Revisá las últimas charlas del bot y marcá las respuestas flojas." : "Armame un borrador para la semana que viene."}`}
+                    />
+                    <p className="tr-meta">Va a la mesa de entrada de su sector. El resultado vuelve para tu decisión.</p>
+                    {avisoLargo && (
+                      <p id={`${titulo}-largo`} className="tr-err" role="status">
+                        {avisoLargo}
+                      </p>
+                    )}
+                    <div className="tr-fila">
+                      <button type="submit" className="tr-btn" disabled={enviando || !!avisoLargo} aria-busy={enviando}>
+                        {enviando ? "Mandando…" : "Mandar pedido"}
+                      </button>
+                      {avisoLargo ? null : agente.rubro ? (
+                        <button type="button" className="tr-btn tr-btn-sec" onClick={abrirEnSuJarvis}>
+                          Abrir en Jarvis
+                        </button>
+                      ) : (
+                        <a className="tr-btn tr-btn-sec" href={enlaceJarvis(agente.area, nombre, texto)}>
+                          Abrir en Jarvis
+                        </a>
+                      )}
+                    </div>
+                    {resultado && (
+                      <p className={resultado.ok ? "tr-ok" : "tr-err"} role={resultado.ok ? "status" : "alert"}>
+                        {resultado.texto}
+                      </p>
+                    )}
+                  </form>
+                ) : (
+                  <p className="tr-sec">Este puesto no recibe pedidos directos: hablalo con el Director.</p>
+                )}
+              </>
             )}
           </div>
         </>
@@ -577,11 +583,11 @@ interface PlanoProps {
 /** Un puesto de la lista. `lugar`: dónde está, cuando no lo dice el encabezado del piso. */
 function FilaPuesto({ a, leida, lugar, alAbrir }: { a: AgenteTorre; leida: boolean; lugar?: string; alAbrir: (a: AgenteTorre) => void }) {
   return (
-    <button type="button" className="tr-agente" onClick={() => alAbrir(a)}>
+    <button type="button" className="tr-agente" data-previsto={a.previsto || undefined} onClick={() => alAbrir(a)}>
       <Punto estado={a.estado} />
       <span className="tr-agente-nombre">{nombreCompleto(a)}</span>
       <span className="tr-meta">
-        {textoDeEstado(a.estado, leida)}
+        {a.previsto && "Puesto previsto · "}{textoDeEstado(a.estado, leida)}
         {a.equipo > 1 ? ` · equipo de ${a.equipo}` : ""} · {recibePedidos(a) ? "Recibe pedidos" : "Solo consulta"}
       </span>
       {lugar && <span className="tr-meta">{lugar}</span>}
@@ -693,7 +699,7 @@ function AvisoCerca({ cerca, piso, agentes, tactil, alInteractuar }: { cerca: Ce
   let alterno: string | null = null;
   if (cerca.tipo === "agente") {
     const a = agentes.get(cerca.persona.agente);
-    principal = `Hablar con ${cerca.persona.titular && a ? nombreCompleto(a) : cerca.persona.nombre}`;
+    principal = a?.previsto ? `Ver puesto de ${a.nombre}` : `Hablar con ${cerca.persona.titular && a ? nombreCompleto(a) : cerca.persona.nombre}`;
   } else if (cerca.tipo === "ascensor") principal = "Llamar al ascensor";
   else if (cerca.tipo === "directorio") principal = "Ver el directorio de pisos";
   else if (cerca.tipo === "bitacora") principal = "Abrir la bitácora del Director";

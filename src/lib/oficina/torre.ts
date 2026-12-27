@@ -25,6 +25,7 @@ import { colasDeTareas, type Area, type TareaOficina } from "@/lib/oficina/regla
 import { RADIO_PERSONA, moverConChoques, type Caja, type Pregunta } from "@/lib/oficina/recorrido";
 import { respuestaDelEdificio } from "@/lib/oficina/chat-edificio";
 import { COLOR_ESTADO_AGENTE, ETIQUETA_ESTADO_AGENTE, PISOS_BASE, estadoEmpresaDesdeTareas, textoCorto, type AgenteEmpresa, type EstadoAgente, type EstadoEmpresa, type GastoEmpresa, type PisoId } from "./edificio-datos";
+import { puestosPrevistos } from "./puestos-visuales";
 import { estadoEdificioDesdeMotor } from "./edificio-motor";
 import { PALETA_CIUDAD, SEDES, type AutoUbicado, type Sede } from "./ciudad";
 import { aparienciaDePersona, estiloDePiso } from "./torre-vida";
@@ -123,6 +124,8 @@ export interface AgenteTorre {
   director: boolean;
   /** Personas en su equipo, titular incluido. */
   equipo: number;
+  /** Puesto de la maqueta, sin ejecutor ni acceso a la cola. */
+  previsto?: boolean;
   /** Mesa de Captación a la que pertenece. */
   rubro: SlugPerfil | null;
 }
@@ -314,6 +317,7 @@ export function estadoTorre({ tareas, motor, gasto, ahora = new Date() }: Entrad
       rubro: c.rubro !== "panel" ? (c.rubro as SlugPerfil) : null,
     });
   }
+  agentes.push(...puestosPrevistos());
   return { agentes, edificio, paraTuOk: edificio.paraTuOk };
 }
 
@@ -371,7 +375,7 @@ function palabrasDe(texto: string): string[] {
 /** Lo que se puede buscar de un puesto. La sede va sin «Grupo Kocos»: si no, «Kocos» traería toda la Torre. */
 function fichaDeBusqueda(a: AgenteTorre): string {
   const sede = a.sede === "edificio" ? "Torre" : SEDES.oficina.nombre;
-  return palabrasDe([nombreCompleto(a), a.rubro ? NOMBRE_RUBRO[a.rubro] : "", a.rol, pisoTorre(a.piso).nombre, sede].join(" ")).join(" ");
+  return palabrasDe([a.previsto ? "previsto" : "", nombreCompleto(a), a.rubro ? NOMBRE_RUBRO[a.rubro] : "", a.rol, pisoTorre(a.piso).nombre, sede].join(" ")).join(" ");
 }
 
 /** Lo que hay que buscar para ver solo la mesa de Captación de un rubro; vacío si el rubro no existe. Pura. */
@@ -467,14 +471,17 @@ function agenteParaChat(a: AgenteTorre): AgenteEmpresa {
 
 /** Respuesta del puesto a una pregunta rápida. Sin leer la empresa no dice que está libre: dice que no pudo leer. */
 export function respuestaRapida(a: AgenteTorre, p: Pregunta, leida: boolean): string {
+  if (a.previsto) return "Puesto previsto. " + a.rol;
   if (a.area && !leida && a.estado === "en_pausa" && !a.tarea && p !== "sigue") return "No pude leer mis tareas ahora. Probá recargar en un rato.";
   return respuestaDelEdificio(agenteParaChat(a), p) ?? "Este puesto no recibe pedidos directos: hablalo con el Director.";
 }
 
 /** Resumen de un piso para el directorio y el ascensor. */
-export function resumenPiso(agentes: AgenteTorre[], piso: PisoTorreId): { personas: number; trabajando: number; esperanOk: number } {
-  const propios = agentesDePisoTorre(agentes, piso);
+export function resumenPiso(agentes: AgenteTorre[], piso: PisoTorreId): { personas: number; trabajando: number; esperanOk: number; previstos?: number } {
+  const todos = agentesDePisoTorre(agentes, piso);
+  const propios = todos.filter((a) => !a.previsto);
   return {
+    previstos: todos.length - propios.length,
     personas: propios.reduce((n, a) => n + a.equipo, 0),
     trabajando: propios.filter((a) => a.estado === "trabajando" || a.estado === "revisando").length,
     esperanOk: propios.filter((a) => a.estado === "esperando_ok").length,
@@ -490,6 +497,7 @@ export function textoDePiso(r: ReturnType<typeof resumenPiso>, leida: boolean): 
   if (leida || r.trabajando) partes.push(`${r.trabajando} trabajando`);
   if (r.esperanOk) partes.push(`${r.esperanOk} en auditoría`);
   if (!leida && r.personas) partes.push(r.trabajando || r.esperanOk ? "puede haber más" : "sin datos de actividad");
+  if (r.previstos) partes.push(r.previstos + " puestos previstos");
   return partes.join(" · ");
 }
 
@@ -672,7 +680,7 @@ export function ubicarEquipos(tamanos: number[], filas: Fila[]): { x: number; z:
 }
 
 /** Sillas de la recepción (detrás del mostrador, mirando a la entrada). */
-const RECEPCION = { z: -3.4, xs: [-1.6, 0, 1.6, -3.2, 3.2, -4.8, 4.8] };
+const RECEPCION = { z: -3.4, paso: 1.6 };
 /** Escritorio del Director: mira al piso, de espaldas a la biblioteca. */
 export const DIRECTOR = { x: -1.2, z: -10.4 };
 
@@ -785,7 +793,7 @@ export function plantaDePiso(piso: PisoTorreId, agentes: AgenteTorre[], paletaCa
     return {
       id: `${a.id}#${k}`,
       agente: a.id,
-      nombre: k === 0 ? nombreCompleto(a) : `Equipo de ${a.nombre}`,
+      nombre: a.previsto ? a.nombre + " · previsto" : k === 0 ? nombreCompleto(a) : `Equipo de ${a.nombre}`,
       titular: k === 0,
       estado,
       pose: poseDeEstado(estado),
@@ -803,7 +811,11 @@ export function plantaDePiso(piso: PisoTorreId, agentes: AgenteTorre[], paletaCa
 
   if (piso === "lobby") {
     propios.forEach((a, i) => {
-      const x = RECEPCION.xs[i % RECEPCION.xs.length];
+      // Primero los puestos centrales. Las parejas quedan simétricas respecto del pasillo.
+      const impar = propios.length % 2;
+      const orden = i + (impar ? 1 : 0);
+      const lado = orden % 2 === 0 ? -1 : 1;
+      const x = lado * (Math.floor(orden / 2) + (impar ? 0 : 0.5)) * RECEPCION.paso;
       personas.push(persona(a, 0, x, RECEPCION.z, 0));
     });
   } else if (piso === "captacion") {

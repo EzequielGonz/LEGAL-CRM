@@ -867,7 +867,8 @@ function Equipamiento({ piso, planta, mats, sombras, simple, paraTuOk }: { simpl
       } else if (m.tipo === "director") muebles.push({ m: "laptop", x: m.x - fx * 0.1, z: m.z - fz * 0.1, y: alto, r: m.r });
       // Monitor: pie, brazo y marco; la pantalla se enciende con el color del estado.
       if (m.tipo !== "director") {
-        const mx = m.x + fx * 0.2 + (m.tipo === "mostrador" ? 0.6 : 0);
+        // Los monitores se abren hacia los laterales para dejar las caras a la vista desde la entrada.
+        const mx = m.x + fx * 0.2 + (m.tipo === "mostrador" ? (m.x < 0 ? -0.49 : 0.49) : 0);
         const mz = m.z + fz * 0.2;
         monitores.push({ p: [mx, alto + 0.01, mz], s: [0.22, 0.02, 0.16], r: m.r });
         monitores.push({ p: [mx, alto + 0.15, mz + fz * 0.02], s: [0.05, 0.28, 0.05], r: m.r });
@@ -1596,7 +1597,8 @@ function Listo({ alListo, interior = false }: { alListo: () => void; interior?: 
   const n = useRef(0);
   useFrame(() => {
     // En el interior el primer cuadro de la planta ya se presentó al comenzar el segundo.
-    if (++n.current === (interior ? 2 : 4)) alListo();
+    const objetivo = interior ? 2 : 4;
+    if (n.current < objetivo && ++n.current === objetivo) alListo();
   });
   return null;
 }
