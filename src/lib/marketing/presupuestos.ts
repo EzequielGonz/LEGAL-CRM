@@ -38,6 +38,7 @@ import { derivarPorPresupuesto } from "./derivar-presupuesto";
 import { getAutomationPause } from "@/lib/automation-pause";
 import { loadContactCalendar } from "@/lib/contacto/calendario";
 import { isContactAllowed } from "@/lib/contacto/reglas";
+import { MARCA_PRESUPUESTO_AL_ESCRIBIR } from "@/lib/ai-agent/espera";
 import { describirProgramacion, validarProgramacion } from "./programacion";
 import { corteReservaVencida, cuerpoMensajePresupuesto, estadoReservaEnvio, patronMensajeDelArchivo } from "./reserva-envio";
 import {
@@ -137,8 +138,8 @@ class PresupuestoRetenido extends PresupuestoError {
 export const AVISO_EN_DUDA = "No se pudo confirmar si salió el aviso de que el presupuesto está listo. No se manda otro solo: fijate con la persona antes de repetirlo. Si escribe, el archivo sale igual.";
 
 const ahora = () => new Date().toISOString();
-/** En `messages.metadata`: el documento salió solo, no lo mandaste vos (`enviarDocumento`). La lee Prioritarios. */
-export const MARCA_PRESUPUESTO_AL_ESCRIBIR = "presupuesto_al_escribir";
+/** En `messages.metadata`: el documento salió solo, no lo mandaste vos (`enviarDocumento`). La leen Prioritarios y el asistente. */
+export { MARCA_PRESUPUESTO_AL_ESCRIBIR };
 /** El presupuesto cambió mientras el equipo cargaba el archivo (se está enviando o ya salió). */
 const CAMBIO_EN_EL_MEDIO = "El presupuesto cambió mientras lo guardabas: se está enviando o ya salió. Recargá la lista antes de volver a cargarlo.";
 /** Esperas entre los intentos de guardar «enviado» después de que el documento salió (20/12). */

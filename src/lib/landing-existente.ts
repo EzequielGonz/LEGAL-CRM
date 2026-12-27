@@ -6,6 +6,7 @@
  * 26/12: lo mismo para quien dejó un teléfono que no se entiende, sea nuevo o no.
  */
 import { after } from "next/server";
+import { SIN_PRESUPUESTO_SOLO } from "@/lib/ai-agent/espera";
 import { siguenEsperando, type RespuestaHumana } from "@/lib/cifras/esperan";
 import { ultimosMensajesDe } from "@/lib/hoy/colas";
 import { MOTIVO_FORMULARIO_EXISTENTE, TEXTO_RECORDATORIO_FORMULARIO, TEXTO_RECORDATORIO_TELEFONO, avisoFormularioExistente } from "@/lib/landing-lead";
@@ -41,7 +42,7 @@ async function yaLeContestoElEquipo(o: OportunidadLeida, ahora: Date): Promise<b
   const desde = o.last_inbound_at ?? (o.attention_state === "requiere_humano" ? o.updated_at ?? null : ahora.toISOString());
   const [ultimos, humanas] = await Promise.all([
     ultimosMensajesDe([o.conversation_id]),
-    (createAdminClient().from("messages") as any).select("conversation_id, created_at, delivery_status").eq("conversation_id", o.conversation_id).eq("sender_type", "admin").is("duplicate_of", null).order("created_at", { ascending: false }).limit(50),
+    (createAdminClient().from("messages") as any).select("conversation_id, created_at, delivery_status").eq("conversation_id", o.conversation_id).eq("sender_type", "admin").is("duplicate_of", null).is(SIN_PRESUPUESTO_SOLO, null).order("created_at", { ascending: false }).limit(50),
   ]);
   if (humanas.error) throw new Error(humanas.error.message);
   return siguenEsperando([{ conversationId: o.conversation_id, desde }], ultimos, (humanas.data ?? []) as RespuestaHumana[]).length === 0;

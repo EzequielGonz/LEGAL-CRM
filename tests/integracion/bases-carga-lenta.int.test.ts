@@ -26,7 +26,12 @@ async function conBaseLenta<T>(aguanta: number, tablas: string[], hacer: () => P
     sql("drop function public.prueba_lenta()");
   }
 }
-const serie = () => String(Math.floor(Math.random() * 90_000) + 10_000);
+/** Sin repetir: dos archivos iguales dan «ya se cargó», que es justo lo que se prueba (GitHub, 26/12). */
+const usadas = new Set<string>();
+const serie = (): string => {
+  const s = String(Math.floor(Math.random() * 90_000) + 10_000);
+  return usadas.has(s) ? serie() : (usadas.add(s), s);
+};
 const archivo = (n: number, s = serie()) => [
   ...Array.from({ length: n }, (_, i) => ({ Nombre: `Persona ${s} ${i}`, Telefono: `11${s}${String(i).padStart(3, "0")}` })),
   { Nombre: "Repetida", Telefono: `11${s}000` },
@@ -64,8 +69,9 @@ test("si igual no se puede, lo dice con claridad y al volver a cargar no se dupl
 /** Una base a medio cargar, como la deja el servidor si corta la función sin avisar: con la huella tomada y sin resumen. */
 async function dejarColgada(rows: unknown[], haceMin: number): Promise<{ id: string; name: string }> {
   const r = await pedirCarga(rows);
-  const { base_id: id } = await r.json();
-  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.equal(r.status, 200, JSON.stringify(j));
+  const id = j.base_id as string;
   sql(`update public.imported_bases set import_summary = null, created_rows = 0, duplicate_rows = 0, invalid_rows = 0, created_at = now() - interval '${haceMin} minutes' where id = '${id}';
        delete from public.imported_base_rows where base_id = '${id}' and row_number > 5`);
   return (await db().from("imported_bases").select("id, name").eq("id", id).single()).data as { id: string; name: string };

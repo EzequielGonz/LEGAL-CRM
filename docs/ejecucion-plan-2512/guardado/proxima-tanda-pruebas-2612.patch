@@ -1,0 +1,70 @@
+From f2603969c0a0c8e097da62bd376dac8bdb77f346 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 18:03:21 +0000
+Subject: [PATCH] =?UTF-8?q?Pruebas=20de=20la=20pr=C3=B3xima=20tanda:=20la?=
+ =?UTF-8?q?=20del=20latido=20no=20depende=20del=20minuto=20y=20las=20de=20?=
+ =?UTF-8?q?cifras=20avisan=20si=20falta=20la=200741?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ tests/integracion/cifras-por-campana-2612.int.test.ts | 10 ++++++++--
+ tests/integracion/pausa-envios-2612.int.test.ts       |  4 +++-
+ 2 files changed, 11 insertions(+), 3 deletions(-)
+
+diff --git a/tests/integracion/cifras-por-campana-2612.int.test.ts b/tests/integracion/cifras-por-campana-2612.int.test.ts
+index 27a25292..058678a7 100644
+--- a/tests/integracion/cifras-por-campana-2612.int.test.ts
++++ b/tests/integracion/cifras-por-campana-2612.int.test.ts
+@@ -16,6 +16,8 @@ before(async () => {
+ after(() => red.restaurar());
+ 
+ const cifras = (id: string) => JSON.parse(sql(`select public.campaign_metrics('${id}')`)) as Record<string, number>;
++/** La 0741 espera el OK del dueño: en una base igual a la de producción las cifras siguen con la regla anterior. */
++const SIN_0741 = () => (sql("select prosrc like '%Hasta cuándo cuenta esta campaña%' from pg_proc where oid = 'public.campaign_metrics(uuid)'::regprocedure") === "t" ? false : "la base no tiene la 0741");
+ const en = (campaignId: string, contactId: string, dias: number | null, estado = "entregado") =>
+   sql(`insert into public.campaign_contacts (campaign_id, contact_id, status, sent_at) values ('${campaignId}', '${contactId}', '${estado}', ${dias === null ? "null" : `now() - interval '${dias} days'`})
+        on conflict (campaign_id, contact_id) do update set status = excluded.status, sent_at = excluded.sent_at`);
+@@ -29,7 +31,9 @@ const oportunidad = (contactId: string, datos: string) => {
+   sql(`update public.opportunities set ${datos} where contact_id = '${contactId}'`);
+ };
+ 
+-test("contestó a la segunda campaña: la respuesta es de esa, y la primera sigue en cero", async () => {
++test("contestó a la segunda campaña: la respuesta es de esa, y la primera sigue en cero", async (t) => {
++  const falta = SIN_0741();
++  if (falta) return t.skip(falta);
+   const [vieja, nueva] = [await crearCampana("vieja", 1), await crearCampana("nueva", 1)];
+   const persona = vieja.destinatarios[0].contactId;
+   en(vieja.campaignId, persona, 60);
+@@ -53,7 +57,9 @@ test("contestó a las dos, cada una en su momento: cuenta una vez en cada una",
+   assert.equal(cifras(b.campaignId).personas_responden, 1);
+ });
+ 
+-test("un borrador y una campaña posterior no se quedan con el captado, el caído ni el agendado de otra", async () => {
++test("un borrador y una campaña posterior no se quedan con el captado, el caído ni el agendado de otra", async (contexto) => {
++  const falta = SIN_0741();
++  if (falta) return contexto.skip(falta);
+   const [trajo, borrador, despues] = [await crearCampana("la que trajo", 2), await crearCampana("borrador", 1), await crearCampana("despues", 1)];
+   const [captada, caida] = trajo.destinatarios.map((d) => d.contactId);
+   en(trajo.campaignId, captada, 20);
+diff --git a/tests/integracion/pausa-envios-2612.int.test.ts b/tests/integracion/pausa-envios-2612.int.test.ts
+index 41b20eae..afd292a5 100644
+--- a/tests/integracion/pausa-envios-2612.int.test.ts
++++ b/tests/integracion/pausa-envios-2612.int.test.ts
+@@ -47,7 +47,9 @@ test("con los envíos en pausa no se publica lo programado", async () => {
+   assert.equal(sql(`select estado from public.content_pieces where id = '${id}'`), "programada");
+ });
+ 
+-test("con los envíos en pausa el latido corre, pero lo que gasta sin contestarle a nadie espera", async () => {
++test("con los envíos en pausa el latido corre, pero lo que gasta sin contestarle a nadie espera", async (t) => {
++  // En punto y a la media el latido despierta a la empresa con `after`, que fuera de Next no existe: se corre a los 17.
++  t.mock.timers.enable({ apis: ["Date"], now: new Date().setUTCMinutes(17) });
+   const secreto = process.env.CRON_SECRET;
+   process.env.CRON_SECRET = "secreto-del-latido-de-prueba";
+   const correr = async () => {
+-- 
+2.43.0
+

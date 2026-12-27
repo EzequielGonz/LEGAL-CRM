@@ -3,6 +3,7 @@
  * veces le salían tres respuestas, y la primera antes de leer que en la última pedía la baja. Ahora se guardan todos y
  * después se decide una sola vez por persona, con la conversación completa a la vista.
  */
+import { SIN_PRESUPUESTO_SOLO } from "@/lib/ai-agent/espera";
 import { pideOrigenOBajaDeDatos } from "@/lib/agentes/automaticos";
 import { esCrisis, esEnojoConNosotros } from "@/lib/agentes/crisis-y-enojo";
 import { reclamoEnMensaje } from "@/lib/atencion/reclamos";
@@ -120,11 +121,11 @@ export async function decidirPorPersona(turnos: readonly TurnoPendiente[], opts:
   return r;
 }
 
-/** ¿Volvió a escribir o le escribió alguien del equipo después de este? Un envío automático no cuenta como respuesta. */
+/** ¿Volvió a escribir o le escribió alguien del equipo después de este? Un envío automático no cuenta como respuesta, tampoco el presupuesto que salió solo. */
 async function siguioDespues(t: TurnoPendiente): Promise<boolean> {
   return (
     contar(
-      await createAdminClient().from("messages").select("id", { count: "exact", head: true }).eq("conversation_id", t.conversationId).gt("created_at", t.recibidoAt).or("direction.eq.entrante,sender_type.eq.admin"),
+      await createAdminClient().from("messages").select("id", { count: "exact", head: true }).eq("conversation_id", t.conversationId).gt("created_at", t.recibidoAt).or(`direction.eq.entrante,and(sender_type.eq.admin,${SIN_PRESUPUESTO_SOLO}.is.null)`),
       "ver si el chat siguió después del mensaje retenido"
     ) > 0
   );

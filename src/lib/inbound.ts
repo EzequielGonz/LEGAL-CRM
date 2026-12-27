@@ -547,11 +547,15 @@ async function afterInboundSaved({
   // Marketing: si hay un presupuesto listo esperando (avisado con la plantilla o programado para más tarde), se envía
   // ahora que la ventana está abierta y la IA retoma la venta en esta misma respuesta (21/10). 25/12: va después del
   // pedido de datos y del reclamo, y no sale si está detenida, si escribió enojada o si contestó que no.
+  let salioElPresupuesto = false;
   if (area === "marketing" && !block) {
     try {
       const rechazo = descarteDe(body)?.etiqueta ?? (esEnojoConNosotros(body) ? "Está enojada con el contacto" : puedePedirBaja(body) ? "Puede haber pedido que no le escriban" : diceAhoraNo(body) ? "Dijo que por ahora no" : null);
       if (rechazo) await retenerPresupuestoPorRechazo(contact.id, rechazo);
-      else if (await entregarPresupuestoPendiente(conversation.id)) (conversation as any).ai_enabled = true;
+      else if (await entregarPresupuestoPendiente(conversation.id)) {
+        (conversation as any).ai_enabled = true;
+        salioElPresupuesto = true;
+      }
     } catch (err) {
       console.error("[presupuesto] No se pudo resolver el presupuesto pendiente:", err);
     }
@@ -672,7 +676,9 @@ async function afterInboundSaved({
 
   // Un turno vacío ya se registró en el agente. El rescate controla el
   // reintento y la derivación humana, sin volver a procesar el entrante.
-  await turnoTrasGuardar(channelType, () => runAgentTurn(conversation.id));
+  // 26/12: mandar el presupuesto tarda. Si mientras salía llegó otro mensaje, contesta el turno de ese. Uno retenido no: los
+  // que le siguen ya no van a tener turno.
+  await turnoTrasGuardar(channelType, () => runAgentTurn(conversation.id, salioElPresupuesto && !recibidoAt ? { entrante: insertedId } : {}));
   return result;
 }
 

@@ -35,6 +35,16 @@ export function prioridadesDeInicio(input: {
   }));
 }
 
+/**
+ * 26/12: preguntó, salió solo el presupuesto y pasados diez minutos (los que se le dan al asistente en todo el panel) nadie
+ * le contestó. `ultimo` es lo último del chat sin contar ese documento. Pura.
+ */
+export function quedoSoloElPresupuesto(ultimo: { direction: string; created_at: string } | null, presupuestoAt: string | null, ahora: Date): boolean {
+  if (ultimo?.direction !== "entrante" || !presupuestoAt) return false;
+  const escribio = Date.parse(ultimo.created_at);
+  return Date.parse(presupuestoAt) > escribio && ahora.getTime() - escribio >= 10 * 60_000;
+}
+
 /** Siguiente paso de una ficha, en una frase (vista Simple). Pura. */
 export function siguientePasoFicha(o: {
   capture_state?: string | null;
@@ -48,6 +58,8 @@ export function siguientePasoFicha(o: {
   chatTomado?: boolean;
   /** 12/11: el último mensaje del chat es de la persona de afuera. */
   esperaRespuesta?: boolean;
+  /** 26/12: a lo que preguntó solo le salió el presupuesto (`quedoSoloElPresupuesto`). */
+  soloPresupuesto?: boolean;
   /**
    * 05/12 (plan 27/11, A8): WhatsApp oficial con la ventana de 24 h cerrada. Un texto libre no llega: el paso es
    * reabrir con una plantilla aprobada, no «respondé».
@@ -66,6 +78,12 @@ export function siguientePasoFicha(o: {
     return { texto: "Escribió y está esperando, pero pasaron más de 24 h: reabrí el chat con una plantilla aprobada.", urgente: true };
   }
   if (o.chatTomado && o.esperaRespuesta) return { texto: "Escribió y está esperando. El bot no le va a contestar porque el chat lo tiene una persona: respondele desde la conversación.", urgente: true };
+  // 26/12: con el chat del asistente (en pausa o fuera de hora) decía «no hace falta hacer nada».
+  if (o.soloPresupuesto) {
+    return o.ventanaCerrada
+      ? { texto: "Preguntó algo y solo le salió el presupuesto. Pasaron más de 24 h: reabrí el chat con una plantilla aprobada.", urgente: true }
+      : { texto: "Preguntó algo y solo le salió el presupuesto: respondele desde la conversación.", urgente: true };
+  }
   if (o.attention_state === "humano_en_curso") return { texto: "Una persona está atendiendo esta conversación.", urgente: false };
   if (o.capture_state === "captado" && o.derivation_state !== "derivado") return { texto: "Captado: falta derivarlo al profesional.", urgente: true };
   if (o.capture_state === "captado" && o.derivation_state === "derivado" && !o.post_derivation_state) return { texto: "Derivado: cuando sepas qué pasó, registrá el resultado.", urgente: false };

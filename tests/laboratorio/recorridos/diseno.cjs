@@ -5,7 +5,7 @@ const { PANTALLAS } = require("../recorrer.cjs");
 const PRINCIPALES = ".btn-gold, .btn-gold-sm, .pm-boton--primario, button[type=submit]";
 
 /** Pantallas que mandan a otra a propósito: src/app/laboratorio/page.tsx lleva el perfil a su Bot IA. */
-const REDIRIGEN = { "/laboratorio?perfil=juridico": "/agentes" };
+const REDIRIGEN = { "/laboratorio?perfil=juridico": "/agentes", "/conversaciones?perfil=juridico": "/inbox" };
 
 /** Cada acción principal, llevada al medio de la pantalla: lo que sigue encima de ella es algo que la tapa. */
 const tapadas = (p) => p.evaluate((selector) => {

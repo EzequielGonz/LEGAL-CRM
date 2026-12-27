@@ -43,15 +43,15 @@ function resumir(envios: Envio[]) {
 
 /**
  * Plantillas desde un archivo (18/10): subís un CSV, Excel o JSON, el panel
- * reconoce el perfil de cada plantilla y las manda a revisión de Meta en la
- * línea que corresponde. Primero muestra qué va a hacer; nada se envía hasta
- * tocar «Enviar a Meta». No manda mensajes a nadie.
+ * reconoce el perfil de cada plantilla y manda a revisión de Meta las del
+ * perfil abierto (26/12), por su línea. Primero muestra qué va a hacer; nada
+ * se envía hasta tocar «Enviar a Meta». No manda mensajes a nadie.
  */
 export function PlantillasArchivo({ perfil }: { perfil: string }) {
   const router = useRouter();
   const [filas, setFilas] = useState<unknown[] | null>(null);
   const [archivo, setArchivo] = useState<string | null>(null);
-  const [vista, setVista] = useState<{ envios: Envio[]; errores: { fila: number; nombre: string | null; motivo: string }[]; confirmar: boolean } | null>(null);
+  const [vista, setVista] = useState<{ envios: Envio[]; errores: { fila: number; nombre: string | null; motivo: string }[]; confirmar: boolean; deOtroRubro?: { nombre: string; rubro: string }[] } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -59,13 +59,13 @@ export function PlantillasArchivo({ perfil }: { perfil: string }) {
     setOcupado(true);
     setError(null);
     try {
-      const res = await fetch("/api/plantillas/archivo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filas: lista, confirmar }) });
+      const res = await fetch("/api/plantillas/archivo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filas: lista, confirmar, perfil }) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setVista(data?.errores ? { envios: [], errores: data.errores, confirmar } : null);
         throw new Error(data?.error ?? "No se pudo revisar el archivo.");
       }
-      setVista({ envios: data.envios ?? [], errores: data.errores ?? [], confirmar });
+      setVista({ envios: data.envios ?? [], errores: data.errores ?? [], confirmar, deOtroRubro: data.deOtroRubro ?? [] });
       if (confirmar) router.refresh();
     } catch (e) {
       setError((e as Error).message);
@@ -81,7 +81,7 @@ export function PlantillasArchivo({ perfil }: { perfil: string }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-slate-950">Cargar plantillas desde un archivo</h2>
-          <p className="mt-1 max-w-2xl text-sm text-slate-600">CSV, Excel o JSON con perfil, nombre, categoría, cuerpo y botones. Cada plantilla va a la línea de su perfil.</p>
+          <p className="mt-1 max-w-2xl text-sm text-slate-600">CSV, Excel o JSON con perfil, nombre, categoría, cuerpo y botones. Desde acá se mandan solo las de este perfil.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <a href={`/api/plantillas/propuestas?perfil=${encodeURIComponent(perfil)}`} className={clasesBoton("secundario")}>
@@ -140,6 +140,18 @@ export function PlantillasArchivo({ perfil }: { perfil: string }) {
               )}
             </div>
           ))}
+          {!!vista.deOtroRubro?.length && (
+            <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+              <p className="font-semibold">Son de otro perfil y no se mandan desde acá</p>
+              <ul className="mt-1 list-disc pl-5">
+                {vista.deOtroRubro.map((p) => (
+                  <li key={`${p.rubro}:${p.nombre}`}>
+                    {p.nombre} ({RUBRO[p.rubro] ?? p.rubro})
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {vista.errores.length > 0 && (
             <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
               <p className="font-semibold">Filas que no se pueden usar</p>

@@ -1,0 +1,16 @@
+// El equipo movió la llamada (marca puesta) y después le escribió otra cosa a mano: ¿sale el recordatorio?
+import test from "node:test";
+import { ejecutarTareaLlamada } from "@/lib/citas/llamada";
+import { fetchFalso } from "/tmp/claude-0/s/261460963513/scratchpad/union-proxima-2/tests/unitarias/soporte/base-falsa";
+for (const marca of [null, "El día lo puso el equipo"]) test(String(marca), async (t) => {
+  t.mock.method(console, "error", () => {});
+  const cita = { id: "c", area: "civil", kind: "llamada", status: "confirmada", llamada_estado: "confirmado", starts_at: "2026-12-29T19:30:00Z", created_at: "2026-12-23T13:00:00Z", conversation_id: "conv", opportunity_id: null };
+  const { pedidos } = fetchFalso(t, [
+    { tabla: "appointments", metodo: "GET", filas: [cita] },
+    { tabla: "conversations", metodo: "GET", filas: [{ id: "conv", area: "civil", contact_id: "p", line_id: null, contacts: { full_name: "Ana", phone: "5491100000001" }, channels: { type: "whatsapp" }, profile_lines: null }] },
+    { tabla: "messages", metodo: "GET", filas: [{ id: "m", created_at: "2026-12-28T12:00:00Z", body: "Me surgió algo, te llamo el jueves", sender_type: "admin", delivery_status: "leido" }] },
+  ]);
+  const cierres: unknown[] = [];
+  const r = await ejecutarTareaLlamada({ id: "t", kind: "recordatorio_dia_antes", appointment_id: "c", conversation_id: "conv", status_reason: marca }, () => new Date("2026-12-28T19:30:00Z"), async (s, m) => { cierres.push([s, m]); }).catch((e) => "ERR " + e.message);
+  console.log(">>>", marca, JSON.stringify(r), JSON.stringify(cierres), pedidos.length);
+});

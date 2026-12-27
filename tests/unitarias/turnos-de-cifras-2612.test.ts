@@ -131,3 +131,27 @@ test("las cifras de un negocio pasan antes que las campañas que esperan, sin co
   await Promise.all([una("campaña 1"), una("campaña 2"), una("campaña 3"), una("negocio", true)]);
   assert.deepEqual(orden, ["campaña 1", "negocio", "campaña 2", "campaña 3"]);
 });
+
+test("si la función estuvo congelada, al despertar lee de nuevo y no frena a las que esperan", async () => {
+  let reloj = 1_000;
+  const conTurno = crearTurnos(2, { maximoMs: 15, ahora: () => reloj });
+  const veces = [0, 0];
+  const quedoCongelada = (i: number) => conTurno(() => (veces[i]++ === 0 ? new Promise<string>(() => {}) : Promise.resolve(`nueva ${i}`)));
+  const pedidos = [quedoCongelada(0), quedoCongelada(1), conTurno(async () => "la que esperaba")];
+  reloj += 9 * 60_000;
+  assert.deepEqual(await Promise.all(pedidos), ["nueva 0", "nueva 1", "la que esperaba"]);
+  assert.deepEqual(veces, [2, 2]);
+});
+
+test("si después de despertar la base tampoco contesta, corta: se repite una sola vez", async () => {
+  let reloj = 1_000;
+  const conTurno = crearTurnos(1, { maximoMs: 15, ahora: () => reloj });
+  let veces = 0;
+  const colgada = conTurno(() => {
+    veces++;
+    return new Promise<string>(() => {});
+  });
+  reloj += 9 * 60_000;
+  await assert.rejects(colgada, /no contestó a tiempo/);
+  assert.equal(veces, 2);
+});

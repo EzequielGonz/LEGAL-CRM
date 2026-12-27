@@ -1,0 +1,44 @@
+import { test } from "node:test";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { tickCampaign } from "@/lib/campaigns";
+import { applyDeliveryStatus } from "@/lib/delivery-status";
+import { attachRecipients } from "@/lib/campaign-recipients";
+import { errorAlVolverEnBloque } from "@/lib/envios/espera-por-meta";
+import { ANA, BETO, montar } from "./soporte/campana-falsa";
+const decir = (...x: unknown[]) => console.error(...x);
+const hace = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+const seg = () => String(Math.floor(Date.now() / 1000));
+const sola = (m: any) => { const f = m.base.filas("campaign_contacts"); f.splice(f.findIndex((x: any) => x.id === BETO.destinatarioId), 1); };
+const otra = async (m: any, min = 15) => { m.pasarElTiempo(); m.base.filas("envio_reservas").length = 0; m.base.filas("campaigns")[0].status = "en_curso"; return tickCampaign(m.campaignId, { now: new Date(m.now.getTime() + min * 60_000) }); };
+test("T2b no se puede cerrar", async (t) => {
+  const m = montar(t, { proveedor: "meta" }); sola(m);
+  await tickCampaign(m.campaignId, { now: m.now });
+  const id = m.destinatario(ANA.destinatarioId).message_id as string;
+  await applyDeliveryStatus({ id, status: "failed", timestamp: seg(), errors: [{ code: 131042 }] });
+  await applyDeliveryStatus({ id, status: "read", timestamp: seg() });
+  Object.assign(m.destinatario(ANA.destinatarioId), { status: "pendiente", claim_token: null, claimed_at: null, send_started_at: null, review_reason: null, error: errorAlVolverEnBloque(131042) });
+  m.romper("campaign_finish_send");
+  const r = await otra(m); const s = m.destinatario(ANA.destinatarioId).status;
+  m.arreglar("campaign_finish_send");
+  m.destinatario(ANA.destinatarioId).claimed_at = hace(30);
+  const r2 = await otra(m, 45);
+  decir("T2b no se pudo cerrar:", r.action, s, "| 30 min después:", r2.action, m.destinatario(ANA.destinatarioId).status, "| mensajes:", m.envios.length);
+});
+test("T7 azar: tres pedidos a la vez sobre una terminada", async (t) => {
+  let malas = 0, n = 0; const como: Record<string, number> = {};
+  for (let k = 0; k < 60; k++) {
+    const m = montar(t, { proveedor: "meta" });
+    m.base.filas("campaign_contacts").length = 0;
+    const c = m.base.filas("campaigns")[0]; c.status = "finalizada";
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (u: any, i?: any) => { await new Promise((r) => setTimeout(r, Math.random() * 6)); const x = await real(u, i); await new Promise((r) => setTimeout(r, Math.random() * 6)); return x; }) as any;
+    const { sinQueSalgaSola } = (await import("@/lib/envios/volver-a-la-cola")) as any;
+    const nadie = () => sinQueSalgaSola(createAdminClient(), m.campaignId, "x", async () => { await new Promise((r) => setTimeout(r, Math.random() * 10)); return 0; });
+    await Promise.all([nadie(), attachRecipients(m.campaignId, { elegibles: [ANA.contactId], priority: new Map() } as any), nadie()]);
+    globalThis.fetch = real; n++;
+    const cola = m.base.filas("campaign_contacts").filter((x: any) => x.status === "pendiente").length;
+    como[`${c.status}/${cola}`] = (como[`${c.status}/${cola}`] ?? 0) + 1;
+    if (c.status === "finalizada" && cola) malas++;
+  }
+  decir("T7", n, "vueltas | terminada con gente en la cola:", malas, JSON.stringify(como));
+});

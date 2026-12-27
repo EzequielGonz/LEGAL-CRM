@@ -75,7 +75,7 @@ test("Jurídico línea única: el webhook marca lo del número de Penal y el ent
   assert.match(proc, /llego_por_linea_archivada: "penal"/);
   const inbound = readFileSync("src/lib/inbound.ts", "utf8");
   const corte = inbound.indexOf("decidirLineaArchivada(metadata)");
-  const bot = inbound.indexOf("runAgentTurn(conversation.id)");
+  const bot = inbound.indexOf("runAgentTurn(conversation.id");
   assert.ok(corte > 0 && bot > corte, "la regla de la línea archivada tiene que ir antes de la respuesta del bot");
   // Y antes de cualquier disculpa automática (que también saldría por el número de Civil).
   assert.ok(corte < inbound.indexOf("pideOrigenOBajaDeDatos(body)"));

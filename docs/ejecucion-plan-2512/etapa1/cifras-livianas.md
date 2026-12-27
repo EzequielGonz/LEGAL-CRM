@@ -115,3 +115,30 @@ En estas pruebas ninguna pantalla cayó entera, ni antes ni después. Pero con l
 ## 9. Medir de nuevo
 
 `tests/laboratorio/sembrar-volumen.sql` siembra el volumen en una base `crm_volumen` ya preparada.
+
+## Cortes de las 07:34 y 07:46 del 26/12: no era la base
+
+**Qué se vio.** Siete avisos «la base no contestó a tiempo» o «la base está ocupada» en cinco campañas, con la base ya en Micro y sin campañas enviando.
+
+**Qué pasó (comprobado en los registros).**
+
+| Dato | Valor |
+|---|---|
+| Entró el pedido de Jurídico | 07:46:11,407 |
+| Salieron los cinco avisos | 07:46:11,476 a ,478 (70 ms después; un corte real tarda 12 s) |
+| Pedidos de cifras a la base entre 07:37:09 y 07:46:11 | ninguno |
+| Cifras que la base contestó entre 07:32 y 07:47 | todas bien, la más lenta 0,7 s |
+| Consultas canceladas por la base entre 07:25 y 08:34 | ninguna |
+
+Los avisos eran de la visita anterior. Al navegar dentro del panel, Next contesta con la cifra guardada y no espera a que termine de renovarse (`generateDynamicFlightRenderResult`; al abrir la página entera sí espera). Vercel congela la función apenas contesta; la lectura queda a mitad y, al llegar otra visita, el reloj de 12 s vence de golpe. Que la función se congeló se deduce de estos tiempos: Vercel no lo registra.
+
+**Consecuencias.** La cifra vieja quedaba hasta la visita siguiente, y dos cortes falsos seguidos ponían a descansar 10 s las lecturas buenas.
+
+**Arreglo (en la rama, sin publicar).**
+- `seguirHastaGuardar`: la función sigue viva hasta que la cifra nueva queda guardada. Vale para campañas y negocios.
+- `turnos.ts`: si el reloj vence mucho después de su hora, se lee de nuevo una vez y no cuenta como base llena.
+- Se siguen pidiendo de a dos: no eran muchas juntas, así que bajar a una solo haría más lenta la pantalla.
+
+**Probado:** tipos, estilo y unitarias (5.287, 0 fallan; 2 nuevas para este caso). **Sin probar:** el congelamiento real solo ocurre en Vercel; se confirma después de publicar, mirando que no vuelvan estos avisos. **Sin tocar:** otras lecturas guardadas con `unstable_cache` (conteos, semana, salud) pueden quedar a medias igual, pero no pasan por los turnos ni frenan a otras.
+
+**Velocidad real desde las 06:41 hasta las 08:34:** negocio, 144 pedidos, 114 ms de media (histórica: 1.050); campaña, 243 pedidos, 34 ms de media (histórica: 594).

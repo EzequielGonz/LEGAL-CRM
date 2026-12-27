@@ -40,7 +40,7 @@ button[aria-pressed=true]{background:linear-gradient(#1d1511,#2c201a);box-shadow
 #puestos>div{position:absolute;left:0;top:0;width:0;height:0}
 #puestos button{pointer-events:auto;position:absolute;left:0;bottom:0;transform:translateX(-50%);display:grid;grid-template-columns:36px auto;gap:0 11px;align-items:center;text-align:left;white-space:nowrap;width:max-content;padding:8px 15px 8px 9px;border-radius:12px;
   background:linear-gradient(#2b211bf5,#181210f5);box-shadow:inset 0 1px 0 #ffe2bb52,0 3px 4px #000a,0 12px 26px #000a}
-#puestos button:after{content:'';position:absolute;left:50%;top:100%;width:2px;height:16px;background:linear-gradient(var(--t),#0000)}
+#puestos button:after{content:'';position:absolute;left:50%;top:100%;width:2px;height:var(--hilo,16px);background:linear-gradient(var(--t),#0000)}
 #puestos button:hover{background:linear-gradient(#3b2c23,#221915)}
 #puestos img{width:36px;height:36px;border-radius:8px;grid-row:span 2;box-shadow:0 1px 3px #000c}
 #puestos span{font-size:14px;font-weight:500;color:var(--t)}
@@ -73,7 +73,7 @@ button[aria-pressed=true]{background:linear-gradient(#1d1511,#2c201a);box-shadow
 progress{appearance:none;width:230px;height:5px;border:0;border-radius:3px;overflow:hidden;background:#33271f}
 progress::-webkit-progress-bar{background:#33271f}progress::-webkit-progress-value{background:var(--bronce);transition:width .2s ease-out}progress::-moz-progress-bar{background:var(--bronce)}
 /* Vista de lista: las cuatro pantallas colgadas sobre la foto de la sala */
-#lista{position:absolute;inset:76px 0 178px;overflow:auto;display:grid;align-content:safe center;justify-items:center;padding:12px clamp(16px,6vw,90px)}
+#lista{position:absolute;inset:76px 0 calc(var(--jv,130px) + 48px);overflow:auto;display:grid;align-content:safe center;justify-items:center;padding:12px clamp(16px,6vw,90px)}
 #lista h2{font-size:34px;margin-bottom:16px;width:min(100%,calc((100vh - 400px)*1.72 + 22px),1180px);min-width:min(100%,560px)}
 #lista ul{display:grid;grid-template-columns:1fr 1fr;gap:18px 22px;width:min(100%,calc((100vh - 400px)*1.72 + 22px),1180px);min-width:min(100%,560px)}
 #lista li button{display:block;width:100%;padding:7px 7px 0;border-radius:12px;background:linear-gradient(160deg,#8d6440,#3a271a 22%,#1c1512 78%,#5b3f29);box-shadow:inset 0 1px 0 #ffe2bb8c,inset 0 0 0 1px #0008,0 2px 3px #000b,0 18px 30px #000a;text-align:left}
@@ -94,13 +94,13 @@ progress::-webkit-progress-bar{background:#33271f}progress::-webkit-progress-val
   #jv-ideas{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;margin-inline:-16px;padding:0 16px 4px}#jv-ideas button{flex:none}
   #negocio{right:50%;top:auto;bottom:34px;transform:translateX(50%);padding:14px 18px 18px}
   #neg-logo{float:left;width:50px;height:50px;margin:12px 12px 6px 0}#negocio h2{font-size:23px;padding-top:14px}#neg-lista{clear:both;margin:10px 0 14px}#neg-lista button{min-height:48px}
-  #lista{inset:68px 0 176px;align-content:start}#lista ul{grid-template-columns:1fr;min-width:0;width:100%}#lista h2{width:100%;min-width:0;font-size:28px}
+  #lista{inset:68px 0 calc(var(--jv,130px) + 48px);align-content:start}#lista ul{grid-template-columns:1fr;min-width:0;width:100%}#lista h2{width:100%;min-width:0;font-size:28px}
 }
 @media(max-height:700px) and (min-width:761px){#puerta{padding:18px 26px}#teclas button{min-height:46px}#puntos{margin:14px 0}#neg-logo{width:52px;height:52px;margin:12px 0 8px}#neg-lista button{min-height:48px}}
 @media(prefers-reduced-motion:reduce){*,*:after{animation:none!important;transition:none!important}}
 .sin-mov *{animation:none!important;transition:none!important}
 /* Sombra detrás del saludo: de día el ventanal es claro y el texto tiene que leerse igual */
-#saludo:before{content:'';position:absolute;z-index:-1;inset:-120px -130px -80px -60px;background:radial-gradient(closest-side,#0a0705d9,#0a070599 55%,#0a070500)}
+#saludo:before{content:'';position:absolute;z-index:-1;inset:-120px -130px -80px -60px;background:radial-gradient(closest-side,#0a0705e6,#0a0705c2 55%,#0a070500)}
 #saludo{isolation:isolate}
 @media(max-width:760px),(max-aspect-ratio:1/1){
   #cabeza{gap:8px;flex-wrap:nowrap}#cabeza #reloj{display:none}#cabeza b{margin-right:auto;white-space:nowrap}
@@ -109,3 +109,25 @@ progress::-webkit-progress-bar{background:#33271f}progress::-webkit-progress-val
 }
 #cabeza{z-index:2}
 #mundo:has(#carga:not(.fuera):not([hidden])) #puerta{visibility:hidden}
+#jarvis{z-index:1}.breve{display:none}
+/* El sello de VITA necesita el azul y el realce de la marca para leerse */
+[data-n=juridico]>img{background:#1b2c4d;filter:brightness(1.35) saturate(1.15)}
+@media(max-width:760px),(max-aspect-ratio:1/1){.largo{display:none}.breve{display:inline}#jv-ideas{justify-content:space-between;gap:6px}#jv-ideas button{padding:10px 12px;font-size:13.5px}
+  #puestos{bottom:calc(var(--jv,130px) + 46px)}}
+@media(max-width:350px){#cabeza b{display:none}#cabeza button{flex:1}#puestos button{grid-template-columns:28px auto;gap:0 7px;padding-inline:7px;font-size:13px}#puestos img{width:28px;height:28px}#jv-ideas button{padding-inline:8px;font-size:12.5px}}
+/* Celular acostado y mucho zoom: menos alto, todo a mano */
+@media(max-height:520px) and (min-aspect-ratio:1/1){
+  #cabeza{padding:8px 16px}#cabeza button{min-height:44px}
+  #saludo{top:60px;left:16px;max-width:300px}#saludo h2{font-size:22px}#saludo p{font-size:15px;margin-top:4px}
+  #puestos{inset:auto 16px 86px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  #puestos>div{position:static;width:auto;height:auto;transform:none!important}
+  #puestos button{position:relative;transform:none;width:100%;white-space:normal;padding:6px 8px;grid-template-columns:30px auto;gap:0 8px;font-size:14px}#puestos button:after{display:none}#puestos img{width:30px;height:30px}#puestos span{font-size:13px}
+  #jv-ideas{display:none!important}#jarvis{bottom:26px}#jv-form{padding:4px 5px 4px 14px}#jv-campo{min-height:42px}#jv-dice{max-height:calc(100dvh - 160px);overflow:auto;padding:12px 16px}
+  #aviso{bottom:4px;font-size:12px}
+  #negocio{top:62px;bottom:10px;transform:none;overflow:auto;padding:14px 18px}#neg-logo{float:left;width:44px;height:44px;margin:12px 12px 6px 0}#negocio h2{font-size:22px;padding-top:12px}#neg-lista{clear:both;margin:8px 0 12px}#neg-lista button{min-height:44px}
+  #puerta{top:10px;bottom:10px;transform:none;overflow:auto;padding:14px 20px}#puerta h1{font-size:24px}#puerta p{margin-top:4px;font-size:14px}#puntos{margin:10px 0}#teclas{gap:6px}#teclas button{min-height:44px;font-size:18px}
+  #lista{inset:60px 0 calc(var(--jv,60px) + 34px);align-content:start}
+}
+/* Poca altura en PC: las cuatro pantallas en una sola fila */
+@media(max-height:780px) and (min-width:900px){#lista{align-content:center}#lista ul{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;width:100%}#lista h2{width:100%}#lista{padding-inline:clamp(16px,3vw,40px)}}
+@media(max-height:520px) and (min-aspect-ratio:1/1){.cerrada #cabeza b,.cerrada #reloj{visibility:hidden}#neg-r{display:none}#neg-logo{margin:10px 12px 4px 0}#negocio h2{padding-top:18px}#lista h2{font-size:24px;margin-bottom:8px}}

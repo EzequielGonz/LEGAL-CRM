@@ -4,6 +4,8 @@ Etapa 3 del plan de Codex (páginas 11, 12, 25 y 26). Base revisada: rama `claud
 
 Los números de línea son de ese commit y se van a correr: manda el nombre de la función o del bloque.
 
+**Corregido el 26/12 con la orden 55** (`cerebro/expectativa-diseno.md`). «No me gusta para nada el inicio... no se entiende nada, falta textura, sombra, fondo, 3d, animaciones, todo... esta muy generico». Este plano manda en **qué hay, en qué orden y qué hace cada cosa**. Cómo se ve lo fija la **muestra del Inicio**, que se arma aparte, con su «este sí». Lo que acá pedía sacar la escena o dejar un fondo liso ya no vale.
+
 ## 0. En una pantalla
 
 | Tema | Decisión |
@@ -19,6 +21,7 @@ Los números de línea son de ese commit y se van a correr: manda el nombre de l
 | Barra del celular | Inicio, Chats, la acción de la pantalla y Más |
 | Accesos rápidos (dock) | Cuatro favoritos y la última tarea. Solo en computadora; se oculta |
 | Rutas viejas | Todas siguen andando y llevan el contexto |
+| Aspecto | Un lugar con fondo, materiales, luz y una escena 3D que sirve para trabajar. Sale de la muestra del Inicio y del plano 06 |
 | Base | **Ninguna migración.** La 0740 queda libre |
 
 ## 1. Objetivo, en palabras del dueño
@@ -72,7 +75,7 @@ Los números de línea son de ese commit y se van a correr: manda el nombre de l
 |---|---|---|
 | `/perfiles` | **Inicio**, los cuatro negocios | Mismo lugar; otra pantalla |
 | `/hoy?perfil=` | **Inicio del negocio** | El menú la llama «Inicio» |
-| `/resumen` | **Todo lo pendiente**: a dónde lleva «Ver todas» | Se le saca lo decorativo |
+| `/resumen` | **Todo lo pendiente**: a dónde lleva «Ver todas» | Se le sacan los bloques de colores y lo repetido. Los materiales y el fondo son los del plano 06 |
 | `/centro-de-trabajo` (nueva) | «Con IA» y «Empresa» | Se muda desde la portada |
 | `/inicio` | Redirige a `/perfiles` | Igual. Es de la ola 1 y no se toca |
 | `/perfiles#central` y `#empresa` | Abren `/centro-de-trabajo` en esa vista | Redirección en el navegador: el ancla no llega al servidor |
@@ -85,7 +88,9 @@ Los números de línea son de ese commit y se van a correr: manda el nombre de l
 
 ### 3.2 Inicio · primera pantalla
 
-Patrón: tablero de trabajo. Sin tarjetas de cifras sueltas, sin gráficos y sin saludo largo.
+Patrón: tablero de trabajo **adentro de un lugar**, no una grilla de tarjetas iguales. Sin cifras sueltas ni saludo largo. En dos segundos se sabe dónde estás, qué va primero y qué tocar.
+
+Los dos esquemas de abajo son el **mapa de contenidos**: qué va, en qué orden y cuánto lugar necesita. **No son el dibujo.** Si la muestra aprobada acomoda distinto, manda la muestra, mientras se cumplan las reglas de esta sección.
 
 ```
 Celular 390 × 844                          alto   suma
@@ -133,7 +138,13 @@ Computadora 1440 × 900
 - **Sin poder leer** se ve «—», nunca 0, y el nombre accesible dice «sin dato».
 - **Un negocio lento no frena a los otros:** su fila muestra lo último que se leyó y su hora.
 - **Con la dirección `?next=`**, el bloque de elegir negocio va primero y lo demás queda debajo.
-- **Fondo:** la superficie común del panel. Sale `escena-oscura sala-perfil`; la escena queda en el ingreso.
+- **Fondo y escena:** `escena-oscura sala-perfil` sale **cuando entra la escena nueva, en el mismo cambio**; nunca queda un fondo liso en el medio.
+  - Es un lugar con profundidad: materiales con veta y canto, una sola dirección de luz, sombra de contacto y sombra larga.
+  - **La escena trabaja:** cada negocio es un objeto que se toca y abre lo suyo, y lo encendido es lo que depende de vos, con los mismos números de la lista. No hay actividad inventada.
+  - **La misma tarea se hace sin 3D,** con teclado y con lector: la lista de negocios está siempre, como texto y enlaces.
+  - **No tapa ni demora:** «Lo que sigue» y los negocios se usan antes de que cargue. En el celular se ve la escena quieta y baja de alto antes que empujar la acción principal fuera de la pantalla.
+- **Un gráfico entra solo si contesta una pregunta** y abre su lista. De adorno, ninguno.
+- **Animación:** explica un cambio (entrar a un negocio, resolver, avanzar). Vida suave solo en la escena; se detiene fuera de vista y con «reducir movimiento».
 - **La marca del negocio** es logo y nombre, con su acento en un detalle. El lenguaje visual propio de cada uno es del plano 06.
 
 ### 3.3 Lo que sigue
@@ -445,7 +456,7 @@ Es el mismo en los planos 03, 04 y 05.
 
 - **Archivos:** `src/app/perfiles/**`, `src/app/centro-de-trabajo/page.tsx` (nuevo), `src/components/portada/**` (nuevo, salvo `lo-que-sigue`, que es de 3C: `fila-negocio`, `trabajo-de-hoy`, `agenda-de-hoy`, `conversaciones-recientes`, `resultados-semana`, `editar-inicio`), `src/lib/cerebro/central.ts`, `src/components/perfiles/{perfil-selector,centro-trabajo,accesos-centrales,selector-pc}.tsx`, `src/components/perfiles/{accesos-centrales,centro-trabajo}.css`, `src/app/telefono/page.tsx`, `src/archivo/perfiles/**` (nuevo), `tests/unitarias/etapa3-portada.test.ts` (nuevo), `etapa3-previas-inicio` y `verdad-ultima-base-2412` (`.test.ts` en `tests/unitarias/`).
 - **Hace:** 3.2, 3.3, 3.5 y 3.6. `selector-pc` y `accesos-centrales` se archivan. `src/app/telefono/page.tsx` importa `perfil-selector` y tiene que seguir compilando.
-- **Cuidado:** `verdad-ultima-base-2412` comprueba que la última base no mienta. 3C ya creó la misma garantía donde vive ahora el dato; recién con esa en verde, la vieja pasa a mirar lo archivado. Las filas nuevas conservan la clase `perfil-pc`, que lleva la animación de entrada. `accesos-centrales.css` también la usan `/resumen` y `/laboratorio`: solo salen las reglas de las pastillas, el resto queda.
+- **Cuidado:** `verdad-ultima-base-2412` comprueba que la última base no mienta. 3C ya creó la misma garantía donde vive ahora el dato; recién con esa en verde, la vieja pasa a mirar lo archivado. **Empieza con el «este sí» de la muestra del Inicio:** hasta ahí se puede adelantar lo que no se ve (lecturas y reglas), no el dibujo. Las filas nuevas conservan la clase `perfil-pc`, que lleva la animación de entrada. `accesos-centrales.css` también la usan `/resumen` y `/laboratorio`: solo salen las reglas de las pastillas, el resto queda.
 - **Prueba:** un solo `<h1>`; pausar una campaña y editar un negocio desde los tres puntos; 3 y 6 filas en «Depende de vos»; cuatro negocios en su orden; una sola acción principal; ninguna fila con un botón dentro de un enlace; tomar, mover, cancelar y restaurar con teclado; ajuste leído en el servidor, sin salto; `?next=` primero; `#central` y `#empresa` llegan a la pantalla nueva; ningún nombre de persona antes de abrir una lista.
 
 ### 3C · Inicio del negocio
@@ -459,7 +470,7 @@ Es el mismo en los planos 03, 04 y 05.
 
 - **Archivos:** `src/app/resumen/page.tsx`, `src/app/resumen/resumen.css`, `src/components/resumen/resumen-vivo.tsx`, `src/components/decisiones/**`, `tests/unitarias/etapa3-pendientes.test.ts` (nuevo), `etapa3-previas-pendientes` y `resumen-en-lugar-2412` (`.test.ts` en `tests/unitarias/`).
 - **Hace:** `/resumen` pasa a «Todo lo pendiente»: filtros por negocio y urgencia, filas, propuestas y **«Mis pendientes»**, que se conserva con su anotador y el enlace a la Bandeja de cada negocio. Usa el marco general. Salen los bloques de colores y la comparación de la semana, que está en Resultados. Decisiones muestra tres y «Ver todas (N)»; `ColumnaDecisiones` y `ListaDecisiones` reciben `filas` (3 o 6; 3 por defecto) para «Editar inicio».
-- **Cuidado:** `resumen-en-lugar-2412` exige reglas de `resumen.css` para la escena oscura. Al salir la escena, esas reglas se reemplazan por las comunes y la prueba pasa a comprobar el contraste en claro y oscuro; no se saca. También mira `lista-en-lugar.tsx`, de 5F: por eso va después.
+- **Cuidado:** `resumen-en-lugar-2412` exige reglas de `resumen.css` para la escena oscura. La escena vieja sale recién cuando entra el fondo del plano 06; ahí esas reglas se reemplazan por las suyas y la prueba pasa a comprobar el contraste sobre la textura, en claro y oscuro; no se saca. También mira `lista-en-lugar.tsx`, de 5F: por eso va después.
 - **No toca** `lista-en-lugar.tsx` ni `lista-reglas.ts` (5F).
 - **Prueba:** cuántas frenan se ve plegado; decidir la tercera trae la cuarta con el foco; «Volver» deja en Inicio, en la misma fila.
 
@@ -513,7 +524,7 @@ La condición del plan para esta etapa: «Toda cifra abre la selección exacta»
 | 22 | `/perfiles?next=/campanas` | Pregunta el negocio y sigue |
 | 23 | Menú a medida guardado antes del cambio | Conserva nombres, orden y ocultos; Agenda y Oficina en su lugar |
 | 24 | Teléfono girado, movimiento reducido y red lenta | La tarea principal se puede hacer |
-| 25 | Después del PIN, «Panel» | Inicio, sin otra escena |
+| 25 | Después del PIN, «Panel» | Inicio, sin una animación que haga esperar: se puede tocar enseguida |
 | 26 | «Chats» en la barra, desde «Todos los negocios» y sin historial | Muestra los pendientes por negocio; no entra solo a ninguno |
 | 27 | Tocar «3 sin derivar» | La lista muestra esas 3 y solo esas |
 | 28 | Atender un chat de VITA y pasar a Marketing | «Retomar» y «Lo que sigue» no ofrecen ese chat |
@@ -522,8 +533,11 @@ La condición del plan para esta etapa: «Toda cifra abre la selección exacta»
 | 31 | Desde un negocio, en computadora y en celular | Se llega a Cerebro, Claude, Laboratorio, Agenda, Resultados y Oficina desde el lateral o «Más» |
 | 32 | Falla general de la IA | Un renglón, no cuatro |
 | 33 | Abrir y volver desde Oficina, Cerebro y Claude | Se sale con su «Volver» y Jarvis tiene una sola entrada |
+| 34 | Captura del Inicio al lado de una plantilla de panel oscuro | No se parecen. La mira un revisor distinto del que la hizo |
+| 35 | Alguien que no vio la pantalla la mira dos segundos | Dice dónde está, qué va primero y qué tocaría |
+| 36 | Sin 3D, con la escena fallada, con teclado y con movimiento reducido | Se hace todo, con los mismos números |
 
-**Velocidad.** Se compara contra la medición de la ola 1 (`docs/ejecucion-plan-2512/etapa1/velocidad.md`), con la misma versión, equipo y datos. La meta del plan es 2,5 s para poder elegir negocio en 75 de 100 aperturas. Si no se llega, se informa el número.
+**Velocidad.** Se compara contra la medición de la ola 1 (`docs/ejecucion-plan-2512/etapa1/velocidad.md`), con la misma versión, equipo y datos. La meta del plan es 2,5 s para poder elegir negocio en 75 de 100 aperturas. Si no se llega, se informa el número. La escena carga después de lo útil y no cuenta para esa meta; si hace lento el equipo, **baja de resolución antes que perder una función**.
 
 ## 6. Riesgos y vuelta atrás
 
@@ -535,6 +549,7 @@ La condición del plan para esta etapa: «Toda cifra abre la selección exacta»
 | `panel-base.css` rompe otra pantalla | Un solo lote la toca; fotos de antes y después en 3G |
 | Pisarse con la ola 1 | 3A, 3B, 3D y 3E esperan su integración |
 | Pisarse con los planos que faltan | Jarvis es del 02, la identidad del 06 y las pantallas de Oficina y Cerebro del 01 y el 07. Acá solo se deja su lugar. Esos planos no existían al escribir este: el cruce de archivos se hace cuando estén |
+| La escena hace lento el Inicio | Carga después, se pausa fuera de vista, baja de resolución sola y tiene una imagen quieta del mismo lugar |
 | «Lo que sigue» manda a algo ya resuelto | Se vuelve a leer al volver a la pestaña; si no queda nada, la lista lo dice y muestra lo siguiente |
 | Una última tarea guardada en un equipo ajeno | Sin nombres, vence en tres días y se borra al salir |
 
@@ -544,7 +559,7 @@ La condición del plan para esta etapa: «Toda cifra abre la selección exacta»
 
 ## 7. Decisiones del dueño
 
-Ninguna frena.
+**Una frena el dibujo de 3B y 3C:** el «este sí» sobre la muestra del Inicio. Las de abajo no frenan.
 
 | # | Decisión | Recomendación y valor por defecto |
 |---|---|---|
@@ -556,4 +571,4 @@ Ninguna frena.
 
 ## 8. Qué no entra
 
-Usuarios separados · preferencias en la base · identidad visual por negocio y modos Productivo e Inmersivo (plano 06) · Jarvis por dentro (plano 02) · grupos de Chats y borrador (plano 04) · Derivaciones y Compradores (plano 05) · el contenido de la Oficina (plano 01) · la Empresa autónoma · avisos nuevos al teléfono.
+Usuarios separados · preferencias en la base · el dibujo del Inicio (su muestra) · identidad visual por negocio y modos Productivo e Inmersivo (plano 06) · Jarvis por dentro (plano 02) · grupos de Chats y borrador (plano 04) · Derivaciones y Compradores (plano 05) · el contenido de la Oficina (plano 01) · la Empresa autónoma · avisos nuevos al teléfono.

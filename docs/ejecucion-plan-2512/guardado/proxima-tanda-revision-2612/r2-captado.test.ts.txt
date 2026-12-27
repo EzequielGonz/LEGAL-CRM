@@ -1,0 +1,15 @@
+import { test } from "node:test";
+import { tickCampaign } from "@/lib/campaigns";
+import { reintentarLimitadosSolos } from "@/lib/envios/reintento-131049-servidor";
+import { ANA, BETO, montar } from "/tmp/claude-0/s/261460963513/scratchpad/union-proxima-2/tests/unitarias/soporte/campana-falsa";
+const hace = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+for (const estado of ["captado", "perdido"]) test("H " + estado, async (t) => {
+  const m = montar(t, { proveedor: "meta" });
+  const f = m.base.filas("campaign_contacts"); f.splice(f.findIndex((x: any) => x.id === BETO.destinatarioId), 1);
+  m.base.filas("campaigns")[0].status = "finalizada";
+  m.base.filas("opportunities").push({ id: "op-ana", contact_id: ANA.contactId, conversation_id: ANA.conversationId, area: "agencia_0km", rubro_id: "x", capture_state: estado, contact_state: "sin_contactar", attention_state: "ia" });
+  Object.assign(m.destinatario(ANA.destinatarioId), { status: "fallo", error: JSON.stringify([{ code: 131049 }]), sent_at: hace(5 * 1440), send_started_at: hace(5 * 1440), attempts: 1, message_id: "w" });
+  const r = await reintentarLimitadosSolos();
+  const x = await tickCampaign(m.campaignId, { now: m.now });
+  console.error("H", estado, "por teléfono, limitada hace 5 días | reabiertas:", r.reabiertas, "| motor:", x.action, "| plantillas en frío:", m.envios.length);
+});

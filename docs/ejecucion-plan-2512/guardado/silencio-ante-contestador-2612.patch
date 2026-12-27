@@ -1,0 +1,229 @@
+From 3fb8e6359a200ddc16072623c5141b2b44e5f340 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 17:31:55 +0000
+Subject: [PATCH] =?UTF-8?q?Bot:=20si=20calla=20ante=20el=20saludo=20autom?=
+ =?UTF-8?q?=C3=A1tico=20de=20un=20negocio=20no=20es=20una=20falla,=20y=20n?=
+ =?UTF-8?q?o=20se=20le=20avisa=20a=20una=20m=C3=A1quina?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+El modelo terminaba bien y dejaba la respuesta vacía, como le pide su guía; el código no reconocía al contestador, repetía la
+llamada y pasaba el chat a una persona. Prioritarios tampoco contaba ese silencio como decidido.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnjU2cgYcgpxQZDqf75
+---
+ src/lib/agentes/automaticos.ts                | 26 ++++++++++++
+ src/lib/ai-agent/agent.ts                     | 10 +++--
+ src/lib/chats/prioritarios.ts                 |  4 +-
+ .../bot-falla-y-rescate.int.test.ts           | 28 +++++++++++++
+ .../etapa4-grupos-prioritarios.test.ts        |  3 +-
+ .../silencio-ante-maquina-2612.test.ts        | 41 +++++++++++++++++++
+ 6 files changed, 106 insertions(+), 6 deletions(-)
+ create mode 100644 tests/unitarias/silencio-ante-maquina-2612.test.ts
+
+diff --git a/src/lib/agentes/automaticos.ts b/src/lib/agentes/automaticos.ts
+index 81ee1cfe..949a06c0 100644
+--- a/src/lib/agentes/automaticos.ts
++++ b/src/lib/agentes/automaticos.ts
+@@ -154,6 +154,32 @@ export interface MensajeHistorial {
+   message_type?: string | null;
+ }
+ 
++/** Lo último nuestro y lo primero que llegó después, en segundos. `null`: no contesta a nada nuestro. De más viejo a más nuevo. Pura. */
++export function segundosHastaResponder(historial: MensajeHistorial[]): number | null {
++  let i = historial.length - 1;
++  while (i >= 0 && historial[i].direction === "entrante") i--;
++  if (i < 0 || i === historial.length - 1) return null;
++  const seg = (Date.parse(historial[i + 1].created_at) - Date.parse(historial[i].created_at)) / 1000;
++  return Number.isFinite(seg) ? seg : null;
++}
++
++/**
++ * Medido el 26/12 en Marketing: los contestadores reconocidos responden a los 57 s (la mitad, entre 56 y 62) y las personas,
++ * a los 9 minutos. La hora sola no alcanza: también hay personas rápidas.
++ */
++export const contestoEnseguida = (segundos: number | null): boolean => segundos !== null && segundos >= 0 && segundos <= 90;
++
++/**
++ * 26/12: SOLO para cuando el modelo terminó bien y calló, como le pide su guía ante un contestador. Además de lo que se
++ * reconoce por el texto, vale un saludo de negocio que llegó enseguida, aunque pregunte («¿sobre qué es tu consulta?»), si
++ * nadie habla de sí ni pide nada. Pura.
++ */
++export function callaAnteMaquina(texto: string | null | undefined, segundos: number | null): boolean {
++  if (pareceContestador(texto)) return true;
++  const t = normalizar(texto ?? "");
++  return contestoEnseguida(segundos) && SALUDO_DE_NEGOCIO.some((re) => re.test(t)) && !HABLA_DE_SI.test(t) && !LE_PIDE_AL_NEGOCIO.test(t);
++}
++
+ /** Ventana y umbrales del tope de bucle. */
+ export const TOPE_BUCLE = {
+   ventanaMin: 15,
+diff --git a/src/lib/ai-agent/agent.ts b/src/lib/ai-agent/agent.ts
+index 3239cf2c..4952666a 100644
+--- a/src/lib/ai-agent/agent.ts
++++ b/src/lib/ai-agent/agent.ts
+@@ -71,7 +71,7 @@ import { respuestaAnteCierre } from "@/lib/agentes/ante-cierre";
+ import { suenaARechazo } from "@/lib/hoy/baja";
+ import { cierreDeTanda, ultimoDicho } from "@/lib/hoy/descartes";
+ import { esPostergaFirme, instruccionUltimaRespuesta } from "@/lib/agentes/plantillas-en-historial";
+-import { motivoParaNoResponder, pareceContestador, TEXTO_SILENCIO_ANTE_CONTESTADOR, TEXTO_SIN_RESPUESTA } from "@/lib/agentes/automaticos";
++import { callaAnteMaquina, contestoEnseguida, motivoParaNoResponder, pareceContestador, segundosHastaResponder, TEXTO_SILENCIO_ANTE_CONTESTADOR, TEXTO_SIN_RESPUESTA } from "@/lib/agentes/automaticos";
+ import { bloqueFichaNegocio, leerFichaNegocio } from "@/lib/agentes/ficha-negocio";
+ import { INSTRUCCION_DATOS_EXCEL, datosExcelParaBot, filasDelRubro, type FilaDeBase } from "@/lib/bases/datos-excel";
+ import { leerFilasDeBase } from "@/lib/bases/filas-del-contacto";
+@@ -635,7 +635,10 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { d
+   };
+   // 25/12: lo que se resuelve sin la IA cuando no hay respuesta del modelo. A quien puede haber dicho que no, o a un
+   // contestador, no le sale un «te contacta un asesor»: el chat lo mira una persona.
+-  const sinAvisarle = () => !!cierreDeLaPersona || suenaARechazo(toolCtx.ultimoEntrante) || suenaARechazo(tanda.join(" ")) || pareceContestador(toolCtx.ultimoEntrante);
++  // 26/12: tampoco si el modelo calló y el mensaje llegó en segundos: suele ser una máquina, y le contesta al aviso.
++  const segundos = segundosHastaResponder(ordenados as any[]);
++  let callo = false;
++  const sinAvisarle = () => (callo && contestoEnseguida(segundos)) || !!cierreDeLaPersona || suenaARechazo(toolCtx.ultimoEntrante) || suenaARechazo(tanda.join(" ")) || pareceContestador(toolCtx.ultimoEntrante);
+   // Horario de atención (18/10, todos los perfiles): fuera de la franja de asesores igual se capta.
+   systemWithBrief = `${systemWithBrief}\n\n${bloqueHorarioAtencion(new Date())}`;
+ 
+@@ -789,7 +792,8 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { d
+   const sinTexto = destinoSinTexto({ texto: finalText, retenido: !!retenido, derivado: escalated, detencionPendiente: !!toolCtx.pendingDetention, silencioPedido: !!toolCtx.silencioPedido, herramientasUsadas: uso.herramientas.length });
+   // 25/12: la guía le pide dejar la respuesta vacía ante un contestador. Si eso es lo que hay del otro lado, el
+   // silencio es lo que corresponde (regla 24/10): no se reintenta ni se le pide a una persona que lo conteste.
+-  if (sinTexto === "reintentar" && calloPorDecision(uso.motivoVacio) && pareceContestador(toolCtx.ultimoEntrante)) anteContestador = true;
++  callo = sinTexto === "reintentar" && calloPorDecision(uso.motivoVacio);
++  if (callo && callaAnteMaquina(toolCtx.ultimoEntrante, segundos)) anteContestador = true;
+   else if (sinTexto === "reintentar") throw new Error(ERROR_RESPUESTA_VACIA);
+   if (sinTexto === "pedir_persona") {
+     console.warn(`[agente] Turno sin respuesta en ${conversationId}: pasa a una persona.`);
+diff --git a/src/lib/chats/prioritarios.ts b/src/lib/chats/prioritarios.ts
+index 3a94f2db..f57371a9 100644
+--- a/src/lib/chats/prioritarios.ts
++++ b/src/lib/chats/prioritarios.ts
+@@ -4,7 +4,7 @@
+  * Prioritarios no son todos los que esperan: si el asistente vio el mensaje y calló a propósito, no es urgente y
+  * queda en Todas. Se lee entero o da error: nunca se afirma que nadie contestó sin haberlo comprobado.
+  */
+-import { TEXTO_SIN_RESPUESTA } from "@/lib/agentes/automaticos";
++import { TEXTO_SILENCIO_ANTE_CONTESTADOR, TEXTO_SIN_RESPUESTA } from "@/lib/agentes/automaticos";
+ import { INCIDENCIAS_DE_UNA_PERSONA } from "@/lib/atencion/espera-persona";
+ import { reclamoEnMensaje } from "@/lib/atencion/reclamos";
+ import { esCrisis } from "@/lib/agentes/crisis-y-enojo";
+@@ -63,7 +63,7 @@ export function calloAProposito(desde: string | null, turnos: TurnoConTexto[]):
+     const cuando = Date.parse(t.created_at);
+     if (cuando >= limite && (!ultimo || cuando > Date.parse(ultimo.created_at))) ultimo = t;
+   }
+-  if (ultimo?.resultado === "bloqueado") return (Object.values(TEXTO_SIN_RESPUESTA) as (string | null)[]).includes(ultimo.error);
++  if (ultimo?.resultado === "bloqueado") return ([...Object.values(TEXTO_SIN_RESPUESTA), TEXTO_SILENCIO_ANTE_CONTESTADOR] as (string | null)[]).includes(ultimo.error);
+   return ultimo?.resultado === "sin_texto";
+ }
+ 
+diff --git a/tests/integracion/bot-falla-y-rescate.int.test.ts b/tests/integracion/bot-falla-y-rescate.int.test.ts
+index 51f6fe5c..fd6de4df 100644
+--- a/tests/integracion/bot-falla-y-rescate.int.test.ts
++++ b/tests/integracion/bot-falla-y-rescate.int.test.ts
+@@ -118,6 +118,34 @@ test("respuesta vacía ante un contestador: es lo que corresponde; no se reinten
+   assert.deepEqual(textos(p.phone), ["¡Hola! ¿En qué te ayudo?"]);
+ });
+ 
++/** Le escribimos, contesta a los `seg` segundos y el modelo calla. Pasan cinco minutos. */
++async function contestaYCalla(t: { mock: any }, body: string, seg: number) {
++  const c = await crearContacto({ area: "civil", rubroId: JURIDICO });
++  const conv = await crearConversacion(c.id, { area: "civil" });
++  const opp = (await ensureOpportunity({ contactId: c.id, conversationId: conv })).id;
++  sql(`insert into public.messages (conversation_id, sender_type, direction, body, origin, created_at) values ('${conv}', 'agente_ia', 'saliente', 'Hola, ¿te cuento?', 'inicio_campana', now() - interval '${seg} seconds')`);
++  guion = vacio;
++  await callado(t, () => handleInboundMessage({ area: "civil", channelType: "whatsapp", externalUserId: c.phone, phone: c.phone, body, externalMessageId: `wamid.calla.${c.phone}.${Math.random()}` }).catch(() => null));
++  envejecer(conv);
++  return { ...c, conv, opp };
++}
++test("26/12: el saludo de un negocio que pregunta y llega en segundos es de una máquina: no se reintenta ni ocupa a una persona", async (t) => {
++  const SALUDO = "¡Hola! Gracias por comunicarte con Neumáticos Ejemplo. ¿Sobre qué producto es tu consulta?";
++  const previas = llamadas;
++  const p = await contestaYCalla(t, SALUDO, 57);
++  assert.equal(turnos(p.conv), "bloqueado");
++  assert.equal(await rescatar(t, p.conv), null);
++  assert.deepEqual([llamadas - previas, (await chat(p.conv)).ai_enabled, atencion(p.opp), textos(p.phone).length], [1, true, "ia", 0]);
++});
++test("26/12: si calló y no es claro, lo mira una persona; el aviso «te contacta un asesor» sale solo si no contestó en segundos", async (t) => {
++  for (const [seg, avisos] of [[57, []], [600, [AVISO]]] as const) {
++    const p = await contestaYCalla(t, "Atención al cliente de Rodados Inventados", seg);
++    await rescatar(t, p.conv);
++    assert.equal(atencion(p.opp), "requiere_humano");
++    assert.deepEqual(textos(p.phone), avisos);
++  }
++});
++
+ test("si el modelo está caído y del otro lado hay un contestador dudoso, lo mira una persona pero no se le manda el aviso", async (t) => {
+   const p = await escribeYFalla(t, CONTESTADOR);
+   await rescatar(t, p.conv);
+diff --git a/tests/unitarias/etapa4-grupos-prioritarios.test.ts b/tests/unitarias/etapa4-grupos-prioritarios.test.ts
+index 7ffca91f..899cce91 100644
+--- a/tests/unitarias/etapa4-grupos-prioritarios.test.ts
++++ b/tests/unitarias/etapa4-grupos-prioritarios.test.ts
+@@ -1,7 +1,7 @@
+ /** Etapa 4 · 4A: cada renglón de la tabla de Prioritarios (plano 04 · 3.1), sin base ni red. Datos inventados. */
+ import test from "node:test";
+ import assert from "node:assert/strict";
+-import { TEXTO_SIN_RESPUESTA } from "@/lib/agentes/automaticos";
++import { TEXTO_SILENCIO_ANTE_CONTESTADOR, TEXTO_SIN_RESPUESTA } from "@/lib/agentes/automaticos";
+ import { calloAProposito, deudaEnTuChat, filasDeEsperan, filasPrioritarias, interesadoSinAtender, leerPrioritarios, motivoGrave, type DeudaTuya, type FuentesDePrioritarios, type MensajeDeChatTuyo, type OportunidadPrioritaria } from "@/lib/chats/prioritarios";
+ import type { PersonaQueEspera } from "@/lib/cifras/esperan";
+ import { olvidarCifras } from "@/lib/cifras/memoria";
+@@ -92,6 +92,7 @@ test("calloAProposito: manda el último turno posterior al mensaje", () => {
+   assert.equal(calloAProposito(hace(5), [t("error", 1), t("sin_texto", 4)]), false, "después falló");
+   assert.equal(calloAProposito(hace(5), [t("sin_texto", 1), t("error", 4)]), true);
+   assert.equal(calloAProposito(hace(5), [t("bloqueado", 1, TEXTO_SIN_RESPUESTA.bucle_automatico)]), true);
++  assert.equal(calloAProposito(hace(5), [t("bloqueado", 1, TEXTO_SILENCIO_ANTE_CONTESTADOR)]), true, "26/12: también si el que lo reconoció fue el modelo");
+   assert.equal(calloAProposito(hace(5), [t("bloqueado", 1, "otro bloqueo")]), false);
+   assert.equal(calloAProposito(hace(5), [t("bloqueado", 1)]), false);
+   assert.equal(calloAProposito(null, [t("sin_texto", 1)]), false, "sin fecha no se puede afirmar");
+diff --git a/tests/unitarias/silencio-ante-maquina-2612.test.ts b/tests/unitarias/silencio-ante-maquina-2612.test.ts
+new file mode 100644
+index 00000000..1c8403e3
+--- /dev/null
++++ b/tests/unitarias/silencio-ante-maquina-2612.test.ts
+@@ -0,0 +1,41 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++import { callaAnteMaquina, contestoEnseguida, pareceContestador, segundosHastaResponder } from "@/lib/agentes/automaticos";
++
++// 26/12: en Marketing el modelo calla ante el saludo automático de un negocio y el código lo tomaba por una falla. Textos inventados.
++const SALUDO_QUE_PREGUNTA = "¡Hola! Gracias por comunicarte con Neumáticos Ejemplo. ¿Sobre qué producto es tu consulta?";
++const SALUDO_SOLO = "Bienvenido a Panadería Ficticia, estamos para servirte";
++
++test("si el modelo calló, un saludo de negocio que llega en segundos es de una máquina", () => {
++  for (const t of [SALUDO_QUE_PREGUNTA, SALUDO_SOLO]) {
++    assert.equal(pareceContestador(t), false, "por el texto solo no alcanza");
++    assert.equal(callaAnteMaquina(t, 57), true, t);
++  }
++});
++
++test("ante la duda, no: lo ve una persona", () => {
++  assert.equal(callaAnteMaquina(SALUDO_QUE_PREGUNTA, 540), false, "tardó lo que tarda una persona");
++  assert.equal(callaAnteMaquina(SALUDO_QUE_PREGUNTA, null), false, "no contesta a nada nuestro");
++  assert.equal(callaAnteMaquina(SALUDO_QUE_PREGUNTA, -3), false);
++  for (const t of [
++    "Hola, sí, me interesa, ¿cuánto sale?",
++    "Gracias por tu mensaje, ¿qué horarios tienen?",
++    "Gracias por escribirme, quiero saber el precio",
++    "Despidieron sin causa a un empleado del local el viernes pasado y no le pagaron nada",
++    "", null,
++  ]) assert.equal(callaAnteMaquina(t, 57), false, String(t));
++});
++
++test("lo que ya se reconocía por el texto sigue igual, tarde lo que tarde", () => {
++  assert.equal(callaAnteMaquina("Gracias por comunicarte con Taller Inventado. Te respondemos a la brevedad.", 5000), true);
++});
++
++test("cuánto tardó: desde lo último nuestro hasta lo primero que escribió después", () => {
++  const m = (direction: string, seg: number) => ({ direction, body: "x", created_at: new Date(Date.UTC(2026, 11, 26, 12, 0, seg)).toISOString() });
++  assert.equal(segundosHastaResponder([m("saliente", 0), m("entrante", 57), m("entrante", 200)]), 57);
++  assert.equal(segundosHastaResponder([m("saliente", 0), m("entrante", 5), m("saliente", 10), m("entrante", 400)]), 390);
++  assert.equal(segundosHastaResponder([m("entrante", 5)]), null, "escribió por su cuenta");
++  assert.equal(segundosHastaResponder([m("entrante", 1), m("saliente", 5)]), null);
++  assert.equal(segundosHastaResponder([]), null);
++  assert.deepEqual([contestoEnseguida(57), contestoEnseguida(91), contestoEnseguida(null)], [true, false, false]);
++});
+-- 
+2.43.0
+

@@ -110,7 +110,7 @@ test("chat tomado, presupuesto listo y pregunta: la persona queda en Prioritario
   await escribe(phone);
   assert.deepEqual(red.enviosA(phone).map((e) => e.type), ["document"]);
   const filas = await prioritario(conv);
-  assert.deepEqual(filas.map((f) => [f.motivo, f.detalle, f.atiende]), [["Te escribió y salió el presupuesto: contestale vos", `«${PREGUNTA}»`, "vos"]]);
+  assert.deepEqual(filas.map((f) => [f.motivo, f.detalle, f.atiende]), [["Contestale: solo salió el presupuesto", `«${PREGUNTA}»`, "vos"]]);
   const { data } = await db().from("messages").select("created_at").eq("conversation_id", conv).eq("direction", "entrante").single();
   assert.equal(Date.parse(filas[0].desde!), Date.parse((data as any).created_at), "desde que te escribió");
   await sendOutboundMessage({ conversationId: conv, senderType: "admin", body: "Tarda dos semanas." });
@@ -208,7 +208,7 @@ test("el latido no tapa lo que preguntó la persona", async () => {
   await db().from("messages").insert({ conversation_id: conv, sender_type: "prospecto", direction: "entrante", body: PREGUNTA });
   await db().from("marketing_budgets").update({ envio_programado_at: "2026-12-22T13:30:00.000Z" }).eq("id", budget);
   assert.equal((await enviarPresupuestosProgramados(new Date("2026-12-22T14:00:00.000Z"))).enviados, 1);
-  assert.deepEqual((await prioritario(conv)).map((f) => f.motivo), ["Te escribió y salió el presupuesto: contestale vos"]);
+  assert.deepEqual((await prioritario(conv)).map((f) => f.motivo), ["Contestale: solo salió el presupuesto"]);
 });
 test("se vence la respuesta de Meta: no se reenvía solo, ni al escribir de nuevo ni por el latido, y queda a la vista", async () => {
   const { phone, budget } = await caso(TOMADO());

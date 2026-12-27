@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="es-AR"><head><meta charset="utf-8"><title>Inicio vivo del panel</title>
-<meta name="claude:search" content="Muestra del inicio nuevo del panel: una oficina 3D de noche con cuatro escritorios, uno por negocio, y Jarvis en la pared. Se entra con un teclado, se prenden las luces, se elige un negocio y se pasa a sus chats con el asistente adentro. Datos inventados. Portada 3D, tablero, CRM.">
+<meta name="claude:search" content="Muestra del inicio nuevo del panel: una oficina 3D, de día o de noche según la hora, con cuatro escritorios, uno por negocio, y Jarvis en la pared. Se entra con un teclado, se prenden las luces, se elige un negocio y se pasa a sus chats con el asistente adentro. Datos inventados. Portada 3D, tablero, CRM.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=Playfair+Display:wght@500;600&display=swap">
@@ -26,7 +26,7 @@
   </form>
 
   <section id="saludo" hidden>
-    <h2 id="saludo-t"></h2>
+    <h2 id="saludo-t" tabindex="-1"></h2>
     <p id="saludo-p"></p>
   </section>
 
@@ -52,6 +52,6 @@
   <div id="carga"><p id="carga-t">Preparando la sala</p><progress id="carga-b" max="8" value="0" aria-labelledby="carga-t"></progress></div>
 </main>
 <div id="trabajo" hidden></div>
-<script src="sala/logos.js"></script><script src="datos.js"></script>
+<script src="paso.js"></script><script src="sala/logos.js"></script><script src="datos.js"></script>
 <script src="pantallas.js"></script><script src="trabajo.js"></script><script src="inicio.js"></script>
 </body></html>

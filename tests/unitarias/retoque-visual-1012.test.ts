@@ -150,7 +150,7 @@ test("ingreso público: sin logos ni nombres de las marcas (rubros separados); p
 test("perfiles: entrada simultánea de las tarjetas, una vez por sesión, sin movimiento al reducirlo", () => {
   assert.notEqual(CLAVE_ENTRADA_PERFILES, CLAVE_ENTRADA);
   assert.ok(SCRIPT_ENTRADA_PERFILES.includes(CLAVE_ENTRADA_PERFILES) && SCRIPT_ENTRADA_PERFILES.includes(ATRIBUTO_ENTRADA_PERFILES));
-  const pagina = readFileSync("src/app/perfiles/page.tsx", "utf8");
+  const pagina = readFileSync("src/app/perfiles/detalle/page.tsx", "utf8");
   assert.match(soloCodigo(pagina), /__html: SCRIPT_ENTRADA_PERFILES \}\}/);
   assert.match(pagina, /<EntradaPerfiles \/>/);
   assert.match(readFileSync("src/components/perfiles/entrada-perfiles.tsx", "utf8"), /useEntradaUnaVez\(CLAVE_ENTRADA_PERFILES, ATRIBUTO_ENTRADA_PERFILES\)/);

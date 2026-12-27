@@ -3,6 +3,7 @@
  * haber quedado en el primero (25/12). `ensureOpportunity` la pasa al otro cuando la persona escribe; para las que ya
  * quedaron, acá se mira qué pasó en el chat donde sigue la charla.
  */
+import { salioSoloElPresupuesto } from "@/lib/ai-agent/espera";
 import { crearMemoriaCorta } from "@/lib/cifras/memoria";
 import { enTandas, leerTodasLasPaginas, type PaginaLeida } from "@/lib/cifras/paginar";
 import type { EntradaEspera } from "@/lib/cifras/esperan";
@@ -81,6 +82,8 @@ export interface MensajeDelChat {
   created_at: string;
   body: string | null;
   campana: string | null;
+  /** «true»: es el presupuesto que salió solo. */
+  al_escribir?: string | null;
 }
 
 /** El chat donde la persona escribió después de lo último que se le conocía; el más nuevo si hay varios. Pura. */
@@ -96,13 +99,13 @@ export function chatDondeSigue(otros: ChatDelContacto[], mensajes: MensajeDelCha
   return sigue;
 }
 
-/** Qué pasó en el chat. Lo que no llegó, una campaña o la plantilla automática del formulario no son una respuesta. Pura. */
+/** Qué pasó en el chat. Lo que no llegó, una campaña, la plantilla automática del formulario o el presupuesto que salió solo no son una respuesta. Pura. */
 export function loQuePaso(mensajes: MensajeDelChat[], ultimoConocido: string | null): Pick<SigueEnOtroChat, "desde" | "escribio" | "texto" | "contestado" | "contestoElEquipo"> {
   const suyo = mensajes.filter((m) => m.direction === "entrante").reduce<MensajeDelChat | null>((u, m) => (!u || Date.parse(m.created_at) > Date.parse(u.created_at) ? m : u), null);
   const conocido = Date.parse(ultimoConocido ?? "") || 0;
   const desde = suyo && Date.parse(suyo.created_at) >= conocido ? suyo.created_at : ultimoConocido;
   const respuestas = mensajes.filter(
-    (m) => m.direction === "saliente" && m.delivery_status !== "fallido" && m.origin !== "inicio_campana" && !m.campana && Date.parse(m.created_at) > (Date.parse(desde ?? "") || 0)
+    (m) => m.direction === "saliente" && m.delivery_status !== "fallido" && m.origin !== "inicio_campana" && !m.campana && !salioSoloElPresupuesto(m) && Date.parse(m.created_at) > (Date.parse(desde ?? "") || 0)
   );
   return { desde, escribio: !!suyo, texto: suyo?.body ?? null, contestado: respuestas.length > 0, contestoElEquipo: respuestas.some((m) => m.sender_type === "admin") };
 }
@@ -190,7 +193,7 @@ async function leerSinMemoria(rubroId: string): Promise<SigueEnOtroChat[]> {
     enTandas([...new Set(ids)], 100).map((tanda) =>
       completas<MensajeDelChat>("los mensajes de quienes tienen más de un chat", TOPE_MENSAJES, (desde, hasta) =>
         (s.from("messages") as any)
-          .select("conversation_id, direction, sender_type, origin, delivery_status, created_at, body, campana:metadata->>campaign_id")
+          .select("conversation_id, direction, sender_type, origin, delivery_status, created_at, body, campana:metadata->>campaign_id, al_escribir:metadata->>presupuesto_al_escribir")
           .in("conversation_id", tanda)
           .is("duplicate_of", null)
           .gte("created_at", desde30)

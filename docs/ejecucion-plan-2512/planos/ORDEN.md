@@ -20,11 +20,21 @@ La ola 1 ya está integrada (`bd638c35`). Lo de la misma fila puede correr a la 
 | 10 | 6-0 · 7C | 7C, a 1H, 1I, 7B y 3G |
 | 11 | 6A · 7D 7F | 6A, a 2J; 7D, a 1F y 2E1 |
 | 12 | 6B 6C · 7E | 7E, a 6A y 7-0 |
-| 13 | 6M y el «este sí» del dueño · 7H | |
+| 13 | 7H · El «este sí» de la segunda 6M, si todavía no está | Frena 6D, 6E y 6F |
 | 14 | 6D 6E 6F · 7G | |
 | 15 | 6H y después 6G | |
 
 Un paso no frena al siguiente entero: cada lote espera solo lo que dice su plano.
+
+**El diseño va por su propio carril (26/12, orden 55).** No espera a los pasos de arriba: son muestras fuera del panel y archivos nuevos.
+
+| Turno | Qué | Quién | Espera a |
+|---|---|---|---|
+| 1 | **Muestra del Inicio** y su «este sí» | «Proyecto CRM con Codex» | — |
+| 2 | **7E-0 Mesas en 3D:** la de cada negocio, en 3D y en imagen, desde el mismo ángulo y con objetos que se tocan. Solo archivos nuevos: `src/components/oficina/mesas-negocio/**`, sus imágenes en `public/identidad/mesas/` y su prueba. No toca `torre-3d.tsx` ni las pantallas | «Proyecto CRM con Codex», que tiene la escena | El «este sí» del turno 1 |
+| 2 | **6M, segunda versión:** la bandeja y los cuatro negocios al nivel del Inicio aprobado, y su «este sí» | Diseño | El «este sí» del turno 1; usa las mesas de 7E-0 |
+
+El «este sí» del Inicio también frena el dibujo de 3B y 3C, no sus lecturas ni sus reglas. La primera 6M (25/12) queda como base y no se le presenta como definitiva. 7E-0 tampoco publica nada: 6A la monta en su turno.
 
 **Si se quiere resultado antes.** La condición de la etapa 2 (se corta un proveedor y otro sigue sin perder ni repetir) la dan 1-0, 2-0, 1A, 1B, 1D, 1G y 1C. Con 1E y 1H se ve y se decide en la pantalla.
 

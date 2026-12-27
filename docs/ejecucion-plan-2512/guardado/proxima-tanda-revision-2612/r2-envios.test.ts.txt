@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { tickCampaign } from "@/lib/campaigns";
+import { applyDeliveryStatus } from "@/lib/delivery-status";
+import { reintentarLimitadosSolos } from "@/lib/envios/reintento-131049-servidor";
+import { errorAlVolverEnBloque, recuperableEnBloque } from "@/lib/envios/espera-por-meta";
+import { frenadasEnCurso } from "@/lib/campanas/en-curso-frenada";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { ANA, BETO, montar } from "/tmp/claude-0/s/261460963513/scratchpad/union-proxima-2/tests/unitarias/soporte/campana-falsa";
+const decir = (...x: unknown[]) => console.error(...x);
+const DIA = 1440;
+const hace = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+const seg = () => String(Math.floor(Date.now() / 1000));
+const solaAna = (m: any) => { const f = m.base.filas("campaign_contacts"); f.splice(f.findIndex((x: any) => x.id === BETO.destinatarioId), 1); };
+const volver = (f: any, codigo: number) => { if (f.status === "revisar" && !f.send_uncertain && recuperableEnBloque(f)) { Object.assign(f, { status: "pendiente", claim_token: null, claimed_at: null, send_started_at: null, review_reason: null, error: errorAlVolverEnBloque(codigo) }); return 1; } return 0; };
+const anterior = (m: any, dias: number, status = "entregado") => {
+  const c = m.base.filas("campaigns")[0];
+  m.base.filas("campaigns").push({ ...c, id: "vieja", name: "la primera", status: "finalizada", template_id: "otra-plantilla" });
+  m.base.filas("campaign_contacts").push({ id: "cc-vieja", campaign_id: "vieja", contact_id: ANA.contactId, status, sent_at: hace(dias * DIA), send_started_at: hace(dias * DIA), message_id: "wamid.vieja", attempts: 1 });
+};
+for (const codigo of [131042, 190, 132015, 131000]) {
+  test("A) recontacto con otra plantilla; Meta rechaza al enviar con " + codigo, async (t) => {
+    const op: any = { proveedor: "meta", rechazoMeta: codigo };
+    const m = montar(t, op);
+    solaAna(m); anterior(m, 8);
+    const a = m.destinatario(ANA.destinatarioId);
+    let r = await tickCampaign(m.campaignId, { now: m.now });
+    const s1 = [a.status, a.sent_at, a.attempts].join("/");
+    if (a.status === "revisar") volver(a, codigo);
+    op.rechazoMeta = undefined;
+    m.base.filas("campaigns")[0].status = "en_curso";
+    m.pasarElTiempo(); m.base.filas("envio_reservas").length = 0;
+    const n = m.envios.length;
+    r = await tickCampaign(m.campaignId, { now: new Date(m.now.getTime() + 900_000) });
+    decir(`A ${codigo} | tras el rechazo: ${s1} | después: ${r.action} | salió: ${m.envios.length - n} | ${a.status}: ${a.error}`);
+  });
+}
+test("A0) control: sin rechazo previo, el recontacto sale", async (t) => {
+  const m = montar(t, { proveedor: "meta" }); solaAna(m); anterior(m, 8);
+  const r = await tickCampaign(m.campaignId, { now: m.now });
+  decir("A0", r.action, m.envios.length);
+});
+test("B) le llegó otra ANTES, esta la limitó Meta, contestó la otra después: la reintenta en frío", async (t) => {
+  const m = montar(t, { proveedor: "meta" }); solaAna(m); anterior(m, 6);
+  Object.assign(m.destinatario(ANA.destinatarioId), { status: "fallo", error: JSON.stringify([{ code: 131049 }]), sent_at: hace(5 * DIA), send_started_at: hace(5 * DIA), attempts: 1, message_id: "wamid.lim" });
+  await m.escribe(ANA, "Hola, me interesa, pasame info").catch(() => {});
+  const vieja = m.base.filas("campaign_contacts").find((x: any) => x.id === "cc-vieja")!;
+  const antes = m.envios.filter((e) => e.texto === null).length;
+  await reintentarLimitadosSolos();
+  const r = await tickCampaign(m.campaignId, { now: m.now });
+  decir("B | la que sí llegó:", vieja.status, "| motor:", r.action, "| plantillas en frío a quien ya contestó:", m.envios.filter((e) => e.para === ANA.telefono && e.texto === null).length - antes);
+  // con la fila marcada como respondida igual
+  Object.assign(m.destinatario(ANA.destinatarioId), { status: "pendiente", sent_at: hace(5 * DIA), attempts: 1, error: "Vuelto a la cola por una persona" });
+  Object.assign(vieja, { status: "respondio", responded_at: hace(DIA) });
+  m.pasarElTiempo(); m.base.filas("envio_reservas").length = 0; m.base.filas("campaigns")[0].status = "en_curso";
+  const n = m.envios.length;
+  const r2 = await tickCampaign(m.campaignId, { now: new Date(m.now.getTime() + 900_000) });
+  decir("B' | con la otra en «respondio»:", r2.action, "| salió:", m.envios.length - n);
+});
+test("C) ya estaba en la cola con el «entregado» guardado de antes (o llega mientras está en «enviando»)", async (t) => {
+  const op: any = { proveedor: "meta" };
+  let hook: (() => Promise<void>) | null = null;
+  op.enElPaso = () => void hook?.();
+  const m = montar(t, op); solaAna(m);
+  await tickCampaign(m.campaignId, { now: m.now });
+  const a = m.destinatario(ANA.destinatarioId);
+  await applyDeliveryStatus({ id: a.message_id, status: "failed", timestamp: seg(), errors: [{ code: 131042 }] });
+  await applyDeliveryStatus({ id: a.message_id, status: "delivered", timestamp: seg() });
+  volver(a, 131042); // como lo hacía el código de antes, sin mirar
+  m.pasarElTiempo(); m.base.filas("envio_reservas").length = 0;
+  const r = await tickCampaign(m.campaignId, { now: new Date(m.now.getTime() + 900_000) });
+  decir("C | motor:", r.action, "| mensajes a la misma persona:", m.envios.filter((e) => e.para === ANA.telefono).length);
+});
+test("D) reanudada antes; a la tanda siguiente vuelve a decir que espera por Meta", async (t) => {
+  const m = montar(t, { proveedor: "meta" });
+  const c = m.base.filas("campaigns")[0];
+  const ahora = new Date();
+  Object.assign(c, { batch_paused_until: new Date(ahora.getTime() + 5 * 60_000).toISOString(), batch_size: 1, batch_pause_seconds: 300 });
+  m.base.filas("system_settings").push({ key: "espera_meta:" + c.id, value: { at: new Date(ahora.getTime() - 15 * 60_000).toISOString(), hasta: new Date(ahora.getTime() + 45 * 60_000).toISOString(), codigo: 131042, veces: 3 } });
+  const f = await frenadasEnCurso([{ ...c }], createAdminClient(), { ahora });
+  decir("D |", JSON.stringify([...f.values()]));
+});

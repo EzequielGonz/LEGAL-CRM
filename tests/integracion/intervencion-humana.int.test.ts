@@ -32,7 +32,7 @@ async function conversacion(id: string) {
   return data as any;
 }
 async function mensajes(id: string) {
-  const { data } = await db().from("messages").select("sender_type, body").eq("conversation_id", id).eq("direction", "saliente");
+  const { data } = await db().from("messages").select("sender_type, body").eq("conversation_id", id).eq("direction", "saliente").order("created_at");
   return data ?? [];
 }
 const json = (body: unknown) => pedido("http://local/api", { method: "POST", body: JSON.stringify(body) });

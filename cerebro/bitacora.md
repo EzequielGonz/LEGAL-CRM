@@ -326,6 +326,13 @@ description: Diario de sesiones y aprendizajes. Lo más nuevo arriba. Una entrad
 - **Próxima:** revisar los 2 completos como Dirección, marcar decisiones, hacer bitácora de aprendizajes por área.
 - **Herramientas usadas:** Bash, Read, Grep, `mcp__Supabase__execute_sql`. Skills: ninguna (ningún subagente los alcanzó a llamar).
 
+## 26/12 · Cuarta tanda: bandeja nueva y pausa general (07:22 AR)
+
+- **OK del dueño:** «dale publicá la bandeja nueva» (06:45, en Bandeja) y «Publicar el arreglo» (06:58, en Dirección). Versión `bcf0fa74`; respaldo `respaldo/main-20261226-0719`.
+- **Pausa general:** cortaba el PIN en 6 números y el ingreso acepta 6 u 8. Con uno de 8 no se podía frenar desde el panel. Probado en navegador: frena y reanuda.
+- **Probado sobre esa versión:** 485 de integración en el orden de GitHub, unitarias, tipos y estilo; los 25 casos de Chats; carga con proporciones reales y la base achicada (3,0 s como máximo, el latido no se corta); auditoría independiente de los tres últimos ajustes.
+- **Aprendido:** una rama que no tiene PR no pasa por GitHub: la de Bandeja falló ahí recién al unirse (tres pruebas, ninguna del panel). Y cada subida a la rama cancela la corrida en marcha: antes de publicar se pide que nadie suba.
+
 ## 26/12 · Segunda tanda: tres arreglos y velocidad (06:26 AR)
 
 - **OK del dueño:** «Publicar todo junto», 05:58 en Dirección (orden 50); en el taller, «dale publica tambien esos tres arreglos antes de las 8» y «publica velocidad» (órdenes 48 y 51).

@@ -58,7 +58,7 @@ test("2.6: un audio recibe un solo pedido de texto (si la IA podría responder) 
   await audio(1);
   await audio(2);
   assert.equal(red.enviosA(a.phone).length, 1, "un solo pedido");
-  const { data } = await db().from("messages").select("origin, body").eq("conversation_id", a.conv).eq("direction", "saliente");
+  const { data } = await db().from("messages").select("origin, body").eq("conversation_id", a.conv).eq("direction", "saliente").order("created_at");
   assert.equal(data?.[0]?.origin, "respuesta_entrante");
 
   await fijarPausa(CON_PAUSA);
