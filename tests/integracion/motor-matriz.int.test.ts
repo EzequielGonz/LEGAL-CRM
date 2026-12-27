@@ -349,6 +349,33 @@ test("2.1 recontacto del bot: con el teléfono ocupado espera sin volver a llama
   assert.equal((await x.marca()).recontacto_estado, "hecho");
 });
 
+test("26/12 recontacto del bot: por una línea limitada por spam espera sin llamar al modelo; vencido el freno, sale", async (t) => {
+  const linea = await otraLinea();
+  const x = await paraRecontacto(t, linea);
+  const freno = (horas: number) =>
+    sql(`insert into system_settings (key, value) values ('freno_spam:${linea}', '${JSON.stringify({ at: new Date(Date.now() - horas * 3_600_000).toISOString(), label: "PRUEBA matriz", rubroId: AGENCIA, pausadas: [] })}') on conflict (key) do update set value = excluded.value`);
+  t.after(() => void sql(`delete from system_settings where key = 'freno_spam:${linea}'`));
+  interceptar = x.gemini;
+  freno(1);
+  const r = await x.correr();
+  assert.match(r.detalle.find((d) => d.conversacion === x.conv)?.motivo ?? "", /131048.*nada automático/);
+  assert.deepEqual([x.llamadas.modelo, (await x.marca()).recontacto_estado ?? null, red.enviosA(x.phone).length], [0, null, 0]);
+  freno(25);
+  await x.correr();
+  assert.deepEqual([(await x.marca()).recontacto_estado, red.enviosA(x.phone).length], ["hecho", 1]);
+});
+
+test("26/12 recontacto del bot: si Meta lo rechaza por spam, la línea queda frenada", async (t) => {
+  const linea = await otraLinea();
+  const x = await paraRecontacto(t, linea);
+  t.after(() => void sql(`delete from system_settings where key = 'freno_spam:${linea}'`));
+  interceptar = x.gemini;
+  red.responder(x.phone, { status: 400, body: { error: { code: 131048, message: "rechazo de prueba" } } } as any);
+  await x.correr();
+  assert.equal(red.enviosA(x.phone).length, 1, "se intentó");
+  assert.equal(sql(`select count(*) from system_settings where key = 'freno_spam:${linea}'`), "1");
+});
+
 test("2.1 y 2.4 recontacto incierto: no se repite y el teléfono queda tomado hasta que alguien escribe en el chat", async (t) => {
   const x = await paraRecontacto(t, await otraLinea());
   red.responder(x.phone, { red: "sin_respuesta" });

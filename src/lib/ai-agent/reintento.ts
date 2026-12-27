@@ -9,6 +9,11 @@ import { esFaltaDeCreditoGemini } from "@/lib/ia/credito";
 export const LLAMADA_MODELO = { tiempoMs: 30_000, reintentos: 1, esperaMs: 1_500 };
 /** Revisión 15/11: marca del error de un turno cuando falló la IA (el rescate solo reintenta estos). */
 export const MARCA_FALLA_MODELO = "falla_modelo";
+/**
+ * Con esto empieza el registro de un turno que no salió porque entró otro mensaje. No contestó nada: si el turno de ese otro
+ * mensaje no llega a correr (pausa general o corte de la línea en el medio), el rescate lo tiene que tomar (26/12).
+ */
+export const MARCA_OTRO_ENTRANTE = "Llegó otro mensaje";
 
 /** Revisión 15/11: solo vale reintentar una falla pasajera (tiempo agotado, 429, 5xx o red). Pura. */
 export function esFallaTransitoria(err: unknown): boolean {

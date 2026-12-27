@@ -18,6 +18,18 @@ export function seguirDespues(lectura: Promise<unknown>): void {
   }
 }
 
+/** Lo que tarda Next en guardar en su caché una cifra recién leída. */
+const MARGEN_PARA_GUARDAR_MS = 500;
+
+/**
+ * Para lecturas guardadas con `unstable_cache` (26/12). Al navegar dentro del panel, Next contesta con la copia vencida
+ * y no espera la renovación: sin esto la función se congela en el medio y la cifra vieja queda hasta la próxima visita.
+ */
+export function seguirHastaGuardar<T>(lectura: Promise<T>): Promise<T> {
+  seguirDespues(lectura.then(() => new Promise<void>((r) => setTimeout(r, MARGEN_PARA_GUARDAR_MS)), () => {}));
+  return lectura;
+}
+
 export interface Medicion {
   readonly pedido: string;
   /** Corre la lectura y anota cuánto tardó. Si lanza, anota la falla (con su código) y vuelve a lanzar. */

@@ -22,6 +22,7 @@ import { cerrarDescartesAutomaticos } from "@/lib/hoy/descartes-motor";
 import { cerrarCaidos } from "@/lib/seguimiento/caidos-motor";
 import { sincronizarCatalogosSiToca } from "@/lib/plantillas/auto-asignar";
 import { rescatarTurnosPerdidos } from "@/lib/ai-agent/rescate";
+import { retomarCortesPendientes } from "@/lib/wasender/entrada";
 import { vigilarCalidadLineas } from "@/lib/whatsapp/calidad-servidor";
 import { procesarPedidoPlantillas } from "@/lib/plantillas/pedido-meta";
 import { reintentarLimitadosSolos } from "@/lib/envios/reintento-131049-servidor";
@@ -178,6 +179,14 @@ export async function POST(request: Request) {
     //    respuesta y sin turno del bot registrado se reintenta una vez, con la
     //    misma compuerta (pausa, chat tomado, detención, captado, horario).
     let rescate: unknown = null;
+    // 26/12: antes, los chats que quedaron esperando a una línea por QR que ya volvió.
+    if (Date.now() - inicio < 20_000) {
+      try {
+        await retomarCortesPendientes({ presupuestoMs: 5_000 });
+      } catch (err) {
+        console.error("[latido] No se pudieron devolver los chats tras un corte:", err);
+      }
+    }
     if (Date.now() - inicio < 20_000) {
       try {
         rescate = await rescatarTurnosPerdidos({ presupuestoMs: 10_000, maximo: 1 });

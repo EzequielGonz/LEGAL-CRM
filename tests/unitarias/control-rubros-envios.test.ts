@@ -273,6 +273,8 @@ const CASOS: Record<string, (t: TestContext) => Promise<void>> = {
         const r = await c.pedir(waLinea.PATCH, { ...base, perfil: dueno, metodo: "PATCH", cuerpo: { reemplaza_linea_meta_id: DE[otro].lineaMeta } });
         rechazado(c, antes, r, [marcaDe(otro)], 400, /línea de Meta no es de este perfil/);
       }
+      // 26/12: para reemplazar, la línea tiene que poder enviar.
+      Object.assign(fila(c, "wasender_lineas", d.lineaWa), { habilitada: true, api_key_cifrada: "clave-inventada" });
       pasa(await c.pedir(waLinea.PATCH, { ...base, perfil: dueno, metodo: "PATCH", cuerpo: { reemplaza_linea_meta_id: d.lineaMeta } }), "reemplazar su línea de Meta");
 
       const archivar = { ...base, cuerpo: { accion: "archivar", motivo: "prueba" } };

@@ -180,6 +180,24 @@ async function cancelarSeguimientoDelChat(opportunityId: string, chatId: string)
   else if (data?.length) await logOpportunityEvent({ opportunityId, actor: "sistema", dimension: "seguimiento", to: "cancelado", reason: motivo });
 }
 
+/** La última vez que alguna de estas oportunidades quedó como «Perdido». `null`: no hay registro. Lanza si no se pudo leer. */
+export async function cuandoSePerdio(opportunityIds: string[]): Promise<string | null> {
+  if (!opportunityIds.length) return null;
+  const evento = exigir(
+    await createAdminClient()
+      .from("opportunity_events")
+      .select("at")
+      .in("opportunity_id", opportunityIds)
+      .eq("dimension", "captacion")
+      .eq("to_value", "perdido")
+      .order("at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    "ver cuándo se perdió"
+  );
+  return evento?.at ?? null;
+}
+
 /**
  * Oportunidad vigente del contacto (la más reciente). La crea si no existe. `asistenteApagado`: pasó a este chat esperando
  * a una persona; quien ya tenía leído el chat no tiene que hacerlo contestar.

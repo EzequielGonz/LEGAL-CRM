@@ -18,6 +18,8 @@ import { classifySendFailure, failureNote, resultadoFallaSeguimiento } from "@/l
 import { setOpportunityState, logOpportunityEvent } from "@/lib/opportunities";
 import { getProfile } from "@/lib/profiles";
 import { lineaDeEnvio, pasarChatALinea } from "@/lib/linea-de-envio";
+import { CODIGO_FRENO_SPAM } from "@/lib/envios/freno-spam";
+import { frenarAlEnviar, motivoFrenoAutomatico } from "@/lib/whatsapp/freno-spam-servidor";
 import type { Area } from "@/lib/supabase/database.types";
 import { salidaDeConversacion } from "@/lib/wasender/proveedor";
 import { enviarPorWasender } from "@/lib/wasender/envio";
@@ -852,6 +854,12 @@ async function processTask(supabase: Db, task: any, now: Date, calendar: Contact
     await markPending(supabase, task, motivo);
     return { taskId: id, action: "pendiente", detail: motivo };
   }
+  // 26/12: por una línea que Meta limitó por spam no sale ninguna plantilla sola. Corre su hora para no tapar al resto.
+  const frenoSpam = await motivoFrenoAutomatico(line.id, supabase);
+  if (frenoSpam) {
+    await markPending(supabase, task, frenoSpam, reintentoDelRecontacto(task, clock()));
+    return { taskId: id, action: "pendiente", detail: frenoSpam };
+  }
   const aparte = await canalAparte(supabase, conversation, line.area, "meta");
   if (aparte && !aparte.ok) {
     // Corre su hora: una pendiente que no se destraba sola no puede quedar tapando al resto.
@@ -1042,6 +1050,11 @@ async function processTask(supabase: Db, task: any, now: Date, calendar: Contact
   } catch (err) {
     const f = classifySendFailure(err);
     const note = failureNote(f);
+    // 26/12: el 131048 es de la línea, no de la persona: se frena la línea y la tarea espera en vez de darse por fallida.
+    if (f.code === CODIGO_FRENO_SPAM && (await frenarAlEnviar(line.id, supabase))) {
+      await release(supabase, id, token, "pendiente", note, { at: proximoIntento(clock(), new Date(task.base_at)), offsetHours: null });
+      return { taskId: id, action: "pendiente", detail: note };
+    }
     if (f.kind === "plantilla" || f.kind === "cuenta") await recordTemplateSendError(template.id, note);
     // 16/12 y 19/12 (antibucle): la plantilla rechazada y la línea o la cuenta ya no vuelven a «pendiente» (se
     // reenviaban en cada latido): quedan «fallida», final y fuera de la cola, hasta que una persona las

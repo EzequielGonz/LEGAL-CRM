@@ -10,7 +10,7 @@
  */
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAutomationPause } from "@/lib/automation-pause";
-import { frenosSpamVigentes } from "@/lib/whatsapp/freno-spam-servidor";
+import { motivoFrenoAutomatico } from "@/lib/whatsapp/freno-spam-servidor";
 import { ARNES } from "@/lib/oficina/empresa/arnes";
 import type { Slug } from "@/lib/alcance";
 import { consumoHoyDelPerfil, PREFIJO_CAMPANA_CEREBRO } from "@/lib/cerebro/manos/linea-servidor";
@@ -113,8 +113,9 @@ export async function reintentarLimitadosSolos(ahora: Date = new Date()): Promis
 
   // 26/12: una campaña terminada no se reabre sola sobre una línea frenada por spam (volvería a enviar sin que nadie
   // la reanude). Sus filas siguen en «fallo» y vuelven en otra tanda.
-  const frenadas = reabrir.size ? await frenosSpamVigentes(ahora, db) : {};
-  const enLineaFrenada = (id: string) => reabrir.has(id) && (campana.get(id)!.line_id ?? "") in frenadas;
+  const lineasAReabrir = [...new Set([...reabrir].map((id) => campana.get(id)!.line_id).filter((l): l is string => !!l))];
+  const frenadas = new Set((await Promise.all(lineasAReabrir.map(async (l) => ((await motivoFrenoAutomatico(l, db, ahora)) ? l : null)))).filter(Boolean));
+  const enLineaFrenada = (id: string) => reabrir.has(id) && frenadas.has(campana.get(id)!.line_id ?? null);
 
   // Cupo de hoy de cada perfil con campañas de la empresa en la tanda (cada rubro por su lado).
   const posibles = candidatas.filter((c) => !enLineaFrenada(c.campanaId));

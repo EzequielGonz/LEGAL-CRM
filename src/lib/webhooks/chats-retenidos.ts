@@ -1,4 +1,5 @@
 import type { SlugPerfil } from "@/lib/marca";
+import { idDeBoton, tipoDeEventoMeta } from "@/lib/webhooks/meta-eventos";
 import { AREA_TO_RUBRO_ID, RUBRO_IDS } from "@/lib/rubros";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
@@ -27,7 +28,7 @@ export function idDeEntrada(q: Evento, slug: SlugPerfil): string | null {
   if (q.source === "meta") {
     const eventos = entries?.[0]?.messaging;
     if (entries?.length !== 1 || eventos?.length !== 1 || !q.account_id || q.account_id !== entries[0].id) return null;
-    return idValido(eventos[0]?.message?.mid);
+    return idValido(tipoDeEventoMeta(eventos[0]) === "boton" ? idDeBoton(entries[0].id, eventos[0]) : eventos[0]?.message?.mid);
   }
   if (q.source !== "whatsapp") return null;
   const changes = entries?.[0]?.changes;

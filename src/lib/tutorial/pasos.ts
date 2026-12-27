@@ -45,6 +45,7 @@ export type PantallaTutorial =
   | "wasender"
   | "redes"
   | "laboratorio"
+  | "inicio"
   | "perfiles";
 
 export interface PasoTutorial {
@@ -85,7 +86,8 @@ export const NOMBRE_PANTALLA: Record<PantallaTutorial, string> = {
   wasender: "WhatsApp por QR",
   redes: "Redes",
   laboratorio: "Laboratorio",
-  perfiles: "Perfiles",
+  inicio: "Inicio",
+  perfiles: "Detalle de los negocios",
 };
 
 /** Pestañas reales de Contactos → Captados, en el orden en que se ven (las toma de la pantalla misma). */
@@ -194,5 +196,10 @@ export const PASOS: Record<PantallaTutorial, PasoTutorial[]> = {
   wasender: [general("WhatsApp por QR", "Las líneas conectadas por QR (Wasender) y sus plantillas. Están separadas de las oficiales de Meta."), PESTANAS],
   redes: [general("Redes", "Instagram y Facebook de este perfil: accesos, publicaciones, contenido y publicidad."), PESTANAS],
   laboratorio: [general("Laboratorio de bots", "Una tarjeta por perfil con cómo le va al bot. Tocá una para probarlo en su perfil.")],
+  inicio: [
+    { donde: [".sv-puestos"], titulo: "Tus cuatro negocios", texto: "Cada uno dice cuántos esperan respuesta y cuántos captados falta derivar. Tocalo para ver sus cifras y entrar." },
+    { donde: [".sv-pedido"], titulo: "Jarvis", texto: "Las tres preguntas de arriba se contestan al toque. Cualquier otro pedido se abre en Jarvis, listo para que lo revises y lo mandes." },
+    { donde: [".sv-ver-decisiones", ".sv-cabeza"], titulo: "Depende de vos", texto: "Lo que está frenado hasta que decidas. El número es cuántas decisiones hay." },
+  ],
   perfiles: [general("Perfiles", "Los cuatro rubros, separados. Elegí uno para entrar: lo de un perfil no se ve desde otro.")],
 };

@@ -58,11 +58,16 @@ export function summarizeQuarantine(source: string, payload: any): QuarantineSum
     } else {
       for (const entry of payload?.entry ?? []) {
         for (const e of entry?.messaging ?? []) {
-          if (!e?.message) continue;
+          const dicho = e?.message ? e.message.text ?? "[adjunto]" : e?.postback ? e.postback.title ?? "[botón sin texto]" : null;
+          if (dicho === null) {
+            // 26/12: sin mensaje no hay persona esperando; igual se dice qué es.
+            if (!out.cantidad) out.texto = e?.referral ? "Dato de origen (anuncio o enlace), sin mensaje" : "Aviso de Meta sin mensaje";
+            continue;
+          }
           out.cantidad++;
           if (!out.remitente) {
             out.remitente = e?.sender?.id ?? null;
-            out.texto = e?.message?.text ?? "[adjunto]";
+            out.texto = dicho;
           }
         }
       }

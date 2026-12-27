@@ -17,6 +17,17 @@ import { lineaInterna } from "@/lib/wasender/lineas";
 import { wasenderHabilitado } from "@/lib/wasender/envio";
 import { antesDeProcesar, cambiosDevolver, cambiosTomar, despuesDeProcesar } from "@/lib/wasender/prueba";
 import type { Area } from "@/lib/supabase/database.types";
+import { esCorteTemporal, EVENTO_CORTE, puedeRetomarTrasCorte, sigueTomadoPorElCorte, tomaEnVuelo, loPuedeContestarElBot } from "@/lib/wasender/corte";
+import { COLUMNAS_DE_ESPERA, salioSoloElPresupuesto, sinContenido, type MensajeDelChat } from "@/lib/ai-agent/espera";
+import { compuertaDelRescate } from "@/lib/ai-agent/rescate";
+import { DETALLE_SIN_NUMERO, DETALLE_SIN_SECRETO, DETALLE_FIRMA_DISTINTA, retenidoSinNumero } from "@/lib/wasender/retenidos";
+import { DEVUELTO_AL_ASISTENTE } from "@/lib/atencion/chat";
+import { cuandoSePerdio } from "@/lib/opportunities";
+import { esperaAUnaPersona, INCIDENCIAS_DE_UNA_PERSONA } from "@/lib/atencion/espera-persona";
+import { contactBlockReason, detencionSinVerificar } from "@/lib/detention";
+import { puedePedirBaja } from "@/lib/hoy/baja";
+import { descarteDe, diceAhoraNo } from "@/lib/hoy/descartes";
+import { esEnojoConNosotros } from "@/lib/agentes/crisis-y-enojo";
 import { anotar, contar, exigir, FallaDeBase } from "@/lib/base/resultado";
 
 /**
@@ -105,10 +116,169 @@ async function tomarSiSigueConIa(supabase: Db, conversationId: string, ahora: Da
   exigir(await (supabase.from("conversations") as any).update(cambiosTomar(ahora)).eq("id", conversationId).eq("ai_enabled", true), "tomar el chat de la IA");
 }
 
+/**
+ * 26/12: toma por un corte temporal. Primero se anota y después se apaga el bot: al revés, si la anotación fallaba, el
+ * chat quedaba apagado para siempre. Si no llega a tomarlo, la anotación no coincide con nada.
+ */
+async function tomarPorCorte(supabase: Db, linea: any, conversationId: string) {
+  const ahora = new Date();
+  exigir(
+    await (supabase.from("wasender_eventos" as any) as any).insert({
+      linea_id: linea.id,
+      evento: EVENTO_CORTE,
+      resultado: "recibido",
+      detalle: "La línea estaba sin conexión: el bot retoma el chat cuando vuelva.",
+      payload: { conversationId, toma: ahora.toISOString() },
+    }),
+    "anotar el chat que espera a la línea"
+  );
+  await tomarSiSigueConIa(supabase, conversationId, ahora);
+  // La línea pudo volver mientras se tomaba el chat: ese aviso ya pasó y no se repite. Con el chat ya tomado se relee.
+  const actual = await lineaInterna(linea.id, supabase);
+  if (actual) await retomarTrasCorte(supabase, actual, conversationId);
+}
+
+/** Con cuántos chats se trabaja en una vuelta y cuánto puede tardar: lo que falte lo sigue el latido. */
+const TANDA_CORTE = 200;
+const PRESUPUESTO_CORTE_MS = 20_000;
+
+/**
+ * Anotación: `recibido` = pendiente de devolver (aviso de reconexión y latido); `ignorado` = ya no se devuelve sola
+ * porque nadie contestaría lo que quedó, pero sí con el próximo mensaje; `procesado` = resuelta.
+ */
+type Devolucion = "procesado" | "ignorado" | "recibido";
+
+/**
+ * Una pasada por los chats que esperan. El rescate contesta uno por latido y con su compuerta (horario, agente, pausa):
+ * se devuelve de a uno y solo si ahora puede contestar. `sinLugar`: los demás siguen a la vista hasta la próxima.
+ */
+interface PasadaCorte { sinLugar: boolean; botContesta: () => Promise<boolean> }
+
+/** Hasta qué edad del mensaje se devuelve un chat: deja un cuarto de hora de la franja del rescate para que llegue su turno. */
+const ESPERA_MAX_CORTE_MIN = 45;
+
+/**
+ * 26/12: la línea volvió. Devuelve al bot los chats que tomó el sistema por el corte; nunca los que tomó una persona,
+ * los que esperan a una ni los de quien está detenido o dio a entender que no quiere seguir. Con `conversationId` hay un
+ * mensaje nuevo que se va a contestar. Lo que no se puede leer queda pendiente, no frena a los demás y se lanza al final.
+ */
+async function retomarTrasCorte(supabase: Db, linea: any, conversationId?: string, presupuestoMs = PRESUPUESTO_CORTE_MS): Promise<void> {
+  if (!puedeRetomarTrasCorte(linea, wasenderHabilitado())) return;
+  const inicio = Date.now();
+  let consulta = (supabase.from("wasender_eventos" as any) as any).select("id, payload, resultado").eq("linea_id", linea.id).eq("evento", EVENTO_CORTE).in("resultado", conversationId ? ["recibido", "ignorado"] : ["recibido"]);
+  if (conversationId) consulta = consulta.eq("payload->>conversationId", conversationId);
+  const pendientes = (exigir(await consulta.order("created_at", { ascending: true }).limit(TANDA_CORTE), "leer los chats que esperan a la línea") ?? []) as { id: string; resultado: string; payload: { conversationId: string; toma: string } }[];
+  let falla: unknown = null;
+  let compuerta: Promise<boolean> | null = null;
+  const pasada: PasadaCorte = {
+    sinLugar: false,
+    botContesta: () => (compuerta ??= compuertaDelRescate(linea.area as Area, linea.rubro_id, new Date()).then((d) => d.responder)),
+  };
+  for (const p of pendientes) {
+    if (pasada.sinLugar || Date.now() - inicio >= presupuestoMs) break;
+    try {
+      const resultado = await devolverTrasCorte(supabase, linea, p.payload.conversationId, p.payload.toma, conversationId ? null : pasada);
+      if (resultado !== p.resultado) await anotar((supabase.from("wasender_eventos" as any) as any).update({ resultado }).eq("id", p.id), "cerrar la espera de la línea");
+    } catch (err) {
+      console.error(`[wasender] No se pudo devolver el chat ${p.payload.conversationId} tras el corte:`, (err as Error)?.message ?? err);
+      falla ??= err;
+    }
+  }
+  if (falla) throw falla;
+}
+
+/** El latido sigue lo que quedó pendiente: el aviso de reconexión llega una sola vez y puede no alcanzar o fallar. */
+export async function retomarCortesPendientes({ presupuestoMs = 5_000 } = {}, supabase: Db = createAdminClient()): Promise<void> {
+  const inicio = Date.now();
+  const filas = (exigir(
+    await (supabase.from("wasender_eventos" as any) as any).select("linea_id").eq("evento", EVENTO_CORTE).eq("resultado", "recibido").order("created_at", { ascending: false }).limit(1000),
+    "leer las líneas con chats que esperan"
+  ) ?? []) as { linea_id: string | null }[];
+  let falla: unknown = null;
+  for (const id of new Set(filas.map((f) => f.linea_id))) {
+    const resta = presupuestoMs - (Date.now() - inicio);
+    if (resta <= 0) break;
+    if (!id) continue;
+    try {
+      const linea = await lineaInterna(id, supabase);
+      if (linea) await retomarTrasCorte(supabase, linea, undefined, resta);
+    } catch (err) {
+      falla ??= err;
+    }
+  }
+  if (falla) throw falla;
+}
+
+/** `pasada`: `null` cuando hay un mensaje nuevo que se va a contestar ahora mismo. */
+async function devolverTrasCorte(supabase: Db, linea: any, conversationId: string, toma: string, pasada: PasadaCorte | null): Promise<Devolucion> {
+  const chat = exigir(
+    await supabase.from("conversations").select("contact_id, ai_enabled, human_takeover_at, wasender_toma_automatica_at").eq("id", conversationId).maybeSingle(),
+    "leer el chat que esperaba a la línea"
+  ) as any;
+  // Recién anotada y con el bot todavía encendido: el pedido del mensaje está por apagarlo.
+  if (chat && tomaEnVuelo(chat, toma, new Date())) return "recibido";
+  if (!chat || !sigueTomadoPorElCorte(chat, toma)) return "procesado";
+
+  const bloqueo = await contactBlockReason(chat.contact_id);
+  if (bloqueo) return detencionSinVerificar(bloqueo) ? "recibido" : "procesado";
+
+  const [opps, incidencias, mensajes] = await Promise.all([
+    supabase.from("opportunities").select("id, attention_state, capture_state").eq("contact_id", chat.contact_id).eq("rubro_id", linea.rubro_id),
+    (supabase.from("incidences") as any).select("id").eq("contact_id", chat.contact_id).eq("status", "abierta").in("kind", [...INCIDENCIAS_DE_UNA_PERSONA]).limit(1),
+    supabase.from("messages").select(`${COLUMNAS_DE_ESPERA}, audio_texto`).eq("conversation_id", conversationId).gte("created_at", toma).order("created_at", { ascending: false }).limit(200),
+  ]);
+  const oportunidades = (exigir(opps, "leer la atención") ?? []) as { id: string; attention_state: string | null; capture_state: string | null }[];
+  const desdeElCorte = (exigir(mensajes, "leer lo que se escribió durante el corte") ?? []) as unknown as (MensajeDelChat & { audio_texto: string | null })[];
+  // También lo que dijo en un audio o escribió junto a una foto.
+  const escribio = desdeElCorte.filter((m) => m.direction === "entrante").flatMap((m) => [m.body ?? null, m.audio_texto, m.epigrafe ?? null]);
+  const esperaPersona = esperaAUnaPersona({
+    atenciones: oportunidades.map((o) => o.attention_state),
+    captado: oportunidades.some((o) => o.capture_state === "captado"),
+    incidenciaAbierta: ((exigir(incidencias, "leer las incidencias") ?? []) as unknown[]).length > 0,
+    escribio,
+  });
+  const leContestaron = desdeElCorte.some((m) => m.sender_type === "admin" && !salioSoloElPresupuesto(m));
+  const noQuiereSeguir = escribio.some((t) => !!t && (!!descarteDe(t) || puedePedirBaja(t) || diceAhoraNo(t) || esEnojoConNosotros(t)));
+  if (esperaPersona || leContestaron || noQuiereSeguir) return "procesado";
+  // Sin un mensaje nuevo, lo que quedó lo contesta el rescate. Si no puede, el chat sigue a la vista para una persona.
+  const sinContestar = desdeElCorte.find((m) => m.direction === "entrante" && !sinContenido(m));
+  // Se cerró como perdido después de lo que escribió: no se le escribe. Si vuelve a escribir, lo atiende el bot (regla del 24/10).
+  if (pasada && oportunidades.length && oportunidades.every((o) => o.capture_state === "perdido")) {
+    const cierre = await cuandoSePerdio(oportunidades.map((o) => o.id));
+    if (!cierre || !sinContestar || Date.parse(cierre) >= Date.parse(sinContestar.created_at)) return "ignorado";
+  }
+  if (pasada && sinContestar) {
+    if (!loPuedeContestarElBot(sinContestar, new Date(), ESPERA_MAX_CORTE_MIN)) return "ignorado";
+    pasada.sinLugar = true;
+    if (!(await pasada.botContesta())) return "recibido";
+  }
+
+  // Con las dos horas en la condición: si alguien lo tomó en este instante, no se pisa.
+  const devueltos = exigir(
+    await (supabase.from("conversations") as any)
+      .update(DEVUELTO_AL_ASISTENTE)
+      .eq("id", conversationId)
+      .eq("ai_enabled", false)
+      .eq("human_takeover_at", toma)
+      .eq("wasender_toma_automatica_at", toma)
+      .select("id"),
+    "devolver el chat al bot tras el corte"
+  ) as { id: string }[] | null;
+  if (devueltos?.length) {
+    exigir(await supabase.from("conversations").update({ status: "en_conversacion" }).eq("id", conversationId).eq("status", "requiere_atencion_humana"), "sacar el chat de «espera a una persona»");
+  }
+  return "procesado";
+}
+
 /** Mensaje de una persona por una línea de Wasender. */
 async function procesarEntrante(supabase: Db, linea: any, ev: Extract<EventoWasender, { tipo: "mensaje" }>): Promise<string> {
   if (!ev.telefono) {
-    await registrarEvento(supabase, { linea_id: linea.id, evento: "mensaje", resultado: "retenido", detalle: "Llegó sin número de teléfono (identificador interno sin número).", payload: { claveId: ev.claveId, tipo: ev.tipoMensaje } });
+    // 26/12: se guarda lo que dijo (la firma ya se comprobó). Con `exigir`: si no queda guardado, el webhook responde
+    // 5xx para que Wasender lo reintente.
+    exigir(
+      await (supabase.from("wasender_eventos" as any) as any).insert({ linea_id: linea.id, evento: "mensaje", resultado: "retenido", detalle: DETALLE_SIN_NUMERO, payload: retenidoSinNumero(ev) }),
+      "guardar el mensaje sin número"
+    );
     return "retenido";
   }
   if (await yaGuardado(supabase, ev.claveId)) return "duplicado";
@@ -117,6 +287,13 @@ async function procesarEntrante(supabase: Db, linea: any, ev: Extract<EventoWase
   const { conversation } = await conversacionDe(supabase, area, ev.telefono, ev.nombre);
   const puedeResponder =
     wasenderHabilitado() && linea.habilitada && linea.responde_con_bot && !linea.archivada_at && linea.estado === "connected";
+
+  // 26/12: si el aviso de reconexión no llegó (o falló), el chat se devuelve con este mensaje.
+  if (puedeResponder && !conversation.ai_enabled) {
+    await retomarTrasCorte(supabase, linea, conversation.id);
+    const actual = exigir(await supabase.from("conversations").select("ai_enabled, human_takeover_at, wasender_toma_automatica_at").eq("id", conversation.id).maybeSingle(), "releer el chat");
+    if (actual) Object.assign(conversation, actual);
+  }
 
   // Antes: en modo prueba se devuelve a la IA si el chat lo tomó el modo prueba;
   // si la línea no puede responder, el chat queda para una persona.
@@ -128,7 +305,8 @@ async function procesarEntrante(supabase: Db, linea: any, ev: Extract<EventoWase
   if (puedeResponder && antesDeProcesar(estadoChat, !!linea.modo_prueba) === "devolver_a_ia") {
     exigir(await (supabase.from("conversations") as any).update(cambiosDevolver()).eq("id", conversation.id), "devolver el chat a la IA");
   } else if (!puedeResponder && conversation.ai_enabled) {
-    await tomarSiSigueConIa(supabase, conversation.id, new Date());
+    if (esCorteTemporal(linea, wasenderHabilitado())) await tomarPorCorte(supabase, linea, conversation.id);
+    else await tomarSiSigueConIa(supabase, conversation.id, new Date());
   }
 
   // 13/11 · El archivo se baja una sola vez: lo usan el guardado y la transcripción del audio. 25/12: si falla, no queda
@@ -520,7 +698,7 @@ export async function procesarWebhook(
     await registrarSinFirma(supabase, {
       linea_id: linea.id,
       evento,
-      detalle: secreto ? "La firma no coincide con el secreto de la línea." : "La línea no tiene su secreto guardado.",
+      detalle: secreto ? DETALLE_FIRMA_DISTINTA : DETALLE_SIN_SECRETO,
       payload: entrada.payload,
     });
     return { ok: false, motivo: "firma_invalida", resultados: [] };
@@ -567,6 +745,9 @@ export async function procesarWebhook(
           }
         }
         exigir(guardado, "actualizar el estado de la línea");
+        // Los mensajes que vengan en este mismo aviso ya ven el estado nuevo.
+        linea = { ...linea, estado: ev.estado, ...(sinSesion ? { habilitada: false } : {}) };
+        await retomarTrasCorte(supabase, linea);
         resultados.push(`sesion:${ev.estado}`);
       } else if (ev.tipo === "mensaje") {
         if (!ev.deMi) {

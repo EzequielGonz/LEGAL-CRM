@@ -5,6 +5,7 @@ import { ESPERAN_A_UNA_PERSONA } from "@/lib/definiciones/cifras";
 import { crearEnCamino, crearMemoriaCorta } from "@/lib/cifras/memoria";
 import { conEsperan, type ConteoEsperan } from "@/lib/cifras/metricas-esperan";
 import { turnoDeCifras } from "@/lib/cifras/turnos";
+import { seguirHastaGuardar } from "@/lib/cifras/medicion";
 import { alDiaSiSePuede } from "@/lib/cifras/edad";
 import { esFallaDeBase } from "@/lib/base/resultado";
 
@@ -91,7 +92,7 @@ export const SEGUNDOS_MEMORIA_METRICAS = 60;
 export const ETIQUETA_METRICAS = "profile-metrics";
 /** 26/12: la renovación de la caché y quien no quiere esperar lo viejo comparten la misma lectura. */
 const enCamino = crearEnCamino<ProfileMetrics>();
-const leerCompartida = (rubroId: string) => enCamino(rubroId, () => leerProfileMetrics(rubroId));
+const leerCompartida = (rubroId: string) => seguirHastaGuardar(enCamino(rubroId, () => leerProfileMetrics(rubroId)));
 const metricasEnCache = unstable_cache(leerCompartida, ["profile-metrics-60"], { revalidate: SEGUNDOS_MEMORIA_METRICAS, tags: [ETIQUETA_METRICAS] });
 const memoriaMetricas = crearMemoriaCorta<ProfileMetrics>(SEGUNDOS_MEMORIA_METRICAS * 1000, () => Date.now(), { deCifras: true });
 

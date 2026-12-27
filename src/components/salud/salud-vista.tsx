@@ -181,6 +181,9 @@ export function SaludVista({ slug, base, wasender, fallas, errores }: { slug: Sl
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-[var(--e-texto)] [overflow-wrap:anywhere]">{f.titulo}</p>
                         <p className="text-sm text-[var(--e-texto-2)]">{f.alcance === "sistema" ? "De todo el sistema" : "De este perfil"}</p>
+                        {f.detalle?.map((d, i) => (
+                          <p key={i} className="mt-1 text-sm text-[var(--e-texto-2)] [overflow-wrap:anywhere]">{d}</p>
+                        ))}
                       </div>
                       <Boton href={f.href}>{f.accion}</Boton>
                     </li>

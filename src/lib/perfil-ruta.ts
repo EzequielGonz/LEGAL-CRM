@@ -142,8 +142,9 @@ export function enlaceDePerfil(slug: SlugPerfil, seccion: SeccionPerfil, id?: st
  * 12/12 (PC-11): destino guardado al mandar a elegir perfil. Solo rutas internas del panel
  * (empiezan con «/», sin «//» ni «\»), sin /perfiles ni /login (no hay vuelta en círculo). Pura.
  */
-export function destinoSeguro(ruta: string | null | undefined): string | null {
-  if (!ruta || ruta.length > 500 || !ruta.startsWith("/") || ruta.startsWith("//") || ruta.includes("\\")) return null;
+export function destinoSeguro(ruta: string | string[] | null | undefined): string | null {
+  // «?next=a&next=b» llega como lista: no se elige por el dueño.
+  if (typeof ruta !== "string" || !ruta || ruta.length > 500 || !ruta.startsWith("/") || ruta.startsWith("//") || ruta.includes("\\")) return null;
   if (/\p{Cc}/u.test(ruta)) return null;
   // 24/12: se mira la ruta como la va a leer el navegador, ya resuelta, y no solo cómo viene escrita.
   let camino: string;

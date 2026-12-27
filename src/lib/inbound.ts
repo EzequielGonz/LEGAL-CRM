@@ -30,7 +30,8 @@ import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import { fechaAR } from "@/lib/fecha-ar";
 import { decidirLineaArchivada } from "@/lib/juridico/linea-unica";
 import { TEXTO_PEDIDO_TEXTO, correspondePedidoTexto, detectarFuente, identificadoresValidos } from "@/lib/fuente";
-import { AutomaticSendBlockedError, sendOutboundMessage } from "@/lib/messaging";
+import { atenderLineaSinAgente } from "@/lib/atencion/linea-sin-agente";
+import { AutomaticSendBlockedError, bloqueoReintentable, sendOutboundMessage } from "@/lib/messaging";
 import { audioDeAdjunto, transcribirEntrante, type AudioCrudo } from "@/lib/audios/transcribir";
 
 export interface InboundResult {
@@ -547,11 +548,15 @@ async function afterInboundSaved({
   // Marketing: si hay un presupuesto listo esperando (avisado con la plantilla o programado para más tarde), se envía
   // ahora que la ventana está abierta y la IA retoma la venta en esta misma respuesta (21/10). 25/12: va después del
   // pedido de datos y del reclamo, y no sale si está detenida, si escribió enojada o si contestó que no.
+  let salioElPresupuesto = false;
   if (area === "marketing" && !block) {
     try {
       const rechazo = descarteDe(body)?.etiqueta ?? (esEnojoConNosotros(body) ? "Está enojada con el contacto" : puedePedirBaja(body) ? "Puede haber pedido que no le escriban" : diceAhoraNo(body) ? "Dijo que por ahora no" : null);
       if (rechazo) await retenerPresupuestoPorRechazo(contact.id, rechazo);
-      else if (await entregarPresupuestoPendiente(conversation.id)) (conversation as any).ai_enabled = true;
+      else if (await entregarPresupuestoPendiente(conversation.id)) {
+        (conversation as any).ai_enabled = true;
+        salioElPresupuesto = true;
+      }
     } catch (err) {
       console.error("[presupuesto] No se pudo resolver el presupuesto pendiente:", err);
     }
@@ -617,6 +622,20 @@ async function afterInboundSaved({
     }
   }
 
+  // 3 quater) 26/12 (lineas-06): por una línea con «Agente» destildado, una persona. Va antes de la compuerta: fuera de
+  //    horario, con el agente apagado, en pausa o con un adjunto el turno no corre y nadie se enteraba.
+  if (!sinTurno) {
+    try {
+      if (await atenderLineaSinAgente(supabase, conversation.id)) {
+        result.respuesta = { responder: false, motivo: "linea_sin_agente" };
+        return result;
+      }
+    } catch (err) {
+      // Se sigue: el agente lo vuelve a mirar y el envío automático tampoco sale por esa línea.
+      console.error("[linea sin agente] No se pudo pasar a atención humana:", err);
+    }
+  }
+
   // 4) Respuesta automática según el origen «respuesta a un entrante»: 24 h
   //    si el perfil la habilitó, el agente está activo, no hay pausa y el
   //    chat no está tomado; si no, el horario general (parche 2.0, 6.3).
@@ -672,7 +691,9 @@ async function afterInboundSaved({
 
   // Un turno vacío ya se registró en el agente. El rescate controla el
   // reintento y la derivación humana, sin volver a procesar el entrante.
-  await turnoTrasGuardar(channelType, () => runAgentTurn(conversation.id));
+  // 26/12: mandar el presupuesto tarda. Si mientras salía llegó otro mensaje, contesta el turno de ese. Uno retenido no: los
+  // que le siguen ya no van a tener turno.
+  await turnoTrasGuardar(channelType, () => runAgentTurn(conversation.id, salioElPresupuesto && !recibidoAt ? { entrante: insertedId } : {}));
   return result;
 }
 
@@ -774,18 +795,27 @@ async function frenarLlamadaDeCaptado({ contactId, opportunityId, baja, now }: {
 /**
  * Reserva del pedido de texto (una vez cada 30 min) con comparación y
  * reemplazo: si dos audios llegan juntos, solo uno cambia la marca y envía.
+ * «reintentar»: no salió nada porque la base o la línea no respondieron (se devuelve la marca).
  */
-async function pedirTexto(supabase: ReturnType<typeof createAdminClient>, conversationId: string, now: Date) {
-  const { data: actual } = await supabase.from("conversations").select("text_request_at").eq("id", conversationId).maybeSingle();
+export async function pedirTexto(supabase: ReturnType<typeof createAdminClient>, conversationId: string, now: Date): Promise<"enviado" | "no" | "reintentar"> {
+  const { data: actual, error: sinLeer } = await supabase.from("conversations").select("text_request_at").eq("id", conversationId).maybeSingle();
+  if (sinLeer) return "reintentar";
   const previo: string | null = (actual as any)?.text_request_at ?? null;
-  if (!correspondePedidoTexto(previo ? new Date(previo) : null, now)) return;
+  if (!correspondePedidoTexto(previo ? new Date(previo) : null, now)) return "no";
   let q: any = supabase.from("conversations").update({ text_request_at: now.toISOString() }).eq("id", conversationId);
   q = previo ? q.eq("text_request_at", previo) : q.is("text_request_at", null);
-  const { data: reservada } = await q.select("id").maybeSingle();
-  if (!reservada) return;
+  const { data: reservada, error: sinReservar } = await q.select("id").maybeSingle();
+  if (sinReservar) return "reintentar";
+  if (!reservada) return "no";
   try {
     await sendOutboundMessage({ conversationId, senderType: "agente_ia", body: TEXTO_PEDIDO_TEXTO, origin: "respuesta_entrante" });
+    return "enviado";
   } catch (err) {
     if (!(err instanceof AutomaticSendBlockedError)) console.error("[adjuntos] No se pudo pedir el texto:", err);
+    else if (bloqueoReintentable(err)) {
+      await anotar(supabase.from("conversations").update({ text_request_at: previo }).eq("id", conversationId), "adjuntos: devolver la marca del pedido de texto");
+      return "reintentar";
+    }
+    return "no";
   }
 }

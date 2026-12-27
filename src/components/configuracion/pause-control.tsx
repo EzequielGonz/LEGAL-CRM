@@ -47,7 +47,7 @@ export function PauseControl({
       else {
         setMsg({
           ok: true,
-          text: data.cron_error ? `${label}. Atención: ${data.cron_error}` : `${label}.`,
+          text: data.cron_error || data.aviso ? `${label}. Atención: ${[data.cron_error, data.aviso].filter(Boolean).join(" ")}` : `${label}.`,
         });
         setTarget(null);
         router.refresh();

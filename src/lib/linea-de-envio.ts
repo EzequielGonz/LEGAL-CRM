@@ -9,6 +9,7 @@ import { anotar, exigir, FallaDeBase } from "@/lib/base/resultado";
 import { areaDeEntradaMeta, esLineaPenal } from "@/lib/juridico/linea-unica";
 import { profileIdForArea, type ProfileLine } from "@/lib/profiles";
 import { claveMetaDelArea } from "@/lib/wasender/equivalencias";
+import { salidaDeConversacion } from "@/lib/wasender/proveedor";
 
 type Db = ReturnType<typeof createAdminClient>;
 type Chat = { area: string; line_id: string | null };
@@ -58,6 +59,27 @@ export async function lineaDeEnvio(
       ? `${antes}Hay más de una línea posible para esta conversación: asignale su línea antes de seguir.`
       : `${antes}Falta una línea activa del perfil para esta conversación: queda pendiente.`,
   };
+}
+
+/**
+ * 26/12 (lineas-06): la línea por la que se contestaría tiene destildado «Agente», o `null` si el bot puede contestar.
+ * Vale la línea por la que se va a salir: con la del chat apagada sale por la nueva, que responde con el bot (orden 44).
+ * Un chat sin línea sale por la conexión de siempre del área. Pura.
+ */
+export function lineaSinAgente<L extends Pick<ProfileLine, "id" | "active" | "answers_with_agent" | "credential_key">>(chat: Chat, lineas: L[]): L | null {
+  const actual = chat.line_id ? lineas.find((l) => l.id === chat.line_id) : undefined;
+  const clave = claveMetaDelArea(areaDeEntradaMeta(chat.area));
+  const sale = actual ? (actual.active ? actual : undefined) : lineas.find((l) => l.active && l.credential_key === clave);
+  return sale && sale.answers_with_agent === false ? sale : null;
+}
+
+/** Lo mismo para un chat de la base. Las líneas por QR tienen su propio interruptor. Lanza si no se pudo leer. */
+export async function lineaSinAgenteDelChat(chat: Chat & { id: string; channels?: { type: string } | null }, supabase: Db): Promise<ProfileLine | null> {
+  if (chat.channels && chat.channels.type !== "whatsapp") return null;
+  const lineas = (exigir(await supabase.from("profile_lines").select("*"), "leer si la línea contesta con el bot") ?? []) as ProfileLine[];
+  const linea = lineaSinAgente(chat, lineas);
+  if (!linea || (await salidaDeConversacion(chat.id, supabase)).proveedor === "wasender") return null;
+  return linea;
 }
 
 type ChatConCanal = { id: string; line_id: string | null; channels?: { type: string } | null };

@@ -20,7 +20,14 @@ export function huellaDeRetenido(payload: any): object | null {
       if (!messages.length && !statuses.length) return [];
       return [{ value: { ...(messages.length ? { messages } : {}), ...(statuses.length ? { statuses } : {}) } }];
     });
-    const messaging = lista(e?.messaging).flatMap((m) => (m?.message ? [{ message: { mid: id(m.message.mid) } }] : []));
+    const messaging = lista(e?.messaging).flatMap((m): object[] => {
+      if (m?.message) return [{ message: { mid: id(m.message.mid) } }];
+      if (m?.postback?.mid) return [{ postback: { mid: id(m.postback.mid) } }];
+      // 26/12: un botón sin identificador o un dato de origen se reconocen por quién y cuándo. Los acuses no cuentan.
+      if (m?.postback) return [{ sender: { id: id(m?.sender?.id) }, timestamp: m?.timestamp ?? id(null) }];
+      if (m?.read || m?.delivery || !m?.sender?.id || !m?.timestamp) return [];
+      return [{ sender: { id: m.sender.id }, timestamp: m.timestamp }];
+    });
     if (!changes.length && !messaging.length) return [];
     return [{ ...(changes.length ? { changes } : {}), ...(messaging.length ? { messaging } : {}) }];
   });

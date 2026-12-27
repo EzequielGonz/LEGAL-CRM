@@ -39,6 +39,8 @@ import { salidaDeConversacion } from "@/lib/wasender/proveedor";
 import { entroPorOtroNumero, lineaDeEnvio } from "@/lib/linea-de-envio";
 import { RESERVA_TELEFONO_SEGUNDOS, reservarEnvio, textoConflicto } from "@/lib/campanas/reserva-telefono";
 import { classifySendFailure } from "@/lib/envios/errores";
+import { CODIGO_FRENO_SPAM } from "@/lib/envios/freno-spam";
+import { frenarAlEnviar, motivoFrenoAutomatico } from "@/lib/whatsapp/freno-spam-servidor";
 import { clasificarFallaWasender } from "@/lib/wasender/campanas";
 import { WhatsAppSendError } from "@/lib/whatsapp/client";
 import { anotar, DETALLE_SIN_LEER, esFallaDeBase, exigir, FallaDeBase } from "@/lib/base/resultado";
@@ -195,7 +197,7 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
   for (let i = 0; i < ids.length; i += 100) {
     const { data, error } = await s
       .from("conversations")
-      .select("id, area, status, ai_enabled, contact_id, line_id, contacts(*), channels(type), profile_lines(label, active, credential_key)")
+      .select("id, area, status, ai_enabled, contact_id, line_id, contacts(*), channels(type), profile_lines(id, label, active, credential_key)")
       .in("id", ids.slice(i, i + 100))
       .eq("ai_enabled", true);
     if (error) return { ...r, estado: `No se pudieron leer las conversaciones: ${error.message}` };
@@ -205,6 +207,8 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
   convs.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
 
   const topes = new Map<string, Awaited<ReturnType<typeof chequearTopeGemini>>>();
+  /** Por qué no sale nada automático por cada línea de Meta (freno por spam). Se pregunta una vez por corrida. */
+  const frenoDeLinea = new Map<string, string | null>();
   for (const c of (convs ?? []) as any[]) {
     if (Date.now() - inicio > presupuesto) break;
     const perfil = perfilDeArea(c.area);
@@ -259,13 +263,21 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
     // área. Y el texto libre no sale por un número distinto del que usó la persona. Se mira antes de llamar al modelo y solo
     // en WhatsApp: Instagram y Facebook no dependen de estas líneas.
     const activa = c.profile_lines?.active ? c.profile_lines : null;
-    if (c.channels?.type === "whatsapp" && (!activa || entrante.metadata?.phone_number_id)) {
+    let lineaMeta: string | null = null;
+    if (c.channels?.type === "whatsapp") {
       let motivo: string | null = null;
       try {
         if ((await salidaDeConversacion(c.id, s)).proveedor !== "wasender") {
           const destino = activa ? { ok: true as const, line: activa } : await lineaDeEnvio(c, s);
           if (!destino.ok) motivo = destino.motivo;
           else if (entroPorOtroNumero(entrante.metadata, c.area, destino.line)) motivo = "La persona escribió por otro número que el de la línea de salida: el texto libre no sale.";
+          else {
+            // 26/12: el recontacto es iniciativa del bot: tampoco sale por una línea que Meta limitó por spam.
+            const id = destino.line.id as string;
+            lineaMeta = id;
+            if (!frenoDeLinea.has(id)) frenoDeLinea.set(id, await motivoFrenoAutomatico(id, s, ahora));
+            motivo = frenoDeLinea.get(id) ?? null;
+          }
         }
       } catch (err) {
         if (!esFallaDeBase(err)) throw err;
@@ -544,6 +556,11 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
           console.error(`[recontacto] ${c.id}: no se pudo liberar el turno del mensaje ${ultimo.id}; queda «en_curso» y no se reintenta solo.`);
         }
         continue;
+      }
+      // 26/12: el 131048 es de la línea, no de la persona: se frena, y los que siguen en esta corrida ya no salen por ella.
+      if (lineaMeta && err instanceof WhatsAppSendError && classifySendFailure(err).code === CODIGO_FRENO_SPAM) {
+        await frenarAlEnviar(lineaMeta, s);
+        frenoDeLinea.delete(lineaMeta);
       }
       // Sin saber si salió, la reserva del teléfono queda tomada hasta que alguien escriba en el chat.
       const incierto = fase === "envio" && !bloqueado && !(err instanceof WhatsAppSendError ? classifySendFailure(err) : clasificarFallaWasender(err)).certainNotSent;

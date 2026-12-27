@@ -39,6 +39,8 @@ export async function atenderCrisis(input: {
       body: TEXTO_CRISIS,
       origin: "respuesta_entrante",
       finalAckToken: typeof permiso === "string" ? permiso : null,
+      // 26/12: las líneas de ayuda salen aunque la línea tenga destildado «Agente».
+      aunSinAgente: true,
     });
   };
   try {

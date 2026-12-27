@@ -27,6 +27,7 @@ import { analyzeLead } from "@/lib/marketing/analysis";
 import { aprobarPresupuesto, briefVenta, marcarAceptacion, pedirPresupuesto, registrarVenta } from "@/lib/marketing/presupuestos";
 import { esAceptacion } from "@/lib/marketing/venta";
 import { getAutomationPause } from "@/lib/automation-pause";
+import { atenderLineaSinAgente, detencionPorBaja } from "@/lib/atencion/linea-sin-agente";
 import { agentReadiness, getProfile, profileIdForArea } from "@/lib/profiles";
 import type { Area } from "@/lib/supabase/database.types";
 import { ensureOpportunity } from "@/lib/opportunities";
@@ -41,7 +42,7 @@ import {
 } from "@/lib/captacion";
 import { clasificarAtencion, type MotivoAtencion } from "@/lib/captacion/reglas";
 import { crearCitaIa } from "@/lib/citas";
-import { contactBlockReason, type DetentionMotive } from "@/lib/detention";
+import { contactBlockReason, detencionSinVerificar, type DetentionMotive } from "@/lib/detention";
 import { instruccionReparacion, validarTextoSalida } from "@/lib/agentes/contrato";
 import { cierreDeReserva, esCierreValido, instruccionCierre, pedidoDeCierre } from "@/lib/agentes/cierre-captacion";
 import { armarContexto, armarResumen } from "@/lib/agentes/contexto";
@@ -61,14 +62,14 @@ import { usoDeRespuesta } from "@/lib/claude/precios";
 import { instruccionesDeRol } from "@/lib/agentes/roles";
 import { buildSystemPrompt, criterioDelRubro, REGLAS_ESTRICTAS } from "./prompt";
 import { GUIA_CAPTACION_Y_CIERRE } from "@/lib/agentes/guia-cierre";
-import { conTiempoYReintento, debeProbarClaude, esFallaTransitoria, MARCA_FALLA_MODELO } from "@/lib/ai-agent/reintento";
-import { COLUMNAS_DE_ESPERA, MIRAR_ATRAS, noCambiaLaEspera, tandaDeLaPersona, ultimoQueCuenta, type MensajeDelChat } from "@/lib/ai-agent/espera";
+import { conTiempoYReintento, debeProbarClaude, esFallaTransitoria, MARCA_FALLA_MODELO, MARCA_OTRO_ENTRANTE } from "@/lib/ai-agent/reintento";
+import { COLUMNAS_DE_ESPERA, MIRAR_ATRAS, noCambiaLaEspera, rescatable, salioSoloElPresupuesto, tandaDeLaPersona, ultimoQueCuenta, type MensajeDelChat } from "@/lib/ai-agent/espera";
 import { marcaDeTiempo } from "@/lib/agentes/tiempo-historial";
 import { modoDelContacto } from "@/lib/agentes/entrante";
 import { historialConPlantillas } from "@/lib/agentes/historial-servidor";
 import { respuestaAnteCierre } from "@/lib/agentes/ante-cierre";
 import { suenaARechazo } from "@/lib/hoy/baja";
-import { cierreDeTanda, ultimoDicho, type CierreClaro } from "@/lib/hoy/descartes";
+import { cierreDeTanda, ultimoDicho } from "@/lib/hoy/descartes";
 import { esPostergaFirme, instruccionUltimaRespuesta } from "@/lib/agentes/plantillas-en-historial";
 import { motivoParaNoResponder, pareceContestador, TEXTO_SILENCIO_ANTE_CONTESTADOR, TEXTO_SIN_RESPUESTA } from "@/lib/agentes/automaticos";
 import { bloqueFichaNegocio, leerFichaNegocio } from "@/lib/agentes/ficha-negocio";
@@ -122,6 +123,8 @@ export type ResultadoTurno = "enviado" | "derivado" | "sin_salir" | void;
 export interface OpcionesDeTurno {
   desdeRescate?: boolean;
   sinAviso?: boolean;
+  /** 26/12: id del mensaje que abrió este turno, si antes salió algo que tarda. Si ya llegó otro después, contesta el turno de ese. */
+  entrante?: string;
 }
 
 /**
@@ -263,34 +266,48 @@ export async function runAgentTurn(conversationId: string, opciones: OpcionesDeT
   return runAgentTurnCon(conversationId, _modelo, opciones);
 }
 
-async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { desdeRescate = false, sinAviso = false }: OpcionesDeTurno): Promise<ResultadoTurno> {
+async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { desdeRescate = false, sinAviso = false, entrante }: OpcionesDeTurno): Promise<ResultadoTurno> {
   // Pausa general de respuestas de la IA (Configuración → Pausa general).
   // Mientras está activa, los mensajes quedan para atención manual.
-  if ((await getAutomationPause()).aiRepliesPaused) return;
+  // 26/12: una lectura que falla no es «no corresponde»: el turno no corrió y quien llama lo puede volver a intentar.
+  const sinLeer = (que: string, error: unknown): ResultadoTurno => {
+    console.error(`[agente] ${conversationId}: no se pudo leer ${que}:`, (error as Error)?.message ?? error);
+    return "sin_salir";
+  };
+  const pausa = await getAutomationPause();
+  if (pausa.readError) return sinLeer("la pausa general", pausa.readError);
+  if (pausa.aiRepliesPaused) return;
 
   const supabase = createAdminClient();
 
-  const { data: conversation } = await supabase
+  const { data: conversation, error: errorChat } = await supabase
     .from("conversations")
     .select("*, contacts(*)")
     .eq("id", conversationId)
-    .single();
+    .maybeSingle();
+  if (errorChat) return sinLeer("el chat", errorChat);
 
   if (!conversation || !conversation.ai_enabled) return;
 
   const area: Area = conversation.area;
   const contact = (conversation as any).contacts;
 
-  const { data: agentConfig } = await supabase
+  const { data: agentConfig, error: errorAgente } = await supabase
     .from("ai_agents")
     .select("*")
     .eq("area", area)
-    .single();
+    .maybeSingle();
+  if (errorAgente) return sinLeer("el agente del área", errorAgente);
 
   if (!agentConfig || !agentConfig.active) return;
 
   // Sin nombre de presentación o marca cargados en el perfil, el agente no responde.
-  const readiness = await agentReadiness(area);
+  let readiness: Awaited<ReturnType<typeof agentReadiness>>;
+  try {
+    readiness = await agentReadiness(area, true);
+  } catch (err) {
+    return sinLeer("el perfil", err);
+  }
   if (!readiness.ready) {
     console.warn(`[agente] No responde en ${area}: falta configurar ${readiness.missing.join(", ")}`);
     return;
@@ -301,25 +318,40 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { d
     brandName: profile?.brand_name?.trim() ?? "",
   };
 
-  const { data: messageRows } = await supabase
+  const { data: messageRows, error: errorMensajes } = await supabase
     .from("messages")
     .select("id, direction, sender_type, body, metadata, created_at, message_type, audio_texto, audio_texto_estado")
     .eq("conversation_id", conversationId)
     .order("created_at", { ascending: false })
     .limit(HISTORY_LIMIT);
+  if (errorMensajes) return sinLeer("la charla", errorMensajes);
   // Se piden los ÚLTIMOS mensajes (antes se tomaban los primeros 30 y en
   // charlas largas el agente no veía lo más reciente) y se ordenan.
   // 13/11: un audio que se pudo pasar a texto se lee como lo que dijo la persona.
   // 25/12: el pedido automático de «¿me lo podés escribir?» al final del chat no contesta lo que la persona preguntó antes.
-  const recientes = [...((messageRows ?? []) as any[])];
+  const todos = (messageRows ?? []) as any[];
+  // 26/12: el presupuesto que salió solo después de la última respuesta de verdad se saca de la charla para decidir qué
+  // contestar (tampoco separa lo que la persona escribió antes y después), y vuelve al armar lo que lee el modelo.
+  const respondido = todos.findIndex((m) => m.direction === "saliente" && !noCambiaLaEspera(m));
+  const esPresupuestoRecien = (m: any, i: number) => (respondido < 0 || i < respondido) && salioSoloElPresupuesto(m);
+  const presupuestoRecien = todos.filter(esPresupuestoRecien).reverse();
+  const recientes = todos.filter((m, i) => !esPresupuestoRecien(m, i));
   while (recientes.length && recientes[0].direction === "saliente" && noCambiaLaEspera(recientes[0])) recientes.shift();
+  // 26/12: mientras salía el presupuesto la persona volvió a escribir. Ese mensaje tiene su turno, que lee los dos.
+  if (entrante) {
+    const este = recientes.findIndex((m) => m.id === entrante);
+    if (recientes.slice(0, Math.max(este, 0)).some((m) => m.direction === "entrante" && rescatable(m))) return;
+  }
   const ordenados = recientes.reverse().map((m) => ({ ...m, body: cuerpoParaAgente(m) }));
   const conAudio = hayAudioSinContestar(ordenados);
   // 24/10: las plantillas se ven con su texto real y sus botones, y la
   // respuesta con botón queda marcada y clasificada (vale para cualquier plantilla).
   const { filas: conPlantillas, ultima: ultimaRespuesta } = await historialConPlantillas(ordenados as any[]);
 
-  const messages = buildHistory(conPlantillas);
+  // El presupuesto va antes de la pregunta: el modelo sabe que ya se mandó y lo último que lee es la persona. Va sin hora
+  // para no tapar que ella volvió a escribir varios días después.
+  const pregunta = conPlantillas.findLastIndex((m: any) => m.direction !== "entrante") + 1;
+  const messages = buildHistory([...conPlantillas.slice(0, pregunta), ...presupuestoRecien.map((m) => ({ ...m, created_at: null })), ...conPlantillas.slice(pregunta)]);
   // 24/10: para no responder dos veces cuando llegan dos mensajes seguidos.
   const inicioTurno = new Date().toISOString();
   const ultimoEntranteVisto = [...ordenados].reverse().find((m: any) => m.direction === "entrante")?.created_at ?? null;
@@ -357,7 +389,17 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { d
 
   // 24/10: un contacto detenido que vuelve a escribir sí recibe respuesta, salvo el número de una menor.
   const bloqueo = await contactBlockReason(contact.id);
-  if (bloqueo && (bloqueo.minorReported || !bloqueo.detentionId)) return;
+  if (detencionSinVerificar(bloqueo)) return sinLeer("si está detenido", "sin respuesta");
+  if (bloqueo?.minorReported) return;
+
+  // 26/12 (lineas-06): con «Agente» destildado en la línea por la que se contestaría, el bot no responde. Si algo no se
+  // pudo leer o guardar, no se responde y se vuelve a mirar.
+  try {
+    if (await atenderLineaSinAgente(supabase, conversationId)) return;
+  } catch (err) {
+    console.error(`[agente] No se pudo resolver si la línea de ${conversationId} contesta con el bot:`, (err as Error)?.message ?? err);
+    return "sin_salir";
+  }
 
   // ¿Viene de una campaña? Se busca en campaign_contacts por contact_id (no
   // por contacts.campaign_id, que solo queda seteado en el flujo viejo de
@@ -974,7 +1016,6 @@ async function captacionSinRegistrar(ctx: ToolContext) {
 }
 
 /** La baja que se lee en el mensaje, con los mismos datos que usa el descarte automático. */
-const detencionPorBaja = (c: CierreClaro): NonNullable<ToolContext["pendingDetention"]> => ({ motivo: "no_contacto", menor: false, nota: `Pidió la baja por escrito: ${c.descarte.etiqueta.toLowerCase()}.`, motivoAtencion: c.motivoAtencion });
 
 const INSTRUCCION_RESPUESTA: Record<string, string> = {
   disculpa_breve: "Respondé solo una disculpa breve y cordial, sin insistir ni ofrecer nada más.",
@@ -989,7 +1030,7 @@ export type EstadoAntesDeResponder = "sale" | "otra_respuesta" | "otro_entrante"
 
 const MOTIVO_NO_SALE: Record<Exclude<EstadoAntesDeResponder, "sale">, string> = {
   otra_respuesta: "Ya salió otra respuesta del bot en este chat: no se duplica.",
-  otro_entrante: "Llegó otro mensaje: lo responde el turno siguiente.",
+  otro_entrante: `${MARCA_OTRO_ENTRANTE}: lo responde el turno siguiente.`,
   sin_lectura: "No se pudo leer el chat antes de responder: la respuesta no sale.",
 };
 

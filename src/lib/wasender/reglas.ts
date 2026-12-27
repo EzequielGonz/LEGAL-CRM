@@ -57,6 +57,21 @@ export function ultimosDigitos(telefono: string): string {
   return d ? `…${d.slice(-4)}` : "";
 }
 
+/**
+ * 26/12: por qué una línea por QR no puede reemplazar a la oficial (null = puede). Desde el reemplazo todo sale por
+ * ella: si no puede enviar, el negocio queda sin salida por los dos lados.
+ */
+export function motivoNoPuedeReemplazar(l: { estado: string | null; habilitada: boolean; tieneClave: boolean }): string | null {
+  const falta = !puedeHabilitar(l.estado)
+    ? "no está conectada. Conectala escaneando el QR"
+    : !l.tieneClave
+      ? "todavía no tiene su clave guardada. Tocá «Ver estado»"
+      : !l.habilitada
+        ? "tiene los envíos apagados. Prendé «Envía mensajes»"
+        : null;
+  return falta ? `Todavía no puede reemplazar a la línea oficial: esta línea ${falta} y volvé a elegirla. Si la reemplazara ahora, no saldría ningún mensaje.` : null;
+}
+
 /** Una línea solo se habilita para enviar si está conectada. */
 export function puedeHabilitar(estado: string | null | undefined): boolean {
   return (estado ?? "").toLowerCase() === "connected";

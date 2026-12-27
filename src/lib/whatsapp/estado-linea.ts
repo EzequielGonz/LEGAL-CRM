@@ -22,6 +22,10 @@ export interface InformeLinea {
   nombreVerificado: string | null;
   calidad: string | null;
   nombreEstado: string | null;
+  /** 26/12: Meta marca un problema, pero la línea sigue funcionando (no es una caída). */
+  sigueOperando?: boolean;
+  /** 26/12: el error no alcanza para afirmar que la línea no puede operar (límite de pedidos, un intermediario). */
+  sinCertezaDeCaida?: boolean;
 }
 
 const CAMPOS = "display_phone_number,verified_name,status,code_verification_status,quality_rating,name_status";
@@ -35,6 +39,9 @@ const PROBLEMAS: Record<string, string> = {
   MIGRATED: "migrado a otra cuenta",
   RATE_LIMITED: "con el límite de envíos alcanzado",
 };
+
+/** 26/12: con estos estados el número sigue recibiendo y respondiendo. */
+const SIGUE_OPERANDO = ["FLAGGED", "RATE_LIMITED"];
 
 const CALIDAD: Record<string, string> = { GREEN: "alta", YELLOW: "media", RED: "baja", UNKNOWN: "sin calificar" };
 
@@ -53,7 +60,7 @@ export function interpretarNumero(j: Record<string, unknown>): InformeLinea {
     nombreEstado: typeof j.name_status === "string" ? j.name_status.toUpperCase() : null,
   };
   if (PROBLEMAS[status]) {
-    return informe("con_problema", `Con problema: ${PROBLEMAS[status]}`, `Meta informa el número como ${PROBLEMAS[status]}. No se puede enviar hasta resolverlo en el Administrador de WhatsApp.`, extra);
+    return informe("con_problema", `Con problema: ${PROBLEMAS[status]}`, `Meta informa el número como ${PROBLEMAS[status]}. No se puede enviar hasta resolverlo en el Administrador de WhatsApp.`, { ...extra, ...(SIGUE_OPERANDO.includes(status) ? { sigueOperando: true } : {}) });
   }
   if (status === "PENDING" || status === "UNVERIFIED") {
     return informe(
@@ -76,10 +83,10 @@ export function interpretarNumero(j: Record<string, unknown>): InformeLinea {
 /** Interpreta un error de la API de Meta. Pura. */
 export function interpretarError(httpStatus: number, codigo: number | null, subcodigo: number | null): InformeLinea {
   if (codigo === 190 || httpStatus === 401) {
-    return informe("token_invalido", "Token inválido o vencido", "Meta rechazó el token de acceso de esta línea (inválido, vencido o revocado). Hay que generar uno nuevo y cargarlo en Vercel.");
+    return informe("token_invalido", "Token inválido o vencido", "Meta rechazó el token de acceso de esta línea (inválido, vencido o revocado). Hay que generar uno nuevo y cargarlo en Vercel.", codigo === 190 ? {} : { sinCertezaDeCaida: true });
   }
   if (codigo === 100 || codigo === 10 || codigo === 200 || subcodigo === 33 || httpStatus === 403 || httpStatus === 404) {
-    return informe("sin_acceso", "Sin acceso al número", "Meta no encuentra ese número con este token: el identificador del número es incorrecto o el token no tiene acceso a esa cuenta.");
+    return informe("sin_acceso", "Sin acceso al número", "Meta no encuentra ese número con este token: el identificador del número es incorrecto o el token no tiene acceso a esa cuenta.", codigo === 10 || codigo === 200 || subcodigo === 33 ? {} : { sinCertezaDeCaida: true });
   }
   return informe("no_comprobado", "No se pudo comprobar", `Meta no respondió como se esperaba (código ${codigo ?? httpStatus}). Probá de nuevo en unos minutos.`);
 }
