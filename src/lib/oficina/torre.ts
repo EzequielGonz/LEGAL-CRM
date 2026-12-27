@@ -602,8 +602,8 @@ export interface PuntoDeVistaTorre {
 
 export const SALIDA_ASCENSOR: PuntoDeVistaTorre = { x: 10.2, z: (ASCENSOR.z0 + ASCENSOR.z1) / 2, yaw: Math.PI / 2, pitch: -0.08 };
 export const SALIDA_ESCALERA: PuntoDeVistaTorre = { x: 10.2, z: (ESCALERA.z0 + ESCALERA.z1) / 2, yaw: Math.PI / 2, pitch: -0.08 };
-/** Donde se aparece al entrar desde la calle: pasando la puerta sur, mirando adentro. */
-export const ENTRADA_LOBBY: PuntoDeVistaTorre = { x: 0, z: 8.4, yaw: 0, pitch: -0.04 };
+/** Donde se aparece al entrar desde la calle: frente a la recepción, con el pasillo libre. */
+export const ENTRADA_LOBBY: PuntoDeVistaTorre = { x: 0, z: 3.15, yaw: 0, pitch: -0.018 };
 /** Puerta a la calle (planta baja de la Torre y cochera de la Oficina). */
 export const PUERTA_CALLE = { x: 0, z: PLANTA.z1 - 0.7 } as const;
 

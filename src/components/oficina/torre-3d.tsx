@@ -1527,7 +1527,7 @@ function Luces({ calidad, sombras, piso }: { calidad: CalidadEscena; sombras: bo
     <>
       <hemisphereLight args={[PALETA.pantallaRevisa, PALETA.luzSuelo, 1.28]} />
       <ambientLight intensity={simple ? 0.52 : 0.36} />
-      <directionalLight position={[3, 2, -9]} color={PALETA.pantallaRevisa} intensity={0.92} />
+      <directionalLight position={[3, 2, -9]} color={PALETA.pantallaRevisa} intensity={piso === "lobby" ? 0.11 : 0.92} />
       <directionalLight
         position={[-5, 12, 8]}
         intensity={simple ? 1.48 : 1.7}
@@ -1592,14 +1592,23 @@ function Efectos({ calidad, ao }: { calidad: CalidadEscena; ao: boolean }) {
 
 // --- Carga y fallas -------------------------------------------------------------------------------
 
-function Listo({ alListo }: { alListo: () => void }) {
+function Listo({ alListo, interior = false }: { alListo: () => void; interior?: boolean }) {
   const n = useRef(0);
   useFrame(() => {
-    if (n.current > 3) return;
-    n.current++;
-    if (n.current > 3) alListo();
+    // En el interior el primer cuadro de la planta ya se presentó al comenzar el segundo.
+    if (++n.current === (interior ? 2 : 4)) alListo();
   });
   return null;
+}
+
+/** Esperar al primer dibujo del interior antes de montar la composición y sus texturas. */
+function AcabadoInterior({ calidad }: { calidad: CalidadEscena }) {
+  const [activo, activar] = useState(false);
+  const cuadros = useRef(0);
+  useFrame(() => {
+    if (!activo && ++cuadros.current === 5) activar(true);
+  });
+  return activo ? <Efectos calidad={calidad} ao /> : null;
 }
 
 function Progreso() {
@@ -1674,7 +1683,7 @@ function Escena(props: Torre3DProps & { calidad: CalidadEscena }) {
   return (
     <>
       <Luces calidad={calidad} sombras={sombras} piso={piso} />
-      <Atmosfera destino={destino} calidad={calidad} pausado={pausado} reducido={reducido} />
+      <Atmosfera destino={destino} pausado={pausado} reducido={reducido} />
       <Recorrido
         planta={planta}
         entrada={entrada}
@@ -1698,9 +1707,9 @@ function Escena(props: Torre3DProps & { calidad: CalidadEscena }) {
           </Suspense>
         )}
         <Etiqueta personas={planta.personas} objetivo={objetivo} />
-        <Listo alListo={alListo} />
+        <Listo alListo={alListo} interior />
       </Suspense>
-      {calidad !== "baja" && <Efectos calidad={calidad} ao />}
+      {calidad !== "baja" && <AcabadoInterior calidad={calidad} />}
     </>
   );
 }
