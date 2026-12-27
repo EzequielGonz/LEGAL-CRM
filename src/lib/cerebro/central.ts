@@ -17,7 +17,7 @@ export type VistaCentral = keyof typeof VISTAS_CENTRAL;
 
 const HASH_DE_VISTA: Record<VistaCentral, string> = { manual: "", asistido: "#central", empresa: "#empresa" };
 
-/** Vista que pide la dirección (`/perfiles#central`, `/perfiles#empresa`); cualquier otra cosa es «Mi trabajo». */
+/** Vista que pide la dirección (`/perfiles/detalle#central`, `/perfiles/detalle#empresa`); cualquier otra cosa es «Mi trabajo». */
 export function vistaDeHash(hash: string): VistaCentral {
   return hash === HASH_DE_VISTA.empresa ? "empresa" : hash === HASH_DE_VISTA.asistido ? "asistido" : "manual";
 }

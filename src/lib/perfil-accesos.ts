@@ -7,6 +7,9 @@
 import type { SlugPerfil } from "@/lib/marca";
 import { enlaceDePerfil } from "@/lib/perfil-ruta";
 import { enlaceEsperan } from "@/lib/cifras";
+import { armarDireccion } from "@/lib/chats/direccion";
+import { listaDeChats } from "@/lib/hoy/piden-persona";
+import { conVolver } from "@/lib/navegacion";
 
 export type ClaveCifraSemana = "escribieron" | "captados" | "citas" | "derivados";
 export type ClaveAvisoTarjeta = "sin_derivar" | "esperan";
@@ -36,7 +39,8 @@ export function listaCaptados(slug: SlugPerfil): string {
 export function hrefDeAviso(slug: SlugPerfil, clave: ClaveAvisoTarjeta): string {
   // El grupo «piden» solo incluye a quienes pidieron una persona.
   if (clave === "esperan") return enlaceEsperan(slug, "/perfiles");
-  return `/conversaciones?perfil=${slug}&grupo=captados`;
+  // 26/12: abre justo los que cuenta, no todos los captados.
+  return conVolver(armarDireccion({ grupo: "captados", tramo: "por-derivar" }, listaDeChats(slug)), "/perfiles");
 }
 
 /** Nombre accesible de un acceso repetido en cada tarjeta: el texto visible va primero, después el perfil. */
@@ -48,7 +52,8 @@ export function nombreAcceso(texto: string, perfil: string): string {
 export const TEXTO_NO_SE_PUDO_CONTAR = "No se pudo contar quién espera respuesta. Se vuelve a intentar sola en un minuto.";
 
 /** Aviso cuando falló la actualización automática: cuánto hace que son los datos que se ven. */
-export function textoDatosViejos(desdeMs: number, ahoraMs: number): string {
+export function textoDatosViejos(desdeMs: number | null, ahoraMs: number): string {
+  if (desdeMs === null) return "No se pudo actualizar."; // todavía no hubo ninguna lectura
   const min = Math.max(0, Math.floor((ahoraMs - desdeMs) / 60000));
   const hace = min < 1 ? "hace menos de un minuto" : min === 1 ? "hace 1 minuto" : `hace ${min} minutos`;
   return `No se pudo actualizar. Estos datos son de ${hace}.`;

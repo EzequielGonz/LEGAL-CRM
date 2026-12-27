@@ -7,6 +7,8 @@ import { FallaDeBase, esFallaDeBase } from "@/lib/base/resultado";
  *
  * Con la base llena no se insiste: si corta dos seguidas, por `descansoMs` las que esperan fallan enseguida y la pantalla
  * dice que no pudo leer. Una lectura colgada suelta su lugar a los `maximoMs` (la base ya la cortó a los 8 s).
+ * Si Vercel congeló la función a mitad de una lectura, al despertar el reloj vence de golpe, minutos después: eso no
+ * es la base llena. Se lee de nuevo una vez y no cuenta para el descanso (26/12, cortes de las 07:34 y 07:46).
  * Con `antes`, pasa primera entre las que esperan: son las cifras de un negocio, que no pueden quedar detrás de las de
  * treinta campañas.
  * Solo para mostrar cifras: nunca para un tope, un freno o un envío.
@@ -14,6 +16,9 @@ import { FallaDeBase, esFallaDeBase } from "@/lib/base/resultado";
 const SIN_RESPUESTA = "sin_respuesta";
 const BASE_LLENA = ["57014", "PGRST003", SIN_RESPUESTA];
 const SEGUIDAS_PARA_DESCANSAR = 2;
+/** Si el corte llega así de tarde respecto de su hora, la función estuvo congelada. */
+const ATRASO_DE_CONGELADA_MS = 3_000;
+const CONGELADA = Symbol("congelada");
 
 const codigoDe = (e: unknown) => (esFallaDeBase(e) ? e.codigo : (e as { code?: string } | null | undefined)?.code);
 
@@ -39,12 +44,20 @@ export function crearTurnos(aLaVez: number, { descansoMs = 10_000, maximoMs = 12
     // Quien termina le pasa su lugar al que sigue: por eso acá no se suma.
     else await new Promise<void>((pasar) => (antes ? cola.unshift(pasar) : cola.push(pasar)));
     let reloj: ReturnType<typeof setTimeout> | undefined;
+    const leer = (puedeRepetir: boolean) => {
+      const desde = ahora();
+      const limite = new Promise<typeof CONGELADA>((despertar, falla) => {
+        reloj = setTimeout(() => {
+          if (puedeRepetir && ahora() - desde > maximoMs + ATRASO_DE_CONGELADA_MS) despertar(CONGELADA);
+          else falla(new FallaDeBase("leer cifras de pantalla", { code: SIN_RESPUESTA, message: "la base no contestó a tiempo" }));
+        }, maximoMs);
+      });
+      return Promise.race([hacer(), limite]);
+    };
     try {
       if (ahora() < descansaHasta) throw new FallaDeBase("leer cifras de pantalla", { message: "la base está ocupada, se vuelve a pedir en unos segundos" });
-      const limite = new Promise<never>((_, falla) => {
-        reloj = setTimeout(() => falla(new FallaDeBase("leer cifras de pantalla", { code: SIN_RESPUESTA, message: "la base no contestó a tiempo" })), maximoMs);
-      });
-      const r = await Promise.race([hacer(), limite]);
+      const primera = await leer(true);
+      const r = primera === CONGELADA ? ((await leer(false)) as T) : primera;
       anotarResultado((r as { error?: unknown } | null | undefined)?.error);
       return r;
     } catch (e) {

@@ -124,6 +124,8 @@ export async function PaginaCartera({ vista, searchParams }: { vista: VistaCarte
 
 /** Tope de las cifras secundarias de la cabecera (11/12): la lista no espera más que esto por ellas. */
 const TOPE_CIFRAS_MS = 2_500;
+/** «Esperan respuesta» es la cifra que más importa: se la espera más. Si no llega, la pantalla dice que no se pudo contar. */
+const TOPE_ESPERAN_MS = 5_000;
 
 async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: VistaCartera; slug: SlugPerfil; rubroId: string; searchParams: { perfil?: string; grupo?: string } }) {
   const areas = AREAS_DE_PERFIL[slug];
@@ -136,11 +138,10 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
   const pedido = grupoPedido(vista, searchParams.grupo);
   const conteosP = contarVista(rubroId, areas, vista);
   const listaP = pedido ? listarGrupo(rubroId, areas, pedido) : conteosP.then((c) => listarGrupo(rubroId, areas, grupoElegido(vista, searchParams.grupo, c)));
-  // Marca la lista como atendida mientras se esperan los conteos (si falla, el error sale abajo, en el Promise.all).
-  listaP.catch(() => undefined);
   const [conteos, { fichas, error }, detenidos, incidencias, semana, historico, esperaInfo, porDerivar] = await Promise.all([
     conteosP,
-    listaP,
+    // 26/12: si la lista falla, la pantalla sale igual y lo dice en su lugar.
+    listaP.catch((e) => ({ fichas: [], error: String(e?.message ?? "la base no contestó") })),
     Promise.resolve(null as number | null),
     Promise.resolve(null as number | null),
     // 20/10: en Conversaciones, la semana más reciente y el historial completo.
@@ -149,9 +150,9 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
     vista === "conversaciones" || vista === "contactos" ? conTope(getProfileMetrics(rubroId), TOPE_CIFRAS_MS, null) : Promise.resolve(null),
     // 12/11: en Oportunidades, cuántos esperan una respuesta (se atienden desde Hoy).
     // 05/12 (cifras únicas): la misma lista que Hoy, Resumen y Perfiles («Esperan respuesta»).
-    vista === "conversaciones" ? leerQuienesEsperan(rubroId, areas).then((q) => ({ n: q.lista ? q.lista.length : null, masVieja: q.lista?.[0]?.desde ?? null })).catch(() => ({ n: null as number | null, masVieja: null as string | null })) : Promise.resolve({ n: 0 as number | null, masVieja: null as string | null }),
+    vista === "conversaciones" ? conTope(leerQuienesEsperan(rubroId, areas).then((q) => ({ n: (q.lista ? q.lista.length : null) as number | null, masVieja: (q.lista?.[0]?.desde ?? null) as string | null })), TOPE_ESPERAN_MS, { n: null, masVieja: null }) : Promise.resolve({ n: 0 as number | null, masVieja: null as string | null }),
     // 12/11: en Cartera, cuántos captados falta derivar (así la cartera vacía dice dónde está la gente).
-    vista === "contactos" ? contarIndicador(rubroId, indicadorPorClave("captado_sin_derivar")!).then((r) => r.count ?? 0).catch(() => 0) : Promise.resolve(0),
+    vista === "contactos" ? conTope(contarIndicador(rubroId, indicadorPorClave("captado_sin_derivar")!).then((r) => r.count ?? 0), TOPE_CIFRAS_MS, 0) : Promise.resolve(0),
   ]);
   const g = pedido ?? grupoElegido(vista, searchParams.grupo, conteos);
   const aqui = `${ruta}?perfil=${slug}&grupo=${g.clave}`;

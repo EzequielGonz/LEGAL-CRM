@@ -27,7 +27,7 @@ test("hoy: los detenidos y los perdidos no entran en la cola", () => {
   assert.deepEqual(filas.map((f) => f.conversationId), ["b"]);
 });
 
-import { siguientePasoFicha } from "@/lib/inicio";
+import { quedoSoloElPresupuesto, siguientePasoFicha } from "@/lib/inicio";
 
 test("ficha: si la persona escribió y el chat lo tiene una persona, el siguiente paso es responder", () => {
   const base = { capture_state: "en_conversacion", attention_state: "ninguna", followup_state: "inactivo" };
@@ -123,4 +123,20 @@ test("embudo: los motivos solo viajan en la etapa de oportunidades y «desde sie
   assert.equal(a.p_motivos.length, MOTIVOS_OPORTUNIDAD_REAL.length);
   assert.ok(a.p_desde < a.p_hasta);
   assert.deepEqual(argumentosDeEtapa("ventas", "r", ["civil"], new Date("2026-11-09T03:00:00Z"), new Date("2026-11-13T03:00:00Z")).p_motivos, []);
+});
+
+test("ficha: preguntó y solo le salió el presupuesto: hay que responderle, no «no hace falta hacer nada»", () => {
+  const ahora = new Date("2026-12-26T12:00:00Z");
+  const hace = (min: number) => new Date(ahora.getTime() - min * 60_000).toISOString();
+  const pregunta = { direction: "entrante", created_at: hace(42) };
+  assert.equal(quedoSoloElPresupuesto(pregunta, hace(41), ahora), true);
+  assert.equal(quedoSoloElPresupuesto({ ...pregunta, created_at: hace(5) }, hace(4), ahora), false, "todavía puede contestar el asistente");
+  assert.equal(quedoSoloElPresupuesto(pregunta, hace(60), ahora), false, "el presupuesto es de antes de la pregunta");
+  assert.equal(quedoSoloElPresupuesto({ direction: "saliente", created_at: hace(1) }, hace(41), ahora), false, "ya le contestaron");
+  assert.equal(quedoSoloElPresupuesto(pregunta, null, ahora), false);
+  const base = { capture_state: "en_conversacion", attention_state: "ia", soloPresupuesto: true };
+  const paso = siguientePasoFicha(base);
+  assert.deepEqual([paso.urgente, /respondele/.test(paso.texto)], [true, true]);
+  assert.match(siguientePasoFicha({ ...base, ventanaCerrada: true }).texto, /plantilla/);
+  assert.match(siguientePasoFicha({ ...base, detenido: true }).texto, /detenido/);
 });

@@ -1,4 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { DEVUELTO_AL_ASISTENTE } from "@/lib/atencion/chat";
+import { ATENCION_DE_UNA_PERSONA, loTieneUnaPersona } from "@/lib/atencion/espera-persona";
 import { anotar, exigir } from "@/lib/base/resultado";
 
 /**
@@ -73,14 +75,123 @@ export async function logOpportunityEvent(input: {
   return !error;
 }
 
-/** Oportunidad vigente del contacto (la más reciente). La crea si no existe. */
+/** Canales donde a la persona se le puede contestar. El formulario web solo recibe. */
+export const CANALES_DE_MENSAJERIA = ["whatsapp", "instagram", "facebook"] as const;
+
+export const esDeMensajeria = (tipo: string | null | undefined): boolean => (CANALES_DE_MENSAJERIA as readonly string[]).includes(tipo ?? "");
+
+/**
+ * La oportunidad sigue a la persona (25/12): quien dejó el formulario web, o escribió por Instagram, y después escribe
+ * por WhatsApp abre otro chat, y los grupos, la ficha y «Te escribieron» miran el de la oportunidad. Pasa a un chat de
+ * mensajería de la misma persona si ahí escribió después de lo último que se le conocía. Nunca porque le escribimos
+ * nosotros ni porque alguien tocó una cita: en un chat con mensajes más viejos, lo que dejó en el formulario no está y
+ * nadie vería que espera (26/12).
+ * El mensaje ya está guardado, y la base no lo anotó porque la oportunidad apuntaba al otro chat: las fechas y la
+ * última palabra se toman del chat nuevo, en la misma escritura. Devuelve lo que cambió; si algo falla queda como
+ * estaba (la bandeja igual mira el otro chat, ver `cifras/formulario-web`).
+ * 26/12: si espera a una persona, antes de pasar se apaga el asistente del chat nuevo. `asistenteApagado` vale también si
+ * esa pausa no se pudo guardar: a este mensaje el asistente no le contesta, y con el próximo se vuelve a intentar.
+ */
+async function seguirALaPersona(
+  opp: { id: string; contact_id: string; conversation_id: string; last_inbound_at?: string | null; followup_state?: string | null; attention_state?: string | null },
+  chatId: string
+): Promise<{ cambios: Record<string, unknown>; asistenteApagado: boolean }> {
+  const supabase = createAdminClient();
+  let asistenteApagado = false;
+  try {
+    const chats = (exigir(
+      await supabase.from("conversations").select("id, ai_enabled, human_takeover_at, channels(type)").eq("contact_id", opp.contact_id).in("id", [opp.conversation_id, chatId]),
+      "leer los chats de la oportunidad"
+    ) ?? []) as unknown as { id: string; ai_enabled: boolean; human_takeover_at: string | null; channels: { type: string } | null }[];
+    const tipo = (id: string) => chats.find((c) => c.id === id)?.channels?.type;
+    if (!tipo(opp.conversation_id) || !esDeMensajeria(tipo(chatId))) return { cambios: {}, asistenteApagado };
+
+    const ultimo = async (direction: "entrante" | "saliente") =>
+      (exigir(
+        await supabase.from("messages").select("created_at").eq("conversation_id", chatId).eq("direction", direction).is("duplicate_of", null).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+        "leer el último mensaje del chat"
+      ) as { created_at: string } | null)?.created_at ?? null;
+    const [entro, salio] = await Promise.all([ultimo("entrante"), ultimo("saliente")]);
+    if (!entro || (opp.last_inbound_at && Date.parse(entro) <= Date.parse(opp.last_inbound_at))) return { cambios: {}, asistenteApagado };
+
+    // Con el asistente encendido en el chat anterior no hay a quién esperar: se lo devolvieron.
+    const anterior = chats.find((c) => c.id === opp.conversation_id)!;
+    if (ATENCION_DE_UNA_PERSONA.includes(opp.attention_state ?? "") && !anterior.ai_enabled) {
+      asistenteApagado = true;
+      await apagarAsistente(chatId, anterior);
+    }
+
+    const hablaLaPersona = !salio || Date.parse(salio) <= Date.parse(entro);
+    const cambios = {
+      conversation_id: chatId,
+      last_inbound_at: entro,
+      last_outbound_at: salio,
+      ultima_palabra: hablaLaPersona ? "persona" : "nosotros",
+      // Como hace la base con cada mensaje entrante: quien había caído y vuelve a escribir, vuelve a la conversación.
+      ...(hablaLaPersona && ["caido", "completado"].includes(opp.followup_state ?? "") ? { followup_state: "ninguno", followup_reason: null } : {}),
+      followup_next_at: null,
+      updated_at: new Date().toISOString(),
+    };
+    const movidas = exigir(
+      await (supabase.from("opportunities") as any).update(cambios).eq("id", opp.id).eq("conversation_id", opp.conversation_id).select("id"),
+      "pasar la oportunidad al chat donde escribió"
+    ) as { id: string }[] | null;
+    if (!movidas?.length) return { cambios: {}, asistenteApagado };
+    await cancelarSeguimientoDelChat(opp.id, opp.conversation_id);
+    return { cambios, asistenteApagado };
+  } catch (err) {
+    console.error(`[oportunidad] ${opp.id}: quedó en el chat anterior:`, (err as Error)?.message ?? err);
+    return { cambios: {}, asistenteApagado };
+  }
+}
+
+/** Como estaba el chat que quedó atrás: si lo había tomado alguien, con la hora de la toma; si era una pausa, sin hora. */
+async function apagarAsistente(chatId: string, anterior: { ai_enabled: boolean; human_takeover_at: string | null }): Promise<void> {
+  exigir(
+    await (createAdminClient().from("conversations") as any)
+      .update({
+        ...DEVUELTO_AL_ASISTENTE,
+        ai_enabled: false,
+        status: "requiere_atencion_humana",
+        ai_ack_token: null,
+        ai_ack_expires_at: null,
+        human_takeover_at: loTieneUnaPersona(anterior) ? anterior.human_takeover_at : null,
+      })
+      .eq("id", chatId)
+      .eq("ai_enabled", true),
+    "apagar el asistente del chat nuevo"
+  );
+}
+
+/**
+ * El seguimiento programado en el chat que quedó atrás no sale: la persona ya sigue por otro. Si falla queda en el
+ * registro; igual no se envía, porque la compuerta de la base exige que la tarea y la oportunidad sean del mismo chat.
+ */
+async function cancelarSeguimientoDelChat(opportunityId: string, chatId: string): Promise<void> {
+  const ahora = new Date().toISOString();
+  const motivo = "La persona siguió por otro chat: este seguimiento no sale.";
+  const { data, error } = await (createAdminClient().from("followup_tasks") as any)
+    .update({ status: "cancelada", status_reason: motivo, resolved_at: ahora, resolved_by: "sistema", updated_at: ahora })
+    .eq("opportunity_id", opportunityId)
+    .eq("conversation_id", chatId)
+    .in("status", ["programada", "pendiente", "conflicto"])
+    .select("id");
+  if (error) console.error(`[oportunidad] ${opportunityId}: no se pudo cancelar el seguimiento del chat anterior:`, error.message);
+  else if (data?.length) await logOpportunityEvent({ opportunityId, actor: "sistema", dimension: "seguimiento", to: "cancelado", reason: motivo });
+}
+
+/**
+ * Oportunidad vigente del contacto (la más reciente). La crea si no existe. `asistenteApagado`: pasó a este chat esperando
+ * a una persona; quien ya tenía leído el chat no tiene que hacerlo contestar.
+ */
 export async function ensureOpportunity(input: {
   contactId: string;
   conversationId?: string | null;
   campaignId?: string | null;
   actor?: Actor;
-}): Promise<{ id: string; created: boolean; row: any }> {
+}): Promise<{ id: string; created: boolean; row: any; asistenteApagado: boolean }> {
   const supabase = createAdminClient();
+  let asistenteApagado = false;
   // 19/12: si la lectura falla, lanza; antes se tomaba como «no hay» y se creaba una oportunidad duplicada.
   const existing = exigir(
     await supabase
@@ -100,8 +211,12 @@ export async function ensureOpportunity(input: {
         .update({ conversation_id: input.conversationId, updated_at: new Date().toISOString() })
         .eq("id", existing.id);
       existing.conversation_id = input.conversationId;
+    } else if (input.conversationId && existing.conversation_id !== input.conversationId) {
+      const paso = await seguirALaPersona(existing, input.conversationId);
+      Object.assign(existing, paso.cambios);
+      asistenteApagado = paso.asistenteApagado;
     }
-    return { id: existing.id, created: false, row: existing };
+    return { id: existing.id, created: false, row: existing, asistenteApagado };
   }
 
   const { data: contact, error } = await supabase
@@ -132,7 +247,7 @@ export async function ensureOpportunity(input: {
     to: "nuevo",
     reason: "Oportunidad creada",
   });
-  return { id: created.id, created: true, row: created };
+  return { id: created.id, created: true, row: created, asistenteApagado };
 }
 
 /** Cambia un campo de estado y deja el evento (solo si cambió). */

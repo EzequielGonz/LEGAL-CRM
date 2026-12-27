@@ -32,6 +32,7 @@ async function pantalla(b: Record<string, unknown>): Promise<string> {
   return html.slice(html.indexOf("Persona de Prueba"));
 }
 
+const { AVISO_EN_DUDA } = require("../../src/lib/marketing/presupuestos") as typeof import("../../src/lib/marketing/presupuestos");
 const CARGA = /Archivo del presupuesto/;
 
 test("programado cuya hora ya pasó sin salir: se puede cargar de nuevo, reprogramar, mandar o registrar el resultado", async () => {
@@ -80,4 +81,19 @@ test("la ruta anula un presupuesto en «pedido»", async () => {
   const res = await POST(new Request("https://panel.invalid/api", { method: "POST", body: JSON.stringify({ accion: "resultado", budgetId: ID, estado: "anulado" }) }));
   assert.equal(res.status, 200);
   assert.equal((base.llamadas.find((l) => l.metodo === "update")?.args[0] as { estado: string }).estado, "anulado");
+});
+
+test("en duda y contestó que no: se ven las dos cosas y se ofrece resolver la duda", async () => {
+  const h = await pantalla({ ...LISTO, envio_reservado_at: AYER, programado_error: "No se pudo confirmar si el presupuesto salió", resultado_detalle: "la persona contestó que no («prefiero dejarlo»)" });
+  assert.match(h, /Sin confirmar/);
+  assert.match(h, /Después la persona contestó que no \(«prefiero dejarlo»\)/);
+  for (const x of [/>Ya le llegó</, />Mandarlo de nuevo</]) assert.match(h, x);
+  assert.doesNotMatch(h, /No se mandó:|El envío programado falló/);
+});
+
+test("aviso en duda: lo dice con sus palabras y no como un envío que falló", async () => {
+  const h = await pantalla({ ...LISTO, plantilla_pendiente: true, programado_error: AVISO_EN_DUDA });
+  assert.ok(h.includes(AVISO_EN_DUDA));
+  assert.doesNotMatch(h, /El envío programado falló|Ya le llegó/);
+  assert.match(h, />Enviar ahora</);
 });

@@ -4,6 +4,7 @@ import { Anillo, Tarjeta, VerMas } from "@/components/premium";
 import "@/app/chats-campanas.css";
 import type { ReactNode } from "react";
 import { conVolver } from "@/lib/navegacion";
+import { textoDeAntes } from "@/lib/cifras/edad";
 
 const enlaceONo = (texto: string, href?: string): ReactNode =>
   href ? (
@@ -56,6 +57,8 @@ export function CampaignMetricsPanel({
   if (!m) {
     return <p className="rounded-xl border border-dashed border-[var(--e-borde)] p-4 text-sm text-[var(--e-texto-2)]">No se pudieron calcular las cifras de la campaña. Recargá la página; si sigue igual, volvé más tarde.</p>;
   }
+  const deAntes = textoDeAntes(m);
+  const avisoDeAntes = deAntes ? <p role="status" className="mb-2 text-sm text-[var(--e-texto-2)]">{deAntes}: la base está tardando en dar las de ahora.</p> : null;
   // 20/10: «Respondieron» cuenta personas (no mensajes) y abre la lista de quienes respondieron.
   const tiles: { corto: string; largo: string; valor: number; tono: Tono; href?: string }[] = [
     { corto: "Prospectos", largo: "Prospectos", valor: m.prospectos, tono: "fuerte", href: filtro("todos") },
@@ -88,6 +91,7 @@ export function CampaignMetricsPanel({
     );
     return (
       <div className="cc">
+        {avisoDeAntes}
         <Tarjeta relieve rubro={rubro}>
           <div className="cc-anillos">
             <div className="cc-ring cc-ring--col">
@@ -143,6 +147,7 @@ export function CampaignMetricsPanel({
   }
   return (
     <div>
+      {avisoDeAntes}
       <div className={compact ? "grid grid-cols-4 gap-2" : "grid grid-cols-4 gap-3 md:grid-cols-8"}>
         {tiles.map((t) => {
           const contenido = (

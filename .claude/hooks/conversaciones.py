@@ -85,7 +85,7 @@ def es_del_dueno(texto: str) -> bool:
     if t.startswith(("<task-notification", "<system", "<local-command", "<command-", "<wake", "<child-session",
                      "<webhook-payload", "Caveat:", "[Request interrupted", "This session is being continued",
                      # 24/12: informes de subagentes, otras sesiones y ganchos. Entraban como si los hubiera escrito él.
-                     "<agent-message", "<artifact-content-authored-by-others", "Another Claude session sent",
+                     "<agent-message", "<cross-session-message", "<artifact-content-authored-by-others", "Another Claude session sent",
                      "Stop hook feedback:", "[SYSTEM NOTIFICATION")):
         return False
     if t == "Tool loaded.":

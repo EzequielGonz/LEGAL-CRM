@@ -6,8 +6,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { aplicarCondiciones, contarIndicador, indicadorPorClave } from "@/lib/indicadores";
 import { ESPERAN_A_UNA_PERSONA } from "@/lib/definiciones/cifras";
 import { colasDeHoy, ultimosMensajesDe, type FilaConNombre } from "@/lib/hoy/colas";
+import { SIN_PRESUPUESTO_SOLO } from "@/lib/ai-agent/espera";
 import { personasQueEsperan, siguenEsperando, type EntradaEspera, type PersonaQueEspera, type RespuestaHumana } from "@/lib/cifras/esperan";
 import { cifrasDeEspera, type CifrasRubro } from "@/lib/cifras";
+import { corregirConElOtroChat, leerQuienesSiguenEnOtroChat } from "@/lib/cifras/formulario-web";
 import { crearMemoriaCorta, olvidarCifras } from "@/lib/cifras/memoria";
 import { enTandas, leerTodasLasPaginas } from "@/lib/cifras/paginar";
 import { motivoDe } from "@/lib/cifras/medicion";
@@ -63,11 +65,12 @@ async function pidieronSinRespuesta(rubroId: string): Promise<EntradaEspera[]> {
     // 10/12 (revisión de Ingeniería): sin tope global de 1000 (con mucho movimiento se caía el último mensaje del
     // equipo en los chats más viejos y la persona se contaba de más). De a tandas de chats y de a páginas hasta
     // agotar; si pasa el tope de seguridad, error («—»). Trae `delivery_status`: un mensaje fallido no es respuesta.
+    // 26/12: el presupuesto que salió solo tampoco.
     Promise.all(
       enTandas(ids, 100).map(async (tanda) => {
         const r = await leerTodasLasPaginas<RespuestaHumana>(
           (desde, hasta) => {
-            let q = (s.from("messages") as any).select("conversation_id, created_at, delivery_status").in("conversation_id", tanda).eq("sender_type", "admin").is("duplicate_of", null);
+            let q = (s.from("messages") as any).select("conversation_id, created_at, delivery_status").in("conversation_id", tanda).eq("sender_type", "admin").is("duplicate_of", null).is(SIN_PRESUPUESTO_SOLO, null);
             if (masVieja) q = q.gte("created_at", masVieja);
             return q.order("created_at", { ascending: false }).order("id", { ascending: false }).range(desde, hasta);
           },
@@ -87,16 +90,24 @@ async function leerSinMemoria(rubroId: string, areas: string[]): Promise<Quienes
     causa ??= e;
     return null;
   };
-  const [colas, pidieron] = await Promise.all([colasDeHoy(rubroId, areas).catch(fallo), pidieronSinRespuesta(rubroId).catch(fallo)]);
+  const [colas, pidieron, enOtroChat] = await Promise.all([
+    colasDeHoy(rubroId, areas).catch(fallo),
+    pidieronSinRespuesta(rubroId).catch(fallo),
+    // 25/12: quien dejó el formulario web o escribió por Instagram y sigue por WhatsApp se mira en ese chat.
+    leerQuienesSiguenEnOtroChat(rubroId).catch(fallo),
+  ]);
   const motivo = causa === undefined ? undefined : motivoDe(causa);
   if (!colas && !pidieron) return { lista: null, descartes: [], captadosSinDerivar: null, motivo };
-  const lista = personasQueEsperan({
+  const fuentes = {
     escribieron: (colas?.esperan ?? []).map((f) => ({ contactId: f.contactId, conversationId: f.conversationId, nombre: f.nombre, desde: f.desde, texto: f.texto ? `«${f.texto}»` : null, oportunidadId: f.oportunidadId, sinRespuesta: !!f.sinRespuesta })),
     pidieron: pidieron ?? [],
+  };
+  const lista = personasQueEsperan({
+    ...corregirConElOtroChat(fuentes, enOtroChat ?? []),
     descartadas: (colas?.descartes ?? []).map((d) => d.conversationId),
   });
-  // Si una de las dos fuentes falló, la cifra no es completa: se avisa como «sin leer» en vez de mostrar menos.
-  return { lista: colas && pidieron ? lista : null, descartes: colas?.descartes ?? [], captadosSinDerivar: colas?.captadosSinDerivar ?? null, ...(motivo ? { motivo } : {}) };
+  // Si una de las fuentes falló, la cifra no es completa: se avisa como «sin leer» en vez de mostrar menos.
+  return { lista: colas && pidieron && enOtroChat ? lista : null, descartes: colas?.descartes ?? [], captadosSinDerivar: colas?.captadosSinDerivar ?? null, ...(motivo ? { motivo } : {}) };
 }
 
 const memoria = crearMemoriaCorta<QuienesEsperan>(20_000, Date.now, { deCifras: true });
@@ -106,12 +117,13 @@ const SEGUNDOS_INCOMPLETA = 5;
 /** Quiénes esperan una respuesta en un rubro (lista única + descartes + captados sin derivar). */
 export const leerQuienesEsperan = cache((rubroId: string, areas: string[]): Promise<QuienesEsperan> => {
   const clave = `${rubroId}|${areas.join(",")}`;
-  return memoria.leer(clave, () =>
-    leerSinMemoria(rubroId, areas).then((q) => {
-      if (q.lista === null || q.captadosSinDerivar === null) memoria.acortar(clave, SEGUNDOS_INCOMPLETA * 1000);
-      return q;
-    })
-  );
+  return memoria.leer(clave, async () => {
+    const r = await leerSinMemoria(rubroId, areas);
+    // 25/12: una lectura fallida no se guarda; si no, «Reintentar» repetía el mismo error. La incompleta sirve unos segundos.
+    if (!r.lista) memoria.olvidar(clave);
+    else if (r.captadosSinDerivar === null) memoria.acortar(clave, SEGUNDOS_INCOMPLETA * 1000);
+    return r;
+  });
 });
 
 /**

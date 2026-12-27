@@ -27,8 +27,9 @@ test("ventana de 24 h: si la persona nunca escribió, avisa que el primer mensaj
   assert.match(v.aviso ?? "", /todavía no escribió/);
 });
 
-test("el compositor del chat muestra el aviso de ventana cerrada", () => {
+test("con la ventana cerrada, el compositor del chat es el saludo con plantilla; sin comprobar, sigue el editor con su aviso", () => {
   const hilo = readFileSync("src/components/inbox/conversation-thread.tsx", "utf8");
-  // 06/12: lo visible en el celular es «Ventana de 24 h cerrada»; el resto sigue para el lector de pantalla.
-  assert.match(hilo, /Ventana de 24 h cerrada<span className="rp-franja__resto">: solo sale una plantilla aprobada<\/span>/);
+  // 25/12 (plano 04 · 3.5): cerrada ya no hay campo de texto. Cómo se comporta: hilo-comportamiento-2512.test.ts.
+  assert.match(hilo, /\{ventana\.cerrada \? \(\s*<>[^]*?<SaludoEnElChat [^]*?\) : \(\s*<>[^]*?className="cc-redactar/);
+  assert.match(hilo, /Ventana sin comprobar<span className="rp-franja__resto">: el texto puede no llegar<\/span>/);
 });

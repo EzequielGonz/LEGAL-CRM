@@ -16,7 +16,9 @@ test("captados y avisos apuntan a las listas que existen", () => {
   // 24/12: la cifra es de la semana y abre la lista de la semana; «N en total» sigue abriendo la de siempre.
   assert.equal(hrefDeCifra("agencia_0km", "captados"), "/resultados?perfil=agencia_0km&ver=captados&periodo=semana");
   assert.equal(hrefDeCifra("juridico", "escribieron"), "/resultados?perfil=juridico&ver=respondieron&periodo=semana");
-  assert.equal(hrefDeAviso("agencia_0km", "sin_derivar"), "/conversaciones?perfil=agencia_0km&grupo=captados");
+  // 26/12: «N sin derivar» abre esos N en Chats de su negocio.
+  assert.equal(hrefDeAviso("agencia_0km", "sin_derivar"), "/panel/agencia_0km/chats?grupo=captados&tramo=por-derivar&volver=%2Fperfiles");
+  assert.equal(hrefDeAviso("juridico", "sin_derivar"), "/inbox?grupo=captados&tramo=por-derivar&volver=%2Fperfiles");
   for (const slug of ["juridico", "coberturas_medicas", "agencia_0km", "marketing"] as const) {
     const url = new URL(hrefDeAviso(slug, "esperan"), "https://panel.test");
     assert.equal(url.pathname, "/hoy/responder");

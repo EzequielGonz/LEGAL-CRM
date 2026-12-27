@@ -1,0 +1,133 @@
+:root{color-scheme:dark;--carbon:#171513;--nogal:#2a1d16;--marfil:#f6ead6;--suave:#cbbca6;--bronce:#e0ab72;--borde:#f6ead62e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#0d0c0c;color:var(--marfil);font:16px/1.5 'Inter Tight',Arial,sans-serif;overflow:hidden}
+h1,h2,p,ul{margin:0;padding:0}ul{list-style:none}[hidden]{display:none!important}
+.oculto{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+h1,h2{font-family:'Playfair Display',Georgia,serif;font-weight:600;line-height:1.08;text-wrap:balance}
+button{font:600 15px/1.2 'Inter Tight',Arial,sans-serif;color:var(--marfil);min-height:44px;padding:10px 16px;border-radius:10px;cursor:pointer;
+  border:1px solid #0b0908;background:linear-gradient(#3b2b22,#2a1e18);
+  box-shadow:inset 0 1px 0 #ffe2bb3d,inset 0 -2px 0 #0006,0 2px 3px #000a,0 8px 18px #0005;transition:transform .1s ease-out}
+button:hover{background:linear-gradient(#4a372b,#35261e)}button:active{transform:translateY(1px)}
+button[aria-pressed=true]{background:linear-gradient(#1d1511,#2c201a);box-shadow:inset 0 3px 6px #000b,inset 0 -1px 0 #ffe2bb2e;color:var(--bronce)}
+:where(h1,h2):focus{outline:none}
+:where(button,input,textarea,select,a,li,[role]):focus-visible{outline:3px solid #ffd59d;outline-offset:3px}
+/* Bronce cepillado: la acción principal */
+.fuerte{color:#24160b;border-color:#5b3816;text-shadow:0 1px 0 #ffe9c878;
+  background:repeating-linear-gradient(91deg,#fff0 0 1px,#5a2f0c14 1px 2px,#fff0 2px 5px),linear-gradient(#f3c993,#d79a5a 55%,#bd7f42);
+  box-shadow:inset 0 1px 0 #fff3dccc,inset 0 -2px 1px #6d3f1580,0 2px 3px #000b,0 10px 22px #0007}
+.fuerte:hover{background:repeating-linear-gradient(91deg,#fff0 0 1px,#5a2f0c14 1px 2px,#fff0 2px 5px),linear-gradient(#ffdcad,#e3a968 55%,#c98b4d)}
+#mundo{position:fixed;inset:0;overflow:hidden}
+#stage{position:absolute;inset:0;width:100%;height:100%;display:block}
+#velo{position:absolute;inset:0;pointer-events:none;background:linear-gradient(#0a0808b8,#0a080800 17%,#0a080800 58%,#0a0808d9)}
+/* Madera: tablero, teclado y ficha comparten veta, canto iluminado y sombra de apoyo */
+#puerta,#negocio,#jv-dice{border:1px solid #0a0706;border-radius:16px;
+  background:var(--veta,none),linear-gradient(150deg,#46301f,#2a1b13 60%,#1e130d);background-blend-mode:soft-light;
+  box-shadow:inset 0 1px 0 #ffdcae66,inset 1px 0 0 #ffdcae1f,inset 0 -2px 0 #0008,0 2px 4px #000c,0 26px 60px #000b}
+#cabeza{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:10px;padding:18px clamp(16px,3vw,40px)}
+#cabeza b{font-size:18px}#reloj{margin-right:auto;padding-left:14px;color:var(--suave);font-variant-numeric:tabular-nums}
+#puerta{position:absolute;left:clamp(16px,8vw,130px);top:50%;transform:translateY(-50%);width:min(372px,calc(100% - 32px));padding:30px}
+#puerta h1{font-size:38px}#puerta p{margin-top:10px;color:#e6d8c2}
+#puntos{display:flex;gap:14px;margin:24px 0 20px}
+#puntos i{width:15px;height:15px;border-radius:50%;background:#150d09;box-shadow:inset 0 2px 3px #000,0 1px 0 #ffdcae40}
+#puntos i.si{background:radial-gradient(circle at 35% 30%,#fff6df,#ffc375 45%,#b8702b);box-shadow:0 0 14px #ffb45d99}
+#teclas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#teclas button{min-height:58px;font-size:22px;font-weight:500;padding:0}#teclas button.txt{font-size:15px}
+#saludo{position:absolute;left:clamp(16px,3vw,40px);top:88px;max-width:430px;text-shadow:0 2px 14px #000c,0 1px 2px #000}
+#saludo h2{font-size:clamp(28px,3.1vw,44px)}#saludo p{margin-top:8px;font-size:17px}
+/* Chapa de bronce sobre cada escritorio */
+#puestos{position:absolute;inset:0;pointer-events:none}
+#puestos>div{position:absolute;left:0;top:0;width:0;height:0}
+#puestos button{pointer-events:auto;position:absolute;left:0;bottom:0;transform:translateX(-50%);display:grid;grid-template-columns:36px auto;gap:0 11px;align-items:center;text-align:left;white-space:nowrap;width:max-content;padding:8px 15px 8px 9px;border-radius:12px;
+  background:linear-gradient(#2b211bf5,#181210f5);box-shadow:inset 0 1px 0 #ffe2bb52,0 3px 4px #000a,0 12px 26px #000a}
+#puestos button:after{content:'';position:absolute;left:50%;top:100%;width:2px;height:var(--hilo,16px);background:linear-gradient(var(--t),#0000)}
+#puestos button:hover{background:linear-gradient(#3b2c23,#221915)}
+#puestos img{width:36px;height:36px;border-radius:8px;grid-row:span 2;box-shadow:0 1px 3px #000c}
+#puestos span{font-size:14px;font-weight:500;color:var(--t)}
+#negocio{position:absolute;right:clamp(16px,3vw,40px);top:50%;transform:translateY(-54%);width:min(370px,calc(100% - 32px));padding:20px 24px 24px}
+#neg-x{min-height:44px;font-size:14px}
+#neg-logo{display:block;width:74px;height:74px;border-radius:15px;margin:20px 0 14px;box-shadow:0 2px 3px #000c,0 10px 20px #0009}
+#negocio h2{font-size:31px}#neg-r{color:#e6d8c2}
+#neg-lista{margin:16px 0 20px;border-top:1px solid #0009;box-shadow:0 1px 0 #ffdcae1c inset}
+#neg-lista li{border-bottom:1px solid #0009;box-shadow:0 1px 0 #ffdcae1c}
+#neg-lista button{display:flex;align-items:center;gap:14px;width:100%;min-height:58px;padding:6px 8px;border:0;background:none;box-shadow:none;border-radius:8px;text-align:left;font-weight:500}
+#neg-lista button:hover{background:#ffdcae17}
+#neg-lista b{font-size:27px;min-width:42px;font-variant-numeric:tabular-nums;color:var(--t)}
+#neg-ir{width:100%;min-height:52px;font-size:17px}
+#jarvis{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);width:min(690px,calc(100% - 32px))}
+#jv-ideas{display:flex;gap:8px;justify-content:center;margin-bottom:12px;flex-wrap:wrap}
+#jv-ideas button{font-size:14px;font-weight:500}
+#jv-form{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;border-radius:15px;border:1px solid #070504;
+  background:linear-gradient(#120d0b,#1f1713);box-shadow:inset 0 3px 8px #000c,0 1px 0 #ffdcae3d,0 14px 34px #000a}
+#jv-form:focus-within{box-shadow:inset 0 3px 8px #000c,0 0 0 2px var(--bronce),0 14px 34px #000a}
+#jv-form svg{width:30px;height:30px;flex:none;fill:none;stroke:var(--bronce);stroke-width:3;stroke-linecap:round}
+#jv-campo{flex:1;min-height:46px;border:0;background:none;color:var(--marfil);font:500 17px 'Inter Tight',Arial,sans-serif;outline:none}
+#jv-campo::placeholder{color:#c4b49d}
+#jv-dice{padding:16px 20px;margin-bottom:12px}#jv-dice p{font-size:17px;text-wrap:pretty}
+#jv-dice div{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.pensando #jv-form svg{animation:late 1.2s ease-in-out infinite alternate}@keyframes late{to{opacity:.35}}
+#aviso{position:absolute;bottom:8px;left:0;right:0;text-align:center;font-size:13px;color:#cbbca6;text-shadow:0 1px 3px #000}
+#carga{position:absolute;inset:0;display:grid;place-content:center;gap:12px;background:#0b0807c7;transition:opacity .3s ease-in}
+#carga.fuera{opacity:0;pointer-events:none}
+#carga p{font:600 25px 'Playfair Display',Georgia,serif}
+progress{appearance:none;width:230px;height:5px;border:0;border-radius:3px;overflow:hidden;background:#33271f}
+progress::-webkit-progress-bar{background:#33271f}progress::-webkit-progress-value{background:var(--bronce);transition:width .2s ease-out}progress::-moz-progress-bar{background:var(--bronce)}
+/* Vista de lista: las cuatro pantallas colgadas sobre la foto de la sala */
+#lista{position:absolute;inset:76px 0 calc(var(--jv,130px) + 48px);overflow:auto;display:grid;align-content:safe center;justify-items:center;padding:12px clamp(16px,6vw,90px)}
+#lista h2{font-size:34px;margin-bottom:16px;width:min(100%,calc((100vh - 400px)*1.72 + 22px),1180px);min-width:min(100%,560px)}
+#lista ul{display:grid;grid-template-columns:1fr 1fr;gap:18px 22px;width:min(100%,calc((100vh - 400px)*1.72 + 22px),1180px);min-width:min(100%,560px)}
+#lista li button{display:block;width:100%;padding:7px 7px 0;border-radius:12px;background:linear-gradient(160deg,#8d6440,#3a271a 22%,#1c1512 78%,#5b3f29);box-shadow:inset 0 1px 0 #ffe2bb8c,inset 0 0 0 1px #0008,0 2px 3px #000b,0 18px 30px #000a;text-align:left}
+#lista canvas{display:block;width:100%;aspect-ratio:700/385;border-radius:6px;box-shadow:0 0 0 1px #000}
+#lista li span{display:block;padding:9px 8px 11px;font-size:16px;font-weight:600}
+#lista li button:hover{transform:translateY(-3px)}
+.en-lista #stage{opacity:0}
+#mundo{background:#0d0c0c url(sala/sala.jpg) 62% 50%/cover}.en-lista #mundo:before{content:'';position:absolute;inset:0;background:#0b0807a8}
+.entra{animation:entra .3s ease-out backwards}@keyframes entra{from{opacity:0;translate:0 12px}}
+@media(max-width:1100px) and (min-width:761px){#puestos button{padding:6px 11px 6px 7px;font-size:14px}#puestos span{font-size:13px}}
+@media(max-width:760px),(max-aspect-ratio:1/1){
+  #cabeza{gap:8px;padding:12px 16px}#cabeza button{padding:8px 11px;font-size:13px}#cabeza b{font-size:16px}#reloj{padding-left:4px;font-size:14px}
+  #puerta{left:50%;top:auto;bottom:40px;transform:translateX(-50%);padding:20px}#puerta h1{font-size:29px}#puntos{margin:16px 0}#teclas button{min-height:50px}
+  #saludo{top:72px;right:16px}#saludo p{font-size:16px}
+  #puestos{inset:auto 16px 176px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  #puestos>div{position:static;width:auto;height:auto;transform:none!important}
+  #puestos button{position:relative;transform:none;width:100%;min-height:58px;white-space:normal;font-size:14px}#puestos button:after{display:none}#puestos span{font-size:13px}
+  #jv-ideas{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;margin-inline:-16px;padding:0 16px 4px}#jv-ideas button{flex:none}
+  #negocio{right:50%;top:auto;bottom:34px;transform:translateX(50%);padding:14px 18px 18px}
+  #neg-logo{float:left;width:50px;height:50px;margin:12px 12px 6px 0}#negocio h2{font-size:23px;padding-top:14px}#neg-lista{clear:both;margin:10px 0 14px}#neg-lista button{min-height:48px}
+  #lista{inset:68px 0 calc(var(--jv,130px) + 48px);align-content:start}#lista ul{grid-template-columns:1fr;min-width:0;width:100%}#lista h2{width:100%;min-width:0;font-size:28px}
+}
+@media(max-height:700px) and (min-width:761px){#puerta{padding:18px 26px}#teclas button{min-height:46px}#puntos{margin:14px 0}#neg-logo{width:52px;height:52px;margin:12px 0 8px}#neg-lista button{min-height:48px}}
+@media(prefers-reduced-motion:reduce){*,*:after{animation:none!important;transition:none!important}}
+.sin-mov *{animation:none!important;transition:none!important}
+/* Sombra detrás del saludo: de día el ventanal es claro y el texto tiene que leerse igual */
+#saludo:before{content:'';position:absolute;z-index:-1;inset:-120px -130px -80px -60px;background:radial-gradient(closest-side,#0a0705e6,#0a0705c2 55%,#0a070500)}
+#saludo{isolation:isolate}
+@media(max-width:760px),(max-aspect-ratio:1/1){
+  #cabeza{gap:8px;flex-wrap:nowrap}#cabeza #reloj{display:none}#cabeza b{margin-right:auto;white-space:nowrap}
+  #cabeza button{white-space:nowrap;font-size:13px;padding:0 10px;min-height:44px}
+  #neg-x{display:block;width:max-content}#neg-logo{margin:14px 12px 6px 0}#negocio h2{padding-top:12px}
+}
+#cabeza{z-index:2}
+#mundo:has(#carga:not(.fuera):not([hidden])) #puerta{visibility:hidden}
+#jarvis{z-index:1}.breve{display:none}
+/* El sello de VITA necesita el azul y el realce de la marca para leerse */
+[data-n=juridico]>img{background:#1b2c4d;filter:brightness(1.35) saturate(1.15)}
+@media(max-width:760px),(max-aspect-ratio:1/1){.largo{display:none}.breve{display:inline}#jv-ideas{justify-content:space-between;gap:6px}#jv-ideas button{padding:10px 12px;font-size:13.5px}
+  #puestos{bottom:calc(var(--jv,130px) + 46px)}}
+@media(max-width:350px){#cabeza b{display:none}#cabeza button{flex:1}#puestos button{grid-template-columns:28px auto;gap:0 7px;padding-inline:7px;font-size:13px}#puestos img{width:28px;height:28px}#jv-ideas button{padding-inline:8px;font-size:12.5px}}
+/* Celular acostado y mucho zoom: menos alto, todo a mano */
+@media(max-height:520px) and (min-aspect-ratio:1/1){
+  #cabeza{padding:8px 16px}#cabeza button{min-height:44px}
+  #saludo{top:60px;left:16px;max-width:300px}#saludo h2{font-size:22px}#saludo p{font-size:15px;margin-top:4px}
+  #puestos{inset:auto 16px 86px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  #puestos>div{position:static;width:auto;height:auto;transform:none!important}
+  #puestos button{position:relative;transform:none;width:100%;white-space:normal;padding:6px 8px;grid-template-columns:30px auto;gap:0 8px;font-size:14px}#puestos button:after{display:none}#puestos img{width:30px;height:30px}#puestos span{font-size:13px}
+  #jv-ideas{display:none!important}#jarvis{bottom:26px}#jv-form{padding:4px 5px 4px 14px}#jv-campo{min-height:42px}#jv-dice{max-height:calc(100dvh - 160px);overflow:auto;padding:12px 16px}
+  #aviso{bottom:4px;font-size:12px}
+  #negocio{top:62px;bottom:10px;transform:none;overflow:auto;padding:14px 18px}#neg-logo{float:left;width:44px;height:44px;margin:12px 12px 6px 0}#negocio h2{font-size:22px;padding-top:12px}#neg-lista{clear:both;margin:8px 0 12px}#neg-lista button{min-height:44px}
+  #puerta{top:10px;bottom:10px;transform:none;overflow:auto;padding:14px 20px}#puerta h1{font-size:24px}#puerta p{margin-top:4px;font-size:14px}#puntos{margin:10px 0}#teclas{gap:6px}#teclas button{min-height:44px;font-size:18px}
+  #lista{inset:60px 0 calc(var(--jv,60px) + 34px);align-content:start}
+}
+/* Poca altura en PC: las cuatro pantallas en una sola fila */
+@media(max-height:780px) and (min-width:900px){#lista{align-content:center}#lista ul{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;width:100%}#lista h2{width:100%}#lista{padding-inline:clamp(16px,3vw,40px)}}
+@media(max-height:520px) and (min-aspect-ratio:1/1){.cerrada #cabeza b,.cerrada #reloj{visibility:hidden}#neg-r{display:none}#neg-logo{margin:10px 12px 4px 0}#negocio h2{padding-top:18px}#lista h2{font-size:24px;margin-bottom:8px}}

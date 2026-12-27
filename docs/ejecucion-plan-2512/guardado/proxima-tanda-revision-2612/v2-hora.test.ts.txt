@@ -1,0 +1,19 @@
+import test from "node:test";
+import { atenderRespuestaLlamada } from "@/lib/citas/llamada";
+import { fetchFalso } from "/tmp/claude-0/s/261460963513/scratchpad/union-proxima-2/tests/unitarias/soporte/base-falsa";
+const LUNES = new Date("2026-12-28T14:00:00Z");
+const base = { id: "cita-1", area: "civil", kind: "llamada", status: "confirmada", llamada_estado: "confirmado", created_at: "2026-12-23T13:00:00Z", conversation_id: "conv-1", opportunity_id: null };
+const casos: [string, string][] = [
+ ["2026-12-29T19:30:00.000Z", "Dale, el martes"], ["2026-12-29T19:30:00.000Z", "ok, mañana"], ["2026-12-29T19:30:00.000Z","dale, el martes a la tarde"],
+ ["2026-12-29T19:30:00.000Z", "dale, el martes a las 16:30"], ["2026-12-29T19:30:00.000Z", "ok, mañana a las 16:30"], ["2026-12-29T13:00:00.000Z", "dale, mañana a las 10"], ["2026-12-29T13:00:00.000Z", "dale, el martes a las 10"],
+ ["2027-01-05T19:30:00.000Z", "mejor mañana"], ["2027-01-05T19:30:00.000Z", "mañana puede ser?"], ["2027-01-05T19:30:00.000Z", "mañana a la tarde"], ["2027-01-04T19:30:00.000Z", "hoy a la tarde"], ["2027-01-04T19:30:00.000Z", "mejor hoy"],
+ ["2026-12-29T13:00:00.000Z", "mañana me operan"], ["2026-12-29T13:00:00.000Z", "mañana tengo una audiencia"],
+];
+for (const [starts_at, body] of casos) test(starts_at + " " + body, async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { pedidos } = fetchFalso(t, [{ tabla: "appointments", metodo: "GET", filas: [{ ...base, starts_at }] }]);
+  const r = await atenderRespuestaLlamada({ conversationId: "conv-1", body, now: LUNES }).catch((e) => "ERR " + e.message);
+  const c = pedidos.filter((p) => p.tabla === "appointments" && p.metodo === "PATCH").map((p) => p.cuerpo);
+  const k = pedidos.filter((p) => p.tabla === "cita_tareas" && p.metodo === "PATCH").map((p) => (p.cuerpo as any).status_reason);
+  console.log(`>>> llamada ${starts_at} | «${body}» -> ${JSON.stringify(c)} tareas: ${JSON.stringify(k)} atendio=${r}`);
+});

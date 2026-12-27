@@ -61,7 +61,9 @@ export async function AgentesPerfilView({
         id="agentes"
         etiqueta="Quién responde hoy"
         estado={
-          (agents ?? []).length === 0
+          error
+            ? "No se pudo leer el agente. No quiere decir que esté apagado: recargá en unos segundos"
+            : (agents ?? []).length === 0
             ? "Todavía no hay un agente configurado"
             : activos.length === (agents ?? []).length
             ? "El agente responde los mensajes que entran"

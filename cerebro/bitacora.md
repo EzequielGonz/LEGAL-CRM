@@ -326,6 +326,24 @@ description: Diario de sesiones y aprendizajes. Lo más nuevo arriba. Una entrad
 - **Próxima:** revisar los 2 completos como Dirección, marcar decisiones, hacer bitácora de aprendizajes por área.
 - **Herramientas usadas:** Bash, Read, Grep, `mcp__Supabase__execute_sql`. Skills: ninguna (ningún subagente los alcanzó a llamar).
 
+## 26/12 · Cuarta tanda: bandeja nueva y pausa general (07:22 AR)
+
+- **OK del dueño:** «dale publicá la bandeja nueva» (06:45, en Bandeja) y «Publicar el arreglo» (06:58, en Dirección). Versión `bcf0fa74`; respaldo `respaldo/main-20261226-0719`.
+- **Pausa general:** cortaba el PIN en 6 números y el ingreso acepta 6 u 8. Con uno de 8 no se podía frenar desde el panel. Probado en navegador: frena y reanuda.
+- **Probado sobre esa versión:** 485 de integración en el orden de GitHub, unitarias, tipos y estilo; los 25 casos de Chats; carga con proporciones reales y la base achicada (3,0 s como máximo, el latido no se corta); auditoría independiente de los tres últimos ajustes.
+- **Aprendido:** una rama que no tiene PR no pasa por GitHub: la de Bandeja falló ahí recién al unirse (tres pruebas, ninguna del panel). Y cada subida a la rama cancela la corrida en marcha: antes de publicar se pide que nadie suba.
+
+## 26/12 · Segunda tanda: tres arreglos y velocidad (06:26 AR)
+
+- **OK del dueño:** «Publicar todo junto», 05:58 en Dirección (orden 50); en el taller, «dale publica tambien esos tres arreglos antes de las 8» y «publica velocidad» (órdenes 48 y 51).
+- **Versión:** `621a846d` (mismo código que `37295e04`), `dpl_BSDznoybeEUAv1jpgxMm8LpefckE`. Antes: `6310c4c3`. Respaldo: `respaldo/main-20261226-0623`.
+- **Base:** 0724 aplicada a mano, sentencia por sentencia, 06:01. Doce cifras comparadas antes y después: iguales. Vuelta atrás en `docs/ejecucion-plan-2512/migraciones/vuelta-atras/`.
+- **Probado:** 361 de integración y 4.923 unitarias, tipos y estilo en cero, GitHub en verde; laboratorio, 217 pasos, 36 pantallas e ingreso; carga con una base achicada: Campañas pasó de 461 a 91 consultas.
+- **De dónde salió:** entre 04:41 y 04:45 el control posterior abrió varias pantallas pesadas a la vez, con todo sin guardar; la base se llenó y se cortaron dos latidos. Era de noche: ningún envío perdido. Desde ahora los controles abren de a una pantalla.
+- **Falla falsa de GitHub:** la prueba del inicio de cita leía cualquiera de las dos tareas de la cita (el inicio y su reagendamiento). Corregida: exige las dos.
+- **Base de Nano a Micro, 06:39** (orden 52): el panel no respondió entre 06:37:56 y 06:39, faltaron los latidos de 06:38 y 06:39, no salía nada y ningún aviso de Meta falló. Conteos iguales antes y después. Se hace desde Supabase, Project Settings, Infrastructure.
+- **Aprendido:** apagar el panel del laboratorio por la carpeta del proceso, no por el número guardado: quedó uno viejo sirviendo archivos nuevos y dio fallas que no existían.
+
 ## 26/12 · Se publicó todo lo unido (04:37 AR)
 
 - **OK del dueño:** «dale» del 25/12 23:02 en Dirección (orden 46). Se cumplieron las condiciones: orden 44 adentro, freno por spam, respaldo, sin tocar la base.

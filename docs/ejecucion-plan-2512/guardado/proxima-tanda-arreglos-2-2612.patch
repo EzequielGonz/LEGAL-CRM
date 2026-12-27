@@ -1,0 +1,1667 @@
+From f37e959ebb2b2027bac3dd0111410cc9f85c6c15 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 22:23:37 +0000
+Subject: [PATCH 1/3] =?UTF-8?q?Bases:=20la=20columna=20del=20tel=C3=A9fono?=
+ =?UTF-8?q?=20vuelve=20al=20orden=20publicado;=20solo=20un=20=C2=ABCelular?=
+ =?UTF-8?q?=C2=BB=20exacto=20le=20gana=20a=20=C2=ABTel=C3=A9fono=C2=BB?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/bases/mapping.ts                      | 102 +++++++++--------
+ .../unitarias/arreglos-planillas-2612.test.ts | 106 +++++++++++++-----
+ .../importacion-telefono-2612.test.ts         |  39 +------
+ 3 files changed, 134 insertions(+), 113 deletions(-)
+
+diff --git a/src/lib/bases/mapping.ts b/src/lib/bases/mapping.ts
+index 6c991823..7f4d134c 100644
+--- a/src/lib/bases/mapping.ts
++++ b/src/lib/bases/mapping.ts
+@@ -1,4 +1,4 @@
+-import { pareceFijo, telefonoEscrito } from "@/lib/phone";
++import { telefonoEscrito } from "@/lib/phone";
+ 
+ function normalizeHeader(h: string): string {
+   return h
+@@ -32,6 +32,25 @@ const ALIASES: Record<string, string[]> = {
+     "nombreyapellido",
+     "apelidoynombre", // typo común: "apellido" con una sola "l" (así vino una planilla real)
+   ],
++  phone: [
++    "telefono",
++    "phone",
++    "celular",
++    "whatsapp",
++    "tel",
++    "numero",
++    "numerodetelefono",
++    "movil",
++    "wsp",
++    "cel",
++    "celu",
++    "nrotelefono",
++    "nrocelular",
++    "numerodecelular",
++    "numerodewhatsapp",
++    "telefonocelular",
++    "telefonomovil",
++  ],
+   email: ["email", "correo", "mail", "correoelectronico"],
+   dni_cuil: ["dni", "cuil", "dnicuil", "documento", "cuit"],
+   tipo_de_consulta: ["tipodeconsulta", "tipoconsulta", "consulta", "motivo", "motivodeconsulta"],
+@@ -59,56 +78,26 @@ const ALIASES: Record<string, string[]> = {
+   ],
+ };
+ 
+-/**
+- * Un título que es el teléfono de la persona de la fila y nada más (26/12): «Celular», «Teléfono 2», «Tel. particular»,
+- * «Celular/WhatsApp». Entre estas columnas se puede elegir fila por fila; las demás pueden ser de otro.
+- */
+-const ES_SU_TELEFONO =
+-  /^((nro|numero|n)?(de)?)(telefonos?|phone|tel|celular(es)?|celu|cel|movil|whatsapp|wsp|wpp)(celular|movil|whatsapp|wsp|wpp|fijo|linea)?((de|del)?(contacto|particular|personal|principal|cliente|titular|paciente|afiliado))?\d{0,2}$/;
+-/** Del mejor al peor: los de celular, que es donde está WhatsApp, y después los de teléfono, con los fijos atrás. */
+-const TITULOS_DE_TELEFONO: RegExp[] = [
+-  /^((nro|numero)?(de)?)(celular|celu|cel)$|^telefonocelular$/,
+-  /^((nro|numero)?(de)?)(whatsapp|wsp|wpp)$/,
+-  /^(telefono)?movil$/,
+-  /celular|whatsapp|movil/,
+-  /^(telefono|phone|tel|numerodetelefono|nrotelefono|nrodetelefono)$/,
+-  /telefono(?!.*(fijo|linea))/,
+-  /telefono/,
+-];
+-/** Hablan del celular, pero no traen el número: «Automóvil», «Tiene WhatsApp», «Fecha de WhatsApp», «Último WhatsApp». */
+-const NO_ES_UN_TELEFONO = /automovil|^(tiene|usa|compania|operador|modelo|marca|plan)|fecha|enviad|hora|estado|ultim[oa](?!telefono|celular|movil)/;
+-/** Solo si no hay otra: «Número» suele ser la altura de la calle o un expediente, y las demás son el teléfono de otra persona. */
+-const ULTIMO_RECURSO =
+-  /^numero$|emergencia|referencia|familiar|conyuge|pareja|espos[ao]|madre|padre|hij[ao]|tutor|empresa|emplea|laboral|trabajo|vendedor|asesor|contador|productor|gestor|agente|abogad/;
+-
+-/** Las columnas de teléfono de un archivo, de la mejor a la peor. Pura. */
+-function columnasDeTelefono(titulos: readonly string[]): string[] {
+-  const conocidas = titulos.flatMap((titulo) => {
+-    const n = normalizeHeader(titulo);
+-    const suyo = ES_SU_TELEFONO.test(n);
+-    const lugar = n === "numero" ? TITULOS_DE_TELEFONO.length : NO_ES_UN_TELEFONO.test(n) ? -1 : TITULOS_DE_TELEFONO.findIndex((r) => r.test(n));
+-    const orden = lugar < 0 && suyo ? TITULOS_DE_TELEFONO.length - 1 : lugar;
+-    return orden < 0 ? [] : [{ titulo, orden, suyo, ultimo: ULTIMO_RECURSO.test(n) }];
+-  });
+-  // Uno que puede ser de otro («Celular vendedor») no le gana a ninguno que sea seguro de la persona.
+-  conocidas.sort((a, b) => Number(b.suyo) - Number(a.suyo) || a.orden - b.orden);
+-  const [mejor, ...resto] = conocidas.some((c) => !c.ultimo) ? conocidas.filter((c) => !c.ultimo) : conocidas;
+-  return mejor ? [mejor, ...resto.filter((c) => c.suyo)].map((c) => c.titulo) : [];
+-}
++// Para el teléfono en particular (el dato que más importa reconocer bien: sin él, no hay a quién mandarle el mensaje)
++// sumamos un segundo intento más permisivo: si ninguno de los alias exactos matchea, buscamos que el nombre de columna
++// CONTENGA una de estas palabras clave («Teléfono de contacto», «Número de Whatsapp»). Gana la primera del archivo.
++const PHONE_CONTAINS_TOKENS = ["telefono", "whatsapp", "celular", "movil"];
+ 
+-const texto = (v: unknown): string | null => (v === undefined || v === null || String(v).trim() === "" ? null : String(v).trim());
++/** Títulos exactos que le ganan a un «Teléfono» también exacto: ahí está WhatsApp (26/12). */
++const CELULARES = ["celular", "whatsapp", "movil"];
+ 
+ /**
+- * El teléfono de una fila cuando nadie eligió la columna a mano (26/12). Vale la mejor columna, salvo que en esta fila esté
+- * vacía, no se entienda o parezca un fijo y otra traiga un celular: ahí se usa ese. Los demás quedan en los datos de la
+- * fila, que se guardan enteros. Pura.
++ * En qué orden se buscan los títulos exactos del teléfono (26/12). Es el de siempre, con una sola excepción: si el archivo
++ * trae «Teléfono» y también «Celular», «WhatsApp» o «Móvil», va primero el celular. Se probó ordenar por lo que dice cada
++ * título largo («Celular vendedor», «Teléfono fijo») y falló dos veces: esos no se interpretan, se eligen a mano. Pura.
+  */
+-function telefonoDeFila(fila: Record<string, unknown>, columnas: readonly string[]): string | null {
+-  const escritos = columnas.map((c) => texto(fila[c])).filter((v): v is string => v !== null);
+-  const leidos = escritos.map((v) => [v, telefonoEscrito(v).phone] as const).filter(([, tel]) => tel);
+-  return (leidos.find(([, tel]) => !pareceFijo(tel)) ?? leidos[0])?.[0] ?? escritos[0] ?? null;
++function aliasDeTelefono(titulos: readonly string[]): { alias: readonly string[]; celular: string | null } {
++  const celular = (titulos.includes("telefono") && CELULARES.find((c) => titulos.includes(c))) || null;
++  return { celular, alias: celular ? [celular, ...ALIASES.phone.filter((a) => a !== celular)] : ALIASES.phone };
+ }
+ 
++const texto = (v: unknown): string | null => (v === undefined || v === null || String(v).trim() === "" ? null : String(v).trim());
++
+ // Mismo respaldo que el teléfono, pero para el nombre: si ninguno de los
+ // alias exactos matchea (por ejemplo, un typo distinto al que ya se
+ // contempló arriba), se acepta cualquier columna que CONTENGA "nombre".
+@@ -133,8 +122,8 @@ export interface ColumnMapping {
+  */
+ export function detectColumns(headers: string[]): { phone: string | null; name: string | null; dni: string | null } {
+   const norm = headers.map((h) => [h, normalizeHeader(h)] as const);
+-  const byAlias = (field: keyof typeof ALIASES) => {
+-    for (const alias of ALIASES[field]) {
++  const byAlias = (field: keyof typeof ALIASES, orden: readonly string[] = ALIASES[field]) => {
++    for (const alias of orden) {
+       const hit = norm.find(([, n]) => n === alias);
+       if (hit) return hit[0];
+     }
+@@ -142,7 +131,7 @@ export function detectColumns(headers: string[]): { phone: string | null; name:
+   };
+   const byToken = (tokens: string[]) => norm.find(([, n]) => tokens.some((t) => n.includes(t)))?.[0] ?? null;
+   return {
+-    phone: columnasDeTelefono(headers)[0] ?? null,
++    phone: byAlias("phone", aliasDeTelefono(norm.map(([, n]) => n)).alias) ?? byToken(PHONE_CONTAINS_TOKENS),
+     name: byAlias("full_name") ?? byToken(FULL_NAME_CONTAINS_TOKENS),
+     dni: byAlias("dni_cuil"),
+   };
+@@ -152,7 +141,7 @@ export function detectColumns(headers: string[]): { phone: string | null; name:
+ export function esTituloConocido(celda: string): boolean {
+   const n = normalizeHeader(celda);
+   if (celda.length > 40) return false;
+-  return Object.values(ALIASES).some((a) => a.includes(n)) || columnasDeTelefono([celda]).length > 0 || FULL_NAME_CONTAINS_TOKENS.some((t) => n.includes(t));
++  return Object.values(ALIASES).some((a) => a.includes(n)) || [...PHONE_CONTAINS_TOKENS, ...FULL_NAME_CONTAINS_TOKENS].some((t) => n.includes(t));
+ }
+ 
+ /** Lectura de una fila con las columnas elegidas a mano por encima de la detección. */
+@@ -203,14 +192,23 @@ export function extractRowFields(rawRow: Record<string, unknown>): ExtractedRowF
+     return null;
+   }
+ 
+-  function findField(field: keyof typeof ALIASES): string | null {
+-    for (const alias of ALIASES[field]) {
++  function findField(field: keyof typeof ALIASES, orden: readonly string[] = ALIASES[field]): string | null {
++    for (const alias of orden) {
+       const value = cellValue(normalizedEntries.find(([key]) => key === alias));
+       if (value !== null) return value;
+     }
+     return null;
+   }
+ 
++  function findPhoneField(): string | null {
++    const { alias, celular } = aliasDeTelefono(normalizedEntries.map(([key]) => key));
++    // Un celular vacío o que no trae un número («no tiene») deja el orden de siempre: vale «Teléfono».
++    const sirve = !celular || !!telefonoEscrito(cellValue(normalizedEntries.find(([key]) => key === celular))).phone;
++    const exact = findField("phone", sirve ? alias : ALIASES.phone);
++    if (exact !== null) return exact;
++    return cellValue(normalizedEntries.find(([key]) => PHONE_CONTAINS_TOKENS.some((token) => key.includes(token))));
++  }
++
+   function findFullNameField(): string | null {
+     const exact = findField("full_name");
+     if (exact !== null) return exact;
+@@ -222,7 +220,7 @@ export function extractRowFields(rawRow: Record<string, unknown>): ExtractedRowF
+ 
+   return {
+     full_name: findFullNameField(),
+-    phone_raw: telefonoDeFila(rawRow, columnasDeTelefono(Object.keys(rawRow))),
++    phone_raw: findPhoneField(),
+     email: findField("email"),
+     dni_cuil: findField("dni_cuil"),
+     tipo_de_consulta: findField("tipo_de_consulta"),
+diff --git a/tests/unitarias/arreglos-planillas-2612.test.ts b/tests/unitarias/arreglos-planillas-2612.test.ts
+index cbfff5fd..80832391 100644
+--- a/tests/unitarias/arreglos-planillas-2612.test.ts
++++ b/tests/unitarias/arreglos-planillas-2612.test.ts
+@@ -1,50 +1,100 @@
+ import test from "node:test";
+ import assert from "node:assert/strict";
+-import { detectColumns } from "@/lib/bases/mapping";
++import { detectColumns, resolveRowFields } from "@/lib/bases/mapping";
+ import { checkRow } from "@/lib/bases/validate";
+ import { filasAObjetos } from "@/lib/bases/parse-file";
+ import { telefonoEscrito } from "@/lib/phone";
+ 
+-// 26/12 (revisión aparte, puntos 2 y 6): el teléfono de otra persona o una fecha no pasan por el del prospecto. Todo inventado.
+-const propuesta = (...titulos: string[]) => detectColumns(titulos).phone;
+-const OTROS = ["vendedor", "vendedora", "asesor", "contador", "productor", "gestor", "agente", "abogado", "de la sucursal"];
++// 26/12 (segunda revisión): qué columna es el teléfono, comparado con lo publicado el 26/12 (`bcf0fa74`). El tercer valor
++// es la diferencia, y solo puede haber una: «Celular», «WhatsApp» o «Móvil» le ganan a «Teléfono», los dos con título
++// exacto. Los títulos largos no se interpretan: se probó dos veces y una base entera entraba con los fijos. Todo inventado.
++type Caso<T> = [T, string | null] | [T, string | null, string | null];
+ 
+-test("2: «Teléfono» le gana al celular de otra persona, esté antes o después", () => {
+-  for (const de of OTROS) {
+-    assert.equal(propuesta("Nombre", "Teléfono", `Celular ${de}`), "Teléfono", de);
+-    assert.equal(propuesta(`WhatsApp ${de}`, "Tel.", "Nombre"), "Tel.", de);
+-  }
+-  assert.equal(propuesta("Teléfono", "Celular 2"), "Celular 2", "el segundo celular de la misma persona sí");
+-});
++// prettier-ignore
++const TITULOS: Caso<string[]>[] = [
++  [["Nombre","Teléfono"],"Teléfono"],
++  [["Nombre","Celular"],"Celular"],
++  [["Nombre","Teléfono","Celular"],"Teléfono","Celular"],
++  [["Celular","Teléfono"],"Teléfono","Celular"],
++  [["Nombre","Teléfono","WhatsApp"],"Teléfono","WhatsApp"],
++  [["Nombre","Teléfono","Móvil"],"Teléfono","Móvil"],
++  [["Teléfono","WhatsApp","Celular"],"Teléfono","Celular"],
++  [["Nombre","Tel","Celular"],"Celular"],
++  [["Phone","Celular"],"Phone"],
++  [["Teléfono","Cel"],"Teléfono"],
++  [["Teléfono","Celular 2"],"Teléfono"],
++  [["Teléfono","Celular vendedor"],"Teléfono"],
++  [["Celular vendedor","Teléfono"],"Teléfono"],
++  [["Teléfono del trabajador","Celular del médico"],"Teléfono del trabajador"],
++  [["Celular del médico","Teléfono del trabajador"],"Celular del médico"],
++  [["Celular con WhatsApp","Teléfono fijo"],"Celular con WhatsApp"],
++  [["Teléfono fijo","Celular con WhatsApp"],"Teléfono fijo"],
++  [["Teléfono fijo","Celular"],"Celular"],
++  [["Celular del trabajador","Tel. fijo"],"Celular del trabajador"],
++  [["Teléfono casa","Celular"],"Celular"],
++  [["Teléfono alternativo","Celular"],"Celular"],
++  [["Teléfono de contacto","Teléfono"],"Teléfono"],
++  [["Nro. de celular","Teléfono de contacto"],"Nro. de celular"],
++  [["Número","Teléfono de contacto"],"Número"],
++  [["Número de WhatsApp","Teléfono"],"Teléfono"],
++  [["Fecha de WhatsApp","Teléfono"],"Teléfono"],
++  [["Teléfono de contacto","Fecha de WhatsApp"],"Teléfono de contacto"],
++  [["Tiene WhatsApp","Teléfono"],"Teléfono"],
++  [["Automóvil","Teléfono"],"Teléfono"],
++  [["Contacto","Teléfono vendedor"],"Teléfono vendedor"],
++  [["Nombre","Contacto"],null],
++  [["TELÉFONO","CELULAR"],"TELÉFONO","CELULAR"],
++];
+ 
+-test("2: un fijo, un teléfono vacío o uno que no se entiende no se cambian por el de otra persona", () => {
+-  for (const de of OTROS) {
+-    for (const [suyo, queda] of [["011 4567-0101", "5491145670101"], ["", null], ["no tiene", null]] as const) {
+-      assert.equal(checkRow({ Nombre: "ANA PRUEBA", Teléfono: suyo, [`Teléfono ${de}`]: "11 6789-0199", [`Celular ${de}`]: "11 6789-0198" }, 1).phone, queda, `${de}: ${suyo}`);
+-    }
+-  }
++// prettier-ignore
++const FILAS: Caso<Record<string, string>>[] = [
++  [{"Teléfono":"011 4567-0101","Celular":"11 6789-0101"},"011 4567-0101","11 6789-0101"],
++  [{"Teléfono":"11 6789-0101","Celular":""},"11 6789-0101"],
++  [{"Teléfono":"11 6789-0101","Celular":"no tiene"},"11 6789-0101"],
++  [{"Teléfono":"","Celular":"11 6789-0101"},"11 6789-0101"],
++  [{"Teléfono":"11 6789-0101","Celular":"011 4567-0101"},"11 6789-0101","011 4567-0101"],
++  [{"Teléfono":"","Celular":""},null],
++  [{"Teléfono":"no tiene","Celular":""},"no tiene"],
++  [{"Teléfono casa":"11 6789-0101","Celular":""},"11 6789-0101"],
++  [{"Teléfono del trabajador":"11 6789-0101","Celular":""},"11 6789-0101"],
++  [{"Teléfono alternativo":"11 6789-0101","Celular":""},"11 6789-0101"],
++  [{"Teléfono":"011 4567-0101","Celular 2":"11 6789-0101"},"011 4567-0101"],
++  [{"Teléfono":"","Celular vendedor":"11 5000-0000"},null],
++  [{"Teléfono":"011 4567-0101","Celular vendedor":"11 5000-0000"},"011 4567-0101"],
++  [{"Celular con WhatsApp":"11 6789-0101","Teléfono fijo":"011 4567-0101"},"11 6789-0101"],
++  [{"Teléfono del trabajador":"11 6789-0101","Celular del médico":"11 5000-0000"},"11 6789-0101"],
++  [{"Teléfono":"","Tel":"11 6789-0101"},"11 6789-0101"],
++  [{"Teléfono":"011 4567-0101","WhatsApp":"11 6789-0101"},"011 4567-0101","11 6789-0101"],
++  [{"Teléfono":"011 4567-0101","Móvil":"11 6789-0101"},"011 4567-0101","11 6789-0101"],
++  [{"Número":"1234","Teléfono de contacto":"11 6789-0101"},"1234"],
++];
++
++test("columna del teléfono: igual que lo publicado, salvo el celular con título exacto", () => {
++  for (const [titulos, publicado, ahora = publicado] of TITULOS) assert.equal(detectColumns(titulos).phone, ahora, titulos.join(" | "));
+ });
+ 
+-test("2: entre los de la misma persona se sigue eligiendo el que sirve en cada fila", () => {
+-  for (const otro of ["Celular 2", "Teléfono 2", "Tel. particular", "Celular de contacto", "WhatsApp"]) {
+-    assert.equal(checkRow({ Teléfono: "011 4567-0101", [otro]: "11 6789-0101" }, 1).phone, "5491167890101", otro);
++test("teléfono de cada fila: igual que lo publicado, salvo el celular con título exacto y con un número", () => {
++  for (const [fila, publicado, ahora = publicado] of FILAS) {
++    assert.equal(resolveRowFields(fila, detectColumns(Object.keys(fila))).phone_raw, ahora, JSON.stringify(fila));
++    assert.equal(resolveRowFields(fila).phone_raw, ahora, `sin columnas elegidas: ${JSON.stringify(fila)}`);
+   }
+ });
+ 
+-test("6: una fecha, un estado o una hora de WhatsApp no son el teléfono", () => {
+-  for (const titulo of ["Fecha de WhatsApp", "Último WhatsApp", "WhatsApp enviado", "Hora WhatsApp", "Estado WhatsApp", "Fecha último celular"]) {
+-    assert.equal(propuesta(titulo, "Teléfono"), "Teléfono", titulo);
+-    assert.equal(propuesta("Nombre", titulo), null, titulo);
+-  }
+-  assert.equal(propuesta("Nombre", "Último teléfono"), "Último teléfono");
+-  assert.equal(checkRow({ Nombre: "ANA PRUEBA", "Fecha de WhatsApp": "2026-12-20 15:30", Teléfono: "11 6789-0101" }, 1).phone, "5491167890101");
++test("las diferencias con lo publicado son solo esas", () => {
++  const exactos = (titulos: string[]) => {
++    const t = titulos.map((x) => x.toLowerCase().normalize("NFD").replace(/[^a-z ]/g, ""));
++    return t.includes("telefono") && t.some((x) => ["celular", "whatsapp", "movil"].includes(x));
++  };
++  for (const [titulos, , ...distinto] of TITULOS) assert.equal(distinto.length > 0, exactos(titulos), titulos.join(" | "));
++  for (const [fila, , ...distinto] of FILAS) if (distinto.length) assert.ok(exactos(Object.keys(fila)), JSON.stringify(fila));
+ });
+ 
+-test("6: una fecha con hora no se lee como un número de teléfono", () => {
++test("una fecha con hora no se lee como un número de teléfono", () => {
+   for (const fecha of ["2026-12-20 15:30", "2026-12-20T15:30:00.000Z", "20/12/2026 15:30", "20/12/2026 15:30:00", "23-12-26 11:45", "2/11/2026, 09:05"]) {
+     assert.equal(telefonoEscrito(fecha).phone, null, fecha);
+   }
+   for (const tel of ["11 6789-0101", "011-15-6789-0101", "+54 9 11 6789-0101", "11.6789.0101"]) assert.ok(telefonoEscrito(tel).phone, tel);
++  assert.equal(checkRow({ Nombre: "ANA PRUEBA", "Fecha de WhatsApp": "2026-12-20 15:30", Teléfono: "11 6789-0101" }, 1).phone, "5491167890101");
+   // Un archivo con solo una fecha con hora arriba no la toma por la fila de una persona.
+   assert.equal(filasAObjetos([["Exportado", "20/12/2026 15:30"], ["Nombre", "Teléfono"], ["ANA PRUEBA", "11 6789-0101"]])[0].Nombre, "ANA PRUEBA");
+ });
+diff --git a/tests/unitarias/importacion-telefono-2612.test.ts b/tests/unitarias/importacion-telefono-2612.test.ts
+index dbdd82a3..c82ff958 100644
+--- a/tests/unitarias/importacion-telefono-2612.test.ts
++++ b/tests/unitarias/importacion-telefono-2612.test.ts
+@@ -3,51 +3,24 @@ import assert from "node:assert/strict";
+ import { detectColumns, resolveRowFields } from "@/lib/bases/mapping";
+ import { checkRow, headersOf, validateRows } from "@/lib/bases/validate";
+ 
+-// 26/12 (campanas-01 y 09): qué columna del archivo es el teléfono. Personas y números inventados.
+-const propuesta = (...titulos: string[]) => detectColumns(titulos).phone;
+-
+-test("columnas: celular, WhatsApp y móvil van antes que teléfono, en cualquier orden y con tildes", () => {
+-  for (const celular of ["Celular", "CEL", "WhatsApp", "Móvil", "Nro. de celular", "Celular del titular", "Teléfono celular", "Tel. celular"]) {
+-    assert.equal(propuesta("Nombre", "Teléfono", celular), celular);
+-    assert.equal(propuesta(celular, "TELÉFONO", "Nombre"), celular);
+-  }
+-  assert.equal(propuesta("Teléfono fijo", "Teléfono de contacto"), "Teléfono de contacto");
+-  assert.equal(propuesta("Teléfono fijo", "Nombre"), "Teléfono fijo");
+-});
+-
+-test("columnas: «Número» queda para el final y no compite con las que sí son un teléfono", () => {
+-  assert.equal(propuesta("Nombre", "Calle", "Número", "Teléfono de contacto"), "Teléfono de contacto");
+-  assert.equal(propuesta("Número", "Celular 1"), "Celular 1");
+-  assert.equal(propuesta("Nombre", "Número"), "Número");
+-  // Un expediente de 10 cifras no reemplaza a un teléfono vacío ni a un fijo.
+-  assert.equal(checkRow({ Número: "2345678901", "Teléfono de contacto": "" }, 1).phone, null);
+-  assert.equal(checkRow({ Número: "2345678901", Teléfono: "011 4567-0101" }, 1).phone, "5491145670101");
+-});
+-
+-test("columnas: un título que habla del celular sin traerlo, o el teléfono de otra persona, no le gana a «Teléfono»", () => {
+-  for (const otra of ["Automóvil", "Tiene WhatsApp", "Compañía de celular", "Celular del cónyuge", "Celular de emergencia", "Teléfono empleador"]) {
+-    assert.equal(propuesta(otra, "Teléfono"), "Teléfono", otra);
+-  }
+-  assert.equal(checkRow({ Teléfono: "", "Celular del cónyuge": "11 6789-0101" }, 1).phone, null);
+-});
+-
+-test("fila: si la columna elegida está vacía, no se entiende o parece un fijo, vale el celular de la otra", () => {
++// 26/12 (campanas-01): el celular del archivo, y la columna elegida a mano. Personas y números inventados. Qué título gana
++// está en la tabla de `arreglos-planillas-2612.test.ts`.
++test("fila: con «Teléfono» y «Celular» vale el celular; si está vacío o no trae un número, el teléfono", () => {
+   const filas = [
+     { Nombre: "ANA PRUEBA", Teléfono: "011 4567-0101", Celular: "11 6789-0101" },
+     { Nombre: "LUIS PRUEBA", Teléfono: "11 6789-0102", Celular: "" },
+     { Nombre: "EVA PRUEBA", Teléfono: "11 6789-0103", Celular: "no tiene" },
+-    { Nombre: "JOSÉ PRUEBA", Teléfono: "11 6789-0104", Celular: "011 4567-0104" },
+     { Nombre: "INÉS PRUEBA", Teléfono: "011 4567-0105", Celular: "" },
+     { Nombre: "IVÁN PRUEBA", Teléfono: "", Celular: " " },
+   ];
+   const columnas = detectColumns(headersOf(filas));
+   const leidos = filas.map((f, i) => checkRow(f, i + 1, columnas));
+-  assert.deepEqual(leidos.map((c) => c.phone), ["5491167890101", "5491167890102", "5491167890103", "5491167890104", "5491145670105", null]);
++  assert.deepEqual(leidos.map((c) => c.phone), ["5491167890101", "5491167890102", "5491167890103", "5491145670105", null]);
+   assert.equal(leidos[0].phoneOriginal, "11 6789-0101");
+-  assert.equal(leidos[5].problem, "sin_telefono");
++  assert.equal(leidos[4].problem, "sin_telefono");
+   // Sin columnas elegidas, la lectura da lo mismo.
+   assert.deepEqual(filas.map((f, i) => checkRow(f, i + 1).phone), leidos.map((c) => c.phone));
+-  assert.equal(validateRows(filas, columnas).utilizables, 5);
++  assert.equal(validateRows(filas, columnas).utilizables, 4);
+   // El fijo no se pierde: la fila queda como vino.
+   assert.equal(filas[0].Teléfono, "011 4567-0101");
+ });
+-- 
+2.43.0
+
+
+From 2f7de4b3bdd4257c13002ada6c1a6d10e71d02dc Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 22:26:14 +0000
+Subject: [PATCH 2/3] =?UTF-8?q?Llamada=20del=20captado:=20la=20misma=20fec?=
+ =?UTF-8?q?ha=20y=20la=20misma=20hora,=20saludo=20entero,=20y=20lo=20que?=
+ =?UTF-8?q?=20el=20equipo=20escribe=20despu=C3=A9s=20de=20mover=20el=20d?=
+ =?UTF-8?q?=C3=ADa?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/citas/llamada-reglas.ts               | 39 +++++++++------
+ src/lib/citas/llamada.ts                      | 49 ++++++++++---------
+ .../arreglos-llamada-2612.int.test.ts         | 38 +++++++++++---
+ .../arreglos-llamada-y-chat-2612.test.ts      | 34 +++++++++----
+ 4 files changed, 105 insertions(+), 55 deletions(-)
+
+diff --git a/src/lib/citas/llamada-reglas.ts b/src/lib/citas/llamada-reglas.ts
+index 3896be04..24a823a4 100644
+--- a/src/lib/citas/llamada-reglas.ts
++++ b/src/lib/citas/llamada-reglas.ts
+@@ -314,12 +314,26 @@ export function nombraDiaYHora(texto: string): boolean {
+ }
+ 
+ /** «Ok, el lunes a las 10» cuando la llamada es el lunes a las 10: la está confirmando, no la cambia. */
+-export function repiteLaLlamada(texto: string, inicio: Date): boolean {
++export function repiteLaLlamada(texto: string, inicio: Date, now = new Date()): boolean {
+   const t = normalizar(texto);
++  // 26/12: hora y minutos. Con la llamada a las 16:30, «el martes a las 16:30» sacaba los recordatorios.
++  const dicha = t.match(CON_HORA)?.[0].match(/(\d{1,2})(?:[:.](\d{2}))?/);
++  if (!dicha) return false;
++  const ar = new Date(inicio.getTime() - AR_MS);
++  const hora = Number(dicha[1]);
++  if (Number(dicha[2] ?? 0) !== ar.getUTCMinutes() || (hora !== ar.getUTCHours() && hora + 12 !== ar.getUTCHours())) return false;
+   const dia = DIA_PALABRA.find(([re]) => re.test(t))?.[1];
+-  const hora = Number((t.match(CON_HORA)?.[0].match(/\d{1,2}/) ?? [])[0]);
+-  const ar = new Date(inicio.getTime() - 3 * 3600 * 1000).getUTCHours();
+-  return dia === diaDe(inicio) && !/\d[:.](?!00)\d{2}/.test(t) && (hora === ar || hora + 12 === ar);
++  if (dia) return dia === diaDe(inicio);
++  const sinFranja = t.replace(LA_MANANA, " ");
++  const faltan = /\bpasado manana\b/.test(sinFranja) ? 2 : /\bmanana\b/.test(sinFranja) ? 1 : /\bhoy\b/.test(sinFranja) ? 0 : null;
++  return faltan !== null && sumarDias(partesAR(now).fecha, faltan) === partesAR(inicio).fecha;
++}
++
++/** ¿El próximo día con ese nombre, contando hoy, es la fecha de esta llamada? La de la semana que viene no (26/12). Pura. */
++export function esLaFechaDeLaLlamada(dia: DiaHabil, inicio: Date, now: Date): boolean {
++  const hoy = partesAR(now).fecha;
++  const fecha = [0, 1, 2, 3, 4, 5, 6].map((n) => sumarDias(hoy, n)).find((f) => new Date(`${f}T12:00:00Z`).getUTCDay() === dia);
++  return fecha === partesAR(inicio).fecha;
+ }
+ 
+ /** Dichas con la llamada ya confirmada, pueden querer decir que ese día no va. */
+@@ -336,18 +350,15 @@ const SALUDO =
+  * sigue. Ante la duda, sí: es peor recordarle un día que ya no va. Pura.
+  */
+ export function puedeCambiarLaLlamada(texto: string, inicio: Date, now = new Date()): boolean {
+-  if (soloAcusaRecibo(texto) || repiteLaLlamada(texto, inicio)) return false;
++  if (soloAcusaRecibo(texto) || repiteLaLlamada(texto, inicio, now)) return false;
+   const deManana = new Date(inicio.getTime() - 3 * 3600 * 1000).getUTCHours() < 12;
+-  const t = normalizar(texto).replace(SALUDO, " ").trim();
+-  // Era solo un saludo.
+-  if (!/[a-z0-9ñ]/.test(t) && /[a-zñ]/.test(normalizar(texto))) return false;
+-  // «Mañana» u «hoy» nombran el día de la llamada si es ese.
+-  const faltan = [0, 1].find((n) => sumarDias(partesAR(now).fecha, n) === partesAR(inicio).fecha);
+-  const esElDia = faltan === 0 ? /\bhoy\b/g : faltan === 1 ? /(?<!pasado )\bmanana\b/g : null;
+-  const conFranja = t.replace(LA_MANANA, " ");
+-  const sinFranja = esElDia ? conFranja.replace(esElDia, " ") : conFranja;
++  const t = normalizar(texto);
++  // 26/12: el mensaje entero es una despedida o un agradecimiento. Si dice algo más («hasta mañana, me operan»), sigue abajo.
++  const resto = t.replace(SALUDO, " ").replace(/^[\s,.!¡]+/, "");
++  if (resto !== t && (!resto || soloAcusaRecibo(resto))) return false;
++  const sinFranja = t.replace(LA_MANANA, " ");
+   if (!/[a-zñ]/.test(t) || DESCARTA.test(t) || PUEDE_SER_OTRO_PLAN.test(sinFranja) || sinFranja.search(CON_HORA) >= 0) return true;
+-  if (conFranja !== t && !deManana) return true;
++  if (sinFranja !== t && !deManana) return true;
+   if (/\btarde\b/.test(t) && deManana) return true;
+   return DIA_PALABRA.some(([re, dia]) => dia !== diaDe(inicio) && re.test(t));
+ }
+diff --git a/src/lib/citas/llamada.ts b/src/lib/citas/llamada.ts
+index e649da5c..b9e7d318 100644
+--- a/src/lib/citas/llamada.ts
++++ b/src/lib/citas/llamada.ts
+@@ -39,6 +39,7 @@ import {
+   interpretarPreferencia,
+   diaAcordado,
+   nombraDiaYHora,
++  esLaFechaDeLaLlamada,
+   puedeCambiarLaLlamada,
+   repiteLaLlamada,
+   soloAcusaRecibo,
+@@ -62,8 +63,8 @@ const YA_HUBO_CONTACTO = ["contactado_por_profesional", "avanzo", "operacion_con
+ 
+ /** Marca de la tarea que sale en lugar de la pregunta: la persona ya dijo el día al aceptar y solo se le confirma. */
+ const CONFIRMA_EL_DIA = "Confirma el día que dijo al aceptar";
+-/** Marca de los recordatorios cuando el día lo eligió alguien del equipo: que haya escrito no los frena (26/12). */
+-const DIA_DEL_EQUIPO = "El día lo puso el equipo";
++/** Marca de los recordatorios cuando el día lo eligió alguien del equipo, con el momento: lo que escribió antes no los frena (26/12). */
++const DIA_DEL_EQUIPO = "El día lo puso el equipo el ";
+ 
+ type Admin = ReturnType<typeof createAdminClient>;
+ 
+@@ -190,7 +191,7 @@ export async function programarTareasLlamada(citaId: string, opts: { now?: Date;
+     const antes = previa(kind);
+     // Una tarea tomada por la cola no se toca; una ya enviada o programada para el mismo momento, tampoco.
+     if (antes?.status === "enviando") continue;
+-    const marca = opts.loPusoElEquipo ? DIA_DEL_EQUIPO : null;
++    const marca = opts.loPusoElEquipo ? `${DIA_DEL_EQUIPO}${now.toISOString()}` : null;
+     if (at && antes && Date.parse(antes.scheduled_at) === at.getTime() && (antes.status === "enviada" || (antes.status === "programada" && !marca))) continue;
+     if (at) {
+       const { error } = await (s.from("cita_tareas") as any).upsert(
+@@ -249,7 +250,7 @@ export async function cambiarLlamada(input: {
+   if (!cita || cita.kind !== "llamada" || !ABIERTAS.includes(cita.status)) return null;
+   const actual = new Date(cita.starts_at);
+   // 26/12: «dale, el martes» con la llamada puesta el martes a las 16:30 la confirma: no la corre a la hora fija de la franja.
+-  const esLaMisma = input.actor === "ia" && cita.llamada_estado === "confirmado" && actual > now && (input.dia ?? diaDe(actual)) === diaDe(actual) && (input.franja ?? franjaDe(actual)) === franjaDe(actual);
++  const esLaMisma = input.actor === "ia" && cita.llamada_estado === "confirmado" && actual > now && (!input.dia || esLaFechaDeLaLlamada(input.dia, actual, now)) && (input.franja ?? franjaDe(actual)) === franjaDe(actual);
+   const inicio = esLaMisma ? actual : instanteLlamada(now, input.dia ?? diaDe(actual), input.franja ?? franjaDe(actual));
+   const { error } = await (s.from("appointments") as any)
+     .update({
+@@ -317,7 +318,7 @@ export async function atenderRespuestaLlamada(input: { conversationId: string; b
+       return true;
+     }
+     // «Jueves a las 17hs»: ya eligió. Lo coordina una persona y el recordatorio del día viejo no sale.
+-    const conHora = !p.pideCambio && nombraDiaYHora(texto) && !repiteLaLlamada(texto, new Date(cita.starts_at));
++    const conHora = !p.pideCambio && nombraDiaYHora(texto) && !repiteLaLlamada(texto, new Date(cita.starts_at), now);
+     if (p.pideCambio || conHora) {
+       exigir(
+         await (s.from("appointments") as any).update({ llamada_estado: "a_confirmar" }).eq("id", cita.id),
+@@ -385,8 +386,10 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrarTare
+   const s = createAdminClient();
+   const confirmaElDia = t.kind === "llamada_pregunta" && String(t.status_reason ?? "").startsWith(CONFIRMA_EL_DIA);
+   // Si se corre a otro horario, la marca sigue: cuando salga, sigue siendo la confirmación y no la pregunta.
+-  const delEquipoElDia = String(t.status_reason ?? "").startsWith(DIA_DEL_EQUIPO);
+-  const marca = confirmaElDia ? CONFIRMA_EL_DIA : delEquipoElDia ? DIA_DEL_EQUIPO : null;
++  const razon = String(t.status_reason ?? "");
++  // Si el día lo puso el equipo, desde cuándo cuenta lo que le escribe después.
++  const puestoEl = razon.startsWith(DIA_DEL_EQUIPO) ? razon.slice(DIA_DEL_EQUIPO.length).split(" ")[0].replace(/\.$/, "") : null;
++  const marca = confirmaElDia ? CONFIRMA_EL_DIA : puestoEl ? `${DIA_DEL_EQUIPO}${puestoEl}` : null;
+   const cerrar: Cerrar = (status, reason, extra) => cerrarTarea(status, marca && status === "programada" ? `${marca}. ${reason ?? ""}`.trim() : reason, extra);
+   // 25/12: una lectura que falló no es «no hay»: el mensaje queda programado y se intenta en el próximo latido.
+   const reintentar = async (que: string) => {
+@@ -457,23 +460,21 @@ export async function ejecutarTareaLlamada(t: any, clock: () => Date, cerrarTare
+     await cerrar("a_revisar", MOTIVO_SIN_CHAT);
+     return { action: "a_revisar", detail: "canal_sin_envio" };
+   }
+-  // 26/12: si alguien del equipo ya le escribió desde que se agendó, lo está coordinando: el sistema no escribe encima. Salvo
+-  // que el día lo haya puesto el equipo: ahí el recordatorio es el de ese día. Un mensaje que no llegó a salir no cuenta.
+-  if (!delEquipoElDia) {
+-    const { data: delEquipo, error: errorEquipo } = await s
+-      .from("messages")
+-      .select("id")
+-      .eq("conversation_id", conv.id)
+-      .eq("sender_type", "admin")
+-      .is(SIN_PRESUPUESTO_SOLO, null)
+-      .or("delivery_status.is.null,delivery_status.neq.fallido")
+-      .gt("created_at", cita.created_at)
+-      .limit(1);
+-    if (errorEquipo) return reintentar("si el equipo ya le escribió");
+-    if (delEquipo?.length) {
+-      await cerrar("cancelada", "Ya le escribió alguien del equipo");
+-      return { action: "cancelada", detail: "lo_tomo_una_persona" };
+-    }
++  // 26/12: si alguien del equipo ya le escribió desde que se agendó, lo está coordinando: el sistema no escribe encima. Si el
++  // día lo puso el equipo, cuenta lo que escribió después de ponerlo. Un mensaje que no llegó a salir no cuenta.
++  const { data: delEquipo, error: errorEquipo } = await s
++    .from("messages")
++    .select("id")
++    .eq("conversation_id", conv.id)
++    .eq("sender_type", "admin")
++    .is(SIN_PRESUPUESTO_SOLO, null)
++    .or("delivery_status.is.null,delivery_status.neq.fallido")
++    .gt("created_at", puestoEl ?? cita.created_at)
++    .limit(1);
++  if (errorEquipo) return reintentar("si el equipo ya le escribió");
++  if (delEquipo?.length) {
++    await cerrar("cancelada", "Ya le escribió alguien del equipo");
++    return { action: "cancelada", detail: "lo_tomo_una_persona" };
+   }
+   if (confirmaElDia) {
+     // Entre que aceptó y ahora escribió otra cosa («mejor dejalo»): lo ve una persona, no se le confirma encima.
+diff --git a/tests/integracion/arreglos-llamada-2612.int.test.ts b/tests/integracion/arreglos-llamada-2612.int.test.ts
+index 3f5f8979..78f53213 100644
+--- a/tests/integracion/arreglos-llamada-2612.int.test.ts
++++ b/tests/integracion/arreglos-llamada-2612.int.test.ts
+@@ -21,7 +21,7 @@ before(async () => {
+ after(() => red.restaurar());
+ 
+ const DIA = 86_400_000;
+-/** Un martes a las 16:30 de Argentina, a más de tres días. */
++/** Un martes a las 16:30 de Argentina, a más de tres días y a menos de once. */
+ function martes1630(): Date {
+   const t = new Date(Date.now() + 4 * DIA);
+   while (t.getUTCDay() !== 2) t.setTime(t.getTime() + DIA);
+@@ -62,6 +62,12 @@ test("8: si el equipo escribió y después movió el día, los recordatorios del
+   const t = await recordar(a.cita, nuevo);
+   assert.doesNotMatch(t.status_reason ?? "", /Ya le escribió alguien del equipo/);
+   assert.notEqual(t.status, "cancelada", JSON.stringify(t));
++
++  // Lo que el equipo escribe después de mover el día sí cuenta: lo está coordinando.
++  const b = await captada();
++  await mover(pedido(`http://local/api/appointments/${b.cita}/mover`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ perfil: "juridico", starts_at: nuevo.toISOString() }) }), { params: Promise.resolve({ id: b.cita }) });
++  delEquipo(b.conv);
++  assert.deepEqual(await recordar(b.cita, nuevo), { status: "cancelada", status_reason: "Ya le escribió alguien del equipo" });
+ });
+ 
+ test("8: un mensaje del equipo que no llegó a salir no frena el recordatorio; uno que salió, sí", async () => {
+@@ -90,15 +96,31 @@ test("10: una foto o un PDF sin texto no cambian el día; un audio sí lo ve una
+   }
+ });
+ 
+-test("la hora que puso el equipo: «dale, el martes» la confirma y no la corre a la fija de la franja", async () => {
++const inicioDe = (cita: string) => Date.parse(sql(`select starts_at from public.appointments where id = '${cita}'`));
++/** Un lunes a las 11 de Argentina, y la llamada el martes que sigue o el de la otra semana. */
++const lunes = () => new Date(martes1630().getTime() - DIA - 5.5 * 3600_000);
++
++test("la hora que puso el equipo: nombrar ese día o repetir la hora la confirma, sin correrla ni sacar los recordatorios", async () => {
+   const inicio = martes1630();
+-  for (const frase of ["dale, el martes", "el martes a la tarde"]) {
++  for (const frase of ["dale, el martes", "el martes a la tarde", "ok, mañana", "dale, el martes a las 16:30", "ok, mañana a las 16:30"]) {
+     const a = await captada(inicio);
+-    await escribe(a.phone, frase);
+-    assert.equal(Date.parse(sql(`select starts_at from public.appointments where id = '${a.cita}'`)), inicio.getTime(), frase);
++    await escribe(a.phone, frase, { now: lunes() });
++    assert.equal(inicioDe(a.cita), inicio.getTime(), frase);
+     assert.equal(recordatorios(a.cita), "programada,programada", frase);
+   }
+-  const b = await captada(inicio);
+-  await escribe(b.phone, "mejor el jueves");
+-  assert.notEqual(Date.parse(sql(`select starts_at from public.appointments where id = '${b.cita}'`)), inicio.getTime(), "otro día sí la mueve");
++});
++
++test("otro día la mueve, y «mejor mañana» con la llamada de la semana que viene también", async () => {
++  const b = await captada();
++  await escribe(b.phone, "mejor el jueves", { now: lunes() });
++  assert.notEqual(inicioDe(b.cita), martes1630().getTime());
++  const c = await captada(new Date(martes1630().getTime() + 7 * DIA));
++  await escribe(c.phone, "mejor mañana", { now: lunes() });
++  assert.equal(new Date(inicioDe(c.cita)).toISOString().slice(0, 10), martes1630().toISOString().slice(0, 10));
++});
++
++test("«mañana me operan» sí saca el recordatorio: lo ve una persona", async () => {
++  const a = await captada();
++  await escribe(a.phone, "mañana me operan", { now: lunes() });
++  assert.equal(recordatorios(a.cita), "cancelada,cancelada");
+ });
+diff --git a/tests/unitarias/arreglos-llamada-y-chat-2612.test.ts b/tests/unitarias/arreglos-llamada-y-chat-2612.test.ts
+index 4a6c1a76..1f7b6a6d 100644
+--- a/tests/unitarias/arreglos-llamada-y-chat-2612.test.ts
++++ b/tests/unitarias/arreglos-llamada-y-chat-2612.test.ts
+@@ -5,7 +5,7 @@ import Module from "node:module";
+ import * as React from "react";
+ import { renderToStaticMarkup } from "react-dom/server";
+ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+-import { puedeCambiarLaLlamada } from "@/lib/citas/llamada-reglas";
++import { esLaFechaDeLaLlamada, puedeCambiarLaLlamada, repiteLaLlamada } from "@/lib/citas/llamada-reglas";
+ 
+ // El JSX se compila en modo clásico dentro de las pruebas, y Node no sabe leer hojas de estilo.
+ (globalThis as { React?: unknown }).React = React;
+@@ -17,19 +17,35 @@ const LUNES = new Date("2026-12-28T14:00:00Z");
+ const MARTES_10 = new Date("2026-12-29T13:00:00Z");
+ const JUEVES_10 = new Date("2026-12-31T13:00:00Z");
+ 
+-test("9: un saludo o el día que ya tiene no cambian la llamada", () => {
+-  for (const t of ["dale, hasta mañana", "gracias por avisar", "buenas noches", "buen día", "nos vemos, buena semana", "que tengas un lindo día", "mañana entonces", "dale, mañana hablamos"]) {
+-    assert.equal(puedeCambiarLaLlamada(t, MARTES_10, LUNES), false, t);
++test("9: si el mensaje entero es una despedida, un agradecimiento o un «dale», no cambia la llamada", () => {
++  for (const t of ["dale, hasta mañana", "hasta mañana!", "gracias por avisar", "buenas noches", "buen día", "nos vemos, buena semana", "que tengas un lindo día", "gracias, hasta mañana, buenas noches", "ok hasta luego 👍"]) {
++    for (const llamada of [MARTES_10, JUEVES_10]) assert.equal(puedeCambiarLaLlamada(t, llamada, LUNES), false, t);
+   }
+-  assert.equal(puedeCambiarLaLlamada("dale, hoy hablamos", MARTES_10, MARTES_10), false, "hoy, el mismo día");
+-  assert.equal(puedeCambiarLaLlamada("dale, hasta mañana", JUEVES_10, LUNES), false, "es una despedida");
+ });
+ 
+-test("9: lo que sí puede ser otro plan sigue yendo a una persona", () => {
+-  for (const t of ["mañana trabajo", "mañana a la noche", "mañana a la tarde", "mañana no puedo", "pasado mañana", "hoy", "después te aviso", "buenas noches, mejor el jueves", "gracias por avisar pero se me complica", "hasta el jueves"]) {
++test("9: si dice algo más, frena como lo publicado, aunque empiece con un saludo o nombre el día de la llamada", () => {
++  for (const t of [
++    "mañana me operan", "mañana tengo una audiencia", "hasta mañana, me operan", "mañana trabajo", "mañana a la noche", "mañana a la tarde", "mañana no puedo", "pasado mañana", "hoy", "hoy me internan",
++    "después te aviso", "buenas noches, mejor el jueves", "gracias por avisar pero se me complica", "hasta el jueves", "mañana hablamos", "buenas noches 👎 mejor otro día",
++  ]) {
+     assert.equal(puedeCambiarLaLlamada(t, MARTES_10, LUNES), true, t);
+   }
+-  assert.equal(puedeCambiarLaLlamada("mañana entonces", JUEVES_10, LUNES), true, "mañana no es el día de la llamada");
++});
++
++test("repetir la hora de la llamada la confirma: con minutos, y con «hoy» o «mañana» si es ese día", () => {
++  const martes1630 = new Date("2026-12-29T19:30:00Z");
++  for (const [t, llamada] of [["dale, el martes a las 16:30", martes1630], ["ok, mañana a las 16:30", martes1630], ["martes 4:30 de la tarde", martes1630], ["dale, mañana a las 10", MARTES_10], ["ok, el martes a las 10hs", MARTES_10]] as const) {
++    assert.equal(repiteLaLlamada(t, llamada, LUNES), true, t);
++    assert.equal(puedeCambiarLaLlamada(t, llamada, LUNES), false, t);
++  }
++  assert.equal(repiteLaLlamada("dale, hoy a las 10", MARTES_10, new Date("2026-12-29T11:00:00Z")), true);
++  for (const t of ["el martes a las 16", "el martes a las 16:45", "mañana a las 17:30", "hoy a las 16:30", "pasado mañana a las 16:30", "el jueves a las 16:30", "a las 16:30"]) assert.equal(repiteLaLlamada(t, martes1630, LUNES), false, t);
++});
++
++test("la misma llamada es la misma fecha, no el mismo día de la semana", () => {
++  assert.equal(esLaFechaDeLaLlamada(2, MARTES_10, LUNES), true);
++  assert.equal(esLaFechaDeLaLlamada(2, new Date("2027-01-05T19:30:00Z"), LUNES), false, "la de la semana que viene");
++  assert.equal(esLaFechaDeLaLlamada(2, MARTES_10, new Date("2026-12-29T11:00:00Z")), true, "hoy");
+ });
+ 
+ const mensaje = (id: string, direction: string, metadata: unknown) => ({ id, conversation_id: "chat", direction, sender_type: direction === "entrante" ? "prospecto" : "admin", body: "Hola", message_type: "text", metadata, created_at: new Date(Date.now() - 60_000 * (10 - Number(id))).toISOString() });
+-- 
+2.43.0
+
+
+From 534437311cdf85eea511ddad1dc6cad531ae5eff Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 22:33:26 +0000
+Subject: [PATCH 3/3] =?UTF-8?q?Campa=C3=B1as:=20antes=20de=20reintentar=20?=
+ =?UTF-8?q?se=20mira=20si=20ya=20le=20lleg=C3=B3,=20si=20escribi=C3=B3=20o?=
+ =?UTF-8?q?=20si=20est=C3=A1=20captada,=20y=20nadie=20sumado=20a=20una=20t?=
+ =?UTF-8?q?erminada=20sale=20solo?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ .../[id]/destinatarios/[ccId]/route.ts        |  39 ++++---
+ .../api/campaigns/[id]/preparacion/route.ts   |   2 +-
+ .../[id]/reintentar-limitados/route.ts        |  94 +++++++--------
+ src/lib/campaign-recipients.ts                |  46 ++++----
+ src/lib/campaigns.ts                          |  31 ++++-
+ src/lib/campanas/destinatarios.ts             |   3 +-
+ src/lib/campanas/en-curso-frenada.ts          |   6 +-
+ src/lib/campanas/misma-plantilla.ts           |  32 ++++--
+ src/lib/campanas/previa-servidor.ts           |  11 +-
+ src/lib/campanas/previa.ts                    |   2 +-
+ src/lib/envios/antes-de-reintentar.ts         |  66 +++++++++++
+ src/lib/envios/reintento-131049.ts            |   2 +-
+ src/lib/envios/volver-a-la-cola.ts            |  34 ++++--
+ .../arreglos-bajas-2612.int.test.ts           |   9 +-
+ .../arreglos-envios-2612.int.test.ts          |  57 ++++++++-
+ tests/unitarias/arreglos-envios-2612.test.ts  | 108 +++++++++++++++++-
+ 16 files changed, 419 insertions(+), 123 deletions(-)
+ create mode 100644 src/lib/envios/antes-de-reintentar.ts
+
+diff --git a/src/app/api/campaigns/[id]/destinatarios/[ccId]/route.ts b/src/app/api/campaigns/[id]/destinatarios/[ccId]/route.ts
+index b29a9784..6b155e3a 100644
+--- a/src/app/api/campaigns/[id]/destinatarios/[ccId]/route.ts
++++ b/src/app/api/campaigns/[id]/destinatarios/[ccId]/route.ts
+@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
+ import { requireSession } from "@/lib/acceso/autorizacion";
+ import { respuestaErrorInterno } from "@/lib/error-publico";
+ import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+-import { pausarSiHabiaTerminado, sinLosQueLlegaron } from "@/lib/envios/volver-a-la-cola";
++import { sinLosQueLlegaron, sinQueSalgaSola } from "@/lib/envios/volver-a-la-cola";
+ 
+ export const dynamic = "force-dynamic";
+ 
+@@ -28,30 +28,33 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
+   const supabase = createAdminClient();
+   const { data: row } = await supabase
+     .from("campaign_contacts")
+-    .select("id, campaign_id, message_id, campaigns(status)")
++    .select("id, campaign_id, message_id")
+     .eq("id", params.ccId)
+     .maybeSingle();
+   if (!row || row.campaign_id !== params.id) return NextResponse.json({ error: "Destinatario no encontrado" }, { status: 404 });
+-  let deshacerPausa: (() => Promise<void>) | null = null;
+-  if (accion === "reintentar") {
+-    // 26/12: lo mismo que al volverlos todos juntos.
+-    try {
++  let data: string | null = null;
++  const aplicar = async () => {
++    const r = await supabase.rpc("campaign_review_action", {
++      p_campaign_contact: params.ccId,
++      p_action: accion,
++      p_confirm_uncertain: body?.confirmar_incierto === true,
++      p_note: typeof body?.nota === "string" ? body.nota.slice(0, 300) : null,
++    });
++    if (r.error) throw r.error;
++    data = r.data;
++    return data === "ok" ? 1 : 0;
++  };
++  try {
++    if (accion === "reintentar") {
++      // 26/12: lo mismo que al volverlos todos juntos.
+       if (!(await sinLosQueLlegaron(supabase, [row as { id: string; message_id: string | null }])).length) {
+         return NextResponse.json({ error: "Meta avisó después que sí le llegó: no vuelve a la cola.", code: "le_llego" }, { status: 409 });
+       }
+-      deshacerPausa = await pausarSiHabiaTerminado(supabase, params.id, (row as unknown as { campaigns: { status: string } | null }).campaigns?.status ?? null);
+-    } catch (e) {
+-      return respuestaErrorInterno(e, "campaigns/[id]/destinatarios/[ccId]");
+-    }
++      await sinQueSalgaSola(supabase, params.id, "una persona volvió gente a la cola", aplicar);
++    } else await aplicar();
++  } catch (e) {
++    return respuestaErrorInterno(e, "campaigns/[id]/destinatarios/[ccId]");
+   }
+-  const { data, error } = await supabase.rpc("campaign_review_action", {
+-    p_campaign_contact: params.ccId,
+-    p_action: accion,
+-    p_confirm_uncertain: body?.confirmar_incierto === true,
+-    p_note: typeof body?.nota === "string" ? body.nota.slice(0, 300) : null,
+-  });
+-  if (error || data !== "ok") await deshacerPausa?.().catch(() => undefined);
+-  if (error) return respuestaErrorInterno(error, "campaigns/[id]/destinatarios/[ccId]");
+   if (data === "requiere_confirmacion") {
+     return NextResponse.json(
+       { error: "No se sabe si Meta aceptó el envío anterior: para volver a la cola hay que confirmarlo (podría llegarle dos veces).", code: data },
+diff --git a/src/app/api/campaigns/[id]/preparacion/route.ts b/src/app/api/campaigns/[id]/preparacion/route.ts
+index c73f6f1d..fb3f19c9 100644
+--- a/src/app/api/campaigns/[id]/preparacion/route.ts
++++ b/src/app/api/campaigns/[id]/preparacion/route.ts
+@@ -18,7 +18,7 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
+   const supabase = createAdminClient();
+   const { data: campaign } = await supabase
+     .from("campaigns")
+-    .select("id, run_days, area, line_id, message_template_name, template_id, archived_at, status, pause_reason, proveedor, wasender_line_id, wasender_plantilla_id, wasender_rotar_inicio" as any)
++    .select("id, run_days, batch_paused_until, area, line_id, message_template_name, template_id, archived_at, status, pause_reason, proveedor, wasender_line_id, wasender_plantilla_id, wasender_rotar_inicio" as any)
+     .eq("id", params.id)
+     .maybeSingle() as { data: any };
+   if (!campaign) return NextResponse.json({ error: "Campaña no encontrada" }, { status: 404 });
+diff --git a/src/app/api/campaigns/[id]/reintentar-limitados/route.ts b/src/app/api/campaigns/[id]/reintentar-limitados/route.ts
+index 85a6745b..75aadef2 100644
+--- a/src/app/api/campaigns/[id]/reintentar-limitados/route.ts
++++ b/src/app/api/campaigns/[id]/reintentar-limitados/route.ts
+@@ -7,7 +7,7 @@ import { controlPerfilCampana, perfilDelPedido } from "@/lib/campanas/perfil-cam
+ import { errorAlReintentar131049, esReintentable131049, puedeReintentarLimitados } from "@/lib/envios/freno-131049";
+ import { errorAlVolverEnBloque, recuperableEnBloque } from "@/lib/envios/espera-por-meta";
+ import { leerErrorGuardado } from "@/lib/envios/explicacion";
+-import { pausarSiHabiaTerminado, sinLosQueLlegaron } from "@/lib/envios/volver-a-la-cola";
++import { sinLosQueLlegaron, sinQueSalgaSola } from "@/lib/envios/volver-a-la-cola";
+ import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+ 
+ export const dynamic = "force-dynamic";
+@@ -15,6 +15,8 @@ export const dynamic = "force-dynamic";
+ /** Cuántos destinatarios se vuelven a la cola por pedido (el resto, con otro clic). */
+ const TANDA = 300;
+ 
++const VOLVIO_GENTE = "una persona volvió gente a la cola";
++
+ /**
+  * «Volver a la cola los limitados por Meta» (10/12, urgentes). Los destinatarios que Meta frenó con 131049
+  * (tope de marketing por persona) no se dan por perdidos: una persona los vuelve a «pendiente» con la campaña
+@@ -47,7 +49,7 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
+   const permiso = puedeReintentarLimitados(campana as { status: string | null; archived_at: string | null });
+   if (!permiso.ok) return NextResponse.json({ error: permiso.motivo }, { status: 409 });
+ 
+-  if (cuerpo?.codigo !== undefined) return volverLosDeUnError(supabase, campana as { id: string; status: string | null }, Number(cuerpo.codigo), perfil);
++  if (cuerpo?.codigo !== undefined) return volverLosDeUnError(supabase, id, Number(cuerpo.codigo), perfil);
+ 
+   const { data: filas, error: errFilas } = await supabase
+     .from("campaign_contacts")
+@@ -60,35 +62,36 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
+ 
+   const limitadas = ((filas ?? []) as { id: string; status: string; error: unknown; message_id: string | null }[]).filter((f) => esReintentable131049(f)).slice(0, TANDA);
+   let candidatas: typeof limitadas;
+-  let deshacerPausa: (() => Promise<void>) | null = null;
++  let vueltos: number;
+   try {
+     candidatas = await sinLosQueLlegaron(supabase, limitadas);
+-    if (candidatas.length) deshacerPausa = await pausarSiHabiaTerminado(supabase, id, campana.status);
++    vueltos = !candidatas.length ? 0 : await sinQueSalgaSola(supabase, id, VOLVIO_GENTE, async () => {
++      let n = 0;
++      for (const f of candidatas) {
++        const { data: hecho, error } = await (supabase.from("campaign_contacts") as any)
++          .update({
++            status: "pendiente",
++            claim_token: null,
++            claimed_at: null,
++            send_started_at: null,
++            send_uncertain: false,
++            error: errorAlReintentar131049(f.error),
++          })
++          .eq("id", f.id)
++          .eq("status", "fallo")
++          .select("id");
++        if (error) {
++          console.warn("[reintentar-limitados] no se pudo volver a la cola un destinatario", error.message);
++          continue;
++        }
++        n += Array.isArray(hecho) ? hecho.length : 0;
++      }
++      return n;
++    });
+   } catch (e) {
+     return respuestaErrorInterno(e, "campaigns/[id]/reintentar-limitados");
+   }
+-  let vueltos = 0;
+-  for (const f of candidatas) {
+-    const { data: hecho, error } = await (supabase.from("campaign_contacts") as any)
+-      .update({
+-        status: "pendiente",
+-        claim_token: null,
+-        claimed_at: null,
+-        send_started_at: null,
+-        send_uncertain: false,
+-        error: errorAlReintentar131049(f.error),
+-      })
+-      .eq("id", f.id)
+-      .eq("status", "fallo")
+-      .select("id");
+-    if (error) {
+-      console.warn("[reintentar-limitados] no se pudo volver a la cola un destinatario", error.message);
+-      continue;
+-    }
+-    vueltos += Array.isArray(hecho) ? hecho.length : 0;
+-  }
+ 
+-  if (!vueltos) await deshacerPausa?.().catch((e) => console.error("[reintentar-limitados] la campaña quedó en pausa sin nadie en la cola:", e?.message ?? e));
+   if (vueltos > 0) {
+     const { error: errLog } = await (supabase.from("ops_change_log" as any) as any).insert({
+       actor: "panel",
+@@ -105,8 +108,7 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
+   return NextResponse.json({ ok: true, vueltos, quedan }, { headers: { "Cache-Control": "no-store" } });
+ }
+ 
+-async function volverLosDeUnError(supabase: ReturnType<typeof createAdminClient>, campana: { id: string; status: string | null }, codigo: number, perfil: string | null) {
+-  const { id } = campana;
++async function volverLosDeUnError(supabase: ReturnType<typeof createAdminClient>, id: string, codigo: number, perfil: string | null) {
+   if (!Number.isInteger(codigo) || codigo < 0) return NextResponse.json({ error: "Error inválido" }, { status: 400 });
+   const { data, error } = await supabase
+     .from("campaign_contacts")
+@@ -120,30 +122,30 @@ async function volverLosDeUnError(supabase: ReturnType<typeof createAdminClient>
+   if (error) return respuestaErrorInterno(error, "campaigns/[id]/reintentar-limitados");
+   const delError = ((data ?? []) as { id: string; status: string; error: unknown; send_uncertain: boolean | null; message_id: string | null }[]).filter((f) => recuperableEnBloque(f) && leerErrorGuardado(f.error).codigo === codigo);
+   let suyas: typeof delError;
+-  let deshacerPausa: (() => Promise<void>) | null = null;
++  let vueltos: number;
+   try {
+     suyas = await sinLosQueLlegaron(supabase, delError);
+-    if (suyas.length) deshacerPausa = await pausarSiHabiaTerminado(supabase, id, campana.status);
++    vueltos = !suyas.length ? 0 : await sinQueSalgaSola(supabase, id, VOLVIO_GENTE, async () => {
++      let n = 0;
++      for (let i = 0; i < suyas.length; i += 100) {
++        // La condición va también en la escritura: si justo llegó un «leído», esa persona ya no vuelve.
++        const { data: hechas, error: falla } = await (supabase.from("campaign_contacts") as any)
++          .update({ status: "pendiente", claim_token: null, claimed_at: null, send_started_at: null, review_reason: null, error: errorAlVolverEnBloque(codigo) })
++          .in("id", suyas.slice(i, i + 100).map((f) => f.id))
++          .eq("status", "revisar")
++          .select("id");
++        if (falla) {
++          if (!n) throw falla;
++          console.error("[reintentar-limitados] se cortó a la mitad:", falla.message);
++          break;
++        }
++        n += (hechas ?? []).length;
++      }
++      return n;
++    });
+   } catch (e) {
+     return respuestaErrorInterno(e, "campaigns/[id]/reintentar-limitados");
+   }
+-  let vueltos = 0;
+-  for (let i = 0; i < suyas.length; i += 100) {
+-    // La condición va también en la escritura: si justo llegó un «leído», esa persona ya no vuelve.
+-    const { data: hechas, error: falla } = await (supabase.from("campaign_contacts") as any)
+-      .update({ status: "pendiente", claim_token: null, claimed_at: null, send_started_at: null, review_reason: null, error: errorAlVolverEnBloque(codigo) })
+-      .in("id", suyas.slice(i, i + 100).map((f) => f.id))
+-      .eq("status", "revisar")
+-      .select("id");
+-    if (falla) {
+-      if (!vueltos) await deshacerPausa?.().catch(() => undefined);
+-      if (!vueltos) return respuestaErrorInterno(falla, "campaigns/[id]/reintentar-limitados");
+-      console.error("[reintentar-limitados] se cortó a la mitad:", falla.message);
+-      break;
+-    }
+-    vueltos += (hechas ?? []).length;
+-  }
+-  if (!vueltos) await deshacerPausa?.().catch((e) => console.error("[reintentar-limitados] la campaña quedó en pausa sin nadie en la cola:", e?.message ?? e));
+   if (vueltos) {
+     const { error: errLog } = await (supabase.from("ops_change_log" as any) as any).insert({
+       actor: "panel",
+diff --git a/src/lib/campaign-recipients.ts b/src/lib/campaign-recipients.ts
+index 19513db5..8e610100 100644
+--- a/src/lib/campaign-recipients.ts
++++ b/src/lib/campaign-recipients.ts
+@@ -11,6 +11,7 @@ import { perfilDeArea } from "@/lib/navegacion";
+ import { extractRowFields } from "@/lib/bases/mapping";
+ import { CONTACT_STATE_RANK } from "@/lib/bases/import";
+ import { aQuienesNoLesLlego } from "@/lib/envios/no-les-llego";
++import { sinQueSalgaSola } from "@/lib/envios/volver-a-la-cola";
+ 
+ /**
+  * Destinatarios de una campaña (bloques 1.6 y 1.8). Es el único lugar que
+@@ -160,14 +161,15 @@ export async function previouslyContactedIds(ids: string[]): Promise<{ contactad
+   const supabase = createAdminClient();
+   const out = new Set<string>();
+   const respondieron = new Set<string>();
++  const cerrados = new Set<string>();
+   for (const part of chunk(ids, ID_CHUNK)) {
+     const { data, error } = await supabase.from("opportunities").select("contact_id, contact_state, capture_state").in("contact_id", part);
+     verificarTanda(error);
+     for (const o of (data ?? []) as any[]) {
+       if ((CONTACT_STATE_RANK[o.contact_state] ?? 0) >= CONTACT_STATE_RANK.contactado_sin_respuesta) out.add(o.contact_id);
++      if (o.contact_state === "respondio") respondieron.add(o.contact_id);
+       // 26/12: con quien ya se habló por teléfono (captado o cerrado) también, aunque el único mensaje no le haya llegado.
+-      if (o.capture_state === "captado" || o.capture_state === "perdido") out.add(o.contact_id);
+-      if (o.contact_state === "respondio" || o.capture_state === "captado" || o.capture_state === "perdido") respondieron.add(o.contact_id);
++      if (o.capture_state === "captado" || o.capture_state === "perdido") cerrados.add(o.contact_id);
+     }
+   }
+   const conSaliente: string[] = [];
+@@ -188,6 +190,7 @@ export async function previouslyContactedIds(ids: string[]): Promise<{ contactad
+       }
+     }
+   }
++  for (const id of cerrados) if (!sinWhatsApp.has(id)) out.add(id);
+   return { contactados: out, sinWhatsApp };
+ }
+ 
+@@ -278,26 +281,29 @@ async function conTelefonoFijo(supabase: ReturnType<typeof createAdminClient>, i
+ 
+ /** Agrega a la cola como pendientes. No lanza la campaña. */
+ export async function attachRecipients(campaignId: string, plan: RecipientPlan): Promise<number> {
++  if (!plan.elegibles.length) return 0;
+   const supabase = createAdminClient();
+   const fijos = await conTelefonoFijo(supabase, plan.elegibles);
+-  let added = 0;
+-  for (const part of chunk(plan.elegibles, 500)) {
+-    const { data, error } = await supabase
+-      .from("campaign_contacts")
+-      .upsert(
+-        part.map((contact_id) => ({
+-          campaign_id: campaignId,
+-          contact_id,
+-          status: "pendiente",
+-          priority: fijos.has(contact_id) ? PRIORIDAD_FIJO : plan.priority.get(contact_id) ?? 1,
+-        })),
+-        { onConflict: "campaign_id,contact_id", ignoreDuplicates: true }
+-      )
+-      .select("id");
+-    if (error) throw new Error(`No se pudieron agregar los destinatarios: ${error.message}`);
+-    added += data?.length ?? 0;
+-  }
+-  return added;
++  return sinQueSalgaSola(supabase, campaignId, "se sumó gente", async () => {
++    let added = 0;
++    for (const part of chunk(plan.elegibles, 500)) {
++      const { data, error } = await supabase
++        .from("campaign_contacts")
++        .upsert(
++          part.map((contact_id) => ({
++            campaign_id: campaignId,
++            contact_id,
++            status: "pendiente",
++            priority: fijos.has(contact_id) ? PRIORIDAD_FIJO : plan.priority.get(contact_id) ?? 1,
++          })),
++          { onConflict: "campaign_id,contact_id", ignoreDuplicates: true }
++        )
++        .select("id");
++      if (error) throw new Error(`No se pudieron agregar los destinatarios: ${error.message}`);
++      added += data?.length ?? 0;
++    }
++    return added;
++  });
+ }
+ 
+ /** Resumen apto para responder (sin la lista completa de identificadores). */
+diff --git a/src/lib/campaigns.ts b/src/lib/campaigns.ts
+index b63b4eb5..489e3968 100644
+--- a/src/lib/campaigns.ts
++++ b/src/lib/campaigns.ts
+@@ -25,7 +25,8 @@ import { enviarPorWasender } from "@/lib/wasender/envio";
+ import { automaticosSinRespuesta } from "@/lib/contacto/tope";
+ import { notaSinVerificar } from "@/lib/envios/sin-verificar";
+ import { decidirAntesDeEnviar, QUE_ANALISIS, QUE_DETENCION, QUE_RESERVA } from "@/lib/campanas/reglas-motor";
+-import { motivoMismaPlantilla, QUE_MISMA_PLANTILLA } from "@/lib/campanas/misma-plantilla";
++import { mirarOtrasCampanas, QUE_MISMA_PLANTILLA, yaSeIntento, type FilaDeEnvio } from "@/lib/campanas/misma-plantilla";
++import { QUE_REINTENTO, reintentosQueNoVan } from "@/lib/envios/antes-de-reintentar";
+ import { PREFIJO_DIFERIDO, reservarEnvio, textoConflicto } from "@/lib/campanas/reserva-telefono";
+ import { motivoCambioDeLinea } from "@/lib/campanas/cambio-de-linea";
+ import { taparTelefono, taparTelefonosEnObjeto } from "@/lib/privacidad/registros";
+@@ -608,16 +609,18 @@ async function tickLocked(
+   }
+ 
+   // 26/12: está en dos campañas con esta misma plantilla y por la otra ya le llegó: no se la manda de nuevo.
++  let intentada: FilaDeEnvio | null = null;
+   if (!wa) {
+-    const repetida = await motivoMismaPlantilla(supabase, { contactoId: claim.contact_id, campanaId: campaignId, plantillaId: campaign.template_id }).catch((e) => {
++    const otras = await mirarOtrasCampanas(supabase, { contactoId: claim.contact_id, campanaId: campaignId, plantillaId: campaign.template_id }).catch((e) => {
+       if (!esFallaDeBase(e)) throw e;
+       return undefined;
+     });
+-    if (repetida === undefined) return cerrarSinVerificar(supabase, campaignId, claim.id, token, QUE_MISMA_PLANTILLA);
+-    if (repetida) {
+-      await finishClaim(supabase, claim.id, token, "fallo", { error: repetida });
+-      return { campaignId, action: "failed_send", detail: repetida };
++    if (!otras) return cerrarSinVerificar(supabase, campaignId, claim.id, token, QUE_MISMA_PLANTILLA);
++    if (otras.motivo) {
++      await finishClaim(supabase, claim.id, token, "fallo", { error: otras.motivo });
++      return { campaignId, action: "failed_send", detail: otras.motivo };
+     }
++    if (otras.propia && yaSeIntento(otras.propia)) intentada = otras.propia;
+   }
+ 
+   // Revalidación inmediatamente antes de llamar a Meta: pausa general,
+@@ -651,6 +654,22 @@ async function tickLocked(
+     return { campaignId, action: "not_running", detail: cambioDeLinea };
+   }
+ 
++  // 26/12: si acá ya se le había intentado, lo último es ver si al final le llegó, si escribió después o si ya está captada.
++  // Va pegado a la marca: el aviso de Meta puede llegar con la persona ya tomada para enviar.
++  if (intentada) {
++    const noVan = await reintentosQueNoVan(supabase, [{ ...intentada, contact_id: claim.contact_id }]).catch((e) => {
++      if (!esFallaDeBase(e)) throw e;
++      return undefined;
++    });
++    if (!noVan) return cerrarSinVerificar(supabase, campaignId, claim.id, token, QUE_REINTENTO);
++    const noVa = noVan.get(claim.contact_id);
++    if (noVa) {
++      await finishClaim(supabase, claim.id, token, "fallo", { error: noVa.motivo });
++      if (noVa.llego) await supabase.from("campaign_contacts").update({ status: noVa.llego, error: null }).eq("id", claim.id).eq("status", "fallo");
++      return { campaignId, action: "failed_send", detail: noVa.motivo };
++    }
++  }
++
+   // Marca de inicio: a partir de acá, si la ejecución se corta, el caso va a
+   // revisión y nunca se reenvía solo.
+   const { data: marked } = await supabase.rpc("campaign_mark_sending", { p_campaign_contact: claim.id, p_token: token });
+diff --git a/src/lib/campanas/destinatarios.ts b/src/lib/campanas/destinatarios.ts
+index f6999f1d..5033ff7d 100644
+--- a/src/lib/campanas/destinatarios.ts
++++ b/src/lib/campanas/destinatarios.ts
+@@ -3,7 +3,7 @@
+  * rechazó Meta como lo que frenó el propio panel (tope por persona, falta de datos), y con «opt_out» cualquier
+  * detención, no solo las bajas. Acá se separan para mostrarlos, a partir del texto guardado. Pura: solo rótulos.
+  */
+-import { esMismaPlantilla } from "@/lib/campanas/misma-plantilla";
++import { esMismaPlantilla, esReintentoQueNoVa } from "@/lib/campanas/misma-plantilla";
+ import { PREFIJO_DIFERIDO } from "@/lib/campanas/reserva-telefono";
+ import { explicarError, leerErrorGuardado, lineaError } from "@/lib/envios/explicacion";
+ import { PREFIJO_SIN_VERIFICAR } from "@/lib/envios/sin-verificar";
+@@ -87,6 +87,7 @@ export function leerDestinatario(f: FilaDestinatario, campana: EstadoDeCampana =
+   if (status === "opt_out") return { ...base, ...leerDetencion(error) };
+   if (!error) return base;
+   if (esMismaPlantilla(error)) return { ...base, rotulo: "Ya lo recibió", detalle: error };
++  if (esReintentoQueNoVa(error)) return { ...base, rotulo: "No hizo falta", detalle: error };
+   if (esTope(f)) return { ...base, rotulo: "Frenado por tope", detalle: error.replace(/^[^:]*:\s*/, "") };
+   if (status === "fallo") {
+     // Sin número ni JSON de Meta, el texto guardado ya dice qué pasó.
+diff --git a/src/lib/campanas/en-curso-frenada.ts b/src/lib/campanas/en-curso-frenada.ts
+index bfcf486d..e44573ff 100644
+--- a/src/lib/campanas/en-curso-frenada.ts
++++ b/src/lib/campanas/en-curso-frenada.ts
+@@ -62,10 +62,10 @@ export async function frenadasEnCurso(
+     ),
+   ]);
+   const salida = new Map<string, Frenada>();
+-  // 26/12: si la reanudaron antes, la anotación de la espera sigue pero la campaña ya no espera.
+-  const sigueEsperando = (c: any) => c.batch_paused_until === undefined || (c.batch_paused_until !== null && new Date(c.batch_paused_until) > ahora);
++  // 26/12: si la reanudaron antes, la anotación sigue pero la campaña ya no espera por Meta: una pausa entre tandas no es eso.
++  const sigueEsperando = (c: any, e: EsperaPorMeta | undefined) => !!e && (c.batch_paused_until === undefined || Date.parse(c.batch_paused_until ?? "") >= Date.parse(e.hasta));
+   enCurso.forEach((c, i) => {
+-    const f = enCursoFrenada(c, { lineas: opciones.lineas, pausaGeneral: !!pausa?.outboundPaused, falta: faltas[i], espera: sigueEsperando(c) ? esperas.get(c.id) : null, hoy: diaDeSemana(ahora) });
++    const f = enCursoFrenada(c, { lineas: opciones.lineas, pausaGeneral: !!pausa?.outboundPaused, falta: faltas[i], espera: sigueEsperando(c, esperas.get(c.id)) ? esperas.get(c.id) : null, hoy: diaDeSemana(ahora) });
+     if (f) salida.set(c.id, f);
+   });
+   return salida;
+diff --git a/src/lib/campanas/misma-plantilla.ts b/src/lib/campanas/misma-plantilla.ts
+index d4edbf7d..ee60d747 100644
+--- a/src/lib/campanas/misma-plantilla.ts
++++ b/src/lib/campanas/misma-plantilla.ts
+@@ -5,6 +5,7 @@
+  * envíos no salgan en el mismo momento.
+  */
+ import { exigir } from "@/lib/base/resultado";
++import { ATRASO_DE_TURNO_MS, esTurnoDeReintento, REINTENTO_131049 } from "@/lib/envios/reintento-131049";
+ import { fechaAR } from "@/lib/fecha-ar";
+ 
+ /** Días en los que no se le repite la misma plantilla a la misma persona desde otra campaña. */
+@@ -26,27 +27,42 @@ const textoOtroMensaje = (campana: string | null, fecha: string): string =>
+ /** ¿El motivo guardado es este? No es una falla: se cuidó de no escribirle dos veces. */
+ export const esMismaPlantilla = (error: string | null | undefined): boolean => /^No se envió: el .+ (?:ya recibió este mismo mensaje|ya le llegó otro mensaje) por /.test(error ?? "");
+ 
++/** ¿Se cerró porque el reintento ya no correspondía? Tampoco es una falla. */
++export const esReintentoQueNoVa = (error: string | null | undefined): boolean => /^No se envió: .+, y este era un reintento\.$/.test(error ?? "");
++
+ /** La fila de una persona en una campaña, con lo que hace falta para decidir. */
+ export interface FilaDeEnvio {
+   campaign_id: string;
+   status: string;
+   sent_at: string | null;
++  queued_at?: string | null;
++  message_id?: string | null;
+   attempts?: number | null;
+   error?: string | null;
+   campaigns?: { name: string | null; template_id: string | null } | null;
+ }
+-export const COLUMNAS_DE_ENVIO = "campaign_id, status, sent_at, attempts, error, campaigns(name, template_id)";
++export const COLUMNAS_DE_ENVIO = "campaign_id, status, sent_at, queued_at, message_id, attempts, error, campaigns(name, template_id)";
+ 
+ /** ¿Ya se le había querido escribir en esta campaña y volvió a la cola? Tomarla para enviar suma un intento: ese no cuenta. */
+ export const yaSeIntento = (f: FilaDeEnvio): boolean =>
+   !!f.sent_at || (f.attempts ?? 0) > (f.status === "enviando" ? 1 : 0) || /^Vuelto a la cola/.test(f.error ?? "");
+ 
++/**
++ * Desde cuándo cuenta lo que le llegó o lo que escribió: el intento o, si Meta lo rechazó en el momento y no quedó la fecha,
++ * desde que está en esta campaña. Lo de antes ya se sabía al sumarla: un recontacto a propósito tiene que poder salir. Un
++ * reintento automático tiene el turno un año adelante y volvió a la cola a los cuatro días del rechazo. Pura.
++ */
++export function desdeElIntento(f: FilaDeEnvio, ahora = Date.now()): number {
++  if (f.sent_at) return Date.parse(f.sent_at);
++  if (!f.queued_at) return Date.parse(desdeMismaPlantilla(ahora));
++  return Date.parse(f.queued_at) - (esTurnoDeReintento(f.queued_at, new Date(ahora)) ? ATRASO_DE_TURNO_MS + REINTENTO_131049.horas * 3_600_000 : 0);
++}
++
+ /**
+  * Por qué no hay que escribirle a esta persona desde esta campaña, o null si puede salir. `propia` es su fila acá. Pura.
+  * - Con la misma plantilla, si le llegó por otra en los últimos días.
+  * - 26/12: si acá ya se intentó y volvió a la cola (Meta la limitó, faltó el pago), con cualquier plantilla que le haya
+- *   llegado después. Mientras esperaba entró en otra campaña y pudo contestar ahí: el inicio en frío ya no va. Si no quedó
+- *   la fecha del intento, cuenta lo de los últimos días.
++ *   llegado después. Mientras esperaba entró en otra campaña y pudo contestar ahí: el inicio en frío ya no va.
+  */
+ export function motivoParaNoRepetir(propia: FilaDeEnvio, otras: readonly FilaDeEnvio[], plantillaId: string | null, ahora = Date.now()): string | null {
+   const recientes = Date.parse(desdeMismaPlantilla(ahora));
+@@ -56,18 +72,18 @@ export function motivoParaNoRepetir(propia: FilaDeEnvio, otras: readonly FilaDeE
+   const misma = plantillaId ? llegaron.find((o) => o.campaigns?.template_id === plantillaId && Date.parse(o.sent_at!) >= recientes) : undefined;
+   if (misma) return textoMismaPlantilla(misma.campaigns?.name ?? null, misma.sent_at!);
+   if (!yaSeIntento(propia)) return null;
+-  const desde = propia.sent_at ? Date.parse(propia.sent_at) : recientes;
++  const desde = desdeElIntento(propia, ahora);
+   const despues = llegaron.find((o) => Date.parse(o.sent_at!) > desde);
+   return despues ? textoOtroMensaje(despues.campaigns?.name ?? null, despues.sent_at!) : null;
+ }
+ 
+-/** Lo mismo para el motor, leyendo la base. Si no se puede leer, lanza `FallaDeBase`. */
+-export async function motivoMismaPlantilla(supabase: any, d: { contactoId: string; campanaId: string; plantillaId: string | null }): Promise<string | null> {
++/** Lo mismo para el motor, leyendo la base, con su fila acá. Si no se puede leer, lanza `FallaDeBase`. */
++export async function mirarOtrasCampanas(supabase: any, d: { contactoId: string; campanaId: string; plantillaId: string | null }): Promise<{ propia: FilaDeEnvio | null; motivo: string | null }> {
+   const filas =
+     exigir<FilaDeEnvio[] | null>(
+       await supabase.from("campaign_contacts").select(COLUMNAS_DE_ENVIO).eq("contact_id", d.contactoId).order("sent_at", { ascending: false, nullsFirst: true }).limit(200),
+       QUE_MISMA_PLANTILLA
+     ) ?? [];
+-  const propia = filas.find((f) => f.campaign_id === d.campanaId);
+-  return propia ? motivoParaNoRepetir(propia, filas, d.plantillaId) : null;
++  const propia = filas.find((f) => f.campaign_id === d.campanaId) ?? null;
++  return { propia, motivo: propia ? motivoParaNoRepetir(propia, filas, d.plantillaId) : null };
+ }
+diff --git a/src/lib/campanas/previa-servidor.ts b/src/lib/campanas/previa-servidor.ts
+index 54c131bb..babd82aa 100644
+--- a/src/lib/campanas/previa-servidor.ts
++++ b/src/lib/campanas/previa-servidor.ts
+@@ -4,6 +4,7 @@ import { esTablaFaltante } from "@/lib/base/falta-tabla";
+ import { getAutomationPause } from "@/lib/automation-pause";
+ import { enviadosHoyDeCampana, enviadosHoyDeLineaMeta } from "@/lib/campaigns";
+ import { AREAS_DE_PERFIL_CAMPANA } from "@/lib/campanas/areas-perfil";
++import { reintentosQueNoVan } from "@/lib/envios/antes-de-reintentar";
+ import { COLUMNAS_DE_ENVIO, desdeMismaPlantilla, LE_LLEGO, motivoParaNoRepetir, yaSeIntento, type FilaDeEnvio } from "@/lib/campanas/misma-plantilla";
+ import { esHuella, huellaDePrevia, type ConfiguracionHuella } from "@/lib/campanas/previa-huella";
+ import {
+@@ -95,6 +96,7 @@ interface FilaCola {
+   queued_at: string | null;
+   sent_at: string | null;
+   attempts: number | null;
++  message_id: string | null;
+   error: string | null;
+   review_reason: string | null;
+   send_uncertain: boolean | null;
+@@ -189,7 +191,7 @@ function choqueDe(r: ReservaAjena | undefined, f: FilaCola, campaignId: string):
+   return { texto: r.libre_desde && !incierto ? `${texto} Se libera a las ${hora(new Date(r.libre_desde))}.` : texto, incierto };
+ }
+ 
+-const COLUMNAS_COLA = "id, contact_id, status, priority, queued_at, sent_at, attempts, error, review_reason, send_uncertain, contacts(full_name, phone, rubro_id)";
++const COLUMNAS_COLA = "id, contact_id, status, priority, queued_at, sent_at, message_id, attempts, error, review_reason, send_uncertain, contacts(full_name, phone, rubro_id)";
+ 
+ /** La cola sin resolver. Sin la 0720 no existe `diferido_hasta`: se lee como antes. */
+ async function leerCola(s: Db, campaignId: string): Promise<FilaCola[]> {
+@@ -228,9 +230,9 @@ async function enOtrasCampanas(s: Db, contactIds: string[], campaignId: string |
+   return agrupar(filas, (f) => f.contact_id);
+ }
+ 
+-/** A quiénes el motor no les va a escribir porque ya les llegó por otra campaña (26/12), con su mismo motivo. Solo campañas de Meta, como él. */
++/** A quiénes el motor no les va a escribir porque ya les llegó o porque el reintento ya no corresponde (26/12), con su mismo motivo. Solo campañas de Meta, como él. */
+ async function yaLesLlego(s: Db, pendientes: FilaCola[], c: { id: string; template_id: string | null }): Promise<Map<string, string>> {
+-  const propias = pendientes.map((f): FilaDeEnvio & { contact_id: string } => ({ campaign_id: c.id, contact_id: f.contact_id, status: f.status, sent_at: f.sent_at, attempts: f.attempts, error: f.error }));
++  const propias = pendientes.map((f): FilaDeEnvio & { contact_id: string } => ({ campaign_id: c.id, contact_id: f.contact_id, status: f.status, sent_at: f.sent_at, queued_at: f.queued_at, message_id: f.message_id, attempts: f.attempts, error: f.error }));
+   // A quien ya se le había intentado le importa cualquier plantilla; al resto, solo la misma.
+   const deNuevo = new Set(propias.filter(yaSeIntento).map((f) => f.contact_id));
+   const otras = (ids: string[], misma: boolean) =>
+@@ -245,7 +247,8 @@ async function yaLesLlego(s: Db, pendientes: FilaCola[], c: { id: string; templa
+     otras([...deNuevo], false),
+   ]);
+   const de = agrupar([...iguales, ...todasLasSuyas], (f) => f.contact_id);
+-  return new Map(propias.flatMap((f) => { const motivo = motivoParaNoRepetir(f, de.get(f.contact_id) ?? [], c.template_id); return motivo ? [[f.contact_id, motivo] as const] : []; }));
++  const noVan = await reintentosQueNoVan(s, propias);
++  return new Map(propias.flatMap((f) => { const motivo = motivoParaNoRepetir(f, de.get(f.contact_id) ?? [], c.template_id) ?? noVan.get(f.contact_id)?.motivo; return motivo ? [[f.contact_id, motivo] as const] : []; }));
+ }
+ 
+ /** Otras colas activas del mismo perfil en las que está cada ficha: campañas, recontactos y seguimientos. */
+diff --git a/src/lib/campanas/previa.ts b/src/lib/campanas/previa.ts
+index c56fcf75..883b0ba2 100644
+--- a/src/lib/campanas/previa.ts
++++ b/src/lib/campanas/previa.ts
+@@ -30,7 +30,7 @@ export const MOTIVOS_PREVIA = {
+   falta_dato: { grupo: "excluidos", titulo: "Falta un dato de la plantilla", explicacion: "El mensaje no sale con un espacio vacío. Completá el dato y volvé a calcular." },
+   reserva_incierta: { grupo: "excluidos", titulo: "Teléfono tomado por un envío sin confirmar", explicacion: "No se sabe si el mensaje de ese otro envío salió. Esperan hasta que alguien lo resuelva: en cada persona dice cómo." },
+   reserva_activa: { grupo: "excluidos", titulo: "Teléfono tomado por otro envío", explicacion: "Otro envío ya tomó ese número. Esperan y, con la campaña en curso, salen después si todavía corresponde.", vuelveSolo: true },
+-  ya_recibio: { grupo: "excluidos", titulo: "Ya les llegó por otra campaña", explicacion: `Les llegó esta misma plantilla hace menos de ${DIAS_MISMA_PLANTILLA} días, o acá Meta los había rechazado y después les llegó otra. No se les repite.` },
++  ya_recibio: { grupo: "excluidos", titulo: "Ya les llegó o ya están en contacto", explicacion: `Les llegó esta misma plantilla hace menos de ${DIAS_MISMA_PLANTILLA} días, o acá ya se les había intentado y después les llegó otra, escribieron o se cerró su caso. En cada persona dice cuál.` },
+   diferido: { grupo: "excluidos", titulo: "Esperan un rato por otro envío", explicacion: "Coincidieron con otro envío al mismo número. Con la campaña en curso, salen solos desde la hora indicada, si todavía corresponde.", vuelveSolo: true },
+   campana_archivada: { grupo: "excluidos", titulo: "Campaña archivada", explicacion: "Mientras esté archivada no sale nada." },
+   pausa_general: { grupo: "excluidos", titulo: "Pausa general activa", explicacion: "No sale ningún envío automático hasta que se levante la pausa." },
+diff --git a/src/lib/envios/antes-de-reintentar.ts b/src/lib/envios/antes-de-reintentar.ts
+new file mode 100644
+index 00000000..0e15fa6f
+--- /dev/null
++++ b/src/lib/envios/antes-de-reintentar.ts
+@@ -0,0 +1,66 @@
++/** Lo último que se mira antes de volver a escribirle a alguien a quien ya se le había intentado (26/12). Solo lee. */
++import { exigir } from "@/lib/base/resultado";
++import { desdeElIntento, yaSeIntento, type FilaDeEnvio } from "@/lib/campanas/misma-plantilla";
++import { llegaronIgual, type LeLlego } from "@/lib/envios/volver-a-la-cola";
++import { fechaAR } from "@/lib/fecha-ar";
++import type { createAdminClient } from "@/lib/supabase/admin";
++
++type Db = ReturnType<typeof createAdminClient>;
++export const QUE_REINTENTO = "si este reintento todavía corresponde";
++const PERSONAS_POR_LECTURA = 100;
++
++export interface NoVa {
++  motivo: string;
++  /** Meta avisó después que sí le había llegado: no es una falla. */
++  llego: LeLlego | null;
++}
++
++/**
++ * A quiénes no hay que reintentar, por persona. Tres cosas: si el mensaje de antes al final le llegó, si ya está captada o
++ * cerrada, y si escribió después del intento (o desde que está en la campaña, cuando no quedó la fecha). A quien nunca se le
++ * intentó no se lo mira. La usan el motor, justo antes de marcar el envío, y la vista previa. Lanza si no se puede leer.
++ */
++export async function reintentosQueNoVan(s: Db, todas: readonly (FilaDeEnvio & { contact_id: string })[], ahora = Date.now()): Promise<Map<string, NoVa>> {
++  const filas = todas.filter(yaSeIntento);
++  const noVan = new Map<string, NoVa>();
++  if (!filas.length) return noVan;
++  const llegaron = await llegaronIgual(s, filas.map((f) => f.message_id));
++  for (let i = 0; i < filas.length; i += PERSONAS_POR_LECTURA) {
++    const tanda = filas.slice(i, i + PERSONAS_POR_LECTURA);
++    const ids = tanda.map((f) => f.contact_id);
++    const [casos, chats] = await Promise.all([
++      s.from("opportunities").select("contact_id, capture_state").in("contact_id", ids),
++      s
++        .from("conversations")
++        .select("contact_id, messages!inner(created_at)")
++        .in("contact_id", ids)
++        .eq("messages.direction", "entrante")
++        .is("messages.duplicate_of", null)
++        .order("created_at", { referencedTable: "messages", ascending: false })
++        .limit(1, { referencedTable: "messages" }),
++    ]);
++    const estados = new Map<string, string[]>();
++    for (const c of (exigir(casos, "ver si ya está captada") ?? []) as { contact_id: string; capture_state: string }[]) estados.set(c.contact_id, [...(estados.get(c.contact_id) ?? []), c.capture_state]);
++    const escribio = new Map<string, string>();
++    for (const c of (exigir(chats, "ver si ya escribió") ?? []) as unknown as { contact_id: string; messages: { created_at: string }[] }[]) {
++      const ultimo = c.messages[0]?.created_at;
++      if (ultimo && Date.parse(ultimo) > Date.parse(escribio.get(c.contact_id) ?? "1970-01-01")) escribio.set(c.contact_id, ultimo);
++    }
++    for (const f of tanda) {
++      const llego = llegaron.get(f.message_id ?? "") ?? null;
++      const suyos = estados.get(f.contact_id) ?? [];
++      const mensaje = escribio.get(f.contact_id);
++      const porque = llego
++        ? "Meta avisó después que sí le había llegado"
++        : suyos.includes("captado")
++          ? "ya está captada"
++          : suyos.length && suyos.every((e) => e === "perdido")
++            ? "ya está cerrada como perdida"
++            : mensaje && Date.parse(mensaje) > desdeElIntento(f, ahora)
++              ? `el ${fechaAR(mensaje)} la persona escribió`
++              : null;
++      if (porque) noVan.set(f.contact_id, { motivo: `No se envió: ${porque}, y este era un reintento.`, llego });
++    }
++  }
++  return noVan;
++}
+diff --git a/src/lib/envios/reintento-131049.ts b/src/lib/envios/reintento-131049.ts
+index 36b45629..063c6cfa 100644
+--- a/src/lib/envios/reintento-131049.ts
++++ b/src/lib/envios/reintento-131049.ts
+@@ -53,7 +53,7 @@ export const ACCION_REINTENTO_AUTOMATICO = "campana_reintento_131049_auto";
+  * La cola ordena por prioridad y después por `queued_at`. Para quedar también detrás de quien se sume después, el
+  * turno de un reintento se anota un año adelante (entre reintentos se respeta el orden en que vuelven).
+  */
+-const ATRASO_DE_TURNO_MS = 365 * 86_400_000;
++export const ATRASO_DE_TURNO_MS = 365 * 86_400_000;
+ 
+ export function turnoDeReintento(ahora: Date): string {
+   return new Date(ahora.getTime() + ATRASO_DE_TURNO_MS).toISOString();
+diff --git a/src/lib/envios/volver-a-la-cola.ts b/src/lib/envios/volver-a-la-cola.ts
+index 327bbb13..7d6a835d 100644
+--- a/src/lib/envios/volver-a-la-cola.ts
++++ b/src/lib/envios/volver-a-la-cola.ts
+@@ -3,7 +3,7 @@ import { exigir } from "@/lib/base/resultado";
+ import type { createAdminClient } from "@/lib/supabase/admin";
+ 
+ type Db = ReturnType<typeof createAdminClient>;
+-type LeLlego = "entregado" | "leido";
++export type LeLlego = "entregado" | "leido";
+ /** Los ids de Meta son largos y viajan en la dirección de la consulta. */
+ const IDS_DE_META = 80;
+ 
+@@ -37,14 +37,28 @@ export async function sinLosQueLlegaron<T extends { id: string; status?: string
+ }
+ 
+ /**
+- * Una campaña terminada a la que vuelve gente queda en pausa: así sale cuando alguien la reanuda, como dice la pantalla. Si
+- * seguía «finalizada», el reintento automático de los limitados la reabría y salía sola. Devuelve cómo dejarla como estaba,
+- * por si al final no volvió nadie; null si no hizo falta.
++ * Suma o vuelve gente a la cola sin que salga sola: si la campaña había terminado queda en pausa, y sale cuando alguien la
++ * reanuda, como dice la pantalla. Si seguía «finalizada», el reintento automático de los limitados la reabría. `hacer`
++ * devuelve cuántas personas quedaron en la cola; si no fue ninguna, la campaña vuelve a «finalizada». Aguanta dos pedidos a
++ * la vez: solo la devuelve quien la pausó y si la cola sigue vacía, y quien puso gente vuelve a comprobar que esté en pausa.
+  */
+-export async function pausarSiHabiaTerminado(s: Db, campaignId: string, status: string | null): Promise<(() => Promise<void>) | null> {
+-  if (status !== "finalizada") return null;
+-  const poner = async (de: string, a: string, extra: Record<string, unknown>) =>
+-    exigir(await (s.from("campaigns") as any).update({ status: a, ...extra }).eq("id", campaignId).eq("status", de).select("id"), "dejar la campaña en pausa");
+-  await poner("finalizada", "pausada", { pause_reason: "Había terminado y una persona volvió gente a la cola: sale cuando la reanudes.", paused_at: new Date().toISOString() });
+-  return async () => void (await poner("pausada", "finalizada", { pause_reason: null, paused_at: null }));
++export async function sinQueSalgaSola(s: Db, campaignId: string, quePaso: string, hacer: () => Promise<number>): Promise<number> {
++  const pasar = async (de: string, a: string, extra: Record<string, unknown>) =>
++    ((exigir(await (s.from("campaigns") as any).update({ status: a, ...extra }).eq("id", campaignId).eq("status", de).select("id"), "dejar la campaña en pausa") as unknown[] | null)?.length ?? 0) > 0;
++  const pausar = () => pasar("finalizada", "pausada", { pause_reason: `Había terminado y ${quePaso}: sale cuando la reanudes.`, paused_at: new Date().toISOString() });
++  const laPuse = await pausar();
++  let enLaCola = 0;
++  try {
++    enLaCola = await hacer();
++    return enLaCola;
++  } finally {
++    try {
++      if (enLaCola) await pausar();
++      else if (laPuse && !(exigir(await s.from("campaign_contacts").select("id").eq("campaign_id", campaignId).eq("status", "pendiente").limit(1), "ver si quedó alguien en la cola") as unknown[] | null)?.length) {
++        await pasar("pausada", "finalizada", { pause_reason: null, paused_at: null });
++      }
++    } catch (e) {
++      console.error("[cola] No se pudo terminar de acomodar la campaña:", (e as Error)?.message ?? e);
++    }
++  }
+ }
+diff --git a/tests/integracion/arreglos-bajas-2612.int.test.ts b/tests/integracion/arreglos-bajas-2612.int.test.ts
+index e8c51a38..3103e19f 100644
+--- a/tests/integracion/arreglos-bajas-2612.int.test.ts
++++ b/tests/integracion/arreglos-bajas-2612.int.test.ts
+@@ -33,6 +33,11 @@ test("a quien se captó o se cerró por teléfono no se lo toma como nuevo, aunq
+   }
+   const p = await planRecipients(personas, { includePreviouslyContacted: false });
+   assert.deepEqual(p.elegibles, [personas[2]]);
++
++  // Si el número no tiene WhatsApp, tampoco entra al incluir a los ya contactados.
++  sql(`update public.messages set delivery_error = '[{"code":131026}]' where conversation_id in (select id from public.conversations where contact_id in ('${personas.join("','")}'))`);
++  const conTodos = await planRecipients(personas, { includePreviouslyContacted: true });
++  assert.deepEqual([conTodos.elegibles, conTodos.sin_whatsapp], [[], 3]);
+ });
+ 
+ test("ficha: las notas que sumó el asistente mientras estaba abierta no se pisan", async () => {
+@@ -51,8 +56,10 @@ test("ficha: las notas que sumó el asistente mientras estaba abierta no se pisa
+   assert.match(sql(`select notes from public.contacts where id = '${c.id}'`), /Lo del asistente/);
+ });
+ 
+-test("Incidencias: cien avisos técnicos no tapan lo que escribió una persona", async () => {
++test("Incidencias: cien avisos técnicos no tapan lo que escribió una persona", async (t) => {
+   const linea = sql(`insert into public.wasender_lineas (rubro_id, area, nombre, telefono, estado, habilitada) values ('${JURIDICO}', 'civil', 'PRUEBA ${randomUUID().slice(0, 8)}', '+${telefonoFicticio()}', 'connected', true) returning id`).split("\n")[0];
++  // Quedan como revisados: otras pruebas cuentan los que esperan una decisión.
++  t.after(() => sql(`update public.wasender_eventos set resultado = 'ignorado' where linea_id = '${linea}'`));
+   const evento = (detalle: string, payload: unknown, antiguedad: string) =>
+     `insert into public.wasender_eventos (linea_id, evento, resultado, detalle, payload, created_at) select '${linea}', 'messages.upsert', 'retenido', '${detalle}', '${JSON.stringify(payload)}'::jsonb, now() - interval '${antiguedad}'`;
+   const texto = `consulta ${randomUUID()}`;
+diff --git a/tests/integracion/arreglos-envios-2612.int.test.ts b/tests/integracion/arreglos-envios-2612.int.test.ts
+index 16ed9bbd..97f8a87e 100644
+--- a/tests/integracion/arreglos-envios-2612.int.test.ts
++++ b/tests/integracion/arreglos-envios-2612.int.test.ts
+@@ -2,14 +2,18 @@
+ // salir solo lo de una campaña terminada, y la espera por Meta no se borra ni se muestra de más. Datos inventados, Meta simulado.
+ import test, { after, before } from "node:test";
+ import assert from "node:assert/strict";
+-import { RedSimulada, SIN_PAUSA, db, esperarApi, fijarPausa, pedido, prepararSesionDePrueba } from "./soporte/entorno";
+-import { EN_HORARIO, crearCampana, estadoDestinatarios } from "./soporte/campanas";
++import { RedSimulada, SIN_PAUSA, crearContacto, crearConversacion, db, esperarApi, fijarPausa, pedido, prepararSesionDePrueba } from "./soporte/entorno";
++import { AGENCIA, EN_HORARIO, crearCampana, estadoDestinatarios } from "./soporte/campanas";
++import { GET as preparacion } from "@/app/api/campaigns/[id]/preparacion/route";
+ import { POST as decidir } from "@/app/api/campaigns/[id]/destinatarios/[ccId]/route";
+ import { POST as volver } from "@/app/api/campaigns/[id]/reintentar-limitados/route";
++import { attachRecipients } from "@/lib/campaign-recipients";
+ import { frenadasEnCurso } from "@/lib/campanas/en-curso-frenada";
+ import { tickAllActiveCampaigns, tickCampaign } from "@/lib/campaigns";
++import { leerPreviaDeCampana } from "@/lib/campanas/previa-servidor";
+ import { applyDeliveryStatus } from "@/lib/delivery-status";
+ import { aQuienesNoLesLlego } from "@/lib/envios/no-les-llego";
++import { ensureOpportunity } from "@/lib/opportunities";
+ import { reintentarLimitadosSolos } from "@/lib/envios/reintento-131049-servidor";
+ 
+ (process.env as Record<string, string>).NODE_ENV = "test";
+@@ -96,6 +100,52 @@ test("3: por el botón de los limitados y de a una pasa lo mismo, y si no volvi
+   assert.equal((await campana(c.campaignId)).status, "pausada");
+ });
+ 
++test("3: dos pedidos a la vez sobre una terminada: vuelve la gente una vez y queda en pausa", async () => {
++  for (const codigo of [131042, undefined]) {
++    const c = await crearCampana(`dos a la vez ${codigo ?? 131049}`, 4);
++    for (const d of c.destinatarios) await fila(d.ccId, codigo ? { status: "revisar", error: "Error 131042 · Problema de pago", attempts: 1 } : { status: "fallo", error: JSON.stringify([{ code: 131049 }]), attempts: 1 });
++    await poner(c.campaignId, { status: "finalizada" });
++    const r = await Promise.all([rescate(c.campaignId, codigo ? { codigo } : {}), rescate(c.campaignId, codigo ? { codigo } : {})]);
++    assert.equal(r[0].vueltos + r[1].vueltos, 4, JSON.stringify(r));
++    assert.equal((await campana(c.campaignId)).status, "pausada");
++  }
++});
++
++test("3: sumar gente a una terminada también la deja en pausa; si no entró nadie, sigue terminada", async () => {
++  const c = await crearCampana("terminada a la que se suma", 1);
++  const nueva = await crearContacto({ area: "agencia_0km", rubroId: AGENCIA });
++  await poner(c.campaignId, { status: "finalizada" });
++  await fila(c.destinatarios[0].ccId, { status: "entregado" });
++  const plan = (ids: string[]) => ({ elegibles: ids, priority: new Map() }) as never;
++  assert.equal(await attachRecipients(c.campaignId, plan([c.destinatarios[0].contactId])), 0);
++  assert.equal((await campana(c.campaignId)).status, "finalizada");
++  assert.equal(await attachRecipients(c.campaignId, plan([nueva.id])), 1);
++  const quieta = await campana(c.campaignId);
++  assert.equal(quieta.status, "pausada");
++  assert.match(quieta.pause_reason, /Había terminado y se sumó gente: sale cuando la reanudes/);
++});
++
++test("la vista previa dice de los reintentos lo mismo que después hace el motor", async () => {
++  const c = await crearCampana("previa de reintentos", 5);
++  const [llego, captado, escribio, sale, nunca] = c.destinatarios;
++  for (const d of [llego, captado, escribio, sale]) await fila(d.ccId, { error: "Vuelto a la cola por una persona. Antes: Error 131042", sent_at: hace(2), attempts: 1, message_id: `wamid.previa.${d.ccId}` });
++  await ok(db().from("message_status_events").insert({ external_message_id: `wamid.previa.${llego.ccId}`, status: "leido", status_at: hace(1) } as never).select("external_message_id"));
++  const chat = async (d: { contactId: string }) => crearConversacion(d.contactId, { area: "agencia_0km", type: "whatsapp" });
++  const opp = (await ensureOpportunity({ contactId: captado.contactId, conversationId: await chat(captado) })).id;
++  await ok(db().from("opportunities").update({ capture_state: "captado" } as never).eq("id", opp).select("id"));
++  for (const [d, cuando] of [[escribio, hace(1)], [sale, hace(3)], [nunca, hace(1)]] as const) {
++    await ok(db().from("messages").insert({ conversation_id: await chat(d), sender_type: "prospecto", direction: "entrante", body: "Hola", created_at: cuando } as never).select("id"));
++  }
++  const { previa } = (await leerPreviaDeCampana(c.campaignId, { ahora: EN_HORARIO }))!;
++  const deLaPrevia = new Map(previa.grupos.flatMap((g) => g.motivos.flatMap((m) => m.filas.map((f) => [f.id, { clave: m.clave, detalle: f.detalle }] as const))));
++  for (let i = 0; i < 5; i++) { await poner(c.campaignId, { last_sent_at: null, next_delay_seconds: null }); await tickCampaign(c.campaignId, { now: EN_HORARIO }); }
++  const estados = await estadoDestinatarios(c.campaignId);
++  assert.deepEqual([llego, captado, escribio, sale, nunca].map((d) => estados.get(d.ccId)!.status), ["leido", "fallo", "fallo", "enviado", "enviado"]);
++  assert.deepEqual([llego, captado, escribio].map((d) => deLaPrevia.get(d.ccId)?.clave), ["ya_recibio", "ya_recibio", "ya_recibio"]);
++  for (const d of [captado, escribio]) assert.equal(deLaPrevia.get(d.ccId)!.detalle, estados.get(d.ccId)!.error, "con el mismo motivo");
++  for (const d of [sale, nunca]) assert.equal(previa.grupos.find((g) => g.motivos.some((m) => m.filas.some((f) => f.id === d.ccId)))!.clave, "elegibles");
++});
++
+ test("5: a quien Meta avisó que falló y después que se entregó o se leyó no se lo vuelve a la cola: se corrige y sigue", async () => {
+   const c = await salidaCon("falló y llegó", [131042], [131042, "delivered"], [131042, "read"]);
+   // Como quedaban antes de que los avisos tardíos se tomaran en cuenta.
+@@ -159,4 +209,7 @@ test("4: el aviso de pago que llega mientras el motor termina no se borra, y al
+ 
+   await poner(c.campaignId, { batch_paused_until: null });
+   assert.doesNotMatch((await frenadasEnCurso([await campana(c.campaignId)], db() as never)).get(c.campaignId)?.texto ?? "", /pago/, "reanudada: ya no espera");
++  // La ficha lee sus propias columnas: tiene que decir lo mismo.
++  const ficha = await (await preparacion(pedido(`http://local/api/campaigns/${c.campaignId}/preparacion`), { params: Promise.resolve({ id: c.campaignId }) })).json();
++  assert.doesNotMatch(ficha.frenada ?? "", /pago/);
+ });
+diff --git a/tests/unitarias/arreglos-envios-2612.test.ts b/tests/unitarias/arreglos-envios-2612.test.ts
+index 27a3a38d..8a9b0901 100644
+--- a/tests/unitarias/arreglos-envios-2612.test.ts
++++ b/tests/unitarias/arreglos-envios-2612.test.ts
+@@ -4,6 +4,11 @@ import assert from "node:assert/strict";
+ import { tickCampaign } from "@/lib/campaigns";
+ import { reintentarLimitadosSolos } from "@/lib/envios/reintento-131049-servidor";
+ import { esMismaPlantilla, motivoParaNoRepetir, type FilaDeEnvio } from "@/lib/campanas/misma-plantilla";
++import { leerDestinatario } from "@/lib/campanas/destinatarios";
++import { frenadasEnCurso } from "@/lib/campanas/en-curso-frenada";
++import { applyDeliveryStatus } from "@/lib/delivery-status";
++import { errorAlVolverEnBloque } from "@/lib/envios/espera-por-meta";
++import { createAdminClient } from "@/lib/supabase/admin";
+ import { ANA, BETO, montar } from "./soporte/campana-falsa";
+ 
+ const hace = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+@@ -41,5 +46,106 @@ test("1: la regla mira solo lo que llegó después del intento, y a quien no se
+   assert.equal(motivo(intentada, otra("24", { status: "fallo" })), null, "lo rechazado no llegó");
+   assert.equal(motivo(propia({ status: "enviando", attempts: 1 }), otra("24")), null, "tomarla para enviar no es un intento previo");
+   assert.ok(motivo(propia({ status: "enviando", attempts: 2 }), otra("24")));
+-  assert.ok(motivo(propia({ error: "Vuelto a la cola por una persona. Antes: x" }), otra("24")), "sin fecha del intento, cuentan los últimos días");
++  // Rechazada en el momento: no quedó la fecha, y cuenta desde que está en esta campaña.
++  const sinFecha = propia({ error: "Vuelto a la cola por una persona. Antes: x", queued_at: "2026-12-22T12:00:00+00:00" });
++  assert.ok(motivo(sinFecha, otra("24")));
++  assert.equal(motivo(sinFecha, otra("20")), null, "ya se sabía al sumarla: es un recontacto a propósito");
++  // Un reintento automático: el turno queda un año adelante, y volvió a la cola a los cuatro días del rechazo.
++  const automatico = propia({ attempts: 1, queued_at: "2027-12-25T12:00:00+00:00" });
++  assert.ok(motivo(automatico, otra("24")));
++  assert.equal(motivo(automatico, otra("18")), null);
++});
++
++const sola = (m: ReturnType<typeof montar>) => m.base.filas("campaign_contacts").splice(m.base.filas("campaign_contacts").findIndex((x) => x.id === BETO.destinatarioId), 1);
++/** Por el cliente: una tabla que la campaña falsa no trae no guarda lo que se le agrega a mano. */
++const guardar = async (tabla: string, fila: Record<string, unknown>) => assert.equal((await (createAdminClient() as any).from(tabla).insert(fila)).error, null);
++const seg = () => String(Math.floor(Date.now() / 1000));
++const alaCola = (m: ReturnType<typeof montar>) => Object.assign(m.destinatario(ANA.destinatarioId), { status: "pendiente", claim_token: null, claimed_at: null, send_started_at: null, review_reason: null, error: errorAlVolverEnBloque(131042) });
++const otraVuelta = async (m: ReturnType<typeof montar>) => {
++  Object.assign(m.base.filas("campaigns")[0], { status: "en_curso", batch_paused_until: null, last_sent_at: null });
++  m.pasarElTiempo();
++  m.base.filas("envio_reservas").length = 0;
++  return tickCampaign(m.campaignId, { now: new Date(m.now.getTime() + 900_000) });
++};
++/** La que ya le había llegado por otra campaña, con otra plantilla. */
++const anterior = (m: ReturnType<typeof montar>, dias: number) => {
++  m.base.filas("campaigns").push({ ...m.base.filas("campaigns")[0], id: "vieja", name: "la primera", status: "finalizada", template_id: "otra-plantilla" });
++  m.base.filas("campaign_contacts").push({ id: "cc-vieja", campaign_id: "vieja", contact_id: ANA.contactId, status: "entregado", sent_at: hace(dias * DIA), send_started_at: hace(dias * DIA), message_id: "wamid.vieja", attempts: 1 });
++};
++
++test("un recontacto a propósito que Meta rechaza en el momento puede volver a salir", async (t) => {
++  const op: any = { proveedor: "meta", rechazoMeta: 131042 };
++  const m = montar(t, op);
++  sola(m);
++  anterior(m, 8);
++  m.destinatario(ANA.destinatarioId).queued_at = hace(60);
++  await tickCampaign(m.campaignId, { now: m.now });
++  assert.equal(m.destinatario(ANA.destinatarioId).status, "revisar");
++  alaCola(m);
++  op.rechazoMeta = undefined;
++  const antes = m.envios.length;
++  assert.equal((await otraVuelta(m)).action, "sent", String(m.destinatario(ANA.destinatarioId).error));
++  assert.equal(m.envios.length - antes, 1);
++});
++
++test("1: le llegó otra antes, esta la limitó Meta y después contestó: no se le vuelve a escribir en frío", async (t) => {
++  const m = montar(t, { proveedor: "meta" });
++  sola(m);
++  anterior(m, 6);
++  Object.assign(m.destinatario(ANA.destinatarioId), { status: "pendiente", error: "Vuelto a la cola por una persona. Antes: limitada", sent_at: hace(5 * DIA), attempts: 1, message_id: "wamid.lim" });
++  await guardar("messages", { id: "m-ana", conversation_id: ANA.conversationId, direction: "entrante", sender_type: "prospecto", body: "Hola, me interesa", created_at: hace(DIA), duplicate_of: null });
++  await tickCampaign(m.campaignId, { now: m.now });
++  assert.equal(m.envios.length, 0);
++  const fila = m.destinatario(ANA.destinatarioId);
++  assert.equal(fila.status, "fallo");
++  assert.match(String(fila.error), /^No se envió: el .+ la persona escribió, y este era un reintento\.$/);
++  assert.deepEqual([leerDestinatario(fila as never).rotulo, leerDestinatario(fila as never).falla], ["No hizo falta", false]);
++});
++
++for (const [estado, texto] of [["captado", /ya está captada/], ["perdido", /ya está cerrada como perdida/]] as const) {
++  test(`el reintento no le escribe a quien ya está ${estado} por teléfono`, async (t) => {
++    const m = montar(t, { proveedor: "meta" });
++    sola(m);
++    await guardar("opportunities", { id: "op-ana", contact_id: ANA.contactId, conversation_id: ANA.conversationId, area: "agencia_0km", capture_state: estado, contact_state: "sin_contactar", attention_state: "ia" });
++    Object.assign(m.destinatario(ANA.destinatarioId), { status: "pendiente", error: "Vuelto a la cola por una persona", sent_at: hace(5 * DIA), attempts: 1 });
++    await tickCampaign(m.campaignId, { now: m.now });
++    assert.equal(m.envios.length, 0);
++    assert.match(String(m.destinatario(ANA.destinatarioId).error), texto);
++  });
++}
++
++for (const [cuando, tarde] of [["guardado desde antes", false], ["que entra con la persona ya tomada para enviar", true]] as const) {
++  test(`5: un aviso de que le llegó, ${cuando}, frena el segundo mensaje`, async (t) => {
++    const m = montar(t, { proveedor: "meta" });
++    sola(m);
++    await tickCampaign(m.campaignId, { now: m.now });
++    const id = m.destinatario(ANA.destinatarioId).message_id as string;
++    await applyDeliveryStatus({ id, status: "failed", timestamp: seg(), errors: [{ code: 131042 }] });
++    if (!tarde) await applyDeliveryStatus({ id, status: "read", timestamp: seg() });
++    alaCola(m);
++    const real = globalThis.fetch;
++    let entro = false;
++    t.mock.method(globalThis, "fetch", async (u: any, i?: any) => {
++      if (tarde && !entro && String(u).includes("rpc/envio_reservar")) {
++        entro = true;
++        await applyDeliveryStatus({ id, status: "read", timestamp: seg() });
++      }
++      return real(u, i);
++    });
++    await otraVuelta(m);
++    assert.equal(entro, tarde);
++    assert.equal(m.envios.filter((e) => e.para === ANA.telefono).length, 1);
++    assert.equal(m.destinatario(ANA.destinatarioId).status, "leido");
++  });
++}
++
++test("4: una pausa entre tandas después de reanudar no se muestra como espera por Meta", async (t) => {
++  const m = montar(t, { proveedor: "meta" });
++  const c = m.base.filas("campaigns")[0];
++  const en = (min: number) => hace(-min);
++  m.base.filas("system_settings").push({ key: `espera_meta:${c.id}`, value: { at: hace(15), hasta: en(45), codigo: 131042, veces: 3 } });
++  const texto = async (hasta: string | null) => [...(await frenadasEnCurso([{ ...c, batch_paused_until: hasta }], createAdminClient())).values()].map((f) => f.texto).join();
++  assert.doesNotMatch(await texto(en(5)), /pago/, "pausa entre tandas");
++  assert.doesNotMatch(await texto(null), /pago/, "reanudada");
++  assert.match(await texto(en(45.01)), /pago/, "sigue esperando");
+ });
+-- 
+2.43.0
+

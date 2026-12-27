@@ -1,0 +1,19 @@
+import { test } from "node:test";
+import { invalidateSessionVersionCache, SESSION_COOKIE, signSession } from "@/lib/acceso/session";
+import { montar } from "/tmp/claude-0/s/261460963513/scratchpad/union-proxima-2/tests/unitarias/soporte/campana-falsa";
+import { frenadasEnCurso } from "@/lib/campanas/en-curso-frenada";
+import { createAdminClient } from "@/lib/supabase/admin";
+test("D2 ficha", async (t) => {
+  const m = montar(t, { proveedor: "meta" });
+  process.env.SESSION_SECRET = "solo-pruebas"; (m.base as any).tablas.access_pin = [{ id: true, session_version: 1 }];
+  invalidateSessionVersionCache(); t.after(() => invalidateSessionVersionCache());
+  const c = m.base.filas("campaigns")[0];
+  Object.assign(c, { batch_paused_until: null, status: "en_curso", reanudada_at: new Date().toISOString() });
+  m.base.filas("system_settings").push({ key: "espera_meta:" + c.id, value: { at: new Date(Date.now() - 15 * 60_000).toISOString(), hasta: new Date(Date.now() + 45 * 60_000).toISOString(), codigo: 131042, veces: 3 } });
+  const { GET } = await import("@/app/api/campaigns/[id]/preparacion/route");
+  const token = await signSession({ v: 1, iat: Math.floor(Date.now() / 1000), sid: "r2" });
+  const r = await GET(new Request(`https://p.invalid/api/campaigns/${c.id}/preparacion`, { headers: { cookie: `${SESSION_COOKIE}=${token}` } }), { params: Promise.resolve({ id: c.id }) });
+  const j: any = await r.json();
+  console.error("D2 ficha recién reanudada:", r.status, "|", String(j.frenada).slice(0, 140));
+  console.error("D2 lista:", JSON.stringify([...(await frenadasEnCurso([c], createAdminClient())).values()]));
+});

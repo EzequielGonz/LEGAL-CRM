@@ -1,0 +1,338 @@
+From cebd29b307baef6d3913be339dc88774864e9512 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 00:29:11 +0000
+Subject: [PATCH] =?UTF-8?q?Llamadas=20y=20retenidos:=20las=20dos=20fallas?=
+ =?UTF-8?q?=20que=20encontr=C3=B3=20Codex=20en=20la=20pr=C3=B3xima=20tanda?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- Llamada: «cancelo la del lunes a las 10» se tomaba como una confirmación, porque repite el día y la hora, y el recordatorio
+  salía igual. Ahora se saca lo que repite y se mira el resto: si cancela, cambia o avisa que no puede, no sale.
+- Retenidos por QR: dos entregas que compartían el primer mensaje se trataban como iguales y lo que traía de más la segunda se
+  perdía. Se compara mensaje por mensaje. La fila deja de estar pendiente recién cuando todo quedó guardado; mientras tanto se
+  reserva cinco minutos, y si el servidor se cae se puede retomar sin repetir.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/citas/llamada-reglas.ts               | 27 +++++-
+ src/lib/wasender/retenidos-servidor.ts        | 78 +++++++++++-----
+ .../integracion/retenidos-qr-2612.int.test.ts | 88 +++++++++++++++++++
+ .../arreglos-llamada-y-chat-2612.test.ts      | 34 +++++++
+ 4 files changed, 201 insertions(+), 26 deletions(-)
+
+diff --git a/src/lib/citas/llamada-reglas.ts b/src/lib/citas/llamada-reglas.ts
+index 24a823a4..321e4983 100644
+--- a/src/lib/citas/llamada-reglas.ts
++++ b/src/lib/citas/llamada-reglas.ts
+@@ -344,15 +344,38 @@ const PUEDE_SER_OTRO_PLAN =
+ const SALUDO =
+   /\b(?:hasta (?:manana|luego|pronto|entonces)|nos vemos|buen(?:os|as|a)? (?:dias?|tardes?|noches?|semana|finde|fin de semana)|que (?:tengas|tengan|pases|descanses)(?: (?:un|una))?(?: (?:lind[oa]|buen|buena|hermos[oa]))?(?: (?:dia|tarde|noche|semana|finde|fin de semana))?|gracias por (?:avisar(?:me)?|el aviso|todo))\b/g;
+ 
++/** Con el día y la hora repetidos, esto también confirma: «el turno del lunes a las 10», «dejalo para el lunes a las 10». */
++const CONFIRMA_IGUAL = /\b(?:el|mi|del|al) turno\b|\bdej(?:alo|ala|enlo|emoslo) (?:para|en|como esta)\b|\b(?:no hay (?:ningun )?(?:problema|drama|apuro)|no te preocupes|no se preocupen|como no)\b/g;
++
++/** El mensaje sin el día y la hora de la llamada, sin saludos y sin lo que igual la confirma. Otra hora u otro día quedan. */
++function sinLoQueRepite(t: string, inicio: Date): string {
++  const hora = new Date(inicio.getTime() - AR_MS).getUTCHours();
++  const minutos = new Date(inicio.getTime() - AR_MS).getUTCMinutes();
++  const sinHora = t.replace(CON_HORA, (dicha) => {
++    const [, h, m] = dicha.match(/(\d{1,2})(?:[:.](\d{2}))?/) ?? [];
++    return Number(m ?? 0) === minutos && (Number(h) === hora || Number(h) + 12 === hora) ? " " : dicha;
++  });
++  const propio = DIA_PALABRA.find(([re, dia]) => dia === diaDe(inicio) && re.test(t))?.[0];
++  // Sin el día por su nombre, lo dijo como «hoy», «mañana» o «pasado mañana» (`repiteLaLlamada` ya comprobó cuál).
++  const sinDia = propio ? sinHora.replace(propio, " ") : sinHora.replace(LA_MANANA, " ").replace(/\bpasado manana\b|\bmanana\b|\bhoy\b/, " ");
++  return sinDia.replace(SALUDO, " ").replace(CONFIRMA_IGUAL, " ").replace(/\s+/g, " ");
++}
++
+ /**
+  * Lo que escribió, ¿puede cambiar la llamada que ya está confirmada? (26/12) Nombra otro día, una hora u otra franja, dice que
+  * no o insinúa otro plan. «Dale, nos vemos el lunes» (si es el lunes) o «¿quién me llama?» no la cambian: el recordatorio
+  * sigue. Ante la duda, sí: es peor recordarle un día que ya no va. Pura.
+  */
+ export function puedeCambiarLaLlamada(texto: string, inicio: Date, now = new Date()): boolean {
+-  if (soloAcusaRecibo(texto) || repiteLaLlamada(texto, inicio, now)) return false;
++  if (soloAcusaRecibo(texto)) return false;
+   const deManana = new Date(inicio.getTime() - 3 * 3600 * 1000).getUTCHours() < 12;
+-  const t = normalizar(texto);
++  let t = normalizar(texto);
++  // Repetir el día y la hora la confirma, salvo que además diga otra cosa: «cancelo la del lunes a las 10», «el lunes a las 10
++  // se me complica» (26/12). Se saca lo que repite y lo que es cortesía, y se mira el resto con la misma vara.
++  if (repiteLaLlamada(texto, inicio, now)) {
++    t = sinLoQueRepite(t, inicio).trim();
++    if (!/[a-zñ]/.test(t)) return false;
++  }
+   // 26/12: el mensaje entero es una despedida o un agradecimiento. Si dice algo más («hasta mañana, me operan»), sigue abajo.
+   const resto = t.replace(SALUDO, " ").replace(/^[\s,.!¡]+/, "");
+   if (resto !== t && (!resto || soloAcusaRecibo(resto))) return false;
+diff --git a/src/lib/wasender/retenidos-servidor.ts b/src/lib/wasender/retenidos-servidor.ts
+index be06c964..55fe48a6 100644
+--- a/src/lib/wasender/retenidos-servidor.ts
++++ b/src/lib/wasender/retenidos-servidor.ts
+@@ -2,6 +2,7 @@
+  * Lo que las líneas por QR retienen, para verlo y decidir (26/12). Nada de esto se procesa solo: pasarlo a un chat lo
+  * hace una persona, el chat queda para ella (sin el bot) y no sale ningún mensaje.
+  */
++import { createHash } from "node:crypto";
+ import { createAdminClient } from "@/lib/supabase/admin";
+ import { exigir } from "@/lib/base/resultado";
+ import { insertMessageRow } from "@/lib/messaging";
+@@ -13,6 +14,15 @@ import type { Area } from "@/lib/supabase/database.types";
+ const DETALLES = [DETALLE_SIN_NUMERO, DETALLE_FIRMA_DISTINTA, DETALLE_SIN_SECRETO];
+ const eventos = () => createAdminClient().from("wasender_eventos" as any) as any;
+ 
++/** Cuánto vale la reserva de quien lo está pasando. Si el servidor se cae en el medio, después se puede volver a intentar. */
++const RESERVA_MS = 5 * 60_000;
++
++/**
++ * Qué identifica a cada mensaje de una fila. Wasender entrega dos veces, y la segunda puede traer otros mensajes: se compara
++ * mensaje por mensaje, no la fila por el primero. Sin verificar, el identificador lo pudo inventar cualquiera: cuenta también lo que dice.
++ */
++const identidades = (mensajes: MensajeRetenido[], sinVerificar: boolean): string[] => mensajes.map((m) => (sinVerificar ? `${m.claveId}\n${m.cuerpo}` : m.claveId));
++
+ export interface RetenidoQr {
+   id: string;
+   fecha: string;
+@@ -37,10 +47,12 @@ export async function listarRetenidosQr(rubroId: string): Promise<RetenidoQr[]>
+   const vistos = new Set<string>();
+   const lista = filas.flatMap((f) => {
+     const mensajes = mensajesRetenidos(f.payload);
+-    const clave = `${f.wasender_lineas.id}:${mensajes[0]?.claveId ?? f.id}`;
+-    if (vistos.has(clave)) return [];
+-    vistos.add(clave);
+-    return [{ id: f.id, fecha: f.created_at, linea: f.wasender_lineas.nombre ?? "sin nombre", sinVerificar: f.detalle !== DETALLE_SIN_NUMERO, mensajes }];
++    const sinVerificar = f.detalle !== DETALLE_SIN_NUMERO;
++    const claves = (mensajes.length ? identidades(mensajes, sinVerificar) : [f.id]).map((c) => `${f.wasender_lineas.id}:${f.detalle}:${c}`);
++    // Se esconde solo si todo lo que trae ya está en otra fila.
++    if (claves.every((c) => vistos.has(c))) return [];
++    claves.forEach((c) => vistos.add(c));
++    return [{ id: f.id, fecha: f.created_at, linea: f.wasender_lineas.nombre ?? "sin nombre", sinVerificar, mensajes }];
+   });
+   // 26/12: primero lo que escribió una persona: con muchos avisos técnicos, su mensaje quedaba fuera de la lista.
+   return [...lista.filter((r) => r.mensajes.length), ...lista.filter((r) => !r.mensajes.length)].slice(0, 100);
+@@ -80,41 +92,59 @@ export async function decidirRetenidoQr(
+     if (destinos.length < mensajes.length) return { error: TEXTO_TELEFONO_INVALIDO, status: 400 };
+   }
+ 
+-  // Primero se reserva: dos toques seguidos no lo pasan dos veces.
+-  const reservado = exigir(
+-    await eventos()
+-      .update({ resultado: accion === "pasar" ? "procesado" : "ignorado", payload: { ...fila.payload, revision: { accion, nota: nota?.slice(0, 500) || null, at: new Date().toISOString() } } })
+-      .eq("id", id)
+-      .eq("resultado", "retenido")
+-      .select("id"),
+-    "marcar el retenido como revisado"
+-  ) as unknown[] | null;
++  // Primero se reserva: dos toques seguidos, o dos personas a la vez, no lo pasan dos veces. La fila sigue «retenida» hasta
++  // que los mensajes quedaron guardados: si el servidor se cae en el medio, no se pierden y se puede volver a pasar.
++  // Lo que no validó lo pudo escribir cualquiera: una reserva con fecha futura o sin fecha no frena a nadie.
++  const hace = Date.now() - Date.parse(String(fila.payload?.reserva?.at));
++  if (hace > -60_000 && hace < RESERVA_MS) return { error: "Otra persona lo está pasando. Probá de nuevo en unos minutos.", status: 409 };
++  const { reserva: anterior, ...original } = fila.payload ?? {};
++  const at = new Date().toISOString();
++  const reserva = eventos().update({ payload: { ...original, reserva: { at } } }).eq("id", id).eq("resultado", "retenido");
++  const reservado = exigir(await (Object.hasOwn(fila.payload ?? {}, "reserva") ? reserva.eq("payload->reserva", JSON.stringify(anterior)) : reserva.is("payload->reserva", null)).select("id"), "reservar el retenido") as unknown[] | null;
+   if (!reservado?.length) return yaRevisado;
+ 
+   let conversationId: string | undefined;
+   try {
+-    for (const [i, m] of destinos.entries()) conversationId = await guardarEnChat(fila, m, i);
+-    // Wasender entrega cada mensaje dos veces: la copia se cierra junto con la que se decidió.
+-    const clave = mensajes[0]?.claveId;
+-    if (clave) {
+-      const copias = (exigir(await eventos().select("id, payload").eq("linea_id", linea.id).eq("resultado", "retenido").eq("detalle", fila.detalle).limit(500), "buscar las copias") ?? []) as any[];
+-      const ids = copias.filter((c) => mensajesRetenidos(c.payload)[0]?.claveId === clave).map((c) => c.id);
+-      if (ids.length) exigir(await eventos().update({ resultado: "ignorado" }).in("id", ids), "cerrar las copias");
++    for (const m of destinos) conversationId = await guardarEnChat(fila, m);
++    // Wasender entrega cada mensaje dos veces: se cierra la copia que no trae nada más que lo que se decidió acá.
++    const decididas = new Set(identidades(mensajes, fila.detalle !== DETALLE_SIN_NUMERO));
++    if (decididas.size) {
++      const copias = (exigir(
++        await eventos().select("id, payload").eq("linea_id", linea.id).eq("resultado", "retenido").eq("detalle", fila.detalle).neq("id", id).order("created_at", { ascending: false }).limit(500),
++        "buscar las copias"
++      ) ?? []) as any[];
++      const ids = copias
++        .filter((c) => {
++          const suyas = identidades(mensajesRetenidos(c.payload), fila.detalle !== DETALLE_SIN_NUMERO);
++          return suyas.length > 0 && suyas.every((x) => decididas.has(x));
++        })
++        .map((c) => c.id);
++      if (ids.length) exigir(await eventos().update({ resultado: "ignorado" }).in("id", ids).eq("resultado", "retenido"), "cerrar las copias");
+     }
++    // Recién acá, con todo guardado, deja de estar pendiente.
++    exigir(
++      await eventos()
++        .update({ resultado: accion === "pasar" ? "procesado" : "ignorado", payload: { ...original, revision: { accion, nota: nota?.slice(0, 500) || null, at } } })
++        .eq("id", id)
++        .eq("payload->reserva->>at", at),
++      "marcar el retenido como revisado"
++    );
+   } catch (err) {
+-    await eventos().update({ resultado: "retenido" }).eq("id", id);
++    // Se suelta la reserva para reintentar ya. Si esto también falla, vence sola.
++    await eventos().update({ payload: original }).eq("id", id).eq("resultado", "retenido").eq("payload->reserva->>at", at);
+     throw err;
+   }
+   return { ok: true, ...(conversationId ? { conversationId } : {}) };
+ }
+ 
+-async function guardarEnChat(fila: any, m: MensajeRetenido & { telefono: string }, i: number): Promise<string> {
++async function guardarEnChat(fila: any, m: MensajeRetenido & { telefono: string }): Promise<string> {
+   const supabase = createAdminClient();
+   const linea = fila.wasender_lineas;
+   const sinVerificar = fila.detalle !== DETALLE_SIN_NUMERO;
+   const { conversation } = await conversacionDe(supabase, linea.area as Area, m.telefono, m.nombre);
+-  // Sin verificar no usa el identificador que trae: uno inventado podría tapar después un mensaje de verdad.
+-  const externo = sinVerificar ? `retenido:${fila.id}:${i}` : m.claveId;
++  // Sin verificar no usa el identificador que trae: uno inventado podría tapar después un mensaje de verdad. El suyo sale de la
++  // línea y de lo que dice, así el mismo mensaje no entra dos veces aunque venga en dos filas o se reintente.
++  const externo = sinVerificar ? `retenido:${linea.id}:${createHash("sha256").update(`${m.telefono}\n${identidades([m], true)[0]}`).digest("hex").slice(0, 32)}` : m.claveId;
+   if (await yaGuardado(supabase, externo)) return conversation.id;
+   const ahora = new Date().toISOString();
+   // Primero se apaga el bot: este mensaje lo mira una persona.
+diff --git a/tests/integracion/retenidos-qr-2612.int.test.ts b/tests/integracion/retenidos-qr-2612.int.test.ts
+index b58d42e0..1aca242f 100644
+--- a/tests/integracion/retenidos-qr-2612.int.test.ts
++++ b/tests/integracion/retenidos-qr-2612.int.test.ts
+@@ -65,6 +65,94 @@ test("el que llegó sin número pide el número y queda en el chat", async () =>
+   assert.equal(mensajesDe(texto), `false|requiere_atencion_humana|entrante|${texto}`);
+ });
+ 
++const lote = (jid: string, mensajes: [string, string][]) => ({
++  event: "messages.upsert",
++  data: { messages: mensajes.map(([id, texto]) => ({ key: { id, fromMe: false, remoteJid: jid }, message: { conversation: texto } })) },
++});
++const estado = (id: string) => sql(`select resultado || '|' || (payload ? 'reserva') from public.wasender_eventos where id = '${id}'`);
++const filasCon = async (texto: string) => (await listarRetenidosQr(JURIDICO)).filter((f) => f.mensajes.some((m) => m.cuerpo.endsWith(texto)));
++
++test("dos entregas que comparten un mensaje: al pasar una, lo que trae de más la otra sigue pendiente y no se repite nada", async () => {
++  for (const [firma, jid] of [["otra-clave", `${telefonoFicticio()}@s.whatsapp.net`], ["secreto-de-prueba", "223456789012345@lid"]] as const) {
++    const linea = nuevaLinea();
++    const marca = randomUUID();
++    const [A, B, C] = ["A", "B", "C"].map((x) => [`PRUEBA${x}${marca}`, `${x} ${marca}`] as [string, string]);
++    await enviar(linea, lote(jid, [A, C]), firma);
++    await enviar(linea, lote(jid, [A, B]), firma);
++    const telefono = telefonoFicticio();
++    for (let vuelta = 0; vuelta < 6; vuelta++) {
++      const pendientes = await filasCon(marca);
++      if (!pendientes.length) break;
++      assert.ok("ok" in (await decidirRetenidoQr(pendientes[0].id, JURIDICO, { accion: "pasar", telefono })));
++    }
++    assert.equal((await filasCon(marca)).length, 0);
++    const guardados = mensajesDe(marca).split("\n").map((l) => l.split("|").at(-1)!.replace("[Sin verificar] ", "")[0]).sort();
++    assert.deepEqual(guardados, ["A", "B", "C"], `${firma}: cada mensaje una vez`);
++  }
++});
++
++test("descartar una entrega no descarta lo que la otra trae de más", async () => {
++  const linea = nuevaLinea();
++  const marca = randomUUID();
++  const jid = `${telefonoFicticio()}@s.whatsapp.net`;
++  await enviar(linea, lote(jid, [[`PRUEBAA${marca}`, `A ${marca}`], [`PRUEBAC${marca}`, `C ${marca}`]]), "otra-clave");
++  await enviar(linea, lote(jid, [[`PRUEBAA${marca}`, `A ${marca}`]]), "otra-clave");
++  const soloA = (await filasCon(marca)).find((f) => f.mensajes.length === 1)!;
++  await decidirRetenidoQr(soloA.id, JURIDICO, { accion: "descartar" });
++  assert.deepEqual((await filasCon(marca)).map((f) => f.mensajes.length), [2], "la que trae C sigue pendiente");
++});
++
++test("dos personas a la vez lo pasan una sola vez; si el servidor se cayó en el medio, se puede retomar sin repetir", async () => {
++  const linea = nuevaLinea();
++  const texto = `a la vez ${randomUUID()}`;
++  await enviar(linea, aviso(`${telefonoFicticio()}@s.whatsapp.net`, texto), "otra-clave");
++  const [fila] = await filasCon(texto);
++  const r = await Promise.all([1, 2, 3].map(() => decidirRetenidoQr(fila.id, JURIDICO, { accion: "pasar" })));
++  assert.equal(r.filter((x) => "ok" in x).length, 1);
++  assert.ok(r.filter((x) => "error" in x).every((x) => (x as any).status === 409));
++  assert.equal(mensajesDe(texto).split("\n").length, 1);
++  assert.equal(estado(fila.id), "procesado|false");
++
++  // Se cayó con el mensaje ya guardado y la fila reservada: sigue a la vista, nadie la pisa mientras vale y después se cierra.
++  const caida = (hace: string) => sql(`update public.wasender_eventos set resultado = 'retenido', payload = payload || jsonb_build_object('reserva', jsonb_build_object('at', to_char((now() - interval '${hace}') at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))) where id = '${fila.id}'`);
++  caida("1 minute");
++  assert.equal((await filasCon(texto)).length, 1);
++  const pronto = await decidirRetenidoQr(fila.id, JURIDICO, { accion: "pasar" });
++  assert.equal("error" in pronto && pronto.status, 409);
++  caida("6 minutes");
++  assert.ok("ok" in (await decidirRetenidoQr(fila.id, JURIDICO, { accion: "pasar" })));
++  assert.equal(mensajesDe(texto).split("\n").length, 1, "no se repite");
++  assert.equal(estado(fila.id), "procesado|false");
++});
++
++test("una reserva inventada en el aviso de un desconocido no traba el mensaje", async () => {
++  const linea = nuevaLinea();
++  for (const reserva of [{ at: "2099-01-01T00:00:00.000Z" }, { at: 5 }, "x, (y) \"z\"", null, [1]]) {
++    const texto = `inventada ${randomUUID()}`;
++    await enviar(linea, { ...aviso(`${telefonoFicticio()}@s.whatsapp.net`, texto), reserva }, "otra-clave");
++    const [fila] = await filasCon(texto);
++    assert.ok("ok" in (await decidirRetenidoQr(fila.id, JURIDICO, { accion: "pasar" })), JSON.stringify(reserva));
++    assert.equal(estado(fila.id), "procesado|false");
++  }
++});
++
++test("si falla al guardar, sigue pendiente y se puede reintentar enseguida", async () => {
++  const linea = nuevaLinea();
++  const texto = `falla ${randomUUID()}`;
++  await enviar(linea, aviso(`${telefonoFicticio()}@s.whatsapp.net`, texto), "otra-clave");
++  const [fila] = await filasCon(texto);
++  const base = globalThis.fetch;
++  globalThis.fetch = (async (i: any, o: any) => {
++    const metodo = (o?.method ?? i?.method ?? "GET").toUpperCase();
++    return metodo === "POST" && String(i?.url ?? i).includes("/rest/v1/messages") ? Response.json({ message: "falla simulada" }, { status: 500 }) : base(i, o);
++  }) as typeof fetch;
++  await assert.rejects(decidirRetenidoQr(fila.id, JURIDICO, { accion: "pasar" })).finally(() => (globalThis.fetch = base));
++  assert.equal(estado(fila.id), "retenido|false");
++  assert.equal(mensajesDe(texto), "");
++  assert.ok("ok" in (await decidirRetenidoQr(fila.id, JURIDICO, { accion: "pasar" })));
++  assert.equal(mensajesDe(texto).split("\n").length, 1);
++});
++
+ test("lineas-11: al volver a vincular, pase o no por «conectando», el calentamiento empieza de nuevo", async () => {
+   for (const pasos of [["logged_out", "connecting", "connected"], ["need_scan", "connected"]]) {
+     const linea = nuevaLinea();
+diff --git a/tests/unitarias/arreglos-llamada-y-chat-2612.test.ts b/tests/unitarias/arreglos-llamada-y-chat-2612.test.ts
+index 1f7b6a6d..b3de87ed 100644
+--- a/tests/unitarias/arreglos-llamada-y-chat-2612.test.ts
++++ b/tests/unitarias/arreglos-llamada-y-chat-2612.test.ts
+@@ -66,3 +66,37 @@ test("7: si escribió desde un número que no es el de la ficha, arriba del cuad
+   assert.doesNotMatch(pintar("5491100000002", mensaje("1", "entrante", viejo), mensaje("2", "entrante", null)), nada, "después escribió desde el nuevo");
+   assert.doesNotMatch(pintar("5491100000002", mensaje("1", "entrante", null)), nada);
+ });
++
++test("repetir el día y la hora la confirma, salvo que en el mismo mensaje cancele, cambie o avise que no puede", () => {
++  const martes1630 = new Date("2026-12-29T19:30:00Z");
++  const frena: [string, Date][] = [
++    ["Hola, les aviso que al final voy a cancelar la llamada del martes a las 10, gracias igual", MARTES_10],
++    ["No me llamen el martes a las 10 porque ya lo resolví con otro abogado", MARTES_10],
++    ["El martes a las 10 no puedo atender", MARTES_10],
++    ["Lo del martes a las 10 dejalo sin efecto por favor", MARTES_10],
++    ["El martes a las 10 se me complica, ¿puede ser a las 15?", MARTES_10],
++    ["El martes a las 10 o a las 11, como les quede mejor a ustedes", MARTES_10],
++    ["En vez del martes a las 10 mejor el miércoles a las 10", MARTES_10],
++    ["Tengo turno con el médico el martes a las 10", MARTES_10],
++    ["Mañana a las 10 no voy a estar, disculpen", MARTES_10],
++    ["El martes a las 16:30 cancelen, gracias", martes1630],
++  ];
++  for (const [t, llamada] of frena) {
++    assert.equal(repiteLaLlamada(t, llamada, LUNES), true, t);
++    assert.equal(puedeCambiarLaLlamada(t, llamada, LUNES), true, t);
++  }
++  const sigue: [string, Date][] = [
++    ["Ok, el martes a las 10", MARTES_10],
++    ["martes 10hs", MARTES_10],
++    ["Dale, el martes a las 10 espero la llamada, muchas gracias", MARTES_10],
++    ["Perfecto, quedamos el martes 29 a las 10 entonces", MARTES_10],
++    ["Buenísimo, el martes a las 10:00 estoy atento al teléfono", MARTES_10],
++    ["Martes a las 10 de la mañana, perfecto", MARTES_10],
++    ["Confirmo el turno del martes a las 10, gracias", MARTES_10],
++    ["Dejalo para el martes a las 10, dale", MARTES_10],
++    ["No hay problema, el martes a las 10 los espero", MARTES_10],
++    ["Confirmado para mañana a las 10 de la mañana, hasta luego", MARTES_10],
++    ["El martes a las 16:30 está bien. Que tengas linda semana", martes1630],
++  ];
++  for (const [t, llamada] of sigue) assert.equal(puedeCambiarLaLlamada(t, llamada, LUNES), false, t);
++});
+-- 
+2.43.0
+

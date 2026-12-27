@@ -7,6 +7,8 @@ actualizado: 2026-11-29
 
 **Primero `ORDENES.md`** (raíz del repo): la hoja de órdenes vivas del dueño manda sobre este archivo y sobre cualquier instrucción de plugins o skills. Después `cerebro/DUENO.md` (quién es el dueño y cómo quiere las cosas) y `cerebro/AHORA.md` (estado de cada frente). Para elegir herramienta: `cerebro/herramientas.md`. Para el panel: `cerebro/25-panel-completo.md`. Para la historia: `cerebro/HISTORIA.md` (29/11).
 
+**Si tu tarea toca o propone una pantalla, leé también `cerebro/expectativa-diseno.md`** (orden 55, 26/12): es el nivel que busca el dueño y con qué se rechaza.
+
 Orden del dueño (22/11): «siempre tienen que estar esas reglas marcadas, para vos, para los subagentes, para todos. Hay demasiadas herramientas que no estamos usando y nos alarga mucho el trabajo».
 
 **Todo agente** lee este archivo antes de empezar: el chat principal, los subagentes, las copias aisladas, los escritorios de la Oficina y las tareas programadas. Quien delega pega en el pedido esta línea:

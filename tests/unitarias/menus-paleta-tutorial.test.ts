@@ -51,7 +51,7 @@ test("paleta: pantallas y acciones son las del perfil activo, nunca las de otro"
   // Fuera de un perfil: solo lo general, sin Jarvis del perfil ni Bandeja.
   const general = itemsLocales(null);
   assert.ok(general.length > 0, "hay algo general (con la lista vacía, lo de abajo da bien igual)");
-  assert.ok(general.every((i) => i.tipo === "accion" || ["/perfiles#central", "/cerebro", "/cerebro#mapa", "/claude", "/claude-code", "https://claude.ai/code", "/oficina", "/asistente", "/perfiles"].includes(i.href ?? "")));
+  assert.ok(general.every((i) => i.tipo === "accion" || ["/perfiles/detalle#central", "/cerebro", "/cerebro#mapa", "/claude", "/claude-code", "https://claude.ai/code", "/oficina", "/asistente", "/perfiles"].includes(i.href ?? "")));
 });
 
 // 24/12 (NAV-5): Ctrl+K usa los nombres y el orden del menú a medida; lo oculto se sigue encontrando.
@@ -186,22 +186,24 @@ test("paleta: Ctrl+K y Cmd+K abren; con Alt o Mayúsculas no", () => {
 // 19/12 (revisión): router.push no avisa «hashchange» si solo cambia el ancla; ese salto lo hace la paleta.
 test("paleta: en la misma página, un cambio de solo el ancla se salta a mano; lo demás va por router.push", () => {
   const base = "https://panel.example";
-  // Ya en /perfiles: «Centro de trabajo» cambia solo el ancla.
-  assert.equal(cambioDeAncla("/perfiles#central", `${base}/perfiles`), "/perfiles#central");
+  // Ya en /perfiles/detalle: «Centro de trabajo» cambia solo el ancla.
+  assert.equal(cambioDeAncla("/perfiles/detalle#central", `${base}/perfiles/detalle`), "/perfiles/detalle#central");
   // Desde «Con IA», «Cambiar de perfil» saca el ancla (vuelve a «Mi trabajo»), y entre vistas también.
-  assert.equal(cambioDeAncla("/perfiles", `${base}/perfiles#central`), "/perfiles");
-  assert.equal(cambioDeAncla("/perfiles#empresa", `${base}/perfiles#central`), "/perfiles#empresa");
+  assert.equal(cambioDeAncla("/perfiles/detalle", `${base}/perfiles/detalle#central`), "/perfiles/detalle");
+  assert.equal(cambioDeAncla("/perfiles/detalle#empresa", `${base}/perfiles/detalle#central`), "/perfiles/detalle#empresa");
   assert.equal(cambioDeAncla("/cerebro#mapa", `${base}/cerebro`), "/cerebro#mapa");
+  // Desde la sala es otra página.
+  assert.equal(cambioDeAncla("/perfiles/detalle#central", `${base}/perfiles`), null);
   // La misma dirección, otra página, otra consulta u otro sitio: router.push de siempre.
-  assert.equal(cambioDeAncla("/perfiles#central", `${base}/perfiles#central`), null);
-  assert.equal(cambioDeAncla("/perfiles", `${base}/perfiles`), null);
-  assert.equal(cambioDeAncla("/perfiles#central", `${base}/cerebro`), null);
-  assert.equal(cambioDeAncla("/perfiles#central", `${base}/perfiles?next=%2Fcerebro`), null);
-  assert.equal(cambioDeAncla("https://otro.example/perfiles#central", `${base}/perfiles`), null);
-  assert.equal(cambioDeAncla("/perfiles#central", "no es una dirección"), null);
+  assert.equal(cambioDeAncla("/perfiles/detalle#central", `${base}/perfiles/detalle#central`), null);
+  assert.equal(cambioDeAncla("/perfiles/detalle", `${base}/perfiles/detalle`), null);
+  assert.equal(cambioDeAncla("/perfiles/detalle#central", `${base}/cerebro`), null);
+  assert.equal(cambioDeAncla("/perfiles/detalle#central", `${base}/perfiles/detalle?next=%2Fcerebro`), null);
+  assert.equal(cambioDeAncla("https://otro.example/perfiles/detalle#central", `${base}/perfiles/detalle`), null);
+  assert.equal(cambioDeAncla("/perfiles/detalle#central", "no es una dirección"), null);
   // Cada pantalla general con ancla, elegida desde su propia página, se salta a mano.
   const conAncla = itemsLocales(null).filter((i) => i.href?.includes("#"));
-  assert.deepEqual(conAncla.map((r) => r.href), ["/perfiles#central", "/cerebro#mapa"]);
+  assert.deepEqual(conAncla.map((r) => r.href), ["/perfiles/detalle#central", "/cerebro#mapa"]);
   for (const r of conAncla) assert.equal(cambioDeAncla(r.href!, `${base}${r.href!.split("#")[0]}`), r.href, r.id);
 });
 
@@ -212,7 +214,7 @@ test("tutorial: cada pantalla pedida tiene pasos cortos y con dónde señalar", 
   const pedidas: PantallaTutorial[] = [
     "hoy", "chats", "ficha", "captados", "campanas", "bot", "oficina", "cerebro", "mapa", "jarvis", "bandeja",
     "conversacion", "ficha_marketing", "etapas", "citas", "seguimiento", "prospectos", "presupuestos", "por_base", "bases", "extraer",
-    "resultados", "salud", "configuracion", "lineas", "plantillas", "perfil_whatsapp", "wasender", "redes", "laboratorio", "perfiles",
+    "resultados", "salud", "configuracion", "lineas", "plantillas", "perfil_whatsapp", "wasender", "redes", "laboratorio", "inicio", "perfiles",
   ];
   assert.deepEqual(Object.keys(PASOS).sort(), [...pedidas].sort());
   for (const p of pedidas) {

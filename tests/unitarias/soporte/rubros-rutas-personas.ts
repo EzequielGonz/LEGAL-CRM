@@ -13,6 +13,7 @@ export const CUBIERTAS: string[] = [
   "audios/ajuste",
   "buscar",
   "captados/revision",
+  "chats/grupos",
   "contactos/buscar",
   "contactos/exportar",
   "conversations/[id]/toggle-ai",

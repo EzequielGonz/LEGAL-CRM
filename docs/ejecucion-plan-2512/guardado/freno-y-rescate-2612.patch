@@ -1,0 +1,501 @@
+From 2e8323db1763ae457050599c641558faf6e08154 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 13:46:36 +0000
+Subject: [PATCH 1/2] =?UTF-8?q?Freno=20por=20spam=20y=20rescate:=20siete?=
+ =?UTF-8?q?=20correcciones=20de=20la=20revisi=C3=B3n=20independiente?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- El recontacto del bot también espera con la línea frenada, y un 131048 al mandarlo la frena.
+- Si Meta frena la línea mientras el Cerebro arma su campaña, esa queda en pausa con las demás.
+- Un freno que no pausó nada ya no deja la línea trabada por campañas viejas de otro.
+- La marca del freno se vuelve a guardar si falla la primera vez.
+- La hora de reanudación va en la misma escritura que lanza la campaña.
+- El rescate no le escribe a quien ya estaba detenido y contestó enojado.
+- Un turno cedido que ya usó herramientas no se repite.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgniAdapnW5nx2Rao9k5
+---
+ src/lib/ai-agent/rescate.ts                   |  8 +-
+ src/lib/campaigns.ts                          |  9 +-
+ src/lib/cerebro/manos/campanas-servidor.ts    | 10 ++-
+ src/lib/recontacto/motor.ts                   | 21 ++++-
+ src/lib/whatsapp/freno-spam-servidor.ts       | 10 ++-
+ tests/integracion/motor-matriz.int.test.ts    | 27 ++++++
+ .../spam-y-reintentos-2612.int.test.ts        | 86 ++++++++++++++++++-
+ .../integracion/turno-cedido-2612.int.test.ts | 51 +++++++++++
+ 8 files changed, 208 insertions(+), 14 deletions(-)
+
+diff --git a/src/lib/ai-agent/rescate.ts b/src/lib/ai-agent/rescate.ts
+index 84ee2177..894cfaa5 100644
+--- a/src/lib/ai-agent/rescate.ts
++++ b/src/lib/ai-agent/rescate.ts
+@@ -24,6 +24,7 @@ import { agentReadiness } from "@/lib/profiles";
+ import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
+ import { loadContactCalendar } from "@/lib/contacto/calendario";
+ import { decidirRespuestaEntrante, type DecisionEntrante } from "@/lib/contacto/origen";
++import { esEnojoConNosotros } from "@/lib/agentes/crisis-y-enojo";
+ import { atenderLineaSinAgente } from "@/lib/atencion/linea-sin-agente";
+ import { pedirTexto } from "@/lib/inbound";
+ import type { Area } from "@/lib/supabase/database.types";
+@@ -204,8 +205,9 @@ export async function rescatarConversacion(conversationId: string, ahora: Date,
+         // 15/11: un turno en el que falló la IA no cuenta: se reintenta una vez. Una falla de
+         // envío sí cuenta (el mensaje pudo haber salido: no se repite).
+         .or(`resultado.neq.error,error.not.like.${MARCA_FALLA_MODELO}*`)
+-        // 26/12: tampoco el que le cedió el lugar a otro mensaje: no contestó nada.
+-        .or(`resultado.neq.bloqueado,error.is.null,error.not.like.${MARCA_OTRO_ENTRANTE}*`)
++        // 26/12: tampoco el que le cedió el lugar a otro mensaje: no contestó nada. Si ya había usado herramientas (una
++        // cita, por ejemplo) sí cuenta: no se repite, queda para una persona (regla del 20/12).
++        .or(`resultado.neq.bloqueado,error.is.null,error.not.like.${MARCA_OTRO_ENTRANTE}*,herramientas.neq.{}`)
+         .gte("created_at", u.created_at),
+       "rescate: contar los turnos del bot"
+     );
+@@ -243,6 +245,8 @@ export async function rescatarConversacion(conversationId: string, ahora: Date,
+     const bloqueo = await contactBlockReason(contact.id);
+     if (detencionSinVerificar(bloqueo)) throw new FallaDeBase("rescate: ver si está detenido", { message: "sin respuesta" });
+     if (bloqueo?.minorReported) return null;
++    // 26/12: a quien ya estaba detenido y contesta enojado no se le escribe más (regla del 15/11, como al recibirlo).
++    if (bloqueo && esEnojoConNosotros(u.body)) return null;
+     const opp = await ensureOpportunity({ contactId: contact.id, conversationId });
+     let captado = opp.row?.capture_state === "captado";
+     if (captado && c.area === "marketing") {
+diff --git a/src/lib/campaigns.ts b/src/lib/campaigns.ts
+index 59226d79..fca0c561 100644
+--- a/src/lib/campaigns.ts
++++ b/src/lib/campaigns.ts
+@@ -944,6 +944,9 @@ export async function launchCampaign(campaignId: string): Promise<TickResult> {
+       batch_paused_until: null,
+       pause_reason: null,
+       paused_at: null,
++      // Cuándo volvió a salir. 26/12: con esto se sabe que el dueño retomó una línea frenada por spam, así que va en la
++      // misma escritura: si no se guarda, no se lanza.
++      reanudada_at: new Date().toISOString(),
+       // Revisión 15/11: la semana de entrenamiento se cuenta desde el primer lanzamiento, no desde que se creó.
+       ...(!(campaign as any).started_at && (campaign as any).entrenamiento_desde ? { entrenamiento_desde: new Date().toISOString() } : {}),
+     } as any)
+@@ -951,12 +954,6 @@ export async function launchCampaign(campaignId: string): Promise<TickResult> {
+     // 25/12 (CAMP-7): un segundo clic sobre una campaña que ya corre no corta su pausa entre tandas ni arranca otra.
+     .neq("status", "en_curso");
+   if (errLanzar) throw new Error(`No se pudo lanzar la campaña: ${errLanzar.message}`);
+-  // 10/12: momento de la última reanudación (lo usaba el freno por 131049, que se sacó el 19/12; queda como dato).
+-  // Aparte y sin frenar el lanzamiento: si la columna todavía no existe (migración 0699), no pasa nada.
+-  {
+-    const { error: errReanudada } = await (supabase.from("campaigns") as any).update({ reanudada_at: new Date().toISOString() }).eq("id", campaignId);
+-    if (errReanudada) console.warn(`[campañas] reanudada_at sin guardar (¿falta la migración 0699?): ${errReanudada.message}`);
+-  }
+ 
+   return tickCampaign(campaignId);
+ }
+diff --git a/src/lib/cerebro/manos/campanas-servidor.ts b/src/lib/cerebro/manos/campanas-servidor.ts
+index 13e9f8c9..32f6ccab 100644
+--- a/src/lib/cerebro/manos/campanas-servidor.ts
++++ b/src/lib/cerebro/manos/campanas-servidor.ts
+@@ -22,7 +22,7 @@ import { getAutomationPause } from "@/lib/automation-pause";
+ import { detainedContactIds } from "@/lib/detention";
+ import { automaticosSinRespuesta } from "@/lib/contacto/tope";
+ import { attachRecipients, planRecipients } from "@/lib/campaign-recipients";
+-import { CampaignNotReadyError, launchCampaign } from "@/lib/campaigns";
++import { CampaignNotReadyError, launchCampaign, pauseCampaign } from "@/lib/campaigns";
+ import { insertarCampanaBorrador } from "@/lib/asistente/campanas";
+ import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
+ import { ARNES, evaluarAccion, filtrarDestinatarios, type AccionArnes, type MotivoPersona, type PersonaArnes } from "@/lib/oficina/empresa/arnes";
+@@ -304,6 +304,14 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
+     let nota = "";
+     try {
+       await launchCampaign(campana.id);
++      // 26/12: armarla y lanzarla lleva varios segundos. Si Meta frenó la línea en el medio, esta no estaba «en curso» y
++      // no se pausó con las demás.
++      const frenadaRecien = await motivoFrenoAutomatico(linea.lineaId, db(), new Date(ahora.getTime() + (Date.now() - arranque)));
++      if (frenadaRecien) {
++        await pauseCampaign(campana.id, frenadaRecien);
++        lanzada = false;
++        nota = `Quedó en pausa. ${frenadaRecien}`;
++      }
+     } catch (e) {
+       lanzada = false;
+       nota = e instanceof CampaignNotReadyError ? `Quedó en borrador: ${e.missing.join("; ")}` : `Quedó en borrador: ${(e as Error)?.message ?? "no se pudo lanzar"}`;
+diff --git a/src/lib/recontacto/motor.ts b/src/lib/recontacto/motor.ts
+index 3278cdda..518f789b 100644
+--- a/src/lib/recontacto/motor.ts
++++ b/src/lib/recontacto/motor.ts
+@@ -39,6 +39,8 @@ import { salidaDeConversacion } from "@/lib/wasender/proveedor";
+ import { entroPorOtroNumero, lineaDeEnvio } from "@/lib/linea-de-envio";
+ import { RESERVA_TELEFONO_SEGUNDOS, reservarEnvio, textoConflicto } from "@/lib/campanas/reserva-telefono";
+ import { classifySendFailure } from "@/lib/envios/errores";
++import { CODIGO_FRENO_SPAM } from "@/lib/envios/freno-spam";
++import { frenarAlEnviar, motivoFrenoAutomatico } from "@/lib/whatsapp/freno-spam-servidor";
+ import { clasificarFallaWasender } from "@/lib/wasender/campanas";
+ import { WhatsAppSendError } from "@/lib/whatsapp/client";
+ import { anotar, DETALLE_SIN_LEER, esFallaDeBase, exigir, FallaDeBase } from "@/lib/base/resultado";
+@@ -195,7 +197,7 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
+   for (let i = 0; i < ids.length; i += 100) {
+     const { data, error } = await s
+       .from("conversations")
+-      .select("id, area, status, ai_enabled, contact_id, line_id, contacts(*), channels(type), profile_lines(label, active, credential_key)")
++      .select("id, area, status, ai_enabled, contact_id, line_id, contacts(*), channels(type), profile_lines(id, label, active, credential_key)")
+       .in("id", ids.slice(i, i + 100))
+       .eq("ai_enabled", true);
+     if (error) return { ...r, estado: `No se pudieron leer las conversaciones: ${error.message}` };
+@@ -205,6 +207,8 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
+   convs.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+ 
+   const topes = new Map<string, Awaited<ReturnType<typeof chequearTopeGemini>>>();
++  /** Por qué no sale nada automático por cada línea de Meta (freno por spam). Se pregunta una vez por corrida. */
++  const frenoDeLinea = new Map<string, string | null>();
+   for (const c of (convs ?? []) as any[]) {
+     if (Date.now() - inicio > presupuesto) break;
+     const perfil = perfilDeArea(c.area);
+@@ -259,13 +263,21 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
+     // área. Y el texto libre no sale por un número distinto del que usó la persona. Se mira antes de llamar al modelo y solo
+     // en WhatsApp: Instagram y Facebook no dependen de estas líneas.
+     const activa = c.profile_lines?.active ? c.profile_lines : null;
+-    if (c.channels?.type === "whatsapp" && (!activa || entrante.metadata?.phone_number_id)) {
++    let lineaMeta: string | null = null;
++    if (c.channels?.type === "whatsapp") {
+       let motivo: string | null = null;
+       try {
+         if ((await salidaDeConversacion(c.id, s)).proveedor !== "wasender") {
+           const destino = activa ? { ok: true as const, line: activa } : await lineaDeEnvio(c, s);
+           if (!destino.ok) motivo = destino.motivo;
+           else if (entroPorOtroNumero(entrante.metadata, c.area, destino.line)) motivo = "La persona escribió por otro número que el de la línea de salida: el texto libre no sale.";
++          else {
++            // 26/12: el recontacto es iniciativa del bot: tampoco sale por una línea que Meta limitó por spam.
++            const id = destino.line.id as string;
++            lineaMeta = id;
++            if (!frenoDeLinea.has(id)) frenoDeLinea.set(id, await motivoFrenoAutomatico(id, s, ahora));
++            motivo = frenoDeLinea.get(id) ?? null;
++          }
+         }
+       } catch (err) {
+         if (!esFallaDeBase(err)) throw err;
+@@ -545,6 +557,11 @@ export async function procesarRecontactos(opts: { enviar?: boolean; presupuestoM
+         }
+         continue;
+       }
++      // 26/12: el 131048 es de la línea, no de la persona: se frena, y los que siguen en esta corrida ya no salen por ella.
++      if (lineaMeta && err instanceof WhatsAppSendError && classifySendFailure(err).code === CODIGO_FRENO_SPAM) {
++        await frenarAlEnviar(lineaMeta, s);
++        frenoDeLinea.delete(lineaMeta);
++      }
+       // Sin saber si salió, la reserva del teléfono queda tomada hasta que alguien escriba en el chat.
+       const incierto = fase === "envio" && !bloqueado && !(err instanceof WhatsAppSendError ? classifySendFailure(err) : clasificarFallaWasender(err)).certainNotSent;
+       await marcar(s, incierto ? { ...reservado, metadata: { ...reservado.metadata, recontacto_incierto: true } } : reservado, bloqueado ? "bloqueado" : "error", String(err?.message ?? err).slice(0, 200));
+diff --git a/src/lib/whatsapp/freno-spam-servidor.ts b/src/lib/whatsapp/freno-spam-servidor.ts
+index f3627829..f28b5ced 100644
+--- a/src/lib/whatsapp/freno-spam-servidor.ts
++++ b/src/lib/whatsapp/freno-spam-servidor.ts
+@@ -31,8 +31,10 @@ export async function frenosSpamVigentes(ahora = new Date(), s: Db = createAdmin
+ /**
+  * ¿Quedan campañas pausadas por este freno y el dueño no reanudó ninguna? Reanudada = arrancó antes del freno y volvió a
+  * salir después. Una nueva no cuenta, la lance quien la lance: el Cerebro ya lanzó una por la línea frenada.
++ * Un freno que no pausó ninguna no espera nada: las pausadas que queden son de otro, ya resuelto.
+  */
+ async function sinReanudar(lineId: string, freno: FrenoSpam, s: Db): Promise<boolean> {
++  if (!freno.pausadas?.length) return false;
+   const deLaLinea = () => (s.from("campaigns") as any).select("id", { count: "exact", head: true }).eq("line_id", lineId).eq("proveedor", "meta");
+   const [pausadas, reanudadas] = await Promise.all([
+     deLaLinea().eq("status", "pausada").is("archived_at", null).like("pause_reason", `%(${CODIGO_FRENO_SPAM})%`),
+@@ -108,8 +110,12 @@ export async function frenarLineaPorSpam(lineId: string, s: Db = createAdminClie
+   const mismoFreno = frenoVigente(previo, ahora);
+   // La lista sale de la base y no de la marca: dos avisos a la vez no se pisan.
+   const enPausa = await enPausaPorSpam(lineId, s, ahora).catch(() => pausadas);
+-  const freno: FrenoSpam = { at: ahora.toISOString(), label: linea.label, rubroId: linea.rubro_id, pausadas: enPausa };
+-  await anotar(s.from("system_settings").upsert({ key: PREFIJO_FRENO_SPAM + lineId, value: freno as any }, { onConflict: "key" }), "marcar el freno por spam de la línea");
++  // Si esta vez no se pausó nada, siguen las del freno anterior mientras el dueño no haya reanudado ninguna.
++  const pendientes = enPausa.length || !previo ? enPausa : (await sinReanudar(lineId, previo, s).catch(() => true)) ? previo.pausadas : [];
++  const freno: FrenoSpam = { at: ahora.toISOString(), label: linea.label, rubroId: linea.rubro_id, pausadas: pendientes };
++  // De esta marca depende que nada automático salga por la línea: se insiste una vez.
++  const marcar = () => anotar(s.from("system_settings").upsert({ key: PREFIJO_FRENO_SPAM + lineId, value: freno as any }, { onConflict: "key" }), "marcar el freno por spam de la línea");
++  if (!(await marcar())) await marcar();
+ 
+   // Se avisa una vez: los rechazos que siguen llegando de la misma tanda ya no encuentran nada en curso.
+   if (!pausadas.length && (mismoFreno || enPausa.length)) return pausadas;
+diff --git a/tests/integracion/motor-matriz.int.test.ts b/tests/integracion/motor-matriz.int.test.ts
+index 266c38c1..0589f9d5 100644
+--- a/tests/integracion/motor-matriz.int.test.ts
++++ b/tests/integracion/motor-matriz.int.test.ts
+@@ -349,6 +349,33 @@ test("2.1 recontacto del bot: con el teléfono ocupado espera sin volver a llama
+   assert.equal((await x.marca()).recontacto_estado, "hecho");
+ });
+ 
++test("26/12 recontacto del bot: por una línea limitada por spam espera sin llamar al modelo; vencido el freno, sale", async (t) => {
++  const linea = await otraLinea();
++  const x = await paraRecontacto(t, linea);
++  const freno = (horas: number) =>
++    sql(`insert into system_settings (key, value) values ('freno_spam:${linea}', '${JSON.stringify({ at: new Date(Date.now() - horas * 3_600_000).toISOString(), label: "PRUEBA matriz", rubroId: AGENCIA, pausadas: [] })}') on conflict (key) do update set value = excluded.value`);
++  t.after(() => void sql(`delete from system_settings where key = 'freno_spam:${linea}'`));
++  interceptar = x.gemini;
++  freno(1);
++  const r = await x.correr();
++  assert.match(r.detalle.find((d) => d.conversacion === x.conv)?.motivo ?? "", /131048.*nada automático/);
++  assert.deepEqual([x.llamadas.modelo, (await x.marca()).recontacto_estado ?? null, red.enviosA(x.phone).length], [0, null, 0]);
++  freno(25);
++  await x.correr();
++  assert.deepEqual([(await x.marca()).recontacto_estado, red.enviosA(x.phone).length], ["hecho", 1]);
++});
++
++test("26/12 recontacto del bot: si Meta lo rechaza por spam, la línea queda frenada", async (t) => {
++  const linea = await otraLinea();
++  const x = await paraRecontacto(t, linea);
++  t.after(() => void sql(`delete from system_settings where key = 'freno_spam:${linea}'`));
++  interceptar = x.gemini;
++  red.responder(x.phone, { status: 400, body: { error: { code: 131048, message: "rechazo de prueba" } } } as any);
++  await x.correr();
++  assert.equal(red.enviosA(x.phone).length, 1, "se intentó");
++  assert.equal(sql(`select count(*) from system_settings where key = 'freno_spam:${linea}'`), "1");
++});
++
+ test("2.1 y 2.4 recontacto incierto: no se repite y el teléfono queda tomado hasta que alguien escribe en el chat", async (t) => {
+   const x = await paraRecontacto(t, await otraLinea());
+   red.responder(x.phone, { red: "sin_respuesta" });
+diff --git a/tests/integracion/spam-y-reintentos-2612.int.test.ts b/tests/integracion/spam-y-reintentos-2612.int.test.ts
+index 8b8f7d11..9c439537 100644
+--- a/tests/integracion/spam-y-reintentos-2612.int.test.ts
++++ b/tests/integracion/spam-y-reintentos-2612.int.test.ts
+@@ -13,7 +13,8 @@ import { applyDeliveryStatus } from "@/lib/delivery-status";
+ import { reintentarLimitadosSolos } from "@/lib/envios/reintento-131049-servidor";
+ import { contactarFormulariosDeLanding } from "@/lib/landing-seguimiento";
+ import { AUTO_CAMPAIGN_NAME, pickNextMarketingContact } from "@/lib/marketing/outreach";
+-import { frenarLineaPorSpam, frenosSpamVigentes } from "@/lib/whatsapp/freno-spam-servidor";
++import { ensureOpportunity } from "@/lib/opportunities";
++import { frenarLineaPorSpam, frenosSpamVigentes, motivoFrenoAutomatico } from "@/lib/whatsapp/freno-spam-servidor";
+ 
+ (process.env as Record<string, string>).NODE_ENV = "test";
+ 
+@@ -246,3 +247,86 @@ test("caso real: freno 08:07 con campañas pausadas; el Cerebro no lanza a las 0
+   assert.match((await lanzar(6)).texto, /hasta pasadas 24 horas/, "antes de las 24 horas no, aunque él ya haya reanudado");
+   assert.doesNotMatch((await lanzar(7)).texto, /131048/);
+ });
++
++test("un freno que no pausó nada vence a las 24 horas aunque queden pausadas de otro ya resuelto; si nadie reanudó, sigue esperando", async () => {
++  const { lineId } = await lineaYPlantilla();
++  const hace = (horas: number) => new Date(Date.now() - horas * 3_600_000);
++  const motivoEn = (horas: number) => motivoFrenoAutomatico(lineId, db() as any, hace(-horas));
++  sql(`update campaigns set status = 'finalizada', pause_reason = null where line_id = '${lineId}'; delete from system_settings where key = 'freno_spam:${lineId}'`);
++  const una = await crearCampana("freno viejo uno", 1);
++  await crearCampana("freno viejo dos", 1);
++  sql(`update campaigns set started_at = '${hace(100).toISOString()}' where id = '${una.campaignId}'`);
++  assert.equal((await frenarLineaPorSpam(lineId, db() as any, hace(48))).length, 2);
++
++  // Nadie reanudó y entra otro rechazo sin nada en curso: siguen esperando las del primero.
++  assert.equal((await frenarLineaPorSpam(lineId, db() as any, hace(20))).length, 0);
++  assert.match((await motivoEn(30))!, /hasta que reanudes alguna/);
++
++  // El dueño reanuda una, termina, y después llega otro rechazo: la otra pausada vieja no traba la línea para siempre.
++  sql(`update campaigns set status = 'finalizada', pause_reason = null, reanudada_at = '${hace(10).toISOString()}' where id = '${una.campaignId}'`);
++  assert.equal((await frenarLineaPorSpam(lineId, db() as any, hace(1))).length, 0);
++  assert.match((await motivoFrenoAutomatico(lineId))!, /hasta pasadas 24 horas/);
++  assert.equal(await motivoEn(30), null);
++  vencerFrenos();
++});
++
++test("si la marca del freno no se guarda la primera vez, se insiste: de ella depende que lo automático no salga", async () => {
++  const { lineId } = await lineaYPlantilla();
++  sql(`delete from system_settings where key = 'freno_spam:${lineId}'`);
++  let fallas = 1;
++  const conFalla = new Proxy(db() as any, {
++    get: (o, k) =>
++      k !== "from"
++        ? o[k]
++        : (tabla: string) => {
++            const q = o.from(tabla);
++            if (tabla === "system_settings" && fallas) {
++              const guardar = q.upsert.bind(q);
++              q.upsert = (...a: any[]) => (fallas-- > 0 ? Promise.resolve({ data: null, error: { message: "falla de prueba", code: "57014" } }) : guardar(...a));
++            }
++            return q;
++          },
++  });
++  await frenarLineaPorSpam(lineId, conFalla);
++  assert.match((await motivoFrenoAutomatico(lineId))!, /131048/);
++  vencerFrenos();
++});
++
++test("si Meta frena la línea mientras el Cerebro está armando su campaña, esa también queda en pausa", async (t) => {
++  await soloEstaLinea();
++  const { lineId } = await lineaYPlantilla();
++  sql(`delete from system_settings where key = 'freno_spam:${lineId}'; update campaigns set status = 'finalizada', pause_reason = null where line_id = '${lineId}'`);
++  const antes = sql("select coalesce(row_to_json(r)::text, '') from empresa_arnes_rubro r where rubro = 'agencia_0km'");
++  sql(`insert into empresa_arnes_rubro (rubro, encendida, salidas) values ('agencia_0km', true, true) on conflict (rubro) do update set encendida = true, salidas = true, salidas_vence_at = null`);
++  const enCurso = (await crearCampana("la que estaba enviando", 1)).campaignId;
++  const persona = await crearContacto({ area: "agencia_0km", rubroId: AGENCIA, nombre: "Caro" });
++  await ensureOpportunity({ contactId: persona.id });
++  // Al confirmar la plantilla en Meta (ya creó el borrador y todavía no la lanzó) llega el rechazo por spam.
++  const simulada = globalThis.fetch;
++  let frenada = false;
++  globalThis.fetch = (async (input: any, init?: any) => {
++    const url = String(input instanceof URL ? input.href : (input?.url ?? input));
++    if (!url.includes("/message_templates")) return simulada(input, init);
++    if (!frenada) {
++      frenada = true;
++      await frenarLineaPorSpam(lineId, db() as any, EN_HORARIO);
++    }
++    const plantilla = { id: "meta-prueba-primer-contacto", name: "prueba_primer_contacto", language: "es_AR", status: "APPROVED", category: "MARKETING", components: [{ type: "BODY", text: "Hola {{1}}, soy {{2}} de {{3}}.", example: { body_text: [["Juan", "Ana", "Marca"]] } }] };
++    return new Response(JSON.stringify({ data: [plantilla] }), { status: 200, headers: { "content-type": "application/json" } });
++  }) as typeof fetch;
++  t.after(() => {
++    globalThis.fetch = simulada;
++    sql(`update empresa_arnes_rubro set encendida = ${antes ? JSON.parse(antes).encendida : false}, salidas = ${antes ? JSON.parse(antes).salidas : false} where rubro = 'agencia_0km'`);
++    vencerFrenos();
++  });
++
++  const r = await ejecutarOrdenDeCampana({ clave: "k", tipo: "lanzar_campana", rubro: "agencia_0km", lineaId: lineId, cantidad: 1, aprobadaAt: EN_HORARIO.toISOString() } as any, EN_HORARIO);
++
++  assert.ok(frenada, r.texto);
++  assert.equal((await estadoCampana(enCurso)).status, "pausada");
++  const nueva = await ok(db().from("campaigns").select("status, pause_reason, reanudada_at").eq("id", (r as any).campanaId).single());
++  assert.equal(nueva.status, "pausada", r.texto);
++  assert.match(nueva.pause_reason, /131048/);
++  assert.ok(nueva.reanudada_at, "la hora de salida se guarda al lanzar");
++  assert.match(r.texto, /Quedó en pausa/);
++});
+diff --git a/tests/integracion/turno-cedido-2612.int.test.ts b/tests/integracion/turno-cedido-2612.int.test.ts
+index be440269..9a6587ea 100644
+--- a/tests/integracion/turno-cedido-2612.int.test.ts
++++ b/tests/integracion/turno-cedido-2612.int.test.ts
+@@ -9,6 +9,7 @@ import { RedSimulada, CON_PAUSA, SIN_PAUSA, crearContacto, crearConversacion, es
+ import { usarModeloAgente } from "@/lib/ai-agent/agent";
+ import { rescatarTurnosPerdidos } from "@/lib/ai-agent/rescate";
+ import { handleInboundMessage } from "@/lib/inbound";
++import { registrarDetencion } from "@/lib/captacion";
+ import { RUBRO_IDS } from "@/lib/rubros";
+ 
+ process.env.WHATSAPP_MARKETING_PHONE_NUMBER_ID = "100000000000003";
+@@ -73,3 +74,53 @@ test("la IA se pausa mientras contesta y entra otro mensaje: al reanudar se cont
+   await latido(45);
+   assert.equal(respuestas(), 1, "y no se repite");
+ });
++
++/** Escribe, y mientras el bot piensa pasa lo que diga `medio` (con un segundo mensaje): el primer turno queda cedido. */
++async function turnoCedido(phone: string, medio: (escribe: (body: string) => Promise<unknown>) => Promise<unknown>) {
++  const escribe = (body: string) => handleInboundMessage({ area: "marketing", channelType: "whatsapp", externalUserId: phone, phone, body, externalMessageId: `wamid.${Math.random()}` });
++  let seguir = () => {};
++  pensando = new Promise<void>((r) => (seguir = r));
++  const empezo = new Promise<void>((r) => (alPensar = r));
++  const primero = escribe("Hola, ¿quién es?");
++  await empezo;
++  await medio(escribe);
++  seguir();
++  await primero;
++  alPensar = () => {};
++}
++const enviados = (phone: string) => red.enviosA(phone).filter((e) => e.type === "text").length;
++
++test("a quien ya estaba detenido y contesta «Esto es spam» mientras el bot piensa, el rescate no le escribe", async () => {
++  sql(`update public.messages set created_at = created_at - interval '3 days'`);
++  const c = await crearContacto({ area: "marketing", rubroId: MARKETING });
++  const conv = await crearConversacion(c.id, { area: "marketing", aiEnabled: true });
++  await registrarDetencion({ contactId: c.id, motivo: "no_contacto", actor: "operador", nota: "Prueba" });
++  sql(`update public.contact_detentions set created_at = now() - interval '2 days' where contact_id = '${c.id}'`);
++  sql(`update public.conversations set ai_enabled = true where id = '${conv}'`);
++  const phone = c.phone as string;
++  await turnoCedido(phone, (escribe) => escribe("Esto es spam"));
++  assert.match(sql(`select string_agg(resultado || ':' || error, ';') from public.agent_turn_logs where conversation_id = '${conv}'`), /^bloqueado:Llegó otro mensaje/);
++  const antes = enviados(phone);
++  await rescatarTurnosPerdidos({ maximo: 5, ahora: new Date(Date.now() + 3 * 60_000) });
++  assert.equal(enviados(phone), antes);
++});
++
++test("un turno cedido que ya había usado herramientas no se repite: queda para una persona", async () => {
++  sql(`update public.messages set created_at = created_at - interval '3 days'`);
++  const c = await crearContacto({ area: "marketing", rubroId: MARKETING });
++  const conv = await crearConversacion(c.id, { area: "marketing", aiEnabled: true });
++  const phone = c.phone as string;
++  const desde = new Date().toISOString();
++  await turnoCedido(phone, async (escribe) => {
++    await fijarPausa({ ...CON_PAUSA, ai_replies_paused: true });
++    await escribe("Gracias");
++  });
++  sql(`update public.agent_turn_logs set herramientas = '{programar_fase2}' where conversation_id = '${conv}'`);
++  await fijarPausa({ ...SIN_PAUSA, ai_pause_windows: [{ desde, hasta: new Date().toISOString() }] } as any);
++  await rescatarTurnosPerdidos({ maximo: 5, ahora: new Date(Date.now() + 3 * 60_000) });
++  assert.equal(enviados(phone), 0);
++  // Control: el mismo turno sin herramientas sí se contesta.
++  sql(`update public.agent_turn_logs set herramientas = '{}' where conversation_id = '${conv}'; update public.conversations set turn_rescue_at = null where id = '${conv}'`);
++  await rescatarTurnosPerdidos({ maximo: 5, ahora: new Date(Date.now() + 3 * 60_000) });
++  assert.equal(enviados(phone), 1);
++});
+-- 
+2.43.0
+
+
+From c1dfc91b2e8424c259f3cc44009d16b4b8f2669c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 17:17:52 +0000
+Subject: [PATCH 2/2] =?UTF-8?q?Pruebas=20del=20freno=20por=20spam:=20valen?=
+ =?UTF-8?q?=20tambi=C3=A9n=20con=20la=20base=20real,=20que=20todav=C3=ADa?=
+ =?UTF-8?q?=20no=20tiene=20los=20permisos=20separados?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgniAdapnW5nx2Rao9k5
+---
+ .../spam-y-reintentos-2612.int.test.ts        | 20 +++++++++++--------
+ 1 file changed, 12 insertions(+), 8 deletions(-)
+
+diff --git a/tests/integracion/spam-y-reintentos-2612.int.test.ts b/tests/integracion/spam-y-reintentos-2612.int.test.ts
+index 9c439537..8c30f02f 100644
+--- a/tests/integracion/spam-y-reintentos-2612.int.test.ts
++++ b/tests/integracion/spam-y-reintentos-2612.int.test.ts
+@@ -119,6 +119,14 @@ const vencerFrenos = () =>
+ /** El dueño reanuda a mano la última que pausó el freno: es lo que destraba lo automático pasadas las 24 horas. */
+ const retomaElDueno = () =>
+   sql(`update campaigns set status = 'en_curso', pause_reason = null, started_at = now() - interval '3 days', reanudada_at = now() where id = (select id from campaigns where status = 'pausada' and pause_reason like '%(131048)%' order by created_at desc limit 1)`);
++/** Le da permiso al Cerebro para lanzar en Autos y devuelve cómo dejarlo como estaba. Sirve con y sin la 0722 (permisos separados), que la base real todavía no tiene. */
++function permisoDelCerebro(): () => void {
++  const separados = sql("select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'empresa_arnes_rubro' and column_name = 'salidas'") === "1";
++  const antes = JSON.parse(sql("select coalesce((select row_to_json(r)::text from empresa_arnes_rubro r where rubro = 'agencia_0km'), '{}')"));
++  sql("insert into empresa_arnes_rubro (rubro, encendida) values ('agencia_0km', true) on conflict (rubro) do update set encendida = true");
++  if (separados) sql("update empresa_arnes_rubro set salidas = true, salidas_vence_at = null where rubro = 'agencia_0km'");
++  return () => void sql(`update empresa_arnes_rubro set encendida = ${antes.encendida ?? false}${separados ? `, salidas = ${antes.salidas ?? false}` : ""} where rubro = 'agencia_0km'`);
++}
+ /** Otros archivos dejan líneas de Autos activas y sin credenciales en este proceso. */
+ const soloEstaLinea = async () => sql(`update profile_lines set active = false where area = 'agencia_0km' and id <> '${(await lineaYPlantilla()).lineId}'`);
+ 
+@@ -218,10 +226,7 @@ test("con la línea frenada, lo que lanza el dueño a mano sale y nadie lo vuelv
+ 
+ test("caso real: freno 08:07 con campañas pausadas; el Cerebro no lanza a las 09:00 de ese día ni del siguiente, y vuelve cuando el dueño reanuda una", async (t) => {
+   const { lineId } = await lineaYPlantilla();
+-  const antes = sql("select coalesce(row_to_json(r)::text, '') from empresa_arnes_rubro r where rubro = 'agencia_0km'");
+-  sql("insert into empresa_arnes_rubro (rubro, encendida) values ('agencia_0km', true) on conflict (rubro) do update set encendida = true");
+-  sql("update empresa_arnes_rubro set salidas = true, salidas_vence_at = null where rubro = 'agencia_0km'");
+-  t.after(() => sql(`update empresa_arnes_rubro set encendida = ${antes ? JSON.parse(antes).encendida : false}, salidas = ${antes ? JSON.parse(antes).salidas : false} where rubro = 'agencia_0km'`));
++  t.after(permisoDelCerebro());
+   const uno = await crearCampana("pausada por spam uno", 1);
+   await crearCampana("pausada por spam dos", 1);
+   const enArgentina = (dia: number, hora: number, min = 0) => new Date(Date.UTC(2026, 9, dia, hora + 3, min));
+@@ -252,7 +257,7 @@ test("un freno que no pausó nada vence a las 24 horas aunque queden pausadas de
+   const { lineId } = await lineaYPlantilla();
+   const hace = (horas: number) => new Date(Date.now() - horas * 3_600_000);
+   const motivoEn = (horas: number) => motivoFrenoAutomatico(lineId, db() as any, hace(-horas));
+-  sql(`update campaigns set status = 'finalizada', pause_reason = null where line_id = '${lineId}'; delete from system_settings where key = 'freno_spam:${lineId}'`);
++  sql(`update campaigns set status = 'finalizada', pause_reason = null, reanudada_at = null where line_id = '${lineId}'; delete from system_settings where key = 'freno_spam:${lineId}'`);
+   const una = await crearCampana("freno viejo uno", 1);
+   await crearCampana("freno viejo dos", 1);
+   sql(`update campaigns set started_at = '${hace(100).toISOString()}' where id = '${una.campaignId}'`);
+@@ -296,8 +301,7 @@ test("si Meta frena la línea mientras el Cerebro está armando su campaña, esa
+   await soloEstaLinea();
+   const { lineId } = await lineaYPlantilla();
+   sql(`delete from system_settings where key = 'freno_spam:${lineId}'; update campaigns set status = 'finalizada', pause_reason = null where line_id = '${lineId}'`);
+-  const antes = sql("select coalesce(row_to_json(r)::text, '') from empresa_arnes_rubro r where rubro = 'agencia_0km'");
+-  sql(`insert into empresa_arnes_rubro (rubro, encendida, salidas) values ('agencia_0km', true, true) on conflict (rubro) do update set encendida = true, salidas = true, salidas_vence_at = null`);
++  const devolverPermiso = permisoDelCerebro();
+   const enCurso = (await crearCampana("la que estaba enviando", 1)).campaignId;
+   const persona = await crearContacto({ area: "agencia_0km", rubroId: AGENCIA, nombre: "Caro" });
+   await ensureOpportunity({ contactId: persona.id });
+@@ -316,7 +320,7 @@ test("si Meta frena la línea mientras el Cerebro está armando su campaña, esa
+   }) as typeof fetch;
+   t.after(() => {
+     globalThis.fetch = simulada;
+-    sql(`update empresa_arnes_rubro set encendida = ${antes ? JSON.parse(antes).encendida : false}, salidas = ${antes ? JSON.parse(antes).salidas : false} where rubro = 'agencia_0km'`);
++    devolverPermiso();
+     vencerFrenos();
+   });
+ 
+-- 
+2.43.0
+

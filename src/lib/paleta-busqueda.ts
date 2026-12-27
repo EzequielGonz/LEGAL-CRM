@@ -91,7 +91,7 @@ export function pantallasDelMenu(secciones: SeccionMenu[]): ResultadoPaleta[] {
 export function pantallasGenerales(slug: SlugPerfil | null): ResultadoPaleta[] {
   const lista: ResultadoPaleta[] = [
     // 19/12 (rescate de Codex): el centro de trabajo de /perfiles, en la vista «Con IA».
-    { id: "pantalla:/perfiles#central", tipo: "pantalla", titulo: "Centro de trabajo", detalle: "Buscar en la memoria y el código de un negocio o seguir con Jarvis, Claude o la Oficina", href: "/perfiles#central", palabras: "actividad empresa con ia mi trabajo jarvis mapa graphify buscar" },
+    { id: "pantalla:/perfiles/detalle#central", tipo: "pantalla", titulo: "Centro de trabajo", detalle: "Buscar en la memoria y el código de un negocio o seguir con Jarvis, Claude o la Oficina", href: "/perfiles/detalle#central", palabras: "actividad empresa con ia mi trabajo jarvis mapa graphify buscar" },
     { id: "pantalla:/cerebro", tipo: "pantalla", titulo: "Cerebro", detalle: "Memoria, pendientes y órdenes", href: "/cerebro", palabras: "memoria preguntale ensenale ordenale" },
     // Un solo acceso a Claude (11/12): agente y chat en la misma pantalla; /claude-code redirige ahí.
     { id: "pantalla:/claude", tipo: "pantalla", titulo: "Claude", detalle: "Agente que hace los cambios (con confirmación) y chat, en una sola pantalla", href: "/claude", palabras: "claude anthropic chat modelo esfuerzo code programador codigo agente editar publicar" },
@@ -112,7 +112,7 @@ export function accionesDePaleta(slug: SlugPerfil | null, tutorialActivo: boolea
     { id: "accion:tutorial", tipo: "accion", titulo: tutorialActivo ? "Apagar el modo tutorial" : "Prender el modo tutorial", detalle: "Explica cada pantalla paso a paso", accion: "tutorial", palabras: "ayuda tour guia recorrido" },
     { id: "accion:recorrido", tipo: "accion", titulo: "Ver el recorrido de esta pantalla", detalle: "Modo tutorial", accion: "recorrido", palabras: "ayuda tour guia explicar" },
     // 11/12: el título dice a qué modo pasa (antes «Cambiar entre modo oscuro y claro»).
-    { id: "accion:modo", tipo: "accion", titulo: modoColor === "oscuro" ? "Pasar a modo claro" : "Pasar a modo oscuro", accion: "modo", palabras: "tema oscuro claro colores cambiar" },
+    { id: "accion:modo", tipo: "accion", titulo: modoColor === "oscuro" ? "Pasar a modo claro" : "Pasar a modo oscuro", detalle: "El inicio queda siempre oscuro", accion: "modo", palabras: "tema oscuro claro colores cambiar" },
   );
   return lista;
 }

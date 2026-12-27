@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { conTope } from "@/lib/cifras/memoria";
 import { cifrasDelPeriodo } from "@/components/resultados/embudo-periodo";
 import { rangoDePeriodo, type ClavePeriodo } from "@/lib/hoy/periodos";
 import type { ClavePeriodoResultado } from "@/lib/resultados";
@@ -16,7 +17,7 @@ export async function GraficoPeriodo({ rubroId, areas, periodo }: { rubroId: str
   if (periodo === "todo") return null;
   const r = rangoDePeriodo(periodo as ClavePeriodo, new Date());
   const [{ data, error }, cifras] = await Promise.all([
-    (createAdminClient() as any).rpc("embudo_por_dia", { p_rubro: rubroId, p_areas: areas, p_desde: r.desde.toISOString(), p_hasta: r.hasta.toISOString() }),
+    conTope(Promise.resolve((createAdminClient() as any).rpc("embudo_por_dia", { p_rubro: rubroId, p_areas: areas, p_desde: r.desde.toISOString(), p_hasta: r.hasta.toISOString() })), 5_000, { data: null, error: true } as any),
     cifrasDelPeriodo(rubroId, areas, periodo),
   ]);
   const serie = error ? [] : leerSerie(data);

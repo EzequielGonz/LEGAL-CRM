@@ -62,7 +62,7 @@ import { instruccionesDeRol } from "@/lib/agentes/roles";
 import { buildSystemPrompt, criterioDelRubro, REGLAS_ESTRICTAS } from "./prompt";
 import { GUIA_CAPTACION_Y_CIERRE } from "@/lib/agentes/guia-cierre";
 import { conTiempoYReintento, debeProbarClaude, esFallaTransitoria, MARCA_FALLA_MODELO } from "@/lib/ai-agent/reintento";
-import { COLUMNAS_DE_ESPERA, MIRAR_ATRAS, noCambiaLaEspera, tandaDeLaPersona, ultimoQueCuenta, type MensajeDelChat } from "@/lib/ai-agent/espera";
+import { COLUMNAS_DE_ESPERA, MIRAR_ATRAS, noCambiaLaEspera, rescatable, salioSoloElPresupuesto, tandaDeLaPersona, ultimoQueCuenta, type MensajeDelChat } from "@/lib/ai-agent/espera";
 import { marcaDeTiempo } from "@/lib/agentes/tiempo-historial";
 import { modoDelContacto } from "@/lib/agentes/entrante";
 import { historialConPlantillas } from "@/lib/agentes/historial-servidor";
@@ -122,6 +122,8 @@ export type ResultadoTurno = "enviado" | "derivado" | "sin_salir" | void;
 export interface OpcionesDeTurno {
   desdeRescate?: boolean;
   sinAviso?: boolean;
+  /** 26/12: id del mensaje que abrió este turno, si antes salió algo que tarda. Si ya llegó otro después, contesta el turno de ese. */
+  entrante?: string;
 }
 
 /**
@@ -263,7 +265,7 @@ export async function runAgentTurn(conversationId: string, opciones: OpcionesDeT
   return runAgentTurnCon(conversationId, _modelo, opciones);
 }
 
-async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { desdeRescate = false, sinAviso = false }: OpcionesDeTurno): Promise<ResultadoTurno> {
+async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { desdeRescate = false, sinAviso = false, entrante }: OpcionesDeTurno): Promise<ResultadoTurno> {
   // Pausa general de respuestas de la IA (Configuración → Pausa general).
   // Mientras está activa, los mensajes quedan para atención manual.
   if ((await getAutomationPause()).aiRepliesPaused) return;
@@ -311,15 +313,29 @@ async function runAgentTurnCon(conversationId: string, modelo: ModeloAgente, { d
   // charlas largas el agente no veía lo más reciente) y se ordenan.
   // 13/11: un audio que se pudo pasar a texto se lee como lo que dijo la persona.
   // 25/12: el pedido automático de «¿me lo podés escribir?» al final del chat no contesta lo que la persona preguntó antes.
-  const recientes = [...((messageRows ?? []) as any[])];
+  const todos = (messageRows ?? []) as any[];
+  // 26/12: el presupuesto que salió solo después de la última respuesta de verdad se saca de la charla para decidir qué
+  // contestar (tampoco separa lo que la persona escribió antes y después), y vuelve al armar lo que lee el modelo.
+  const respondido = todos.findIndex((m) => m.direction === "saliente" && !noCambiaLaEspera(m));
+  const esPresupuestoRecien = (m: any, i: number) => (respondido < 0 || i < respondido) && salioSoloElPresupuesto(m);
+  const presupuestoRecien = todos.filter(esPresupuestoRecien).reverse();
+  const recientes = todos.filter((m, i) => !esPresupuestoRecien(m, i));
   while (recientes.length && recientes[0].direction === "saliente" && noCambiaLaEspera(recientes[0])) recientes.shift();
+  // 26/12: mientras salía el presupuesto la persona volvió a escribir. Ese mensaje tiene su turno, que lee los dos.
+  if (entrante) {
+    const este = recientes.findIndex((m) => m.id === entrante);
+    if (recientes.slice(0, Math.max(este, 0)).some((m) => m.direction === "entrante" && rescatable(m))) return;
+  }
   const ordenados = recientes.reverse().map((m) => ({ ...m, body: cuerpoParaAgente(m) }));
   const conAudio = hayAudioSinContestar(ordenados);
   // 24/10: las plantillas se ven con su texto real y sus botones, y la
   // respuesta con botón queda marcada y clasificada (vale para cualquier plantilla).
   const { filas: conPlantillas, ultima: ultimaRespuesta } = await historialConPlantillas(ordenados as any[]);
 
-  const messages = buildHistory(conPlantillas);
+  // El presupuesto va antes de la pregunta: el modelo sabe que ya se mandó y lo último que lee es la persona. Va sin hora
+  // para no tapar que ella volvió a escribir varios días después.
+  const pregunta = conPlantillas.findLastIndex((m: any) => m.direction !== "entrante") + 1;
+  const messages = buildHistory([...conPlantillas.slice(0, pregunta), ...presupuestoRecien.map((m) => ({ ...m, created_at: null })), ...conPlantillas.slice(pregunta)]);
   // 24/10: para no responder dos veces cuando llegan dos mensajes seguidos.
   const inicioTurno = new Date().toISOString();
   const ultimoEntranteVisto = [...ordenados].reverse().find((m: any) => m.direction === "entrante")?.created_at ?? null;

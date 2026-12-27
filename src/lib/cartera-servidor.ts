@@ -8,6 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { cifrasIncompletas } from "@/lib/cifras/anterior";
 import { crearMemoriaCorta } from "@/lib/cifras/memoria";
 import { getCampaignMetrics } from "@/lib/campaign-metrics";
+import { conTope } from "@/lib/cifras/memoria";
 import { contarIndicadorCompartido } from "@/lib/cifras/conteos";
 import { contarIndicador, indicadorPorClave, listarIndicador } from "@/lib/indicadores";
 import { estadoCorto } from "@/lib/inicio";
@@ -83,9 +84,12 @@ export async function contarGrupo(rubroId: string, areas: string[], g: GrupoCart
   return r.error ? null : r.filas.length;
 }
 
+const TOPE_CONTEOS_MS = 3_000;
+
 export async function contarVista(rubroId: string, areas: string[], vista: VistaCartera): Promise<Record<string, number | null>> {
   const grupos = VISTAS_CARTERA[vista].grupos;
-  const valores = await Promise.all(grupos.map((g) => contarGrupo(rubroId, areas, g).catch(() => null)));
+  // 26/12: con la base ocupada la pantalla no espera los conteos; los que no llegan salen «—» (la lectura sigue y queda guardada).
+  const valores = await Promise.all(grupos.map((g) => conTope(contarGrupo(rubroId, areas, g), TOPE_CONTEOS_MS, null)));
   return Object.fromEntries(grupos.map((g, i) => [g.clave, valores[i]]));
 }
 

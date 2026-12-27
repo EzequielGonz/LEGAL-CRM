@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireSession } from "@/lib/acceso/autorizacion";
+import { DEVUELTO_AL_ASISTENTE } from "@/lib/atencion/chat";
 import { esUuid } from "@/lib/rutas/comprobar";
 import { conOlvido } from "@/lib/cifras/servidor";
 import { perfilActivoApi } from "@/lib/perfil-activo";
@@ -9,7 +10,8 @@ import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 /**
  * Prende o apaga la IA en una conversación. Apagarla es tomar el chat: se
- * anula cualquier acuse final pendiente de la IA.
+ * anula cualquier acuse final pendiente de la IA. Prenderla es devolverlo:
+ * se vacía la hora de la toma (25/12).
  * 21/12: solo cambia chats del perfil en el que se trabaja (rubros separados): el perfil
  * viene en el pedido o, si no, es el último perfil abierto (cookie).
  */
@@ -34,7 +36,7 @@ async function postSinOlvido(request: Request, props: { params: Promise<{ id: st
     .from("conversations")
     .update(
       enabled
-        ? { ai_enabled: true, status: "en_conversacion" }
+        ? { ...DEVUELTO_AL_ASISTENTE, status: "en_conversacion" }
         : {
             ai_enabled: false,
             status: "requiere_atencion_humana",

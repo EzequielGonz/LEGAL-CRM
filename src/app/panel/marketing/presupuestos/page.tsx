@@ -4,6 +4,7 @@ import { requirePageSession } from "@/lib/acceso/pagina";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CargarPresupuesto } from "@/components/marketing/cargar-presupuesto";
 import { AccionConPin } from "@/components/accion-con-pin";
+import { AVISO_EN_DUDA, estaEnDuda, motivoDelRechazo, TEXTO_EN_DUDA } from "@/lib/marketing/presupuestos";
 import { describirProgramacion, instanteAHoraArgentina } from "@/lib/marketing/programacion";
 import { nextAllowedInstant } from "@/lib/contacto/reglas";
 import { RUBRO_IDS } from "@/lib/rubros";
@@ -16,7 +17,7 @@ const ESTADO: Record<string, string> = {
   pedido: "Pedido (a preparar)",
   listo: "Listo (espera que la persona escriba)",
   programado: "Programado",
-  enviado: "Enviado (la IA retoma para cerrar)",
+  enviado: "Enviado",
   aprobado: "Aprobado · cerrado",
   rechazado: "Rechazado",
   sin_respuesta: "Sin respuesta",
@@ -82,7 +83,7 @@ export default async function PidePresupuestoPage(props: { searchParams: Promise
         <div>
           <p className="text-xs uppercase tracking-wider text-gold-700">Trabajo diario</p>
           <h1 className="text-2xl font-semibold text-slate-900">Pide presupuesto</h1>
-          <p className="text-sm text-slate-600">Prometimos el presupuesto en menos de 24 h. Al cargarlo se envía en el momento o el día y la hora que elijas (hora de Buenos Aires); si la ventana está cerrada se avisa con la plantilla, y la IA retoma para cerrar.</p>
+          <p className="text-sm text-slate-600">Prometimos el presupuesto en menos de 24 h. Al cargarlo se envía en el momento o el día y la hora que elijas (hora de Buenos Aires); si la ventana está cerrada se avisa con la plantilla. Después sigue el asistente, salvo que hayas tomado el chat.</p>
         </div>
         <nav className="flex gap-2 text-sm" aria-label="Filtro">
           <Link href="/panel/marketing/presupuestos" aria-current={ver === "abiertos" ? "page" : undefined} className={`tactil inline-flex items-center rounded-lg px-3 ${ver === "abiertos" ? "bg-slate-900 text-gold-100" : "border border-slate-300 bg-white"}`}>Abiertos</Link>
@@ -119,6 +120,7 @@ export default async function PidePresupuestoPage(props: { searchParams: Promise
           const vencido = b.estado === "pedido" && h >= 24;
           const c = b.contacts ?? {};
           const listo = b.estado === "listo";
+          const enDuda = listo && estaEnDuda(b);
           const esperaSuHora = listo && !!b.envio_programado_at && !b.programado_procesado_at;
           const retenido = listo && retenidoPorRechazo(b);
           // 25/12: todo «listo» se puede cargar de nuevo. Se parte de lo ya cargado para no perder el total al corregir.
@@ -162,7 +164,7 @@ export default async function PidePresupuestoPage(props: { searchParams: Promise
                   </p>
                 </div>
                 <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${vencido ? "bg-red-100 text-red-800" : "bg-slate-100 text-slate-800"}`}>
-                  {vencido ? "Vencido (+24 h)" : esperaSuHora ? ESTADO.programado : retenido ? "Listo (no se mandó)" : ESTADO[b.estado] ?? b.estado}
+                  {vencido ? "Vencido (+24 h)" : enDuda ? "Sin confirmar" : esperaSuHora ? ESTADO.programado : retenido ? "Listo (no se mandó)" : ESTADO[b.estado] ?? b.estado}
                 </span>
               </div>
               <p className="mt-2 text-sm text-slate-800">
@@ -184,30 +186,49 @@ export default async function PidePresupuestoPage(props: { searchParams: Promise
                 {c.id && <EnlaceDetalle href={`/ficha/${c.id}`} className="tactil inline-flex items-center rounded-lg border border-slate-300 px-3">Ficha</EnlaceDetalle>}
                 {b.conversation_id && <EnlaceDetalle href={`/panel/marketing/chats/${b.conversation_id}`} className="tactil inline-flex items-center rounded-lg border border-slate-300 px-3">Conversación</EnlaceDetalle>}
               </div>
-              {esperaSuHora && (
+              {enDuda && (
+                <div role="status" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">
+                  <p className="font-medium text-amber-900">{TEXTO_EN_DUDA}. No se reenvía solo, para que no le llegue dos veces. Fijate con la persona y elegí:</p>
+                  {retenido && <p className="mt-1 text-amber-900">Después {motivoDelRechazo(b)}.</p>}
+                  <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                    <AccionConPin endpoint="/api/marketing/presupuestos" cuerpo={{ accion: "programacion", budgetId: b.id, cuando: "ya_salio" }} etiqueta="Ya le llegó" pidePin />
+                    <AccionConPin
+                      endpoint="/api/marketing/presupuestos"
+                      cuerpo={{ accion: "programacion", budgetId: b.id, cuando: "ahora" }}
+                      etiqueta="Mandarlo de nuevo"
+                      variante="secundaria"
+                      pidePin
+                      confirmacion="Si el primero salió, le va a llegar dos veces. ¿Mandarlo de nuevo?"
+                    />
+                  </div>
+                </div>
+              )}
+              {!enDuda && esperaSuHora && (
                 <div className="mt-3 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm">
-                  <p className="font-medium text-sky-900">Programado: sale el {describirProgramacion(new Date(b.envio_programado_at))} (hora de Buenos Aires). Si el cliente escribe antes, sale en ese momento y la IA retoma la venta.</p>
+                  <p className="font-medium text-sky-900">Programado: sale el {describirProgramacion(new Date(b.envio_programado_at))} (hora de Buenos Aires). Si el cliente escribe antes, sale en ese momento. Después sigue el asistente, salvo que hayas tomado el chat.</p>
                   <details className="mt-2">
                     <summary className="tactil inline-flex cursor-pointer items-center text-xs font-medium text-sky-900">Cambiar la hora o mandarlo ya</summary>
                     {cambiarEnvio}
                   </details>
                 </div>
               )}
-              {listo && b.programado_error && (
+              {listo && !enDuda && (b.programado_error || retenido) && (
                 <p className="mt-2 text-sm font-medium text-red-700">
                   {retenido
-                    ? `No se mandó: ${b.programado_error}. Podés cargarlo de nuevo, reprogramarlo, enviarlo ahora o anularlo.`
-                    : `El envío programado falló: ${b.programado_error}. Revisalo y reprogramalo o mandalo a mano.`}
+                    ? `No se mandó: ${motivoDelRechazo(b)}. Podés cargarlo de nuevo, reprogramarlo, enviarlo ahora o anularlo.`
+                    : b.programado_error === AVISO_EN_DUDA
+                      ? AVISO_EN_DUDA
+                      : `El envío programado falló: ${b.programado_error}. Revisalo y reprogramalo o mandalo a mano.`}
                 </p>
               )}
-              {listo && !esperaSuHora && (b.programado_error ? cambiarEnvio : b.archivo_path && (
+              {listo && !enDuda && !esperaSuHora && (b.programado_error ? cambiarEnvio : b.archivo_path && (
                 <details className="mt-2">
                   <summary className="tactil inline-flex cursor-pointer items-center text-xs font-medium text-slate-700">Reprogramar o mandarlo ya</summary>
                   {cambiarEnvio}
                 </details>
               ))}
               {b.estado === "pedido" && cargar}
-              {listo && (
+              {listo && !enDuda && (
                 <details className="mt-2">
                   <summary className="tactil inline-flex cursor-pointer items-center text-xs font-medium text-slate-700">Cargar de nuevo (cambiar el archivo o el total)</summary>
                   <p className="mt-1 text-xs text-slate-600">Reemplaza el archivo y las fotos o videos que ya estaban.</p>

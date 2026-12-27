@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { baseMemoria } from "/tmp/claude-0/s/261460963513/scratchpad/union-proxima-2/tests/unitarias/soporte/base-memoria";
+import { invalidateSessionVersionCache, SESSION_COOKIE, signSession } from "@/lib/acceso/session";
+import { planRecipients } from "@/lib/campaign-recipients";
+const decir = (...x: unknown[]) => console.error(...x);
+const C = "00000000-0000-4000-8000-0000000000c1";
+for (const [n, codigo] of [[1, undefined], [4, undefined], [4, 131042], [150, 131042]] as const) {
+  test(`F) dos pedidos a la vez, ${n} personas, ${codigo ?? "131049"}`, async (t) => {
+    const base = baseMemoria(t, {
+      tablas: {
+        access_pin: [{ id: true, session_version: 1 }],
+        campaigns: [{ id: C, status: "finalizada", archived_at: null, area: "marketing", pause_reason: null, paused_at: null }],
+        campaign_contacts: Array.from({ length: n }, (_, i) => codigo
+          ? { id: "p" + i, campaign_id: C, status: "revisar", error: "Error 131042 · Problema de pago", send_uncertain: false, message_id: "w" + i }
+          : { id: "p" + i, campaign_id: C, status: "fallo", error: JSON.stringify([{ code: 131049 }]), message_id: "w" + i }),
+        message_status_events: [], ops_change_log: [],
+      },
+      entorno: { SESSION_SECRET: "solo-pruebas-de-urgentes" },
+    });
+    const real = globalThis.fetch; let k = 0;
+    t.mock.method(globalThis, "fetch", async (u: any, i?: any) => { await new Promise((r) => setTimeout(r, 4)); return real(u, i); });
+    invalidateSessionVersionCache(); t.after(() => invalidateSessionVersionCache());
+    const { POST } = await import("@/app/api/campaigns/[id]/reintentar-limitados/route");
+    const token = await signSession({ v: 1, iat: Math.floor(Date.now() / 1000), sid: "prueba-r2" });
+    const pedir = async () => (await POST(new Request(`https://p.invalid/api/campaigns/${C}/reintentar-limitados`, { method: "POST", headers: { cookie: `${SESSION_COOKIE}=${token}` }, body: JSON.stringify({ perfil: "marketing", ...(codigo ? { codigo } : {}) }) }), { params: Promise.resolve({ id: C }) })).json();
+    const r = await Promise.all([pedir(), pedir()]);
+    decir(`F ${n}/${codigo ?? 131049} |`, r.map((x: any) => `vueltos ${x.vueltos}`).join(" y "), "| campaña:", base.filas("campaigns")[0].status, "| en la cola:", base.filas("campaign_contacts").filter((x) => x.status === "pendiente").length);
+  });
+}
+test("G) captado o cerrado por teléfono con un número sin WhatsApp", async (t) => {
+  const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+  const estados = ["nuevo", "captado", "perdido"];
+  baseMemoria(t, {
+    tablas: {
+      contacts: estados.map((_, i) => ({ id: id(i), phone: `549110000000${i}`, rubro_id: "r" })),
+      opportunities: estados.map((e, i) => ({ id: "o" + i, contact_id: id(i), contact_state: "sin_contactar", capture_state: e })),
+      conversations: estados.map((_, i) => ({ id: "c" + i, contact_id: id(i) })),
+      messages: estados.map((_, i) => ({ id: "m" + i, conversation_id: "c" + i, direction: "saliente", delivery_status: "fallido", delivery_error: [{ code: 131026 }], external_message_id: "w" + i, duplicate_of: null })),
+      message_status_events: [], contact_detentions: [], campaign_contacts: [],
+    },
+    funciones: { contacts_last_outbound: (a: any) => a.p_ids.map((x: string) => ({ contact_id: x })), detained_contact_ids: () => [], detained_phones: () => [], contact_detention: () => [] },
+  });
+  for (const incluir of [false, true]) {
+    const p = await planRecipients(estados.map((_, i) => id(i)), { includePreviouslyContacted: incluir });
+    decir(`G incluir contactados: ${incluir} | sin WhatsApp: ${p.sin_whatsapp} | entran:`, p.elegibles.map((x) => estados[Number(x.slice(-1))]).join(",") || "nadie");
+  }
+});

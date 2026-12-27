@@ -9,6 +9,7 @@ import { existsSync } from "node:fs";
 import { POST as audiosAjuste } from "@/app/api/audios/ajuste/route";
 import { GET as buscar } from "@/app/api/buscar/route";
 import { POST as captadosRevision } from "@/app/api/captados/revision/route";
+import { GET as chatsGrupos } from "@/app/api/chats/grupos/route";
 import { GET as contactosBuscar } from "@/app/api/contactos/buscar/route";
 import { GET as contactosExportar } from "@/app/api/contactos/exportar/route";
 import { POST as toggleAi } from "@/app/api/conversations/[id]/toggle-ai/route";
@@ -100,8 +101,7 @@ test("contactos/exportar: el archivo de un perfil no lleva gente de otro, ni pid
 
 test("inbox: la lista, «esperan» y las bases son del perfil que se mira", async (t) => {
   const c = await preparar(t);
-  // La búsqueda por texto (`q`) filtra una tabla embebida, que la base falsa no simula.
-  const casos: Record<string, string>[] = [{}, { atencion: "esperan" }, { opciones: "1" }];
+  const casos: Record<string, string>[] = [{}, { atencion: "esperan" }, { opciones: "1" }, { q: "marca" }];
   for (const consulta of casos) {
     for (const [propio, otro] of CRUCES) {
       olvidarCifras();
@@ -126,6 +126,104 @@ test("resumen/lista: la lista corta de cada cifra es de un solo perfil", async (
 });
 
 // Chats
+
+/** A los datos de siempre les suma, por perfil, lo que llena los cinco grupos. Las cantidades difieren a propósito. */
+function conLosGrupos() {
+  const d = datos();
+  const id = (l: typeof J, n: number) => l.contacto.replace(/\d{12}$/, String(n).padStart(12, "0"));
+  const hace = (horas: number) => new Date(Date.now() - horas * 3_600_000).toISOString();
+  const sumar = (tabla: string, l: typeof J, n: number, cambios: Fila) => {
+    const muestra = d[tabla].find((f) => f.id === { contacts: l.contacto, conversations: l.chat, messages: l.mensaje, opportunities: l.oportunidad }[tabla]);
+    d[tabla].push({ ...muestra, id: id(l, n), ...cambios });
+  };
+  const captada = (l: typeof J, n: number, area: string) => {
+    sumar("contacts", l, n, { area, full_name: `${l.marca} Captada ${area}`, phone: `${l.telefono}${n}` });
+    sumar("conversations", l, n + 1, { area, contact_id: id(l, n), ai_enabled: true });
+    sumar("opportunities", l, n + 2, { area, contact_id: id(l, n), conversation_id: id(l, n + 1), capture_state: "captado", captured_at: hace(3), attention_state: "ia", ultima_palabra: "nosotros" });
+  };
+  captada(J, 200, "civil");
+  captada(J, 210, "penal");
+  captada(M, 200, "marketing");
+  // Un envío de campaña que no salió: el negocio sale del área del chat, que es una tabla embebida.
+  for (const l of [J, M]) sumar("messages", l, 220, { conversation_id: id(l, 201), direction: "saliente", sender_type: "agente_ia", origin: "inicio_campana", delivery_status: "fallido", delivery_error: [{ code: 131049 }], metadata: { campaign_id: l.campana }, created_at: hace(1) });
+  const reclamo = (l: typeof J, n: number) => ({ id: id(l, n), rubro_id: l.rubroId, kind: "queja_cliente_captado", status: "abierta", detail: {}, contact_id: id(l, 200), conversation_id: id(l, 201), opportunity_id: id(l, 202), created_at: hace(4) });
+  return { ...d, incidences: [reclamo(J, 230), reclamo(M, 230), reclamo(M, 231)] };
+}
+
+test("chats/grupos: cada grupo, la búsqueda y los conteos son del negocio pedido", async (t) => {
+  const c = await preparar(t, { tablas: conLosGrupos() });
+  const esperado = {
+    juridico: { captados: 2, prioritarios: 1, seguimiento: 2, incidencias: 2 },
+    marketing: { captados: 1, prioritarios: 1, seguimiento: 2, incidencias: 3 },
+  };
+  const ruta = "/api/chats/grupos";
+  for (const [propio, otro] of CRUCES) {
+    olvidarCifras();
+    const cifras = esperado[propio.perfil];
+    const conteos = await c.pedir(chatsGrupos, { ruta, perfil: propio.perfil, consulta: { conteos: "1" } });
+    correcto(conteos);
+    assert.deepEqual(JSON.parse(conteos.texto).conteos, cifras, propio.perfil);
+    assert.ok(!conteos.texto.includes(otro.chat), "«Siguiente» no lleva a un chat de otro negocio");
+    for (const [grupo, total] of Object.entries({ ...cifras, esperan: 1 })) {
+      const p: Pedir = { ruta, perfil: propio.perfil, consulta: { grupo } };
+      await soloLoPropio(c, chatsGrupos, p, propio.marca, otro.marca);
+      const r = JSON.parse((await c.pedir(chatsGrupos, p)).texto);
+      assert.deepEqual([r.perfil, r.total, r.filas.length, r.sinLeer], [propio.perfil, total, total, []], `${grupo} de ${propio.perfil}`);
+      const ajeno = await c.pedir(chatsGrupos, { ...p, consulta: { grupo, q: otro.telefono } });
+      correcto(ajeno);
+      assert.deepEqual(JSON.parse(ajeno.texto).filas, [], `${grupo}: el teléfono de otro negocio no encuentra a nadie`);
+    }
+  }
+});
+
+test("chats/grupos: Civil y Penal son el mismo negocio y «Penal» solo filtra", async (t) => {
+  const c = await preparar(t, { tablas: conLosGrupos() });
+  const nombres = async (consulta: Record<string, string>) => {
+    const r = await c.pedir(chatsGrupos, { ruta: "/api/chats/grupos", perfil: J.perfil, consulta: { grupo: "captados", ...consulta } });
+    correcto(r);
+    return JSON.parse(r.texto).filas.map((f: { nombre: string }) => f.nombre).sort();
+  };
+  assert.deepEqual(await nombres({}), [`${J.marca} Captada civil`, `${J.marca} Captada penal`]);
+  assert.deepEqual(await nombres({ penal: "1" }), [`${J.marca} Captada penal`]);
+});
+
+test("chats/grupos: sin negocio, o con uno que no existe, no contesta nada", async (t) => {
+  const c = await preparar(t, { tablas: conLosGrupos() });
+  const antes = c.foto();
+  for (const consulta of [{ grupo: "captados" }, { conteos: "1" }, { grupo: "captados", perfil: "otro" }, { grupo: "captados", perfil: J.rubroId }] as Record<string, string>[]) {
+    const r = await c.pedir(chatsGrupos, { ruta: "/api/chats/grupos", perfil: null, consulta });
+    rechazado(c, antes, r, [J.marca, M.marca], 400, /Falta indicar el negocio/);
+  }
+});
+
+test("quien dejó el formulario web y sigue por WhatsApp figura en su negocio, en el chat donde escribió", async (t) => {
+  const d = datos();
+  const id = (l: typeof J, n: number) => l.contacto.replace(/\d{12}$/, String(n).padStart(12, "0"));
+  const hace = (horas: number) => new Date(Date.now() - horas * 3_600_000).toISOString();
+  const channels = [J, M].flatMap((l) => ["whatsapp", "landing"].map((type, i) => ({ id: id(l, 300 + i), area: l.area, type })));
+  for (const f of d.conversations) f.channel_id = id(f.contact_id === J.contacto ? J : M, 300);
+  for (const l of [J, M]) {
+    d.contacts.push({ ...d.contacts.find((f) => f.id === l.contacto)!, id: id(l, 310), full_name: `${l.marca} Web`, phone: `${l.telefono}9` });
+    const chat = d.conversations.find((f) => f.id === l.chat)!;
+    // La oportunidad quedó en el chat del formulario; la persona escribió hace una hora en el otro.
+    d.conversations.push({ ...chat, id: id(l, 311), contact_id: id(l, 310), channel_id: id(l, 301), last_message_at: hace(200) }, { ...chat, id: id(l, 312), contact_id: id(l, 310), last_message_at: hace(1) });
+    d.messages.push({ ...d.messages.find((f) => f.id === l.mensaje)!, id: id(l, 313), conversation_id: id(l, 312), body: `¿Me contestan? (${l.marca})`, created_at: hace(1) });
+    d.opportunities.push({ ...d.opportunities.find((f) => f.id === l.oportunidad)!, id: id(l, 314), contact_id: id(l, 310), conversation_id: id(l, 311), attention_state: "ia", last_inbound_at: hace(200) });
+  }
+  const c = await preparar(t, { tablas: { ...d, channels } });
+  for (const [propio, otro] of CRUCES) {
+    olvidarCifras();
+    for (const grupo of ["prioritarios", "esperan"]) {
+      const p: Pedir = { ruta: "/api/chats/grupos", perfil: propio.perfil, consulta: { grupo } };
+      await soloLoPropio(c, chatsGrupos, p, propio.marca, otro.marca);
+      const filas = JSON.parse((await c.pedir(chatsGrupos, p)).texto).filas as { contactId: string; conversationId: string }[];
+      assert.deepEqual(filas.map((f) => f.conversationId).sort(), [propio.chat, id(propio, 312)].sort(), `${grupo} de ${propio.perfil}: abre WhatsApp, no el formulario`);
+    }
+    const lista = await c.pedir(inbox, { ruta: "/api/inbox", perfil: propio.perfil, consulta: { atencion: "esperan" } });
+    correcto(lista);
+    assert.deepEqual(JSON.parse(lista.texto).items.map((x: { id: string }) => x.id).sort(), [propio.chat, id(propio, 312)].sort());
+  }
+});
 
 test("toggle-ai: un chat no se toma ni se devuelve al bot desde otro perfil", async (t) => {
   const c = await preparar(t);

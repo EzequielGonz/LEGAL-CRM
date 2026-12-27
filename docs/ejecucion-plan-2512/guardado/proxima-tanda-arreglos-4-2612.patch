@@ -1,0 +1,287 @@
+From 974a63bc6fdd4b7b7b22208602ef1b7f65811013 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 00:56:22 +0000
+Subject: [PATCH] =?UTF-8?q?Rescate=20y=20cortes:=20los=20bordes=20que=20ma?=
+ =?UTF-8?q?rc=C3=B3=20Codex?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- Un chat que cerró el bot durante una pausa se respeta también cuando el mensaje todavía está dentro de la hora.
+- Quien estaba cerrado y volvió a escribir queda en Incidencias, sin depender de que un celular reciba el aviso. Si ya había
+  tenido una, se reabre y se conserva cómo se había resuelto.
+- Al volver de un corte, si una persona toma el chat justo cuando se lo devuelve al bot, sigue esperando a esa persona.
+- Con más de mil mensajes en una pausa, los ya contestados no tapan a los que siguen esperando.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/ai-agent/rescate.ts                   | 44 ++++++-------
+ src/lib/atencion/cerrado-escribio.ts          | 61 +++++++++++++++++++
+ src/lib/wasender/entrada.ts                   |  3 +-
+ .../integracion/bot-linea-y-pausa.int.test.ts | 48 +++++++++++++++
+ tests/integracion/lineas-qr-2612.int.test.ts  | 22 +++++++
+ 5 files changed, 156 insertions(+), 22 deletions(-)
+ create mode 100644 src/lib/atencion/cerrado-escribio.ts
+
+diff --git a/src/lib/ai-agent/rescate.ts b/src/lib/ai-agent/rescate.ts
+index c485778c..35c02e07 100644
+--- a/src/lib/ai-agent/rescate.ts
++++ b/src/lib/ai-agent/rescate.ts
+@@ -19,7 +19,6 @@ import { MARCA_FALLA_MODELO, MARCA_OTRO_ENTRANTE } from "@/lib/ai-agent/reintent
+ import { COLUMNAS_DE_ESPERA, esperaSinPoderLeerse, MIRAR_ATRAS, rescatable, ultimoQueCuenta, type MensajeDelChat } from "@/lib/ai-agent/espera";
+ import { escritoEnPausa, getAutomationPause, HORAS_PARA_CONTESTAR_LO_PAUSADO, type VentanaDePausa } from "@/lib/automation-pause";
+ import { solicitarAtencion } from "@/lib/captacion";
+-import { sendToDevices } from "@/lib/push";
+ import { contactBlockReason, detencionSinVerificar } from "@/lib/detention";
+ import { cuandoSePerdio, ensureOpportunity } from "@/lib/opportunities";
+ import { agentReadiness } from "@/lib/profiles";
+@@ -27,7 +26,9 @@ import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
+ import { loadContactCalendar } from "@/lib/contacto/calendario";
+ import { decidirRespuestaEntrante, type DecisionEntrante } from "@/lib/contacto/origen";
+ import { esEnojoConNosotros } from "@/lib/agentes/crisis-y-enojo";
++import { avisarCerradoQueEscribio } from "@/lib/atencion/cerrado-escribio";
+ import { atenderLineaSinAgente } from "@/lib/atencion/linea-sin-agente";
++import { leerTodasLasPaginas, type PaginaLeida } from "@/lib/cifras/paginar";
+ import { pedirTexto } from "@/lib/inbound";
+ import type { Area } from "@/lib/supabase/database.types";
+ import { geminiFrenadoPorCredito } from "@/lib/ia/credito-servidor";
+@@ -96,15 +97,25 @@ async function pendientesDeLaPausa(ahora: Date, yaVistos: Set<string>): Promise<
+   const hasta = Math.min(ahora.getTime() - RESCATE.minMin * 60_000, Math.max(...ventanas.map((v) => Date.parse(v.hasta))));
+   if (desde > hasta) return [];
+   const s = createAdminClient();
+-  const filas = (exigir(await s
+-    .from("messages")
+-    .select("conversation_id, created_at, conversations!inner(ai_enabled, turn_rescue_at, area, contacts(rubro_id))")
+-    .eq("direction", "entrante")
+-    .eq("conversations.ai_enabled", true)
+-    .gte("created_at", new Date(desde).toISOString())
+-    .lte("created_at", new Date(hasta).toISOString())
+-    .order("created_at", { ascending: true })
+-    .limit(1000), "rescate: buscar lo que entró durante la pausa") ?? []) as unknown as { conversation_id: string; created_at: string; conversations: { turn_rescue_at: string | null; area: Area; contacts: { rubro_id: string | null } | null } }[];
++  type Fila = { conversation_id: string; created_at: string; conversations: { turn_rescue_at: string | null; area: Area; contacts: { rubro_id: string | null } | null } };
++  // De a páginas: con más de mil mensajes en la pausa, los primeros ya contestados tapaban a los que seguían esperando.
++  const { filas, completa } = await leerTodasLasPaginas<Fila>(
++    (de, a) =>
++      s
++        .from("messages")
++        .select("conversation_id, created_at, conversations!inner(ai_enabled, turn_rescue_at, area, contacts(rubro_id))")
++        .eq("direction", "entrante")
++        .eq("conversations.ai_enabled", true)
++        .gte("created_at", new Date(desde).toISOString())
++        .lte("created_at", new Date(hasta).toISOString())
++        .order("created_at", { ascending: true })
++        .order("id", { ascending: true })
++        .range(de, a) as unknown as PromiseLike<PaginaLeida<Fila>>,
++    { pagina: 1000, tope: 10_000 }
++  ).catch((err) => {
++    throw new FallaDeBase("rescate: buscar lo que entró durante la pausa", err);
++  });
++  if (!completa) console.warn("[rescate] Más de 10.000 mensajes en la pausa: se miran los más viejos primero.");
+   const ids = new Set<string>();
+   // 26/12: un área apagada o fuera de horario se aparta acá. Recorrerla gastaba el presupuesto de cada latido en los
+   // mismos chats (van primero por antigüedad) y a los demás no se llegaba nunca.
+@@ -256,21 +267,12 @@ export async function rescatarConversacion(conversationId: string, ahora: Date,
+     if (captado) return null;
+     // 26/12: a quien se cerró después de su mensaje (perdido, baja) no se le escribe. Si volvió a escribir ya cerrado, se le
+     // contesta (regla del 24/10), pero no horas después: ahí queda para una persona.
+-    if (bloqueo || opp.row?.capture_state === "perdido" || (opts.trasPausa && c.status === "cerrado_perdido")) {
++    if (bloqueo || opp.row?.capture_state === "perdido" || ((opts.trasPausa || porLaPausa) && c.status === "cerrado_perdido")) {
+       const cierre = await cuandoSeCerro(s, bloqueo?.detentionId ?? null, opp.id);
+       if (cierre && Date.parse(cierre) >= Date.parse(u.created_at)) return null;
+       if (!cierre || edadMin > RESCATE.maxMin) {
+         await solicitarAtencion({ contactId: contact.id, conversationId, motivo: "contacto_detenido_escribio", actor: "sistema", nota: "Escribió durante una pausa del bot, después de cerrado." });
+-        // Las listas de quienes esperan no muestran a los cerrados: sin el aviso, nadie se enteraría.
+-        await sendToDevices({
+-          title: "Volvió a escribir alguien que estaba cerrado",
+-          body: "Entró con el bot en pausa y no se le contestó. Abrí el chat y decidí.",
+-          url: `/inbox/${conversationId}`,
+-          tag: `cerrado-escribio:${conversationId}`,
+-          kind: "aviso",
+-          rubroId: contact.rubro_id,
+-          eventKey: `cerrado-escribio:${conversationId}:${u.created_at}`,
+-        }).catch((err) => console.error("[rescate] No se pudo avisar:", err));
++        await avisarCerradoQueEscribio({ contactId: contact.id, rubroId: contact.rubro_id ?? opp.row?.rubro_id ?? null, opportunityId: opp.id, conversationId, escribioAt: u.created_at });
+         return null;
+       }
+     }
+diff --git a/src/lib/atencion/cerrado-escribio.ts b/src/lib/atencion/cerrado-escribio.ts
+new file mode 100644
+index 00000000..96f170de
+--- /dev/null
++++ b/src/lib/atencion/cerrado-escribio.ts
+@@ -0,0 +1,61 @@
++import { sendToDevices } from "@/lib/push";
++import { createAdminClient } from "@/lib/supabase/admin";
++
++const KIND = "ultimo_mensaje_sin_respuesta";
++const TEXTO = "Estaba cerrado y volvió a escribir con el bot en pausa. No se le contestó: abrí el chat y decidí.";
++
++/**
++ * 26/12: escribió alguien que estaba cerrado (perdido, baja) y el bot no le contestó. Las listas de quienes esperan no muestran a
++ * los cerrados, así que queda como incidencia. El aviso al celular es aparte: puede no haber ningún dispositivo que lo reciba.
++ */
++export async function avisarCerradoQueEscribio(d: { contactId: string; rubroId: string | null; opportunityId: string | null; conversationId: string; escribioAt: string }): Promise<void> {
++  try {
++    if (d.rubroId) await dejarIncidencia(d, d.rubroId);
++  } catch (err) {
++    console.error("[cerrado] No se pudo dejar la incidencia:", err);
++  }
++  await sendToDevices({
++    title: "Volvió a escribir alguien que estaba cerrado",
++    body: "Entró con el bot en pausa y no se le contestó. Abrí el chat y decidí.",
++    url: `/inbox/${d.conversationId}`,
++    tag: `cerrado-escribio:${d.conversationId}`,
++    kind: "aviso",
++    rubroId: d.rubroId,
++    eventKey: `cerrado-escribio:${d.conversationId}:${d.escribioAt}`,
++  }).catch((err) => console.error("[cerrado] No se pudo avisar a los dispositivos:", err));
++}
++
++async function dejarIncidencia(d: { contactId: string; opportunityId: string | null; conversationId: string; escribioAt: string }, rubroId: string): Promise<void> {
++  const incidencias = () => createAdminClient().from("incidences") as any;
++  const detail = { texto: TEXTO, escribio_at: d.escribioAt };
++  const { error } = await incidencias().insert({
++    rubro_id: rubroId,
++    kind: KIND,
++    contact_id: d.contactId,
++    opportunity_id: d.opportunityId,
++    conversation_id: d.conversationId,
++    detail,
++    created_by: "sistema",
++  });
++  if (!error) return;
++  if (error.code !== "23505") throw error;
++  // La base guarda una por persona: si ya tuvo, se reabre y se conserva cómo se había resuelto.
++  const { data: previa, error: sinLeer } = await incidencias().select("id, status, detail, resolved_at, resolved_by, resolution_note").eq("kind", KIND).eq("contact_id", d.contactId).maybeSingle();
++  if (sinLeer) throw sinLeer;
++  if (!previa) return;
++  const { anteriores = [], ...antes } = previa.detail ?? {};
++  const resuelta = previa.status === "abierta" ? [] : [{ ...antes, estado: previa.status, resolved_at: previa.resolved_at, resolved_by: previa.resolved_by, nota: previa.resolution_note }];
++  const { error: sinReabrir } = await incidencias()
++    .update({
++      status: "abierta",
++      conversation_id: d.conversationId,
++      opportunity_id: d.opportunityId,
++      created_at: new Date().toISOString(),
++      resolved_at: null,
++      resolved_by: null,
++      resolution_note: null,
++      detail: { ...detail, ...(anteriores.length || resuelta.length ? { anteriores: [...anteriores, ...resuelta] } : {}) },
++    })
++    .eq("id", previa.id);
++  if (sinReabrir) throw sinReabrir;
++}
+diff --git a/src/lib/wasender/entrada.ts b/src/lib/wasender/entrada.ts
+index d47eba63..bb09b9bf 100644
+--- a/src/lib/wasender/entrada.ts
++++ b/src/lib/wasender/entrada.ts
+@@ -273,7 +273,8 @@ async function devolverTrasCorte(supabase: Db, linea: any, conversationId: strin
+   ) as { id: string }[] | null;
+   if (devueltos?.length) {
+     if (pasada && sinContestar) pasada.devuelto = true;
+-    exigir(await supabase.from("conversations").update({ status: "en_conversacion" }).eq("id", conversationId).eq("status", "requiere_atencion_humana"), "sacar el chat de «espera a una persona»");
++    // Solo si el bot lo sigue teniendo: si alguien lo tomó entre las dos escrituras, el chat queda esperando a esa persona.
++    exigir(await supabase.from("conversations").update({ status: "en_conversacion" }).eq("id", conversationId).eq("status", "requiere_atencion_humana").eq("ai_enabled", true), "sacar el chat de «espera a una persona»");
+   }
+   return "procesado";
+ }
+diff --git a/tests/integracion/bot-linea-y-pausa.int.test.ts b/tests/integracion/bot-linea-y-pausa.int.test.ts
+index ba658032..fac509f1 100644
+--- a/tests/integracion/bot-linea-y-pausa.int.test.ts
++++ b/tests/integracion/bot-linea-y-pausa.int.test.ts
+@@ -344,10 +344,58 @@ test("revisión 26/12: quien volvió a escribir ya cerrado: en una pausa corta c
+     for (const p of [perdido, detenido]) {
+       assert.equal(envios(p.phone), contesta ? 1 : 0, `${minutos} minutos`);
+       if (!contesta) assert.equal(motivo(p.conv), "requiere_humano|contacto_detenido_escribio");
++      assert.equal(incidencias(p.id), contesta ? "" : `abierta|${p.conv}|0`, "queda a la vista en Incidencias, sin depender de un celular");
+     }
+   }
+ });
+ 
++/** Sus incidencias por un mensaje sin respuesta: estado, chat y cuántas veces se había resuelto antes. */
++const incidencias = (contactId: string) =>
++  sql(`select status || '|' || conversation_id || '|' || coalesce(jsonb_array_length(detail->'anteriores'), 0) from public.incidences where kind = 'ultimo_mensaje_sin_respuesta' and contact_id = '${contactId}'`);
++
++test("26/12: si el bot cerró el chat y la oportunidad no quedó perdida, tampoco se le contesta en una pausa corta; si pasa de nuevo, la incidencia se reabre", async () => {
++  apagarLineas();
++  const l = await linea({ agente: true });
++  sql(`update public.messages set created_at = created_at - interval '3 days'`);
++  const p = await persona(l);
++  for (const vuelta of [0, 1]) {
++    await fijarPausa({ ai_replies_paused: true, outbound_automations_paused: false });
++    if (!vuelta) {
++      await escribe(p, "Hola", l);
++      hace(p.conv, "2 days");
++    }
++    await escribe(p, `Al final necesito que me ayuden ${vuelta}`, l);
++    // Cerrado por el bot sin que quede registro del cierre: no se sabe si fue antes o después de lo que escribió.
++    sql(`update public.conversations set status = 'cerrado_perdido', ai_enabled = true, human_takeover_at = null, turn_rescue_at = null where id = '${p.conv}'`);
++    sql(`update public.messages set created_at = now() - interval '20 minutes' where conversation_id = '${p.conv}' and body like '%${vuelta}'`);
++    await pausaTerminada(80);
++    // El camino común: el mensaje todavía está dentro de la hora.
++    await rescatarTurnosPerdidos({ maximo: 1 });
++    assert.equal(envios(p.phone), 0, "no se le escribe");
++    assert.equal(motivo(p.conv), "requiere_humano|contacto_detenido_escribio");
++    assert.equal(incidencias(p.id), `abierta|${p.conv}|${vuelta}`);
++    sql(`update public.incidences set status = 'resuelta', resolved_at = now(), resolution_note = 'Ya lo llamé' where contact_id = '${p.id}'`);
++    sql(`update public.messages set created_at = created_at - interval '2 days' where conversation_id = '${p.conv}'`);
++  }
++  assert.equal(sql(`select detail->'anteriores'->0->>'nota' from public.incidences where contact_id = '${p.id}'`), "Ya lo llamé", "no se pierde cómo se había resuelto");
++});
++
++test("26/12: con más de mil mensajes en la pausa, los ya contestados no tapan al que sigue esperando", async () => {
++  apagarLineas();
++  const l = await linea({ agente: true });
++  sql(`update public.messages set created_at = created_at - interval '3 days'`);
++  const [muchos, espera] = [await persona(l), await persona(l)];
++  sql(`insert into public.messages (conversation_id, sender_type, direction, body, created_at) select '${muchos.conv}', 'prospecto', 'entrante', 'mensaje ' || i, now() - interval '5 hours' + i * interval '1 second' from generate_series(1, 1100) i`);
++  sql(`insert into public.messages (conversation_id, sender_type, direction, body, created_at) values ('${muchos.conv}', 'agente_ia', 'saliente', 'Ya te contesté', now() - interval '3 hours')`);
++  await fijarPausa({ ai_replies_paused: true, outbound_automations_paused: false });
++  await escribe(espera, "Hola, tuve un accidente", l);
++  hace(espera.conv, "2 hours");
++  await pausaTerminada(360);
++  await rescatarTurnosPerdidos();
++  assert.equal(envios(espera.phone), 1);
++  assert.equal(envios(muchos.phone), 0);
++});
++
+ test("revisión 26/12: si algo no se puede leer, el único intento no se gasta y contesta en el próximo latido", async () => {
+   apagarLineas();
+   const l = await linea({ agente: true });
+diff --git a/tests/integracion/lineas-qr-2612.int.test.ts b/tests/integracion/lineas-qr-2612.int.test.ts
+index 7c818f5f..6ab0b36e 100644
+--- a/tests/integracion/lineas-qr-2612.int.test.ts
++++ b/tests/integracion/lineas-qr-2612.int.test.ts
+@@ -78,6 +78,28 @@ test("lineas-02: al volver de un corte, el bot retoma los chats que tomó el sis
+   assert.equal(chat(vieja), "true|en_conversacion");
+ }));
+ 
++test("26/12: si una persona toma el chat justo cuando se lo devuelve al bot, queda esperando a esa persona", () => conBot(async () => {
++  const l = nuevaLinea({ estado: "disconnected" });
++  const t = await persona();
++  await escribe(l.id, t);
++  const real = globalThis.fetch;
++  let tomado = 0;
++  globalThis.fetch = (async (i: any, o: any) => {
++    const r = await real(i, o);
++    // Se devolvió recién (la escritura que mira la hora de la toma): en ese instante, alguien lo toma desde el panel.
++    if ((o?.method ?? i?.method) === "PATCH" && String(i?.url ?? i).includes("/conversations?") && String(i?.url ?? i).includes("wasender_toma_automatica_at=eq.") && !tomado++)
++      sql(`update public.conversations set ai_enabled = false, status = 'requiere_atencion_humana', human_takeover_at = now() where id = '${idChat(t)}'`);
++    return r;
++  }) as typeof fetch;
++  try {
++    await sesion(l.id, "connected");
++  } finally {
++    globalThis.fetch = real;
++  }
++  assert.equal(tomado, 1);
++  assert.equal(chat(t), "false|requiere_atencion_humana");
++}));
++
+ test("lineas-02: si el bot no puede contestar ahora, el chat sigue a la vista y vuelve cuando puede", async () => {
+   botPrendido(false);
+   const l = nuevaLinea({ estado: "disconnected" });
+-- 
+2.43.0
+
