@@ -1,8 +1,7 @@
 # Codex · estado
 
-- Rama codex/oficina-2612, carpeta oficina-2612 en unidad secundaria. Puente en carpeta puente del mismo volumen.
-- Torre, atmósfera y prueba de atmósfera en 3dd92e9. Ampliación para recepción, distribución, interfaz y pruebas en curso.
-- Rama codex/identidades-2612, carpeta identidades-2612. Sólo docs/ejecucion-plan-2512/planos/relieve-6m/.
-- Ficha devuelta al Taller. Matriz y revisión de la tanda entregadas.
-- En pausa por aviso de límite incluido en las tres sesiones auxiliares. Sin compra de créditos. Se conservan cambios locales. No integrar la reserva como terminada.
-- Sin publicación en producción ni operaciones comerciales.
+- Entregado para integrar en el candidato de Oficina, codex/oficina-2612 en bb2380d9. Carpeta oficina-2612 en la unidad secundaria.
+- Muestra independiente en codex/identidades-2612, 013c6c51. Carpeta identidades-2612 del mismo volumen. Excluir de la publicación.
+- Coordinación en carpeta puente. Sin archivos tomados ni tareas de edición abiertas.
+- Sesión disponible para este cierre. Saldo incluido no visible. Sin compra de créditos.
+- Pendientes del Taller los controles del conjunto y la publicación que corresponda. Producción y operaciones comerciales sin intervención de Codex.
