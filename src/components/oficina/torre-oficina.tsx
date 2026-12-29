@@ -14,7 +14,6 @@
  */
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { CARGOS_EDIFICIO, CARGOS_OFICINA } from "@/lib/oficina/empresa/cargos";
 import type { EstadoEmpresa as EstadoMotor } from "@/lib/oficina/empresa/tipos";
 import type { ResultadoEnvio } from "@/components/oficina/edificio-oficina";
 import { cargarConReintento, clasificarGPU, elegirModoInicial, type CalidadEscena } from "@/lib/oficina/capacidad";
@@ -28,7 +27,6 @@ import {
   COLOR_ESTADO_AGENTE,
   ENTRADA_LOBBY,
   FILTROS_PUESTOS,
-  PISOS_OFICINA,
   PISOS_TORRE,
   PISO_DE_ENTRADA,
   SALIDA_ASCENSOR,
@@ -194,6 +192,10 @@ const TRAZOS = {
   lugar: "M19 10c0 5-7 12-7 12S5 15 5 10a7 7 0 1 1 14 0Zm-4 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
   buscar: "M16.5 10a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Zm-2 5 6 6",
   ir: "M4 12h16m-7-7 7 7-7 7",
+  informe: "M6 3h8l4 4v14H6ZM14 3v5h4M9 12h6m-6 4h4",
+  ascensor: "M4 9l4-4 4 4M8 5v14m4-4 4 4 4-4m-4 4V5",
+  salir: "M11 4H4v16h7m-2-8h12m-5-5 5 5-5 5",
+  mas: "M4 12h.5M12 12h.5M20 12h.5",
 };
 function Senal({ tipo }: { tipo: keyof typeof TRAZOS }) {
   return <svg className="tr-senal" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={TRAZOS[tipo]} /></svg>;
@@ -287,96 +289,102 @@ export function PanelAgente({
           <div className="tr-panel-cuerpo">
             <p className="tr-estado">
               <Punto estado={agente.estado} />
-              <b>{textoDeEstado(agente.estado, leida)}</b>
+              <b>{agente.previsto ? "Puesto previsto" : textoDeEstado(agente.estado, leida)}</b>
               <span className="tr-meta">
                 Piso {pisoTorre(agente.piso).etiqueta} · {pisoTorre(agente.piso).nombre}
                 {agente.equipo > 1 ? ` · equipo de ${agente.equipo}` : ""}
               </span>
             </p>
-            <section className="tr-bloque" aria-label="Qué está haciendo">
-              <h3>Qué está haciendo</h3>
-              <p>{agente.tarea ?? (agente.estado !== "en_pausa" ? "Sin tarea con título." : leida ? "Nada ahora. Está libre para lo que le pidas." : "No pude leer sus tareas ahora. Probá recargar en un rato.")}</p>
-            </section>
-            <section className="tr-bloque" aria-label="Última entrega">
-              <h3>Última entrega</h3>
-              {entrega ? (
-                <p>
-                  {entrega.titulo}
-                  <span className="tr-meta">
-                    {" "}
-                    · {entrega.estado}
-                    {entrega.at ? ` · ${hace(entrega.at)}` : ""}
-                  </span>
-                </p>
-              ) : (
-                <p className="tr-sec">{leida ? "Todavía no entregó nada." : "No pude leer sus entregas ahora."}</p>
-              )}
-            </section>
-            <section className="tr-bloque" aria-label="Preguntas rápidas">
-              <h3>Preguntale</h3>
-              <div className="tr-sugerencias">
-                {SUGERENCIAS.map((s) => (
-                  <button key={s.id} type="button" className="tr-btn tr-btn-sec" onClick={() => preguntar(s.id, s.texto)}>
-                    {s.texto}
-                  </button>
-                ))}
-              </div>
-              {mensajes.length > 0 && (
-                <ol className="tr-charla" aria-live="polite">
-                  {mensajes.map((m, i) => (
-                    <li key={i} data-de={m.de}>
-                      <span className="tr-meta">{m.de === "vos" ? "Vos" : agente.nombre}</span>
-                      {m.texto}
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </section>
-            {agente.area ? (
-              <form className="tr-bloque tr-pedido" onSubmit={mandar}>
-                <label htmlFor={`${titulo}-pedido`} className="tr-rotulo">
-                  Pedile algo
-                </label>
-                <textarea
-                  id={`${titulo}-pedido`}
-                  rows={3}
-                  value={texto}
-                  aria-invalid={!!avisoLargo}
-                  aria-describedby={avisoLargo ? `${titulo}-largo` : undefined}
-                  onChange={(e) => setTexto(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void mandar(e);
-                  }}
-                  placeholder={`Ej.: ${agente.rubro ? "Revisá las últimas charlas del bot y marcá las respuestas flojas." : "Armame un borrador para la semana que viene."}`}
-                />
-                <p className="tr-meta">Va a la mesa de entrada de su sector. El resultado vuelve para tu decisión.</p>
-                {avisoLargo && (
-                  <p id={`${titulo}-largo`} className="tr-err" role="status">
-                    {avisoLargo}
-                  </p>
-                )}
-                <div className="tr-fila">
-                  <button type="submit" className="tr-btn" disabled={enviando || !!avisoLargo} aria-busy={enviando}>
-                    {enviando ? "Mandando…" : "Mandar pedido"}
-                  </button>
-                  {avisoLargo ? null : agente.rubro ? (
-                    <button type="button" className="tr-btn tr-btn-sec" onClick={abrirEnSuJarvis}>
-                      Abrir en Jarvis
-                    </button>
-                  ) : (
-                    <a className="tr-btn tr-btn-sec" href={enlaceJarvis(agente.area, nombre, texto)}>
-                      Abrir en Jarvis
-                    </a>
-                  )}
-                </div>
-                {resultado && (
-                  <p className={resultado.ok ? "tr-ok" : "tr-err"} role={resultado.ok ? "status" : "alert"}>
-                    {resultado.texto}
-                  </p>
-                )}
-              </form>
+            {agente.previsto ? (
+              <p className="tr-sec">Esta especialidad está en diseño. Todavía no tiene un agente asignado ni recibe pedidos.</p>
             ) : (
-              <p className="tr-sec">Este puesto no recibe pedidos directos: hablalo con el Director.</p>
+              <>
+                <section className="tr-bloque" aria-label="Qué está haciendo">
+                  <h3>Qué está haciendo</h3>
+                  <p>{agente.tarea ?? (agente.estado !== "en_pausa" ? "Sin tarea con título." : leida ? "Nada ahora. Está libre para lo que le pidas." : "No pude leer sus tareas ahora. Probá recargar en un rato.")}</p>
+                </section>
+                <section className="tr-bloque" aria-label="Última entrega">
+                  <h3>Última entrega</h3>
+                  {entrega ? (
+                    <p>
+                      {entrega.titulo}
+                      <span className="tr-meta">
+                        {" "}
+                        · {entrega.estado}
+                        {entrega.at ? ` · ${hace(entrega.at)}` : ""}
+                      </span>
+                    </p>
+                  ) : (
+                    <p className="tr-sec">{leida ? "Todavía no entregó nada." : "No pude leer sus entregas ahora."}</p>
+                  )}
+                </section>
+                <section className="tr-bloque" aria-label="Preguntas rápidas">
+                  <h3>Preguntale</h3>
+                  <div className="tr-sugerencias">
+                    {SUGERENCIAS.map((s) => (
+                      <button key={s.id} type="button" className="tr-btn tr-btn-sec" onClick={() => preguntar(s.id, s.texto)}>
+                        {s.texto}
+                      </button>
+                    ))}
+                  </div>
+                  {mensajes.length > 0 && (
+                    <ol className="tr-charla" aria-live="polite">
+                      {mensajes.map((m, i) => (
+                        <li key={i} data-de={m.de}>
+                          <span className="tr-meta">{m.de === "vos" ? "Vos" : agente.nombre}</span>
+                          {m.texto}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </section>
+                {agente.area ? (
+                  <form className="tr-bloque tr-pedido" onSubmit={mandar}>
+                    <label htmlFor={`${titulo}-pedido`} className="tr-rotulo">
+                      Pedile algo
+                    </label>
+                    <textarea
+                      id={`${titulo}-pedido`}
+                      rows={3}
+                      value={texto}
+                      aria-invalid={!!avisoLargo}
+                      aria-describedby={avisoLargo ? `${titulo}-largo` : undefined}
+                      onChange={(e) => setTexto(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void mandar(e);
+                      }}
+                      placeholder={`Ej.: ${agente.rubro ? "Revisá las últimas charlas del bot y marcá las respuestas flojas." : "Armame un borrador para la semana que viene."}`}
+                    />
+                    <p className="tr-meta">Va a la mesa de entrada de su sector. El resultado vuelve para tu decisión.</p>
+                    {avisoLargo && (
+                      <p id={`${titulo}-largo`} className="tr-err" role="status">
+                        {avisoLargo}
+                      </p>
+                    )}
+                    <div className="tr-fila">
+                      <button type="submit" className="tr-btn" disabled={enviando || !!avisoLargo} aria-busy={enviando}>
+                        {enviando ? "Mandando…" : "Mandar pedido"}
+                      </button>
+                      {avisoLargo ? null : agente.rubro ? (
+                        <button type="button" className="tr-btn tr-btn-sec" onClick={abrirEnSuJarvis}>
+                          Abrir en Jarvis
+                        </button>
+                      ) : (
+                        <a className="tr-btn tr-btn-sec" href={enlaceJarvis(agente.area, nombre, texto)}>
+                          Abrir en Jarvis
+                        </a>
+                      )}
+                    </div>
+                    {resultado && (
+                      <p className={resultado.ok ? "tr-ok" : "tr-err"} role={resultado.ok ? "status" : "alert"}>
+                        {resultado.texto}
+                      </p>
+                    )}
+                  </form>
+                ) : (
+                  <p className="tr-sec">Este puesto no recibe pedidos directos: hablalo con el Director.</p>
+                )}
+              </>
             )}
           </div>
         </>
@@ -577,11 +585,11 @@ interface PlanoProps {
 /** Un puesto de la lista. `lugar`: dónde está, cuando no lo dice el encabezado del piso. */
 function FilaPuesto({ a, leida, lugar, alAbrir }: { a: AgenteTorre; leida: boolean; lugar?: string; alAbrir: (a: AgenteTorre) => void }) {
   return (
-    <button type="button" className="tr-agente" onClick={() => alAbrir(a)}>
+    <button type="button" className="tr-agente" data-previsto={a.previsto || undefined} onClick={() => alAbrir(a)}>
       <Punto estado={a.estado} />
       <span className="tr-agente-nombre">{nombreCompleto(a)}</span>
       <span className="tr-meta">
-        {textoDeEstado(a.estado, leida)}
+        {a.previsto && "Puesto previsto · "}{textoDeEstado(a.estado, leida)}
         {a.equipo > 1 ? ` · equipo de ${a.equipo}` : ""} · {recibePedidos(a) ? "Recibe pedidos" : "Solo consulta"}
       </span>
       {lugar && <span className="tr-meta">{lugar}</span>}
@@ -693,7 +701,7 @@ function AvisoCerca({ cerca, piso, agentes, tactil, alInteractuar }: { cerca: Ce
   let alterno: string | null = null;
   if (cerca.tipo === "agente") {
     const a = agentes.get(cerca.persona.agente);
-    principal = `Hablar con ${cerca.persona.titular && a ? nombreCompleto(a) : cerca.persona.nombre}`;
+    principal = a?.previsto ? `Ver puesto de ${a.nombre}` : `Hablar con ${cerca.persona.titular && a ? nombreCompleto(a) : cerca.persona.nombre}`;
   } else if (cerca.tipo === "ascensor") principal = "Llamar al ascensor";
   else if (cerca.tipo === "directorio") principal = "Ver el directorio de pisos";
   else if (cerca.tipo === "bitacora") principal = "Abrir la bitácora del Director";
@@ -1038,7 +1046,7 @@ export function TorreOficina({ sector, buscar = "", tareas, gasto, motor, render
             </button>
           </div>
         )}
-        {colas.repasar.length > 0 && <p className="tr-nota">{colas.repasar.length === 1 ? "1 entrega de Gemini" : `${colas.repasar.length} entregas de Gemini`} todavía pasan por el repaso de Claude antes de llegar acá.</p>}
+        {colas.repasar.length > 0 && <p className="tr-nota">{colas.repasar.length === 1 ? "Una entrega está en revisión." : `${colas.repasar.length} entregas están en revisión.`}</p>}
         {colas.marcha.length > 0 && (
           <>
             <h3 className="tr-sub">En marcha</h3>
@@ -1131,28 +1139,32 @@ export function TorreOficina({ sector, buscar = "", tareas, gasto, motor, render
           </div>
           <div className="tr-acciones" role="group" aria-label="Acciones del edificio">
             {en3D && (
-              <button type="button" className="tr-btn tr-btn-sec" aria-haspopup="dialog" onClick={() => (setBuscado(""), setPuestos(true))}>
+              <button type="button" className="tr-btn tr-btn-sec" aria-label="Puestos" title="Puestos" aria-haspopup="dialog" onClick={() => (setBuscado(""), setPuestos(true))}>
                 <Senal tipo="buscar" />
-                Puestos
+                <span className="tr-leyenda">Puestos</span>
               </button>
             )}
-            <button type="button" className={totalOk > 0 ? "tr-btn" : "tr-btn tr-btn-sec"} onClick={() => abrirCajon("ok")}>
-              {PESTANAS[0].texto}
+            <button type="button" className={totalOk > 0 ? "tr-btn" : "tr-btn tr-btn-sec"} aria-label={`${PESTANAS[0].texto} · ${totalOk} pendientes`} title={PESTANAS[0].texto} aria-haspopup="dialog" onClick={() => abrirCajon("ok")}>
+              <Senal tipo="informe" />
+              <span>Informe</span>
               <span className="tr-cuenta">{totalOk}</span>
             </button>
             {adentro && (
-              <button type="button" className="tr-btn tr-btn-sec" onClick={() => setAscensor(true)}>
-                Ascensor
+              <button type="button" className="tr-btn tr-btn-sec" aria-label="Ascensor" title="Ascensor" aria-haspopup="dialog" onClick={() => setAscensor(true)}>
+                <Senal tipo="ascensor" />
+                <span className="tr-leyenda">Ascensor</span>
               </button>
             )}
             {adentro && (
-              <button type="button" className="tr-btn tr-btn-sec" onClick={salirAfuera}>
-                Salir
+              <button type="button" className="tr-btn tr-btn-sec" aria-label="Salir a la costanera" title="Salir a la costanera" onClick={salirAfuera}>
+                <Senal tipo="salir" />
+                <span className="tr-leyenda">Salir</span>
               </button>
             )}
             <div className="tr-menu">
-              <button type="button" className="tr-btn tr-btn-sec" aria-expanded={menu} aria-controls="tr-menu-lista" onClick={() => setMenu((m) => !m)}>
-                Más
+              <button type="button" className="tr-btn tr-btn-sec" aria-label="Más" title="Más" aria-expanded={menu} aria-controls="tr-menu-lista" onClick={() => setMenu((m) => !m)}>
+                <Senal tipo="mas" />
+                <span className="tr-leyenda">Más</span>
               </button>
               <ul id="tr-menu-lista" className="tr-menu-lista" data-abierto={menu} hidden={!menu}>
                 {afuera && <li className="tr-pista-camara">{tactil ? "Arrastrá para mirar y pellizcá para acercar." : "Arrastrá para mirar y usá la rueda para acercar."}</li>}
@@ -1263,10 +1275,7 @@ export function TorreOficina({ sector, buscar = "", tareas, gasto, motor, render
               <Senal tipo="torre" />
               <span>
                 <b>Entrar a la Torre</b>
-                <span className="tr-elegir-sub">
-                  {CARGOS_EDIFICIO.length} agentes · {PISOS_TORRE.length} pisos
-                </span>
-                <span className="tr-elegir-sub">+ {porSede.edificio - CARGOS_EDIFICIO.length} puestos adicionales</span>
+                <span className="tr-elegir-sub">{porSede.edificio} puestos · {PISOS_TORRE.length} pisos</span>
               </span>
               {!tactil && <kbd>Enter</kbd>}
             </button>
@@ -1274,10 +1283,7 @@ export function TorreOficina({ sector, buscar = "", tareas, gasto, motor, render
               <Senal tipo="oficina" />
               <span>
                 <b>Ir a la Oficina</b>
-                <span className="tr-elegir-sub">
-                  {CARGOS_OFICINA.length} agentes · cochera y {PISOS_OFICINA.length - 1} planta
-                </span>
-                <span className="tr-elegir-sub">+ {porSede.oficina - CARGOS_OFICINA.length} puestos adicionales</span>
+                <span className="tr-elegir-sub">{porSede.oficina} puestos · cochera</span>
               </span>
               <Senal tipo="ir" />
             </button>
@@ -1295,7 +1301,7 @@ export function TorreOficina({ sector, buscar = "", tareas, gasto, motor, render
             {ayuda ? (
               <div className="tr-ayuda" role="status">
                 {tactil ? (
-                  <p>Caminá con la palanca. Arrastrá para mirar, pellizcá para acercar y tocá a alguien para hablar.</p>
+                  <p>Usá la palanca para caminar. Arrastrá para mirar y tocá a alguien para hablar.</p>
                 ) : (
                   <p>
                     <kbd>W</kbd>

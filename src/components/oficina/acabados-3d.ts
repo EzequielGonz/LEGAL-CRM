@@ -112,6 +112,66 @@ export function tejido(e: EstiloPiso) {
   return t;
 }
 
+/** Chapa de nogal aceitada, con poros y variaciones de corte. La misma muestra
+ * se usa en los frentes, los paneles y los listones de la cubierta. */
+export function nogal() {
+  const r = azar(424);
+  const t = lienzo(512, 256, ctx => {
+    const imagen = ctx.createImageData(512, 256);
+    const datos = imagen.data;
+    for (let y = 0; y < 256; y++) {
+      const veta = 0.86 + 0.09 * Math.sin(y * 0.19) + 0.045 * Math.sin(y * 0.9);
+      for (let x = 0; x < 512; x++) {
+        const u = y + 2 * Math.sin(x * 0.022 + y * 0.051) + Math.sin(0.05 * x);
+        const tono = 255 * veta + 11 * Math.sin(u * 2.2) + 9 * Math.sin(u * 0.68) - 13 * r();
+        const k = (y * 512 + x) * 4;
+        datos[k] = tono + 8;
+        datos[k + 1] = tono;
+        datos[k + 2] = tono - 5;
+        datos[k + 3] = 255;
+      }
+    }
+    ctx.putImageData(imagen, 0, 0);
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+/** Frente de recepción. Filete doble y roseta radial grabados en la chapa. */
+export function placaRecepcion(familia: string) {
+  return lienzo(1536, 224, ctx => {
+    const chapa = ctx.createLinearGradient(0, 0, 910, 490);
+    chapa.addColorStop(0, PALETA.ciudad);
+    chapa.addColorStop(0.56, PALETA.vidrio);
+    chapa.addColorStop(1, PALETA.grafito);
+    ctx.fillStyle = chapa;
+    ctx.fillRect(0, 0, 1536, 224);
+    const metal = ctx.createLinearGradient(0, 0, 0, 224);
+    metal.addColorStop(0, PALETA.oroProfundo);
+    metal.addColorStop(0.35, PALETA.papel);
+    metal.addColorStop(0.72, PALETA.oro);
+    metal.addColorStop(1, PALETA.bronce);
+    ctx.strokeStyle = metal;
+    ctx.fillStyle = metal;
+    ctx.lineWidth = 5;
+    ctx.strokeRect(3, 3, 1530, 218);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(14, 14, 1508, 196);
+    ctx.save();
+    ctx.translate(157, 112);
+    for (let i = 0; i < 12; i++) {
+      ctx.rotate(Math.PI / 12);
+      ctx.strokeRect(-49, -49, 98, 98);
+    }
+    ctx.restore();
+    ctx.fillRect(285, 51, 3, 122);
+    ctx.font = "500 108px " + familia;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    Array.from("RECEPCIÓN").forEach((letra, i) => ctx.fillText(letra, 402 + i * 125, 118));
+  });
+}
+
 /** Fondo del monitor modulado por el color de estado que recibe cada instancia. */
 export function cristalPantalla() {
   return lienzo(192, 112, ctx => {
@@ -126,6 +186,17 @@ export function cristalPantalla() {
     ctx.fillRect(0, 6, 16, 106);
     ctx.fillRect(20, 10, 104, 96);
     ctx.fillRect(128, 10, 60, 96);
+    // Sin contenido ni métricas ficticias. Sólo la silueta de un editor abierto.
+    ctx.fillStyle = PALETA.grafito;
+    ctx.globalAlpha = 0.64;
+    for (let i = 0; i < 10; i++) {
+      ctx.fillRect(27 + (i % 5 === 0 ? 0 : 6), 22 + i * 7, 29 + (i * 17) % 48, 2);
+    }
+    ctx.globalAlpha = 0.82;
+    ctx.fillRect(134, 17, 46, 34);
+    ctx.fillStyle = PALETA.textoCartel;
+    for (let i = 0; i < 4; i++) ctx.fillRect(134, 62 + i * 9, 38 - 5 * (i % 2), 3);
+    ctx.fillRect(26, 95, 2, 6);
   });
 }
 
@@ -260,12 +331,18 @@ export function panorama(nivel: number, simple: boolean, sede: Sede) {
  * Three lo filtra según la rugosidad de cada superficie al cargarlo. */
 export function entornoInterior() {
   const t = lienzo(512, 256, (ctx) => {
-    ctx.fillStyle = PALETA.grafito;
+    const ambiente = ctx.createLinearGradient(0, 0, 0, 256);
+    ambiente.addColorStop(0, PALETA.techo);
+    ambiente.addColorStop(0.37, PALETA.ciudad);
+    ambiente.addColorStop(0.51, PALETA.pantallaRevisa);
+    ambiente.addColorStop(0.72, PALETA.vidrio);
+    ambiente.addColorStop(1, PALETA.grafito);
+    ctx.fillStyle = ambiente;
     ctx.fillRect(0, 0, 512, 256);
     ctx.fillStyle = PALETA.pisoVeta;
     ctx.fillRect(0, 150, 512, 106);
     for (let x = 0; x < 512; x += 32) {
-      ctx.fillStyle = "#5b80ae";
+      ctx.fillStyle = x % 96 === 0 ? "#7c96bb" : "#426489";
       ctx.fillRect(x, 103, 30, 43);
       ctx.fillStyle = PALETA.luzCalida;
       ctx.fillRect(x + 2, 65, 26, 5);
