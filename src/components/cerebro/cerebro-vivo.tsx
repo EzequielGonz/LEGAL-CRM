@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CorregirConocimiento } from "@/components/decisiones/corregir-conocimiento";
 import { PedirAJarvis } from "@/components/resumen/pedir-a-jarvis";
 import { NOMBRE_TIPO, TIPOS_CONOCIMIENTO, validarEntrada, type Conocimiento, type TipoConocimiento } from "@/lib/cerebro/conocimiento";
 import { fechaLarga, type Decision } from "@/lib/cerebro/decisiones";
@@ -93,9 +94,13 @@ export function PreguntaCerebro() {
 export function AprendidoCerebro() {
   const [items, setItems] = useState<Conocimiento[] | null>(null);
   const [disponible, setDisponible] = useState(true);
+  /** Qué se mira: un negocio (con lo común) o, vacío, solo lo común. Los negocios nunca vienen mezclados. */
+  const [ver, setVer] = useState<(typeof PERFILES)[number]["slug"]>("");
+  const [falla, setFalla] = useState<string | null>(null);
+  const vuelta = useRef(0);
   const [busca, setBusca] = useState("");
   const [tipo, setTipo] = useState<TipoConocimiento>("nota");
-  const [perfil, setPerfil] = useState("");
+  const [perfil, setPerfil] = useState<(typeof PERFILES)[number]["slug"]>("");
   const [titulo, setTitulo] = useState("");
   const [contenido, setContenido] = useState("");
   const [fuente, setFuente] = useState("");
@@ -105,15 +110,21 @@ export function AprendidoCerebro() {
   const [archivando, setArchivando] = useState<string | null>(null);
 
   const cargar = useCallback(async () => {
+    // Si se cambia de negocio mientras carga, la respuesta vieja no pisa a la nueva.
+    const mia = ++vuelta.current;
     try {
-      const j = await api<{ disponible: boolean; items: Conocimiento[] }>("/api/cerebro/conocimiento");
+      const j = await api<{ disponible: boolean; items: Conocimiento[]; error?: string }>(`/api/cerebro/conocimiento${ver ? `?perfil=${ver}` : ""}`);
+      if (mia !== vuelta.current) return;
       setItems(j.items);
       setDisponible(j.disponible);
+      setFalla(j.error ?? null);
     } catch {
+      if (mia !== vuelta.current) return;
       setItems([]);
       setDisponible(false);
+      setFalla("No pude leer lo aprendido. Probá de nuevo en un rato.");
     }
-  }, []);
+  }, [ver]);
   useEffect(() => {
     cargar();
   }, [cargar]);
@@ -133,7 +144,12 @@ export function AprendidoCerebro() {
       setTitulo("");
       setContenido("");
       setFuente("");
-      await cargar();
+      // Se muestra el negocio donde quedó guardado, para que la anotación nueva se vea.
+      if (perfil === ver) await cargar();
+      else {
+        setItems(null);
+        setVer(perfil);
+      }
     } catch (er) {
       setAviso({ ok: false, texto: (er as Error).message });
     } finally {
@@ -144,7 +160,7 @@ export function AprendidoCerebro() {
   async function archivar(id: string) {
     setOcupado(true);
     try {
-      await api("/api/cerebro/conocimiento", { id }, "PATCH");
+      await api("/api/cerebro/conocimiento", { id, perfil: ver || undefined }, "PATCH");
       setAviso({ ok: true, texto: "Archivado: no se borró, solo dejó de usarse." });
       await cargar();
     } catch (er) {
@@ -175,7 +191,7 @@ export function AprendidoCerebro() {
           </label>
           <label>
             De qué rubro
-            <select value={perfil} onChange={(e) => setPerfil(e.target.value)}>
+            <select value={perfil} onChange={(e) => setPerfil(e.target.value as typeof perfil)}>
               {PERFILES.map((p) => (
                 <option key={p.slug} value={p.slug}>
                   {p.nombre}
@@ -223,12 +239,31 @@ export function AprendidoCerebro() {
       </p>
 
       <div className="cz-busca">
-        <label htmlFor="cz-apr-q">Lo que el cerebro aprendió{items ? ` (${items.length})` : ""}</label>
+        <label htmlFor="cz-apr-ver">Ver lo aprendido de</label>
+        <select
+          id="cz-apr-ver"
+          value={ver}
+          onChange={(e) => {
+            setItems(null);
+            setArchivando(null);
+            setVer(e.target.value as typeof ver);
+          }}
+        >
+          {PERFILES.map((p) => (
+            <option key={p.slug} value={p.slug}>
+              {p.slug ? p.nombre : "Solo lo común a los cuatro"}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="cz-busca">
+        <label htmlFor="cz-apr-q">Lo que el cerebro aprendió{items && disponible ? ` (${items.length})` : ""}</label>
         <input id="cz-apr-q" type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar en lo aprendido…" autoComplete="off" />
       </div>
       {!items && <p role="status" className="cz-muted">Cargando…</p>}
-      {items && !disponible && <p className="cz-muted">El cuaderno del cerebro todavía no está activado. Cuando Claude aplique la migración 0650, acá vas a ver y guardar lo que le enseñes.</p>}
-      {items && disponible && items.length === 0 && <p className="cz-muted">Todavía no le enseñaste nada. Lo primero que guardes aparece acá.</p>}
+      {items && falla && <p className="cz-err">{falla}</p>}
+      {items && !disponible && !falla && <p className="cz-muted">El cuaderno del cerebro todavía no está activado. Cuando Claude aplique la migración 0650, acá vas a ver y guardar lo que le enseñes.</p>}
+      {items && disponible && items.length === 0 && <p className="cz-muted">{ver ? "Todavía no le enseñaste nada de este negocio ni nada común." : "No hay nada común a los cuatro. Para ver lo de un negocio, elegilo arriba."}</p>}
       {visibles.length > 0 && (
         <ul className="cz-apr">
           {visibles.slice(0, 30).map((c, i) => (
@@ -239,7 +274,15 @@ export function AprendidoCerebro() {
               </div>
               <b>{c.titulo}</b>
               <p>{c.contenido}</p>
-              {c.fuente && <small>Fuente: {c.fuente}</small>}
+              <CorregirConocimiento
+                item={c}
+                perfil={ver || null}
+                alGuardar={async () => {
+                  // La anotación corregida se va de la lista con su aviso: el resultado se dice acá.
+                  setAviso({ ok: true, texto: "Corregida. La anterior quedó archivada." });
+                  await cargar();
+                }}
+              />
               {archivando === c.id ? (
                 <div className="cz-ens-acc" role="group" aria-label="Confirmar archivar">
                   <span>¿Lo archivo? No se borra.</span>

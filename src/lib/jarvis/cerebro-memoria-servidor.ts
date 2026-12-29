@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { separarPorNegocio } from "@/lib/conocimiento/bloques";
 import { seccionesDe, type SeccionCerebro } from "@/lib/jarvis/cerebro-memoria";
 
 let cache: SeccionCerebro[] | null = null;
@@ -35,6 +36,7 @@ export function seccionesDelCerebro(): SeccionCerebro[] {
     }
   };
   recorrer(raiz, 0);
-  cache = out;
-  return out;
+  // Cada bloque de un negocio sale en su propia sección: quien filtre después no puede separarlo de su encabezado.
+  cache = separarPorNegocio(out);
+  return cache;
 }

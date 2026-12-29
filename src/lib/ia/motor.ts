@@ -13,6 +13,7 @@ import { claude, hayClaveClaude, mensajeErrorClaude, resolverModeloClaude } from
 import { parametrosDeModelo, type Esfuerzo, type OpcionModelo } from "@/lib/claude/modelos";
 import { avisoDeCorte, textoDeBloques } from "@/lib/claude/mensajes";
 import { costoClaudeUsd, usoDeRespuesta, type OrigenGastoClaude } from "@/lib/claude/precios";
+import { conciliarGasto, reservarGasto } from "@/lib/ia/reserva-servidor";
 import { elegirMotor, leerPedidoMotor, pedidoDesdeGalletas, PEDIDO_GEMINI, type AmbitoIA, type PedidoMotor } from "./eleccion";
 
 export interface MotorClaude {
@@ -76,6 +77,11 @@ export async function generarTextoClaude(o: {
 }): Promise<TextoClaude> {
   const inicio = Date.now();
   const params = parametrosDeModelo(o.motor.modelo, o.motor.esfuerzo, o.maxTokens ?? 16_000);
+  // 25/12 (REL-9): se reserva antes de llamar (entrada estimada más una salida típica) y se concilia con el costo real.
+  const entrada = Math.ceil(((o.sistema?.length ?? 0) + o.prompt.length) / 4);
+  const salida = Math.min(o.maxTokens ?? 16_000, 4_000);
+  const reserva = await reservarGasto({ proveedor: "claude", origen: o.origen, usd: () => costoClaudeUsd({ entrada, salida }, o.motor.modelo.precio) });
+  let real: number | null = null;
   try {
     const r = await claude().messages.create(
       {
@@ -89,6 +95,7 @@ export async function generarTextoClaude(o: {
     const uso = usoDeRespuesta((r as any).usage);
     const texto = textoDeBloques((r as any).content);
     const costoUsd = costoClaudeUsd(uso, o.motor.modelo.precio);
+    real = costoUsd;
     await anotarGastoClaude({ origen: o.origen, modelo: o.motor.modelo.id, precio: o.motor.modelo.precio, uso, latenciaMs: Date.now() - inicio, resultado: texto ? "enviado" : "sin_texto", error: avisoDeCorte((r as any).stop_reason) });
     const corte = (r as any).stop_reason === "refusal" ? avisoDeCorte("refusal") : null;
     if (corte) throw new Error(corte);
@@ -98,5 +105,7 @@ export async function generarTextoClaude(o: {
     const motivo = mensajeErrorClaude(e);
     await anotarGastoClaude({ origen: o.origen, modelo: o.motor.modelo.id, precio: o.motor.modelo.precio, uso: { entrada: 0, salida: 0 }, latenciaMs: Date.now() - inicio, resultado: "error", error: `${o.etiqueta ?? ""} ${motivo}`.trim() });
     throw new Error(motivo);
+  } finally {
+    await conciliarGasto(reserva, real);
   }
 }

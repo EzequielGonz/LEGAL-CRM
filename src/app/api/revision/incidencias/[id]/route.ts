@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { anotar } from "@/lib/base/resultado";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +22,10 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     return NextResponse.json({ error: "Escribí una nota breve de lo que se hizo." }, { status: 400 });
   }
   const supabase = createAdminClient();
+  const { data: deQuien, error: errorDeQuien } = await supabase.from("incidences").select("rubro_id").eq("id", params.id).maybeSingle();
+  if (errorDeQuien) return respuestaErrorInterno(errorDeQuien, "revision/incidencias/[id] leer");
+  const rechazo = rechazoDeOtroPerfil(request, { rubroId: deQuien?.rubro_id }, body);
+  if (rechazo) return rechazo;
   const update =
     accion === "reabrir"
       ? { status: "abierta", resolved_at: null, resolved_by: null, resolution_note: nota || null }
@@ -34,14 +40,17 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   if (!data) return NextResponse.json({ error: "Incidencia no encontrada" }, { status: 404 });
 
   if (data.opportunity_id) {
-    await supabase.from("opportunity_events").insert({
-      opportunity_id: data.opportunity_id,
-      actor: "operador",
-      dimension: "revision",
-      to_value: update.status,
-      reason: `Incidencia: ${data.kind}`,
-      detail: { incidencia: data.id, nota },
-    });
+    await anotar(
+      supabase.from("opportunity_events").insert({
+        opportunity_id: data.opportunity_id,
+        actor: "operador",
+        dimension: "revision",
+        to_value: update.status,
+        reason: `Incidencia: ${data.kind}`,
+        detail: { incidencia: data.id, nota },
+      }),
+      "revision/incidencias bitácora"
+    );
   }
   return NextResponse.json({ ok: true });
 }

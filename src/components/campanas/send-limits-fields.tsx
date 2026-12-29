@@ -40,7 +40,7 @@ export function SendLimitsFields({
   return (
     <div className="grid grid-cols-2 gap-3">
       <div>
-        <label htmlFor={id("min")} className="mb-1 block text-xs font-medium text-slate-700">
+        <label htmlFor={id("min")} className="mb-1 block text-xs font-medium text-[var(--e-texto-2)]">
           Mínimo de segundos entre mensajes
         </label>
         <input
@@ -49,11 +49,11 @@ export function SendLimitsFields({
           min={1}
           value={minDelaySeconds}
           onChange={(e) => onMinDelayChange(Number(e.target.value))}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+          className="w-full rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm outline-none focus-gold"
         />
       </div>
       <div>
-        <label htmlFor={id("max")} className="mb-1 block text-xs font-medium text-slate-700">
+        <label htmlFor={id("max")} className="mb-1 block text-xs font-medium text-[var(--e-texto-2)]">
           Máximo de segundos entre mensajes
         </label>
         <input
@@ -62,11 +62,11 @@ export function SendLimitsFields({
           min={1}
           value={maxDelaySeconds}
           onChange={(e) => onMaxDelayChange(Number(e.target.value))}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+          className="w-full rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm outline-none focus-gold"
         />
       </div>
       <div>
-        <label htmlFor={id("lote")} className="mb-1 block text-xs font-medium text-slate-700">
+        <label htmlFor={id("lote")} className="mb-1 block text-xs font-medium text-[var(--e-texto-2)]">
           Mensajes por lote (antes de la pausa larga)
         </label>
         <input
@@ -75,11 +75,11 @@ export function SendLimitsFields({
           min={1}
           value={batchSize}
           onChange={(e) => onBatchSizeChange(Number(e.target.value))}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+          className="w-full rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm outline-none focus-gold"
         />
       </div>
       <div>
-        <label htmlFor={id("pausa")} className="mb-1 block text-xs font-medium text-slate-700">
+        <label htmlFor={id("pausa")} className="mb-1 block text-xs font-medium text-[var(--e-texto-2)]">
           Pausa entre lotes (segundos)
         </label>
         <input
@@ -88,11 +88,11 @@ export function SendLimitsFields({
           min={1}
           value={batchPauseSeconds}
           onChange={(e) => onBatchPauseSecondsChange(Number(e.target.value))}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+          className="w-full rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm outline-none focus-gold"
         />
       </div>
       <div>
-        <label htmlFor={id("dia")} className="mb-1 block text-xs font-medium text-slate-700">
+        <label htmlFor={id("dia")} className="mb-1 block text-xs font-medium text-[var(--e-texto-2)]">
           Límite de envíos por día
         </label>
         <input
@@ -102,10 +102,10 @@ export function SendLimitsFields({
           placeholder="Sin límite"
           value={dailyLimit}
           onChange={(e) => onDailyLimitChange(e.target.value === "" ? "" : Number(e.target.value))}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus-gold"
+          className="w-full rounded-lg border border-[var(--e-control)] px-3 py-2 text-sm outline-none focus-gold"
         />
       </div>
-      <p className="col-span-2 text-xs text-slate-600">
+      <p className="col-span-2 text-xs text-[var(--e-texto-2)]">
         Con los valores de por defecto: cada mensaje nuevo espera un tiempo al azar entre 50 y 200
         segundos desde el anterior (nunca siempre el mismo número), hasta 10 mensajes, y después una
         pausa de 5 minutos antes de seguir con el próximo lote — así se cuida la calidad del número,

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { clasesBento, spansBento } from "@/lib/premium/bento";
 import { PARALAJE_NULO, calcularParalaje, desplazamientoCapa } from "@/lib/premium/paralaje";
+import { seccionCss } from "./apoyo-hoja-panel";
 
 test("premium · bento: columnas y filas se acotan y en tablet ocupan la mitad", () => {
   assert.deepEqual(spansBento(8, 2), { lg: 8, md: 4, filas: 2 });
@@ -15,7 +16,7 @@ test("premium · bento: columnas y filas se acotan y en tablet ocupan la mitad",
 
 test("premium · bento: toda clase que se genera existe en el CSS", async () => {
   const { readFileSync } = await import("node:fs");
-  const css = readFileSync("src/app/premium.css", "utf8");
+  const css = seccionCss("premium");
   for (let c = 1; c <= 12; c++) assert.ok(css.includes(`.pm-c-${c} {`), `pm-c-${c}`);
   for (let m = 1; m <= 6; m++) assert.ok(css.includes(`.pm-m-${m} {`), `pm-m-${m}`);
   for (let f = 1; f <= 3; f++) assert.ok(css.includes(`.pm-f-${f} {`), `pm-f-${f}`);

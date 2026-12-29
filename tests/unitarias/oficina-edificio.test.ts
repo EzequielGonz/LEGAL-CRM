@@ -18,7 +18,9 @@ import {
 import { actividadReciente, entregasParaOk, hojasParaOk, pedidoParaSector, salasVisuales } from "@/lib/oficina/panel";
 import type { TareaOficina } from "@/lib/oficina/reglas";
 
-const t = (id: string, estado: TareaOficina["estado"], area: TareaOficina["area"], decision: TareaOficina["decision"] = null, min = 0): TareaOficina => ({
+const t = (id: string, estado: TareaOficina["estado"], area: TareaOficina["area"], decision: TareaOficina["decision"] = null, min = 0): TareaOficina =>
+  // Solo los campos que miran estas reglas.
+  ({
   id,
   estado,
   area,
@@ -29,7 +31,7 @@ const t = (id: string, estado: TareaOficina["estado"], area: TareaOficina["area"
   decision,
   resultado: null,
   updated_at: new Date(Date.UTC(2026, 10, 22, 12, 0) - min * 60000).toISOString(),
-});
+}) as unknown as TareaOficina;
 
 test("el edificio tiene una sala por sector y ninguna se pisa", () => {
   assert.equal(SALAS_ORDEN.length, 8);

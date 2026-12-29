@@ -66,9 +66,9 @@ export function AccesosNeumorficos({ accesos }: { accesos: { titulo: string; tex
 }
 
 /** Lo que espera el OK en los cuatro perfiles: tarjetas de vidrio sobre círculos de color, con «¿Lo hago?». */
-export function PropuestasVidrio({ grupos }: { grupos: { perfil: string; nombre: string; propuestas: Propuesta[] }[] }) {
+export function PropuestasVidrio({ grupos }: { grupos: { perfil: string; nombre: string; /** null = no se pudieron leer. */ propuestas: Propuesta[] | null }[] }) {
   const [estado, setEstado] = useState(grupos);
-  const total = estado.reduce((a, g) => a + g.propuestas.filter((p) => p.estado === "propuesta").length, 0);
+  const total = estado.reduce((a, g) => a + (g.propuestas ?? []).filter((p) => p.estado === "propuesta").length, 0);
   return (
     <section aria-labelledby="jv-ok-g" className="jv-lado-sec">
       <h2 id="jv-ok-g" className="jv-sec-titulo">
@@ -78,17 +78,23 @@ export function PropuestasVidrio({ grupos }: { grupos: { perfil: string; nombre:
         <span className="jv-circ jv-circ-1" aria-hidden="true" />
         <span className="jv-circ jv-circ-2" aria-hidden="true" />
         <span className="jv-circ jv-circ-3" aria-hidden="true" />
-        {estado.every((g) => g.propuestas.length === 0) && (
+        {estado.some((g) => g.propuestas === null) && (
+          <div className="jv-vidrio">
+            <p className="jv-vidrio-titulo">No pude leer todo</p>
+            <p className="jv-vidrio-texto">Faltan las propuestas de {estado.filter((g) => g.propuestas === null).map((g) => g.nombre).join(", ")}. Recargá en un rato.</p>
+          </div>
+        )}
+        {estado.every((g) => g.propuestas?.length === 0) && (
           <div className="jv-vidrio">
             <p className="jv-vidrio-titulo">Todo al día</p>
             <p className="jv-vidrio-texto">No hay propuestas esperando tu decisión en ningún perfil.</p>
           </div>
         )}
         {estado.map((g) =>
-          g.propuestas.map((p) => (
+          (g.propuestas ?? []).map((p) => (
             <div key={p.id} className="jv-vidrio-grupo">
               <span className="jv-perfil-et">{g.nombre}</span>
-              <JvConfirmar p={p} alCambiar={(np) => setEstado((e) => e.map((x) => (x.perfil === g.perfil ? { ...x, propuestas: x.propuestas.map((y) => (y.id === np.id ? np : y)) } : x)))} />
+              <JvConfirmar p={p} alCambiar={(np) => setEstado((e) => e.map((x) => (x.perfil === g.perfil ? { ...x, propuestas: (x.propuestas ?? []).map((y) => (y.id === np.id ? np : y)) } : x)))} />
             </div>
           ))
         )}

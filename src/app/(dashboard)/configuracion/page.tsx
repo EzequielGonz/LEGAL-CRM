@@ -28,10 +28,10 @@ export default async function ConfiguracionPage() {
   // dedicado (/panel/<rubro>/configuracion). Notificaciones y números
   // adicionales siguen siendo globales (no tienen columna de área), así
   // que se quedan acá sin cambios.
-  const [{ data: canalesBase }, { data: studios }, generales, audios] = await Promise.all([
+  const [{ data: canalesBase, error: errorCanales }, { data: studios, error: errorEstudios }, generales, audios] = await Promise.all([
     supabase.from("channels").select("*").in("area", ["civil", "penal"]).order("area").order("type"),
     supabase.from("studios").select("*").in("area", ["civil", "penal"]).order("area"),
-    leerAjustesGenerales(),
+    leerAjustesGenerales("juridico"),
     leerAudiosDePerfil("juridico"),
   ]);
   const { calendar } = generales;
@@ -57,8 +57,8 @@ export default async function ConfiguracionPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold text-slate-950">Configuración</h1>
-        <p className="mt-1 text-sm text-slate-600">Tocá un grupo para abrirlo. Cada sección se guarda por separado y dice si vale para este perfil o para todos.</p>
+        <h1>Configuración</h1>
+        <p className="mt-1 text-sm text-[var(--e-texto-2)]">Tocá un grupo para abrirlo. Cada sección se guarda sola.</p>
       </div>
 
       <NavegacionAjustes grupos={grupos} />
@@ -73,17 +73,21 @@ export default async function ConfiguracionPage() {
           <ProfileSettingsSection slug="juridico" />
         </SeccionAjustes>
         <SeccionAjustes id="estudios" titulo="Estudios jurídicos" alcance="perfil" palabras="derivación estudio abogado">
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-[var(--e-borde)]">
             {(studios ?? []).map((s) => (
               <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                 <div className="flex min-w-0 items-center gap-2">
                   <AreaBadge area={s.area} />
-                  <span className="text-slate-800 [overflow-wrap:anywhere]">{s.name}</span>
+                  <span className="text-[var(--e-texto)] [overflow-wrap:anywhere]">{s.name}</span>
                 </div>
-                <span className="text-sm text-slate-600">{s.contact_phone}</span>
+                <span className="text-sm text-[var(--e-texto-2)]">{s.contact_phone}</span>
               </li>
             ))}
-            {(studios ?? []).length === 0 && <li className="py-2 text-sm text-slate-600">Sin estudios cargados.</li>}
+            {errorEstudios ? (
+              <li role="alert" className="py-2 text-sm text-[var(--e-error)]">No pudimos leer los estudios. Recargá la página para reintentar; no significa que no haya.</li>
+            ) : (studios ?? []).length === 0 ? (
+              <li className="py-2 text-sm text-[var(--e-texto-2)]">Sin estudios cargados.</li>
+            ) : null}
           </ul>
           <StudioForm />
         </SeccionAjustes>
@@ -97,12 +101,13 @@ export default async function ConfiguracionPage() {
           palabras="whatsapp instagram facebook conexión"
           descripcion={DESCRIPCION_CANALES}
         >
-          <ul className="divide-y divide-slate-100">
+          {errorCanales ? <p role="alert" className="mb-2 text-sm text-[var(--e-error)]">No pudimos leer los canales. Recargá la página para reintentar; la lista de abajo puede estar incompleta.</p> : null}
+          <ul className="divide-y divide-[var(--e-borde)]">
             {(channels ?? []).map((c) => (
               <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                 <div className="flex min-w-0 items-center gap-2">
                   <AreaBadge area={c.area} />
-                  <span className="text-slate-800 [overflow-wrap:anywhere]">{c.label}</span>
+                  <span className="text-[var(--e-texto)] [overflow-wrap:anywhere]">{c.label}</span>
                 </div>
                 <EtiquetaEstadoCanal estado={c.estado} />
               </li>
@@ -131,7 +136,7 @@ export default async function ConfiguracionPage() {
 
       <GrupoAjustes id="agentes" titulo="Agentes, versiones, modelos y evaluaciones" resumen={resumenDe("agentes")} soloAvanzado>
         <SeccionAjustes id="agentes-config" titulo="Dónde se configuran los agentes" alcance="perfil" palabras="modelo versión prompt evaluación entrenamiento">
-          <p className="text-sm text-slate-700">
+          <p className="text-sm text-[var(--e-texto-2)]">
             La configuración de cada agente (versión, modelo, parámetros y biblioteca) está en{" "}
             <Link href={enlaceBotIa("juridico")} className="font-medium underline">Bot IA</Link> de cada perfil; comparar dos versiones, en su pestaña{" "}
             <Link href={enlaceBotIa("juridico", "comparar")} className="font-medium underline">Comparar</Link>. Cambiarlos no se hace desde acá.
@@ -139,7 +144,7 @@ export default async function ConfiguracionPage() {
         </SeccionAjustes>
       </GrupoAjustes>
 
-      <GruposAjustesGenerales d={generales} hrefRetenidos="/salud?perfil=juridico#fallas" />
+      <GruposAjustesGenerales d={generales} />
       </div>
     </div>
   );

@@ -125,10 +125,10 @@ export function JvBento({ parte, tablero, errorTablero, hrefEsperan, perfilNombr
       {/* Campañas recientes: enviados y respuestas. */}
       <div className="jv-b jv-b-cam" style={{ ["--i" as string]: 7 }}>
         <p className="jv-b-et">Campañas recientes · total</p>
-        {tablero && tablero.campanas.length > 0 ? (
+        {tablero?.campanas && tablero.campanas.length > 0 ? (
           <Barras titulo="Campañas recientes: mensajes enviados y respuestas" segundo="resp." datos={tablero.campanas.map((c) => ({ etiqueta: c.nombre, valor: c.enviados, segundo: c.respondieron }))} />
         ) : tablero ? (
-          <p className="jv-b-nota">Todavía no hay campañas en este perfil.</p>
+          <p className="jv-b-nota">{tablero.campanas ? "Todavía no hay campañas en este perfil." : "No pude leer las campañas ahora."}</p>
         ) : (
           <div className="jv-b-esqueleto" />
         )}

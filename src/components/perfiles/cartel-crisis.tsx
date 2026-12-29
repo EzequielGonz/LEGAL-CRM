@@ -25,7 +25,7 @@ export async function CartelCrisis({ slug }: { slug: SlugPerfil }) {
   if (!abiertas) return null;
   return (
     <div role="alert" className="mb-4 rounded-xl border-2 border-red-600 bg-red-50 px-4 py-3 text-red-900 shadow-sm">
-      <p className="text-base font-bold">
+      <p className="text-base font-semibold">
         Urgente: {abiertas === 1 ? "una persona escribió" : `${abiertas} personas escribieron`} que está en crisis.
       </p>
       <p className="mt-1 text-sm">

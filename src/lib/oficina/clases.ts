@@ -4,7 +4,11 @@
  * configuración (siempre en borrador); el código, las publicaciones y los
  * envíos quedan siempre para Claude (orden del dueño y revisión final del
  * 27/11). En la duda, gana Claude. Puro.
+ *
+ * 25/12 (JAR-4 y OF-2): lo negado no cuenta («No enviar mensajes» no es un envío) y «reanudá los envíos» sí. La
+ * clase solo dice quién prepara la tarea: ninguna clasificación alcanza para ejecutar.
  */
+import { leerIntencion, sinLoNegado } from "@/lib/jarvis/intencion";
 
 export const CLASES = ["texto", "analisis", "investigacion", "configuracion", "codigo", "publicacion", "envio"] as const;
 export type Clase = (typeof CLASES)[number];
@@ -38,8 +42,15 @@ const PISTAS: [Clase, RegExp][] = [
   ["configuracion", /configur|(ajust|cambi)(á|a|ar) (el|la) (rol|prompt|horario|tope)/i],
 ];
 
+/** A quién o qué le llega: sin esto, «mandá un resumen» no es un envío a personas. */
+const DESTINO_DE_ENVIO = /mensaje|campa[ñn]a|whatsapp|plantilla|prospecto|contacto|(?<!\p{L})env[ií]os?(?!\p{L})|difusi[oó]n|recontacto|seguimiento/iu;
+
 /** Clase por palabras clave (conservadora: lo que cambia o sale afuera se detecta primero). */
-export function claseDePalabras(pedido: string, ruta: readonly string[] = []): Clase {
+export function claseDePalabras(original: string, ruta: readonly string[] = []): Clase {
+  const pedido = sinLoNegado(original);
+  const { acciones } = leerIntencion(pedido);
+  if (acciones.some((a) => a.clase === "enviar" && DESTINO_DE_ENVIO.test(a.tramo))) return "envio";
+  if (acciones.some((a) => a.clase === "publicar")) return "publicacion";
   for (const [c, re] of PISTAS) if (re.test(pedido)) return c;
   if (ruta.includes("ingenieria")) return "codigo";
   return "texto";

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { sePuedeContar, textoDePaso } from "@/lib/premium/conteo";
 
 /**
@@ -59,9 +59,12 @@ export function useRelleno(ref: RefObject<HTMLElement | null>, animar: boolean, 
 
 /** Cuenta de 0 a `fin` en `ms` milisegundos una sola vez al entrar en pantalla, dibujada por `data-cuenta` + ::after. */
 export function useConteo(ref: RefObject<HTMLElement | null>, fin: number, animar: boolean, ms: number, retrasoMs = 0) {
+  // Auditoría ola 1: una sola vez de verdad. Antes cada valor nuevo (el sondeo de 60 s de Perfiles, por ejemplo)
+  // volvía a contar desde 0; ahora un cambio después de la primera cuenta muestra el número sin animar.
+  const yaContado = useRef(false);
   useEffect(() => {
     const el = ref.current;
-    if (!el || !animar || !sePuedeContar(fin) || sinMovimiento()) return;
+    if (!el || !animar || yaContado.current || !sePuedeContar(fin) || sinMovimiento()) return;
     let raf = 0;
     let t: ReturnType<typeof setTimeout> | undefined;
     // El valor real sigue en su lugar (transparente mientras cuenta): el lector de pantalla lo lee entero.
@@ -72,6 +75,7 @@ export function useConteo(ref: RefObject<HTMLElement | null>, fin: number, anima
       el.classList.remove("pm-contando");
     };
     const quitar = alEntrar(el, () => {
+      yaContado.current = true;
       t = setTimeout(() => {
         const inicio = performance.now();
         const paso = (ahora: number) => {

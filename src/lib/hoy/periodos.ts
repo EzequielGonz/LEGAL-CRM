@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { crearMemoriaCorta } from "@/lib/cifras/memoria";
+import { conTope, crearMemoriaCorta } from "@/lib/cifras/memoria";
 import { inicioDeSemana } from "@/lib/cartera";
 import { TRATAMIENTO_ATENCION, type MotivoAtencion } from "@/lib/captacion/reglas";
 
@@ -94,14 +94,27 @@ export function variacion(actual: number | null, anterior: number | null): { tex
   return { texto: `${dif > 0 ? "+" : "−"}${pct} % (antes ${anterior.toLocaleString("es-AR")})`, tono: dif > 0 ? "sube" : "baja" };
 }
 
-/** Tasa en porcentaje con un decimal, o null si no hay base. Pura. */
+/** Tasa en porcentaje con un decimal, o null si no hay base o el total no contiene a la parte (nunca pasa de 100 %). Pura. */
 export function tasa(parte: number | null, total: number | null): string | null {
-  if (parte === null || total === null || total <= 0) return null;
+  if (parte === null || total === null || total <= 0 || parte > total) return null;
   return `${((parte / total) * 100).toFixed(1).replace(".", ",")} %`;
+}
+
+/**
+ * Qué parte de `total` llegó a esta etapa (24/12). Solo para una etapa que por definición está contenida en la otra
+ * («Conversaron» en «Respondieron»): las demás cuentan cada una su propio evento del período y no son comparables,
+ * aunque el número sea menor (25/12). Pura.
+ */
+export function pasoDeEtapa(valor: number | null, total: number | null, nota: string): { paso: string | null; fraccion: number | null; nota: string } {
+  const paso = tasa(valor, total);
+  if (paso !== null) return { paso, fraccion: valor! / total!, nota };
+  return { paso, fraccion: null, nota: valor !== null && (total === null || valor > total) ? "sin dato para comparar" : nota };
 }
 
 /** Cifras que se pueden pedir sueltas (las demás quedan en null y no se consultan). */
 export type CampoPeriodo = keyof CifrasPeriodo;
+
+const TOPE_CIFRA_MS = 5_000;
 
 export async function cifrasDePeriodo(rubroId: string, areas: string[], desde: Date, hasta: Date, campos?: CampoPeriodo[]): Promise<CifrasPeriodo> {
   const quiere = (k: CampoPeriodo) => !campos || campos.includes(k);
@@ -111,23 +124,17 @@ export async function cifrasDePeriodo(rubroId: string, areas: string[], desde: D
   const h = hasta.toISOString();
   const cuenta = async (q: any): Promise<number | null> => {
     try {
-      const { count, error } = await q;
+      // 26/12: cada cifra espera por su cuenta; la que no llega sale «—» y las demás se ven.
+      const { count, error } = await conTope(Promise.resolve(q) as Promise<any>, TOPE_CIFRA_MS, { count: null, error: true });
       return error ? null : count ?? 0;
     } catch {
       return null;
     }
   };
-  // 05/12 (velocidad): las campañas solo hacen falta para «contactados»; si no se pide, no se leen.
-  const { data: camps } = quiere("contactados") ? await s.from("campaigns").select("id").in("area", areas as any) : { data: [] as any[] };
-  const ids = ((camps ?? []) as any[]).map((c) => c.id);
   const opp = () => (s.from("opportunities") as any).select("id", { count: "exact", head: true }).eq("rubro_id", rubroId);
   const etapa = (e: EtapaEmbudo) => cuenta((s as any).rpc("embudo_etapa", argumentosDeEtapa(e, rubroId, areas, desde, hasta), { count: "exact", head: true }));
   const [contactados, respondieron, captados, derivados, perdidos, conversaron, oportunidades, ventas] = await Promise.all([
-    !quiere("contactados")
-      ? nada
-      : ids.length
-      ? cuenta(s.from("campaign_contacts").select("id", { count: "exact", head: true }).in("campaign_id", ids).in("status", ["enviado", "entregado", "leido", "respondio"]).gte("sent_at", d).lt("sent_at", h))
-      : Promise.resolve(0),
+    quiere("contactados") ? cuenta(s.rpc("resultados_contactados", { p_areas: areas, p_desde: d, p_hasta: h }, { count: "exact", head: true })) : nada,
     // Personas (no mensajes) que escribieron en el período: una fila por conversación.
     quiere("respondieron") ? cuenta((s.from("conversations") as any).select("id, messages!inner(id)", { count: "exact", head: true }).in("area", areas).eq("messages.direction", "entrante").gte("messages.created_at", d).lt("messages.created_at", h)) : nada,
     quiere("captados") ? cuenta(opp().eq("capture_state", "captado").gte("captured_at", d).lt("captured_at", h)) : nada,
@@ -143,10 +150,17 @@ export async function cifrasDePeriodo(rubroId: string, areas: string[], desde: D
 const memoriaSemana = crearMemoriaCorta<CifrasPeriodo>(60_000);
 const CAMPOS_SEMANA: CampoPeriodo[] = ["contactados", "respondieron", "oportunidades", "captados", "derivados"];
 
+/** 26/12: lleva lo que sí se pudo leer, para mostrarlo sin volver a pedir las cinco cifras a una base que ya no da más. */
+class SemanaIncompleta extends Error {
+  constructor(readonly cifras: CifrasPeriodo) {
+    super("Semana incompleta");
+  }
+}
+
 /** Lee la semana hasta ahora; si alguna cuenta falló, no se guarda en la caché de datos (11/12). */
 async function leerSemanaCompleta(rubroId: string, areas: string[], desdeIso: string): Promise<CifrasPeriodo> {
   const c = await cifrasDePeriodo(rubroId, areas, new Date(desdeIso), new Date(), CAMPOS_SEMANA);
-  if (CAMPOS_SEMANA.some((k) => c[k] === null)) throw new Error("Semana incompleta");
+  if (CAMPOS_SEMANA.some((k) => c[k] === null)) throw new SemanaIncompleta(c);
   return c;
 }
 const semanaEnCache = unstable_cache(leerSemanaCompleta, ["cifras-semana-hoy-60"], { revalidate: 60, tags: ["cifras-semana"] });
@@ -161,7 +175,13 @@ const semanaEnCache = unstable_cache(leerSemanaCompleta, ["cifras-semana-hoy-60"
 export function cifrasDeLaSemana(rubroId: string, areas: string[], ahora: Date = new Date()): Promise<CifrasPeriodo> {
   const r = rangoDePeriodo("semana", ahora);
   const desdeIso = r.desde.toISOString();
-  return memoriaSemana.leer(`${rubroId}|${desdeIso}`, () =>
-    semanaEnCache(rubroId, areas, desdeIso).catch(() => cifrasDePeriodo(rubroId, areas, r.desde, r.hasta, CAMPOS_SEMANA))
+  const clave = `${rubroId}|${desdeIso}`;
+  return memoriaSemana.leer(clave, () =>
+    semanaEnCache(rubroId, areas, desdeIso).catch((e) => {
+      if (!(e instanceof SemanaIncompleta)) return cifrasDePeriodo(rubroId, areas, r.desde, r.hasta, CAMPOS_SEMANA);
+      // Incompleta: sirve unos segundos, no el minuto entero.
+      queueMicrotask(() => memoriaSemana.acortar(clave, 10_000));
+      return e.cifras;
+    })
   );
 }

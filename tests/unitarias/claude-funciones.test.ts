@@ -233,12 +233,12 @@ test("saludo, lectura en voz alta y plantillas", () => {
 
 // --- Conexiones del chat con el panel (solo lectura) ---------------------------------------
 
-import { CONEXIONES, ID_GEMINI, NOMBRES_CONEXIONES, declaracionesClaude, declaracionesGemini, errorDeArgumentos, esGemini, etiquetaConsulta, perfilDeArgs } from "@/lib/claude/conexiones";
+import { CONEXIONES, ID_GEMINI, NOMBRES_CONEXIONES, declaracionesClaude, declaracionesGemini, FUERA_DE_GEMINI, errorDeArgumentos, esGemini, etiquetaConsulta, perfilDeArgs } from "@/lib/claude/conexiones";
 import { taparSalida } from "@/lib/claude/conexiones-servidor";
 
 test("conexiones: declaraciones para Claude y Gemini, todas de lectura", () => {
   assert.equal(declaracionesClaude().length, CONEXIONES.length);
-  assert.equal(declaracionesGemini().length, CONEXIONES.length);
+  assert.equal(declaracionesGemini().length, CONEXIONES.length - FUERA_DE_GEMINI.size);
   assert.ok(declaracionesClaude().every((d) => d.input_schema.type === "object" && /Solo lectura/.test(d.description)));
   assert.ok(declaracionesGemini().every((d) => (d as any).parametersJsonSchema));
   // Ninguna herramienta propone, crea, envía ni cambia nada.

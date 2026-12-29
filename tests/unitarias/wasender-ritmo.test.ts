@@ -91,11 +91,10 @@ test("salud: una línea caída frena la operación; apagada es para revisar; con
       { ...base, id: "b", nombre: "Chip B", estado: "connected", habilitada: false },
       { ...base, id: "c", nombre: "Chip C", estado: "connected", habilitada: true },
     ],
-    { a: 1 },
     AHORA
   );
   assert.deepEqual(items.map((i) => i.estado), ["rojo", "amarillo", "verde"]);
-  assert.match(items[0].detalle, /1 campaña\(s\) quedaron en pausa/);
+  assert.doesNotMatch(items[0].detalle, /pausa/);
   assert.equal(items[0].href, "/wasender?perfil=juridico");
   assert.match(items[2].detalle, /Día 1 de calentamiento: hasta 20/);
 });

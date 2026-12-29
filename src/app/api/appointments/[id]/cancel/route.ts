@@ -5,6 +5,7 @@ import { esUuid } from "@/lib/rutas/comprobar";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { motivoCambioDeCitaNoPermitido } from "@/lib/agenda-vista";
 import { ensureOpportunity, logOpportunityEvent } from "@/lib/opportunities";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 /**
  * Cancela una cita (botón de la ficha del prospecto). 27/11 (auditoría): usa
@@ -20,12 +21,14 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const supabase = createAdminClient();
   const { data: citaRaw, error: errLectura } = await supabase
     .from("appointments")
-    .select("id, status, kind, contact_id, conversation_id, starts_at" as any)
+    .select("id, status, kind, contact_id, conversation_id, starts_at, area" as any)
     .eq("id", params.id)
     .maybeSingle();
   if (errLectura) return respuestaErrorInterno(errLectura, "appointments/[id]/cancel");
   if (!citaRaw) return NextResponse.json({ error: "Esa cita no existe." }, { status: 404 });
-  const cita = citaRaw as unknown as { id: string; status: string; kind?: string | null; contact_id: string; conversation_id: string | null; starts_at: string };
+  const cita = citaRaw as unknown as { id: string; status: string; kind?: string | null; contact_id: string; conversation_id: string | null; starts_at: string; area?: string | null };
+  const ajeno = rechazoDeOtroPerfil(request, { area: cita.area });
+  if (ajeno) return ajeno;
   if (cita.status === "cancelada") return NextResponse.json({ ok: true, sin_cambios: true });
   const motivo = motivoCambioDeCitaNoPermitido(cita, "cancelada");
   if (motivo) return NextResponse.json({ error: motivo }, { status: 409 });

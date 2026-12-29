@@ -11,7 +11,8 @@
  * Nada de datos de prospectos: el cerebro no los guarda y el informe semanal
  * solo lleva cifras agregadas.
  */
-import { normalizar } from "@/lib/jarvis/cerebro-memoria";
+import { aislarSecciones, rubroParaBuscar, visibleDesde } from "@/lib/conocimiento/aislamiento";
+import { normalizar, soloLoVigente } from "@/lib/jarvis/cerebro-memoria";
 
 export type OrigenFragmento = "archivo" | "aprendido" | "informe";
 
@@ -25,6 +26,8 @@ export interface Fragmento {
   fecha?: string | null;
   /** null = vale para todos los rubros. */
   rubroId?: string | null;
+  /** Fuente, responsable, vigencia y a qué reemplaza. Va al final del texto y no se recorta nunca. */
+  pie?: string | null;
 }
 
 export interface FragmentoElegido extends Fragmento {
@@ -93,10 +96,30 @@ export function puntajeFragmento(f: Fragmento, claves: string[], ahora: Date = n
   return Math.round(p * 100) / 100;
 }
 
-/** ¿El fragmento se puede mostrar para este rubro? (null en el filtro = el Cerebro general, ve todo). */
+/** ¿El fragmento se puede listar para este rubro? (null = listado general). Para responder se usa `fragmentosAislados`. */
 export function fragmentoVisible(f: Fragmento, rubroId: string | null): boolean {
   if (!rubroId) return true;
   return f.rubroId == null || f.rubroId === rubroId;
+}
+
+/**
+ * Los fragmentos que pueden entrar en la respuesta (25/12): sin perfil, solo lo común; con perfil, lo suyo y lo
+ * común. Los documentos también se separan (antes entraban enteros) y lo reemplazado o vencido queda afuera.
+ */
+export function fragmentosAislados(candidatos: readonly Fragmento[], rubroId: string | null): Fragmento[] {
+  return candidatos.flatMap((f) => {
+    if (!visibleDesde(f.rubroId, rubroId)) return [];
+    if (f.origen === "aprendido") return [f];
+    return aislarSecciones(soloLoVigente([{ archivo: f.archivo, titulo: f.titulo, texto: f.texto }]), f.rubroId ?? rubroId).map((s) => ({ ...f, titulo: s.titulo, texto: s.texto }));
+  });
+}
+
+/** Acorta un texto a `largo` letras sin perder el pie. Si el texto ya lo trae al final, no lo repite. Pura. */
+export function recortarConPie(texto: string, pie: string | null | undefined, largo: number): string {
+  if (!pie) return texto.length > largo ? `${texto.slice(0, largo - 1)}…` : texto;
+  const solo = texto.endsWith(`\n${pie}`) ? texto.slice(0, -pie.length - 1) : texto;
+  const tope = Math.max(200, largo - pie.length - 1);
+  return `${solo.length > tope ? `${solo.slice(0, tope - 1)}…` : solo}\n${pie}`;
 }
 
 /** Los fragmentos que mejor responden, numerados para citarlos. Recorta textos largos. */
@@ -108,12 +131,12 @@ export function elegirFragmentos(
   const { max = 6, rubroId = null, largo = 1200, ahora = new Date() } = opciones;
   const claves = palabrasClave(pregunta);
   if (claves.length === 0) return [];
-  return candidatos
-    .map((f, i) => ({ f, i, p: fragmentoVisible(f, rubroId) ? puntajeFragmento(f, claves, ahora) : 0 }))
+  return fragmentosAislados(candidatos, rubroParaBuscar(rubroId, pregunta))
+    .map((f, i) => ({ f, i, p: puntajeFragmento(f, claves, ahora) }))
     .filter((x) => x.p > 0)
     .sort((a, b) => b.p - a.p || a.i - b.i)
     .slice(0, Math.max(1, max))
-    .map(({ f, p }, k) => ({ ...f, texto: f.texto.length > largo ? `${f.texto.slice(0, largo - 1)}…` : f.texto, n: k + 1, puntaje: p }));
+    .map(({ f, p }, k) => ({ ...f, texto: recortarConPie(f.texto, f.pie, largo), n: k + 1, puntaje: p }));
 }
 
 /** dd/mm de una fecha ISO (en hora de Argentina). */
@@ -129,6 +152,8 @@ export function ddmm(fecha: string | null | undefined): string {
 export function etiquetaFuente(f: Pick<Fragmento, "origen" | "archivo" | "fecha">): string {
   if (f.origen === "aprendido") {
     const d = ddmm(f.fecha);
+    // Lo que nadie aprobó no se presenta como enseñado por el dueño.
+    if (f.archivo.endsWith("sin aprobar")) return d ? `Recomendación sin aprobar del ${d}` : "Recomendación sin aprobar";
     return d ? `Lo enseñaste vos el ${d}` : "Lo enseñaste vos";
   }
   if (f.origen === "informe") {

@@ -28,7 +28,7 @@ export const CLAVE_PRESUPUESTO_GEMINI = "presupuesto_gemini";
 /**
  * 11/12 (ORDENES 19): el mismo sistema de presupuesto sirve a dos proveedores,
  * cada uno con su tope separado: Gemini (bots, Jarvis, Oficina; USD 30) y
- * Claude (la pantalla Claude y el interruptor «Usar Claude»; USD 100).
+ * Claude (la pantalla Claude y el interruptor «Usar Claude»; USD 120).
  */
 export type ProveedorIA = "gemini" | "claude";
 export const CLAVE_PRESUPUESTO_CLAUDE = "presupuesto_claude";
@@ -70,13 +70,13 @@ export const CONFIG_PRESUPUESTO_POR_DEFECTO: ConfigPresupuesto = {
 };
 
 /**
- * Tope de Claude (11/12): USD 100 al mes, separado del de Gemini, aviso al 80 %
+ * Tope de Claude (11/12): USD 120 al mes, separado del de Gemini, aviso al 80 %
  * y corte al 100 %. Sin tope diario (lo usan solo los dueños: el tope diario
  * queda igual al mensual). Los precios por token no se usan: cada modelo tiene
  * el suyo (src/lib/claude/precios.ts).
  */
 export const CONFIG_PRESUPUESTO_CLAUDE_POR_DEFECTO: ConfigPresupuesto = {
-  mensualUsd: 100,
+  mensualUsd: 120,
   avisoFraccion: 0.8,
   topeDiarioPorPerfilUsd: 100,
   precioEntradaMillon: 0,
@@ -314,4 +314,55 @@ export function filaGastoIA(g: GastoLlamadaIA, config: Pick<ConfigPresupuesto, "
     error: g.error ? String(g.error).slice(0, 500) : null,
     uso: g.uso,
   };
+}
+
+// ---------------------------------------------------------------------------
+// 11/12 noche (auditoría B4): qué hace el tope de Gemini si no puede leer el
+// gasto. Antes devolvía «libre» y dejaba pasar todo. Ahora:
+//  1. con una lectura buena de las últimas 6 horas y del mismo mes, decide con
+//     ella (el gasto del mes solo sube: si ya estaba en el tope, sigue frenado);
+//  2. sin lectura, lo que corre de fondo (análisis, Oficina, recontacto,
+//     cerebro…) espera hasta poder medir;
+//  3. sin lectura, lo que tiene a una persona esperando (el bot que responde,
+//     Jarvis, el asistente, el chat) sigue, con un máximo de llamadas por
+//     minuto en esta instancia del servidor.
+// ---------------------------------------------------------------------------
+
+/** «en_vivo»: hay una persona esperando la respuesta. «fondo»: tarea sin nadie delante. */
+export type ModoTope = "en_vivo" | "fondo";
+
+/** Edad máxima de la última lectura buena para seguir decidiendo con ella. */
+export const LECTURA_VIEJA_MAXIMA_MS = 6 * 3_600_000;
+
+/** Llamadas en vivo por minuto (por instancia) que pasan cuando no hay ninguna lectura. */
+export const LLAMADAS_SIN_MEDIR_POR_MINUTO = 10;
+
+export interface LecturaGuardada {
+  at: number;
+  config: ConfigPresupuesto;
+  mesUsd: number;
+  diaPerfilUsd: number;
+}
+
+const diaAr = (ms: number) => new Date(ms - 3 * 3_600_000).toISOString().slice(0, 10);
+
+/**
+ * Decisión cuando la lectura del gasto falló. `cuenta` = true si la llamada
+ * usa uno de los cupos por minuto sin medir (quien llama lo anota). Pura.
+ */
+export function decidirSinLectura(p: { ahora: Date; anterior: LecturaGuardada | null; modo: ModoTope; llamadasSinMedirUltimoMinuto: number }): { decision: DecisionPresupuesto; cuenta: boolean } {
+  const t = p.ahora.getTime();
+  const a = p.anterior;
+  if (a && t - a.at >= 0 && t - a.at < LECTURA_VIEJA_MAXIMA_MS && mesAr(new Date(a.at)) === mesAr(p.ahora)) {
+    const diaPerfilUsd = diaAr(a.at) === diaAr(t) ? a.diaPerfilUsd : 0;
+    return { decision: evaluarPresupuesto({ mesUsd: a.mesUsd, diaPerfilUsd }, a.config), cuenta: false };
+  }
+  const frenada = { estado: "tope_mes" as const, bloquea: true, gastoMesUsd: 0, gastoDiaPerfilUsd: 0, porcentajeMes: 0 };
+  if (p.modo === "fondo") {
+    return { decision: { ...frenada, motivo: "No pude medir el gasto de Gemini: las tareas de fondo esperan hasta poder medirlo." }, cuenta: false };
+  }
+  if (Math.max(0, p.llamadasSinMedirUltimoMinuto) >= LLAMADAS_SIN_MEDIR_POR_MINUTO) {
+    return { decision: { ...frenada, motivo: `No pude medir el gasto de Gemini y ya pasaron ${LLAMADAS_SIN_MEDIR_POR_MINUTO} respuestas sin medir en este minuto.` }, cuenta: false };
+  }
+  return { decision: { estado: "libre", bloquea: false, gastoMesUsd: 0, gastoDiaPerfilUsd: 0, porcentajeMes: 0, motivo: "Sin medir el gasto de Gemini: respuesta con límite por minuto." }, cuenta: true };
 }

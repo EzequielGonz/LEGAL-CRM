@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import type { SlugPerfil } from "@/lib/marca";
 import type { ParteDelDia } from "@/lib/jarvis/parte";
 import { EVENTO_ASISTENTE, type Propuesta } from "@/lib/asistente/eventos";
+import { acusarBorrador, tomarBorrador, type Borrador } from "@/lib/cerebro/traspaso";
 import { guardarAbierto, guardarParteCache, guardarUltimaVisita, leerParteCache, leerParteCerrado, leerUltimaVisita } from "@/components/jarvis/almacen";
 import { OrbeVivo } from "@/components/jarvis/jv-orbe-vivo";
 import "./jarvis.css";
@@ -15,6 +16,8 @@ export interface DatosParte {
   parte: ParteDelDia;
   pendientes: Propuesta[];
   otrasEnAsistente: number;
+  /** 25/12: lo que no se pudo leer. Con algo acá no se dice «todo al día». */
+  sinLeer?: string[];
 }
 
 /**
@@ -53,6 +56,7 @@ export function Jarvis({ slug, nombrePerfil }: { slug: SlugPerfil; nombrePerfil:
   // Foco: al abrir se guarda dónde estaba; al cerrar vuelve ahí o al orbe (WCAG 2.4.3).
   const previo = useRef<HTMLElement | null>(null);
   const orbe = useRef<HTMLButtonElement>(null);
+  const traspaso = useRef<Borrador | null>(null);
   const devolverFoco = useCallback(() => {
     window.setTimeout(() => {
       const p = previo.current;
@@ -76,6 +80,21 @@ export function Jarvis({ slug, nombrePerfil }: { slug: SlugPerfil; nombrePerfil:
     setAbierto(true);
     guardarAbierto(true);
     if (texto) setPedido((p) => ({ texto, n: (p?.n ?? 0) + 1 }));
+  }, []);
+
+  // 19/12: borrador del centro de trabajo (/perfiles#central). Solo lo toma el Jarvis del mismo negocio;
+  // queda escrito en la caja para revisarlo y nunca se envía solo.
+  useEffect(() => {
+    const b = tomarBorrador("Jarvis", slug);
+    if (!b) return;
+    traspaso.current = b;
+    abrir(b.texto);
+  }, [abrir, slug]);
+  // El traspaso se retira recién cuando el pedido ya está escrito en la caja (25/12).
+  const alRecibirPedido = useCallback((texto: string) => {
+    if (traspaso.current?.texto !== texto) return;
+    acusarBorrador(traspaso.current);
+    traspaso.current = null;
   }, []);
 
   useEffect(() => {
@@ -182,6 +201,7 @@ export function Jarvis({ slug, nombrePerfil }: { slug: SlugPerfil; nombrePerfil:
           nombrePerfil={nombrePerfil}
           ruta={ruta}
           pedido={pedido}
+          alRecibirPedido={alRecibirPedido}
           datosParte={datosParte}
           alCerrar={cerrar}
           alLeerParte={() => setParteVisible(false)}

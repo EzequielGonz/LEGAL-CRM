@@ -4,6 +4,8 @@ import { listCalendarExceptions } from "@/lib/contacto/calendario";
 import { argentinaParts, exceptionProblems } from "@/lib/contacto/reglas";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { anotar } from "@/lib/base/resultado";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +27,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("cambiar el calendario de contacto");
+  if (freno) return freno;
   const body = await request.json().catch(() => ({}));
   const closed = body?.closed === true;
   const toHour = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number(v));
@@ -64,12 +68,15 @@ export async function POST(request: Request) {
     return respuestaErrorInterno(error, "calendario");
   }
 
-  await supabase.from("ops_change_log").insert({
-    actor: "panel",
-    action: "calendario_excepcion_agregada",
-    target: `contact_calendar_exceptions.${data.id}`,
-    before: null,
-    after: { day: data.day, closed: data.closed, start_hour: data.start_hour, end_hour: data.end_hour, note: data.note },
-  });
+  await anotar(
+    supabase.from("ops_change_log").insert({
+      actor: "panel",
+      action: "calendario_excepcion_agregada",
+      target: `contact_calendar_exceptions.${data.id}`,
+      before: null,
+      after: { day: data.day, closed: data.closed, start_hour: data.start_hour, end_hour: data.end_hour, note: data.note },
+    }),
+    "calendario bitácora"
+  );
   return NextResponse.json({ ok: true, exception: data });
 }

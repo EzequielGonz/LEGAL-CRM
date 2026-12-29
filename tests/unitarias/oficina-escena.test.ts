@@ -21,7 +21,9 @@ import {
 } from "../../src/lib/oficina/escena";
 import { AREAS, ESCRITORIOS, type TareaOficina } from "../../src/lib/oficina/reglas";
 
-const tarea = (x: Partial<TareaOficina>): TareaOficina => ({
+const tarea = (x: Partial<TareaOficina>): TareaOficina =>
+  // Solo los campos que miran estas reglas.
+  ({
   id: "t1",
   estado: "pendiente",
   area: "redes",
@@ -33,7 +35,7 @@ const tarea = (x: Partial<TareaOficina>): TareaOficina => ({
   resultado: null,
   updated_at: "2026-11-22T10:00:00Z",
   ...x,
-});
+}) as unknown as TareaOficina;
 const paso = (area: any, at = "2026-11-22T10:05:00Z") => ({ area, agente: "Agente", nota: "listo", at });
 
 test("sin tareas: los 8 puestos están libres, en gris y sin progreso", () => {

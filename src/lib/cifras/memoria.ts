@@ -46,6 +46,11 @@ export function crearMemoriaCorta<T>(ttlMs: number, reloj: () => number = Date.n
       if (clave === undefined) mapa.clear();
       else mapa.delete(clave);
     },
+    /** Deja vencer antes lo guardado (nunca lo alarga). Para resultados incompletos: sirven unos segundos, no todo el plazo. */
+    acortar(clave: string, ms: number) {
+      const hay = mapa.get(clave);
+      if (hay) hay.vence = Math.min(hay.vence, reloj() + ms);
+    },
     get tamano() {
       return mapa.size;
     },
@@ -61,4 +66,19 @@ export function conTope<T>(promesa: Promise<T>, ms: number, respaldo: T): Promis
     t = setTimeout(() => r(respaldo), ms);
   });
   return Promise.race([promesa.catch(() => respaldo), tope]).finally(() => clearTimeout(t));
+}
+
+/**
+ * Comparte una lectura mientras está en camino (26/12): quien pide lo mismo a la vez espera esa, no hace otra. Al
+ * terminar, bien o mal, se olvida: no guarda nada, así que nunca muestra algo viejo.
+ */
+export function crearEnCamino<T>(): (clave: string, leer: () => Promise<T>) => Promise<T> {
+  const enCurso = new Map<string, Promise<T>>();
+  return (clave, leer) => {
+    const hay = enCurso.get(clave);
+    if (hay) return hay;
+    const nueva = leer().finally(() => enCurso.delete(clave));
+    enCurso.set(clave, nueva);
+    return nueva;
+  };
 }

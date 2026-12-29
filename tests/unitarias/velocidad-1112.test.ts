@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { grupoElegido, grupoPedido } from "@/lib/cartera";
 import { totalSinConteo } from "@/lib/inbox/total";
+import { invalidateSessionVersionCache, SESSION_COOKIE, signSession } from "@/lib/acceso/session";
+import { GET } from "@/app/api/inbox/route";
+import { fetchFalso } from "./soporte/base-falsa";
 
 // 11/12 · velocidad de la primera entrada (Hoy, Recuperar, Casos cerrados y la lista de Chats).
 const leer = (p: string) => readFileSync(p, "utf8");
@@ -47,6 +50,25 @@ test("chats: la lista y el conteo van separados, el conteo con tope", () => {
   assert.match(ruta, /conTope\(/);
   assert.match(ruta, /totalSinConteo\(page, PAGE_SIZE, rows\.length\)/);
   assert.match(ruta, /requireSession\(request\)/);
+});
+
+// La expresión de arriba no alcanza a la consulta de hoy (entre el `select` y el `order` está el cierre de
+// `filtrar(`): acá se miran los pedidos que de verdad salen.
+test("chats: a la base salen la lista sin conteo y, aparte, el conteo sin filas", async (t) => {
+  const secreto = "solo-pruebas-de-velocidad";
+  const { pedidos } = fetchFalso(t, [{ tabla: "access_pin", filas: [{ session_version: 1 }] }], { entorno: { SESSION_SECRET: secreto } });
+  invalidateSessionVersionCache();
+  t.after(() => invalidateSessionVersionCache());
+  const token = await signSession({ v: 1, iat: Math.floor(Date.now() / 1000), sid: "prueba-velocidad" });
+  const r = await GET(new Request("http://localhost/api/inbox?perfil=marketing", { headers: { cookie: `${SESSION_COOKIE}=${token}` } }));
+  assert.equal(r.status, 200);
+  const chats = pedidos.filter((p) => p.tabla === "conversations");
+  const lista = chats.filter((p) => p.metodo === "GET");
+  const conteo = chats.filter((p) => p.metodo === "HEAD");
+  assert.equal(lista.length, 1, "un pedido de la lista");
+  assert.equal(conteo.length, 1, "un pedido del conteo");
+  assert.doesNotMatch(lista[0]!.encabezados.get("prefer") ?? "", /count=/, "la lista ya no cuenta en la misma consulta");
+  assert.match(conteo[0]!.encabezados.get("prefer") ?? "", /count=exact/);
 });
 
 test("conteos compartidos: solo cantidades en la caché de datos", () => {

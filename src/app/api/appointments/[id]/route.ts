@@ -4,6 +4,7 @@ import { ensureOpportunity, logOpportunityEvent } from "@/lib/opportunities";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { motivoCambioDeCitaNoPermitido } from "@/lib/agenda-vista";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 export const dynamic = "force-dynamic";
 
@@ -29,11 +30,13 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const supabase = createAdminClient();
   const { data: citaRaw } = await supabase
     .from("appointments")
-    .select("id, status, kind, contact_id, conversation_id, starts_at" as any)
+    .select("id, status, kind, contact_id, conversation_id, starts_at, area" as any)
     .eq("id", params.id)
     .maybeSingle();
   if (!citaRaw) return NextResponse.json({ error: "Cita no encontrada" }, { status: 404 });
-  const cita = citaRaw as unknown as { id: string; status: string; kind?: string | null; contact_id: string; conversation_id: string | null; starts_at: string };
+  const cita = citaRaw as unknown as { id: string; status: string; kind?: string | null; contact_id: string; conversation_id: string | null; starts_at: string; area?: string | null };
+  const ajeno = rechazoDeOtroPerfil(request, { area: cita.area }, body);
+  if (ajeno) return ajeno;
   if (cita.status === estado) return NextResponse.json({ ok: true, sin_cambios: true });
   // 27/11 (auditoría): los mismos pasos que ofrecen los botones de la Agenda.
   const motivo = motivoCambioDeCitaNoPermitido(cita, estado);

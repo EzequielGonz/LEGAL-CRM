@@ -15,8 +15,8 @@ import { AccesosCerebro, BuscadorCerebro, EnsenarCerebro } from "@/components/ce
 import { AprendidoCerebro, DecisionesCerebro } from "@/components/cerebro/cerebro-vivo";
 import type { Decision } from "@/lib/cerebro/decisiones";
 import { ReglasVigentesCerebro } from "@/components/cerebro/reglas-vigentes";
-import type { DatoPantalla } from "@/components/cerebro/centro-cerebro";
-import { VistaAnimada } from "@/components/cerebro/vista-animada";
+import { UniversoCerebro } from "@/components/cerebro/universo-cerebro";
+import type { Universo } from "@/lib/cerebro/universo";
 import { MandoCerebro } from "@/components/cerebro/mando-cerebro";
 import { SeccionesCerebro, type SeccionCerebroVista } from "@/components/cerebro/secciones-cerebro";
 import { armarTarjetas, cifrasOficina, type TarjetaCerebro } from "@/lib/cerebro/tarjetas";
@@ -53,6 +53,8 @@ import {
  * Separada de la lectura de datos para poder verla con datos de ejemplo.
  */
 export type PropuestaJarvisCerebro = PropuestaVista;
+/** Cifra de cada función (la usa el resumen de la lista «Todas las funciones»). */
+type DatoPantalla = { id: IdPantalla; numero: number | null; unidad: string; contexto: string; parte: number | null };
 const ACCESOS: AccesoAsistente[] = [
   { titulo: "¿Cómo vienen los 4 perfiles?", descripcion: "Un resumen corto de cada perfil.", accion: "enviar", texto: "¿Cómo vienen los cuatro perfiles? Resumilo corto, perfil por perfil." },
   { titulo: "Captados sin derivar", descripcion: "Quién dejó sus datos y falta pasar.", accion: "enviar", texto: "¿Qué captados falta derivar en los cuatro perfiles?" },
@@ -92,6 +94,9 @@ type Vista = {
   informes?: InformeVista[] | null;
   /** Momento de la lectura (ISO), para «en vivo · hh:mm». */
   ahora?: string;
+  /** 11/12 (orden 22): bloque «Lo que hizo cada uno» (bitácora común), ya armado por la página. */
+  bitacora?: ReactNode;
+  universo: Universo;
 };
 
 export function CerebroVista({
@@ -103,7 +108,6 @@ export function CerebroVista({
   rubros,
   oficina = null,
   decisiones = [],
-  aprendidos = null,
   ultimosAprendidos = null,
   propuestas = null,
   grafo = null,
@@ -113,6 +117,8 @@ export function CerebroVista({
   gasto = null,
   informes = null,
   ahora,
+  bitacora,
+  universo,
 }: Vista) {
   const momento = ahora ? new Date(ahora) : new Date();
   // Salud del Cerebro: los controles del panel (con Wasender) más los seguimientos que no salieron.
@@ -408,9 +414,8 @@ export function CerebroVista({
   ) as Partial<Record<IdPantalla, ReactNode>>;
   const secciones: SeccionCerebroVista[] = PANTALLAS.map((p) => ({ id: p.id, titulo: p.titulo, resumen: resumenDe[p.id], contenido: conAyuda[p.id] }));
   const hora = horaAr(momento);
-
   return (
-    <div className={`cz cz--v6 czf ${fuentes.clase}`} style={fuentes.estilo}>
+    <main id="contenido" tabIndex={-1} className={`cz cz--v6 czf ${fuentes.clase}`} style={fuentes.estilo}>
       <Clasico>
         <div className="czf-ancho">
           <nav className="czf-nav" aria-label="Volver y accesos">
@@ -462,7 +467,7 @@ export function CerebroVista({
             </ul>
           </section>
 
-          <VistaAnimada datos={datos} funciones={conAyuda} contactos={contactos} fecha={`en vivo · ${hora}`} />
+          <UniversoCerebro inicial={universo} ahora={momento.toISOString()} />
 
           <section aria-labelledby="czf-tarjetas-tit" className="czf-bloque-pag">
             <div className="czf-tit-bloque">
@@ -480,6 +485,8 @@ export function CerebroVista({
             </ul>
           </section>
 
+          {bitacora}
+
           <section aria-labelledby="czf-funciones-tit" className="czf-bloque-pag">
             <div className="czf-tit-bloque">
               <h2 id="czf-funciones-tit" className="czf-h2">
@@ -495,7 +502,7 @@ export function CerebroVista({
           </footer>
         </div>
       </Clasico>
-    </div>
+    </main>
   );
 }
 

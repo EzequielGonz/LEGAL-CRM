@@ -4,6 +4,80 @@ description: Diario de sesiones y aprendizajes. Lo más nuevo arriba. Una entrad
 
 # Bitácora
 
+## 25/12 (12:40) — Estado que estaba en AHORA.md, tal cual
+
+**25/12 12:40 AR — siete equipos a la vez (orden 43). Del panel no se publicó nada.** Hubo un corte de cupo de 09:18 a 12:20; el próximo posible llega hasta las 17:20.
+
+| Equipo (sesión) | Rama | En qué está |
+| --- | --- | --- |
+| **Dirección** (`session_01FuLgniAdapnW5nx2Rao9k5`) | `claude/epic-mendel-0i3lia`, PR 119 | Integra, prueba y manda a revisar cada entrega |
+| **Taller**, 9 equipos (`session_01FuLgnkFV6CJSicrYwarvGz`) | la misma | Entregó laboratorio. En corrección: recepción, entorno, memoria del Cerebro, Oficina, Jarvis. En revisión: motor de campañas, ingreso. Construyendo: qué saldría antes de lanzar |
+| **Errores confirmados** (`session_01FuLgnmtAW5cx3m5cVR85cs`) | `claude/errores-confirmados-2512` | Tandas 1 y 2 integradas. En la 3: 24 puntos de las revisiones y 43 posibles sin confirmar |
+| **Bandeja nueva**, plano 04 (`session_01FuLgnjU2cgYcgpxQZDqf75`) | `claude/bandeja-nueva-2512` | Lotes 4-0, 5-0, 4A y 4B. Dueña de `conversation-list.tsx` |
+| **Velocidad, recorridos y accesibilidad** (`session_01FuLgnhRodE9JFNJbcABNwN`) | `claude/velocidad-recorridos-2512` | En marcha |
+| **Pruebas y controles** (`session_01FuLgnkrqMB38gTCK3a7Hzp`) | `claude/pruebas-controles-2512` | En marcha; no toca `src/` |
+| **Planos de Oficina, Jarvis y aprendizaje** (`session_01FuLgnhnCTZMQUwGG3PVdQf`) | `claude/planos-oficina-jarvis-2512` | Planos 01, 02 y 08, cotejando los borradores de Codex |
+| **Diseño** (`session_01FuLgnhpGy8NoxKk3GYuDut`) | `claude/planos-bandeja-derivacion-inicio` | Plano 07. Los 03 a 06 están integrados; el 06 (identidades) espera el cruce con los demás |
+| **Codex** | PC del dueño, PUENTE | Volvió 12:30: orquesta y controla. No escribe en la rama ni en main, y avisa antes de publicar. No se lo lanza con créditos |
+
+- **Integrado y probado en la rama, sin publicar:** 2.803 unitarias, 109 de integración, tipos, estilo y compilación en verde; 36 vistas del laboratorio sin errores ni salidas a internet.
+  - Seguimiento: la base para campaña manual ya no puede dejar a nadie en dos bases ni escondido si el pedido se corta. En la base real nunca se armó ninguna, así que no afectó a nadie.
+  - Freno de la línea de Penal cuando falla la consulta por QR.
+  - Errores, tandas 1 y 2: la consulta web de alguien que ya estaba queda en «Hoy»; a un perdido se lo puede volver a captar; perder a alguien cancela su llamada; teléfono, citas, estudio y configuración del bot dicen lo que pasó de verdad.
+- **Todavía mal, en arreglo:** «el martes a las 2» se toma como martes a la mañana y «mañana o tarde» como el día siguiente; un derivado que se pierde y se vuelve a captar no aparece en «sin derivar»; en Marketing, aprobar un presupuesto a mano puede aprobar otro de la misma persona.
+- **Para poder publicar falta:** recepción, motor y tanda 3 de errores; repetir todos los controles sobre el conjunto; y el OK directo del dueño en Dirección. Las migraciones 0720 en adelante esperan en `docs/ejecucion-plan-2512/migraciones/` y se aplican con su OK.
+- **Después:** plano 05 (compradores, derivación y cobro) desde 5A, cuando estén Jarvis y la tanda 3. Migraciones 0736 a 0739 reservadas.
+- **Regla del plano 05, contada al dueño (25/12):** al derivar a un comprador, si el día de la llamada estaba confirmado, la llamada sigue y se le pasa; si no, se cancela.
+
+## 25/12 (03:00 a 08:30) — Estado que estaba en AHORA.md, tal cual
+
+**25/12 08:30 AR — dirección tomada por la sesión nueva. Del panel no se publicó nada.**
+- **Retoma general 12:30 AR (25/12, pedido del dueño), a la par con Codex.** Codex está sin uso; el cupo de Claude se renueva 12:20. Hay una tarea programada en esta sesión: revisa taller, diseño y errores, hace seguir a la que se haya cortado y mira si Codex ya tiene cupo incluido (sin gastar créditos).
+- **Plugins apagados al abrir: en main `f3c23b1b` (08:22, con el OK del dueño: «Pasar ajuste a main»).** Un solo archivo, `.claude/settings.json`. Respaldo: rama `respaldo/main-20261225-1121` (`5fee5e9a`); las etiquetas no suben desde la nube.
+- **Supabase ya no aplica cambios solo a la base real (25/12 08:32, pedido del dueño: «hacelo vos»).** Se apagó «Deploy to production» en Integraciones y se comprobó recargando la página. Hasta entonces, cada subida a main lo intentaba; nunca llegó a aplicar nada. Las migraciones se siguen aplicando a mano y con su OK.
+- **«Automatic branching» queda prendido (25/12, decisión del dueño: «Dejala prendida»; no volver a preguntarlo).** Crea una base de prueba, que puede cobrarse aparte, por cada pull request que cambie `supabase/`. Como no hay gasto autorizado, las migraciones nuevas van a `docs/ejecucion-plan-2512/migraciones/` hasta aplicarlas con su OK; las pruebas de integración las toman de ahí.
+- **Jarvis en la bandeja jurídica (Codex, 0C-01): integrado en la rama.** Huella igual a la de Codex, 2.742 unitarias en verde y tipos en cero.
+- **Seguimiento, doble reserva: arreglada en la rama (25/12, 09:00 AR).** Primero se reserva a cada persona y después se arma la lista. Pasa la prueba de Codex más dos casos nuevos. Junto con eso, el freno de la línea de Penal ya no se suelta si falla la lectura del reemplazo por QR. Controles: 2.744 unitarias, 98 de integración, tipos y estilo en verde. Sin publicar.
+- **Planos de bandeja (04), derivación (05) e inicio (03): corregidos e integrados (25/12).** 36 de los 37 puntos de la revisión aplicados; el restante no era del plano. Respuesta al final de `docs/ejecucion-plan-2512/planos/REVISION.md`. Nada construido: esperan al taller y a la sesión de errores. Falla real confirmada en Marketing (aprobar un presupuesto a mano puede aprobar otro de la misma persona): la arregla la sesión de errores. El saludo corto lo manda a aprobar el dueño en Plantillas cuando exista el botón.
+- **Errores confirmados:** sesión especialista propia, rama `claude/errores-confirmados-2512`, migraciones 0725 a 0729 reservadas (sin aplicar). El detalle es privado.
+- **Gasto medido al abrir esta sesión:** 268.000 tokens contra 378.000 de antes (29 % menos). Lo que queda parece venir sobre todo de los conectores de claude.ai (listas e instrucciones que se cargan al abrir), que el ajuste de plugins no apaga; falta comprobarlo apagando algunos. Un agente liviano sigue en 12.000.
+
+**25/12 08:15 AR — la dirección pasa a una sesión nueva. Leer `cerebro/traspaso-sesion-2026-12-25-b.md` (manda sobre lo de abajo). Nada publicado.**
+- La sesión anterior queda de taller hasta que entreguen sus 8 equipos de código. La de diseño hace los planos de bandeja, derivación e inicio.
+- Primero: integrar el arreglo de Jarvis de Codex, probar su caso de seguimiento y arreglar los errores confirmados.
+
+**25/12 08:05 AR — Claude dirige, cuatro frentes a la vez (orden 41). Nada publicado.**
+
+| Frente | Equipos | Corrida |
+| --- | --- | --- |
+| Tanda A: mensajes, motor de campañas, candado de la preview, laboratorio | 4 | `wf_3eba890d-300` |
+| Tandas B y C adelantadas: Jarvis, ingreso, Oficina, memoria del Cerebro | 4 | `wf_669cc108-470` |
+| Planos: bandeja, derivación e inicio, de a uno | Sesión aparte «Panel · Diseño» | Rama `claude/planos-bandeja-derivacion-inicio`. Los otros cinco esperan (`wf_c61bf773-bac` se frenó sin escribir nada) |
+| Caza de errores (solo lectura; el detalle no va al repo, que es público) | 7 | `wf_ee905c2f-ad0` |
+
+- **Esperan a otros:** vista previa de campañas (necesita el motor), velocidad y recorridos (necesitan el panel quieto).
+- **Al terminar cada frente:** Claude revisa, integra lo pedido fuera de lote, corre tipos, unitarias, integración, estilo, compilación y laboratorio, y recién ahí guarda.
+- **Codex:** `pantallas.ts` (falta su hash final), escena 3D de la Oficina, OpenCode, `node_modules` y cachés del disco C. **Claude:** copia de C a E; el paquete de la nube no se sube.
+- **Si se corta:** relanzar cada corrida con su archivo de `docs/ejecucion-plan-2512/flujos/`; lo escrito queda en el árbol sin commitear.
+
+**25/12 07:45 AR — sesión nueva en marcha y Codex activo a la par (orden 38). Nada publicado.**
+- **Tanda A en curso:** recepción, motor de campañas, candado de la preview y laboratorio. Siguen B, C, planos y etapas 2 a 6.
+- **Reparto con Codex** (en el PUENTE): Codex hace el perfil de Jarvis en la bandeja jurídica (`pantallas.ts` y `alcance.ts`), la Oficina virtual, OpenCode y las campañas de hoy con el dueño. Claude hace las tandas y la copia de C a E.
+- **Paquete para la nube: no se sube todavía.** Los textos están tapados, pero los archivos comprimidos y las copias de Git de adentro se copiaron sin revisar. Se está auditando.
+
+**25/12 07:40 AR — traspaso a una sesión nueva. Leer `cerebro/traspaso-sesion-2026-12-25.md` (manda sobre lo de abajo).**
+- La ola 1 y los planos se cortaron por el límite de uso: solo habían leído, no dejaron código ni planos. Se relanzan por tandas desde `docs/ejecucion-plan-2512/flujos/`.
+- Integración al día: 93 de 93. Se arregló «Base para campaña manual», que no mostraba a quienes agotaron el tercer contacto desde el 13/11. Nada publicado.
+
+**25/12 03:00 AR — el plan de Codex se ejecuta entero, sin Codex y sin preguntar (orden 37). Nada publicado.**
+- **Orden del dueño:** «ejecuta el plan de codex aunque no esté activo lee todo», «hace todo automático termina y ejecuta», «Usa todo al maximo», «cargas mil subagentes tuyos». Claude dirige; Codex no se lanza (gasta créditos hasta el 26/12). Main queda estable; todo va a la rama `claude/epic-mendel-0i3lia`.
+- **Tablero de la ejecución:** `cerebro/ejecucion-plan-codex.md` (cada punto del plan con su estado y su prueba). Planos de las etapas 2 a 7: `docs/ejecucion-plan-2512/planos/`.
+- **Ola 1 en curso (lanzada 02:30 AR):** once equipos, cada uno con revisor y corrector: recepción, campañas (qué saldría antes de lanzar y motor), velocidad, candado de la preview, laboratorio, recorridos en navegador, núcleo de Jarvis, controles de la Oficina, memoria del Cerebro e ingreso con los dos destinos. En paralelo, ocho arquitectos con su crítico escriben los planos de las etapas 2 a 7, y otro equipo pone al día las 20 pruebas de integración que ya fallaban en main.
+- **OpenCode ya abre desde el disco E** (02:36 AR, con vuelta atrás). El corredor de revisiones sigue: 77 de 633, esperando cupo gratis.
+- **Copia en la nube:** GitHub no dejó crear el repositorio privado desde la sesión; el dueño lo crea con un toque en el formulario. El paquete de 1,9 GB sigue listo en E.
+- **Hallazgo:** hay una segunda base de datos vacía en la cuenta (creada el 21/12 desde Vercel, variables `CONNECT_PROYECT_…`). Puede estar sumando costo. Se va a usar como base de ensayo de la preview.
+- **Seguimientos en conflicto:** 15 (12 de Jurídico, 3 de Marketing), todos por horario; quedan para revisar uno por uno.
+
 ## 29/11 (mañana) — Los controles consultan, no prohíben
 
 - **Pedido del dueño:** borrar lo chico directo y lo grande consultado; subir a main permitido cuando lo pide, con respaldo; lo pago, consultar o proponer, nunca bloqueo total, y buscar lo gratis; herramientas y plugins solo cuando ayudan, sin frenar. Terminar lo que quedó a medias.
@@ -242,3 +316,54 @@ description: Diario de sesiones y aprendizajes. Lo más nuevo arriba. Una entrad
 - Fallas de la Oficina encontradas en la prueba real y corregidas: el juez leía respuestas cortadas, la ruta por Ingeniería marcaba «código», la escena no se refrescaba sola, «Para tu OK» listaba lo no aprobable.
 - Las dos campañas de la línea Civil se pausaron solas a las 11:19 por calidad baja en Meta. No se tocaron; la decisión de retomarlas es del dueño.
 - Pendiente de la auditoría: chats y ficha, resto de Hoy, Cerebro, perfiles, resultados (con las tandas del plan). Sin medir: la causa de los 12 segundos de Hoy y Salud.
+
+## 21/12 · Arranque Oficina · Checkpoint por límite de tokens
+
+- Arranque disparado a 01:44 UTC (tarea programada "Oficina · procesar tareas").
+- **5 tareas tomadas**, 2 completadas exitosamente, 8 interrumpidas por alcance de límite semanal.
+- **Completadas:** T2 «Registrar ventas cerradas de otra forma» (R2 Sonnet: especificado, alternativa C elegida, plan de 8 archivos sin migración, 6 decisiones del dueño). T3 «Ajustes del panel 19/11: archivar prospectos» (R2 Sonnet: pendiente vigente, 570 descartados por primera pasada, dónde botón, 3 decisiones del dueño).
+- **Interrumpidas (límite 24/12 22h UTC):** T1 línea CIVIL (2 candidatos), T2 ventas R1, T3 archivar R1, T4 panel conectado (2×), T5 reinyectar (2×), repaso de Gemini. Se retoman cuando se resetee el límite o por indicación del dueño.
+- **Próxima:** revisar los 2 completos como Dirección, marcar decisiones, hacer bitácora de aprendizajes por área.
+- **Herramientas usadas:** Bash, Read, Grep, `mcp__Supabase__execute_sql`. Skills: ninguna (ningún subagente los alcanzó a llamar).
+
+## 26/12 · Segunda tanda: tres arreglos y velocidad (06:26 AR)
+
+- **OK del dueño:** «Publicar todo junto», 05:58 en Dirección (orden 50); en el taller, «dale publica tambien esos tres arreglos antes de las 8» y «publica velocidad» (órdenes 48 y 51).
+- **Versión:** `621a846d` (mismo código que `37295e04`), `dpl_BSDznoybeEUAv1jpgxMm8LpefckE`. Antes: `6310c4c3`. Respaldo: `respaldo/main-20261226-0623`.
+- **Base:** 0724 aplicada a mano, sentencia por sentencia, 06:01. Doce cifras comparadas antes y después: iguales. Vuelta atrás en `docs/ejecucion-plan-2512/migraciones/vuelta-atras/`.
+- **Probado:** 361 de integración y 4.923 unitarias, tipos y estilo en cero, GitHub en verde; laboratorio, 217 pasos, 36 pantallas e ingreso; carga con una base achicada: Campañas pasó de 461 a 91 consultas.
+- **De dónde salió:** entre 04:41 y 04:45 el control posterior abrió varias pantallas pesadas a la vez, con todo sin guardar; la base se llenó y se cortaron dos latidos. Era de noche: ningún envío perdido. Desde ahora los controles abren de a una pantalla.
+- **Falla falsa de GitHub:** la prueba del inicio de cita leía cualquiera de las dos tareas de la cita (el inicio y su reagendamiento). Corregida: exige las dos.
+- **Base de Nano a Micro, 06:39** (orden 52): el panel no respondió entre 06:37:56 y 06:39, faltaron los latidos de 06:38 y 06:39, no salía nada y ningún aviso de Meta falló. Conteos iguales antes y después. Se hace desde Supabase, Project Settings, Infrastructure.
+- **Aprendido:** apagar el panel del laboratorio por la carpeta del proceso, no por el número guardado: quedó uno viejo sirviendo archivos nuevos y dio fallas que no existían.
+
+## 26/12 · Se publicó todo lo unido (04:37 AR)
+
+- **OK del dueño:** «dale» del 25/12 23:02 en Dirección (orden 46). Se cumplieron las condiciones: orden 44 adentro, freno por spam, respaldo, sin tocar la base.
+- **Versión:** `6310c4c3` (código de `b15ba5d3`), `dpl_9P7Lz6NZgBuo2nfdtJQNxaVc7GUB`. Antes: `f3c23b1b`. Respaldo: `respaldo/main-20261226-0434`.
+- **Probado sobre esa versión:** 355 de integración y 4.902 unitarias, tipos y estilo en cero, GitHub en verde; sobre una base igual a la real, solo las 55 fallas que piden tablas nuevas; laboratorio, 217 pasos en computadora y celular y 36 pantallas; vuelta atrás ensayada.
+- **Comprobado en la base real al publicar:** latidos sin error y los mismos conteos que antes. Sin envíos: era de noche.
+- **Última carrera encontrada y arreglada:** dos pedidos de base a la vez se cruzaban y el segundo terminaba en error en vez de avisar que ya había otro (`7dd1aa3d`). Los datos nunca quedaban mal.
+- **Aprendido:** las bases de prueba usadas dos veces dan fallas falsas; los puertos 54xxx a veces están tomados por el sistema: usar menores a 32768.
+
+### Cómo se llegó (tablero del corte, 25/12 23:00 a 26/12 04:30)
+
+**25/12 23:00 AR — los equipos ya están unidos en una sola versión (`claude/epic-mendel-0i3lia`, PR 119). Del panel no se publicó nada.** Cortes de cupo: 09:18 a 12:20, 18:50 a 22:20 y 23:35 a 03:20. El de ahora dura hasta las 08:20: nada de auditorías ni tandas grandes de agentes antes de publicar.
+
+**Corte antes de las 8 del 26/12.** El dueño pidió en el taller una prueba real de punta a punta desde las 8:00, con campañas y contactos reales (orden 45): la lanza el taller. **El dueño dio el OK en Dirección a las 23:02 («dale») para publicar esta noche lo unido si todo da bien** (orden 46): con respaldo, sin tocar la base y con la orden 44 adentro. Publica Dirección; el taller no toca main. **Y VITA se lanza (orden 47): no se pausa.** Meta la frenó por spam el 25/12 a las 13:05, así que el freno automático del taller tiene que ir en el corte. Tope para las entregas: 05:30; publicar, cerca de las 07:00.
+
+| Paso del corte | Estado |
+| --- | --- |
+| Errores tanda 3 (10 puntos) y formulario web que no pierde consultas | Unido (`bd638c35`): 310 de integración y 4.810 unitarias sin fallas |
+| Línea apagada: sale por la línea nueva activa del mismo rubro (orden 44) | Unido (`61fd9177`). En la base real no hay ningún seguimiento atado a una línea apagada: publicar no dispara una tanda. Un chat de Penal espera: necesita una migración |
+| Campañas de Jurídico guardadas en el hilo de Instagram desde el 22/12 | Unido (`85e38aec`): lo que sale por WhatsApp queda en el chat de WhatsApp, y las campañas mal guardadas se corrigen solas al reanudarlas. Reparar los chats viejos espera el OK del dueño: `docs/ejecucion-plan-2512/reparar-hilos-instagram.md` |
+| Un captado que pide que no le escriban | Unido (`15f11ea0`): queda de baja y se frenan los avisos de la llamada |
+| Controles sobre todo lo unido (`b15ba5d3`, 04:24) | 355 de integración y 4.902 unitarias sin fallas, tipos y estilo en cero. Volver atrás, ensayado |
+| Base real contra la copia de pruebas | Idénticas: 134 tablas y las funciones de envío (solo lectura, 25/12 22:55). `PRUEBAS_SIN_PENDIENTES=1` arma una base igual |
+| Qué pasa en el panel real al publicar (primer latido, gente, gasto, vuelta atrás, accesos) | Revisado contra una base igual y con conteos de la real: no dispara campañas, formularios ni citas viejas, no suma gasto y el latido pesa menos (180 consultas contra 250). Encontró y ya se arregló: iba a cerrar de golpe 38 chats que dijeron «ahora no», y «no tengo abogado» se leía como «tengo abogado» (también en lo publicado; en la base real, ningún caso en 120 días). Un segundo revisor sumó: «ya tengo abogado, dejen de escribirme» queda como baja y «tengo un abogado y no me contesta» no se cierra |
+| La misma persona en dos campañas con la misma plantilla: 127 de VITA, 159 de Coberturas y 258 de Marketing | Arreglado en el motor, sin tocar la base: no se repite antes de 14 días |
+| Freno automático cuando Meta frena una línea por spam | Unido (`e8821983`): el primer rechazo por spam pausa todas las campañas de esa línea, avisa una vez y las reanuda el dueño. Quien chocó vuelve a la cola sin gastar intento |
+| Integración completa sobre una base igual a la real | Solo fallan las 55 que exigen las tablas nuevas, revisadas una por una. Ninguna rotura (repetido sobre `b15ba5d3`) |
+| Carga de bases: el 25/12 a las 10:00 una de 1.502 filas de Jurídico se cortó dos veces por tiempo | Arreglado: tandas que se achican solas, plazo propio y un archivo cortado ya no queda trabado. Las dos bases a medias (`89b28041` y `efeab4d7`) son el mismo archivo, que entró entero en el tercer intento: sus 1.502 personas están cargadas. No falta cargar nada. Se lanza reanudando `5041d032` (1.321 pendientes) y `59a3a1d1` (1.170), pausadas por el error del canal, después de publicar ese arreglo |
+| Tres mejoras del motor (solo actúan con la 0720) | En curso, no frenan |
+| Bandeja nueva | Fuera de este corte |

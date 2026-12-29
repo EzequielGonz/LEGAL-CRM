@@ -11,6 +11,7 @@
  * Variables por perfil (en Vercel): FACEBOOK_<CLAVE>_PAGE_ID,
  * FACEBOOK_<CLAVE>_PAGE_ACCESS_TOKEN e INSTAGRAM_<CLAVE>_BUSINESS_ID.
  */
+import { frenarSalida } from "@/lib/entorno/salidas";
 import { META_GRAPH_VERSION } from "@/lib/plantillas/meta";
 import type { SlugPerfil } from "@/lib/marca";
 
@@ -92,6 +93,9 @@ export function estadoVinculacion(slug: SlugPerfil) {
 const BASE = `https://graph.facebook.com/${META_GRAPH_VERSION}`;
 
 async function graph(url: string, init?: RequestInit) {
+  // 25/12: leer se puede; cambiar la página o el perfil reales, solo en producción.
+  const freno = (init?.method ?? "GET") === "GET" ? null : frenarSalida("redes", url);
+  if (freno) throw new RedError(freno.mensaje, undefined, 409);
   const res = await fetch(url, { cache: "no-store", ...init });
   const text = await res.text();
   let json: any = null;

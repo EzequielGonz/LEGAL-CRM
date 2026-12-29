@@ -1,0 +1,148 @@
+/* La pantalla del monitor, ya en primer plano. El fondo es el mismo color que pinta la escena, para que el
+   paso del vuelo a los destinos no salte. Siempre oscura, como todo el ingreso: define sus propios --e-*. */
+.monitor {
+  --e-fondo: #101820;
+  --e-superficie: #1a242e;
+  --e-borde: #3a4652;
+  --e-control: #8794a1;
+  --e-texto: #f6f1e9;
+  --e-texto-2: #c6cbd1;
+  --e-oro: #f0cd8c;
+  --e-tinta-oro: #191a1d;
+  --e-aviso: #f3c37f;
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+  /* Reflejos del cuarto en el vidrio: la lámpara a la izquierda y la ventana a la derecha, como en la escena. */
+  background:
+    radial-gradient(55% 80% at -8% 38%, rgb(226 134 58 / 0.26), transparent 72%),
+    radial-gradient(40% 70% at 108% 4%, rgb(122 160 196 / 0.16), transparent 70%),
+    var(--e-fondo);
+  color: var(--e-texto);
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+@keyframes aparecer {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* El fondo tapa el monitor desde el primer cuadro y solo aparece el contenido: así no se encima con el texto del PIN. */
+.contenido {
+  width: min(100%, 720px);
+  margin: auto;
+  animation: aparecer 220ms ease-out both;
+}
+
+.titulo {
+  margin: 0 0 32px;
+  font-size: var(--t-2xl);
+  font-weight: 600;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.destinos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.destino {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 48px;
+  min-height: 200px;
+  padding: 24px;
+  border: 1px solid var(--e-control);
+  border-radius: 12px;
+  background: var(--e-superficie);
+  color: var(--e-texto);
+  text-decoration: none;
+  touch-action: manipulation;
+  transition: transform 120ms ease-out, opacity 120ms ease-out;
+}
+
+.panel {
+  border-color: var(--e-oro);
+  background: var(--e-oro);
+  color: var(--e-tinta-oro);
+}
+
+.icono {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.textos {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.nombre {
+  display: block;
+  font-size: var(--t-lg);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.detalle {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--t-sm);
+  line-height: 1.45;
+}
+
+.empresa .detalle { color: var(--e-texto-2); }
+.estado { color: var(--e-aviso); font-weight: 500; }
+
+.destino:focus-visible {
+  outline: 2px solid var(--e-texto);
+  outline-offset: 4px;
+}
+
+.destino:active { transform: scale(0.98); }
+.destino[data-yendo] { opacity: 0.7; cursor: progress; }
+
+@media (hover: hover) {
+  .destino:hover { transform: translateY(-2px); }
+  .destino:active { transform: scale(0.98); }
+}
+
+/* Celular parado: uno debajo del otro, con el ícono al costado. */
+@media (max-width: 559px) {
+  .destinos { grid-template-columns: minmax(0, 1fr); }
+  .destino {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 16px;
+    min-height: 96px;
+    padding: 16px;
+  }
+}
+
+/* Celular acostado. */
+@media (max-height: 420px) {
+  .titulo { margin-bottom: 16px; }
+  .destino { gap: 16px; min-height: 0; padding: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .contenido { animation-duration: 100ms; }
+  .destino,
+  .destino:hover,
+  .destino:active { transform: none; transition: none; }
+}

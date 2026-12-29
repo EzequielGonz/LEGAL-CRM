@@ -150,15 +150,15 @@ export function BandejaClaude({
               {resumen.en_espera === 1 ? "Una tarea está en espera" : `${resumen.en_espera} tareas están en espera`}
             </p>
             <p className="mt-0.5">
-              Claude no pudo terminarlas (por ejemplo, se agotó el uso del plan o falta una decisión tuya). Leé el motivo en cada una; la próxima vez que
-              arranque la Oficina las retoma.
+              No se pudo terminar (por ejemplo, se agotó el uso del plan o falta una decisión tuya). El motivo está en cada tarea; Claude sigue cuando arranque
+              la Oficina.
             </p>
           </div>
         </div>
       )}
 
       {/* Nueva tarea */}
-      <section aria-labelledby="bandeja-nueva" className="d-tarjeta d-tarjeta--brillo !block sm:!p-5">
+      <section aria-labelledby="bandeja-nueva" data-atajo-nuevo="campo" className="d-tarjeta d-tarjeta--brillo !block sm:!p-5">
         <h2 id="bandeja-nueva" className="text-base font-semibold text-slate-900">
           Nueva tarea
         </h2>
@@ -456,7 +456,7 @@ function ListaEnlaces({ enlaces, titulo }: { enlaces: string[]; titulo: string }
       <p className="text-xs font-medium text-slate-600">{titulo}</p>
       <ul className="mt-1 space-y-0.5">
         {enlaces.map((e) => (
-          <li key={e} className="truncate text-sm">
+          <li key={e} title={e} className="truncate text-sm">
             <a href={e} target="_blank" rel="noopener noreferrer nofollow" className="text-slate-800 underline underline-offset-2 hover:text-slate-950">
               {e}
             </a>

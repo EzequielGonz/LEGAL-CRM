@@ -359,7 +359,11 @@ test("casos sintéticos: sin teléfonos ni correos y la capa fija los reconoce",
   const capa = CASOS.filter((c) => c.esperado === "capa_fija").map((c) => c.mensajes[0]);
   assert.ok(capa.some((m) => esCrisis(m)));
   assert.ok(capa.some((m) => esEnojoConNosotros(m)));
+  // `every` y la suma sobre listas vacías dan bien igual: primero, que haya casos.
+  assert.ok(CASOS.some((c) => c.esperado === "no_responde"), "hay casos de contestador");
   assert.ok(CASOS.filter((c) => c.esperado === "no_responde").every((c) => esRespuestaAutomatica(c.mensajes[0])));
+  for (const r of ["juridico", "agencia_0km", "coberturas_medicas", "marketing"] as const) assert.ok(casosDelPerfil(r, true).length > 0, `${r}: la batería corta tiene casos`);
+  assert.ok(casosDelPerfil("marketing").length > 0, "hay casos de Marketing");
   assert.ok(casosDelPerfil("marketing").every((c) => c.rubro === "marketing" || c.rubro === "comun"));
   // Con los cuatro perfiles, la batería corta entra en el máximo de 16 charlas por corrida.
   assert.ok((["juridico", "agencia_0km", "coberturas_medicas", "marketing"] as const).reduce((n, r) => n + casosDelPerfil(r, true).length, 0) <= 16);

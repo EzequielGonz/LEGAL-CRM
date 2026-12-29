@@ -44,12 +44,12 @@ export function LeadList({
       <table className="w-full text-sm">
         <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase text-slate-500">
           <tr>
-            <th className="px-4 py-3">Negocio</th>
-            <th className="px-4 py-3">Oportunidad</th>
-            <th className="px-4 py-3">{mode === "directas" ? "Origen" : "Lo que detectó el análisis"}</th>
-            <th className="px-4 py-3">Estado</th>
-            {mode === "seguimiento" && <th className="px-4 py-3">Seguimiento</th>}
-            <th className="px-4 py-3">Última respuesta</th>
+            <th scope="col" className="px-4 py-3">Negocio</th>
+            <th scope="col" className="px-4 py-3">Oportunidad</th>
+            <th scope="col" className="px-4 py-3">{mode === "directas" ? "Origen" : "Lo que detectó el análisis"}</th>
+            <th scope="col" className="px-4 py-3">Estado</th>
+            {mode === "seguimiento" && <th scope="col" className="px-4 py-3">Seguimiento</th>}
+            <th scope="col" className="px-4 py-3">Última respuesta</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">

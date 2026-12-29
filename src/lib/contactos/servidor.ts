@@ -4,6 +4,7 @@
  */
 import { createAdminClient } from "@/lib/supabase/admin";
 import { aplicarCondiciones } from "@/lib/indicadores";
+import { leerTodasLasPaginas } from "@/lib/cifras/paginar";
 import { estadoCorto } from "@/lib/inicio";
 import { FUENTE_LABEL, esFuente } from "@/lib/fuente";
 import { armarConsulta, etapaDe, rotuloEtapa, type ConsultaContactos, type FilaCsv, type FiltrosContactos, TAMANO_PAGINA_CONTACTOS, TOPE_EXPORTACION } from "@/lib/contactos/consulta";
@@ -101,18 +102,24 @@ export async function contarEtapas(rubroId: string, claves: { clave: string; con
 
 /** Filas para el CSV: por selección (ids del rubro) o por los filtros vigentes. Solo columnas no sensibles. */
 export async function filasParaCsv(rubroId: string, opts: { ids?: string[]; filtros?: FiltrosContactos }): Promise<{ filas: FilaCsv[]; truncado: boolean }> {
-  let q: any;
+  let todas: any[];
+  let truncado = false;
   if (opts.ids && opts.ids.length) {
-    q = createAdminClient().from("opportunities").select(SEL).eq("rubro_id", rubroId).in("id", opts.ids);
+    const { data, error } = await createAdminClient().from("opportunities").select(SEL).eq("rubro_id", rubroId).in("id", opts.ids);
+    if (error) throw new Error(String(error.message ?? error));
+    todas = data ?? [];
   } else {
-    const c = armarConsulta(opts.filtros!, TOPE_EXPORTACION);
-    q = armar(rubroId, c, SEL, false).order(c.orden.col, { ascending: c.orden.asc, nullsFirst: false }).order("id", { ascending: true }).range(0, TOPE_EXPORTACION);
+    // 25/12: la base entrega mil filas por pedido como máximo, así que se lee por páginas.
+    const c = armarConsulta(opts.filtros!);
+    const lectura = await leerTodasLasPaginas<any>(
+      (desde, hasta) => armar(rubroId, c, SEL, false).order(c.orden.col, { ascending: c.orden.asc, nullsFirst: false }).order("id", { ascending: true }).range(desde, hasta),
+      { tope: TOPE_EXPORTACION }
+    );
+    // Si alguien cambia de lugar mientras se lee, puede venir en dos páginas.
+    todas = Array.from(new Map(lectura.filas.map((o) => [o.id, o])).values());
+    truncado = !lectura.completa;
   }
-  const { data, error } = await q;
-  if (error) throw new Error(String(error.message ?? error));
-  const todas = (data ?? []) as any[];
-  const truncado = todas.length > TOPE_EXPORTACION;
-  const filas = todas.slice(0, TOPE_EXPORTACION).map((o) => {
+  const filas = todas.map((o) => {
     const f = aFila(o, null);
     return { nombre: f.nombre, telefono: f.telefono, etapa: f.etapaRotulo, estado: f.estadoTexto, area: f.area, origen: f.origen, actividad: f.actividad, alta: o.created_at ?? null };
   });

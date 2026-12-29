@@ -2,6 +2,11 @@
  * Reglas de las líneas de Wasender (10/11). Puras: se prueban solas.
  */
 
+/** Una desconexión temporal conserva la decisión del operador de habilitar la línea. */
+export function requiereRevincular(estado: string | null | undefined): boolean {
+  return estado === "logged_out" || estado === "expired" || estado === "need_scan";
+}
+
 export const ESTADOS_LINEA: Record<string, { texto: string; tono: "ok" | "aviso" | "error" | "neutro" }> = {
   connected: { texto: "Conectada", tono: "ok" },
   need_scan: { texto: "Falta escanear el QR", tono: "aviso" },

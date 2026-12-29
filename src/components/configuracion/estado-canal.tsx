@@ -3,8 +3,8 @@ import type { EstadoCanal } from "@/lib/canales-estado";
 const TONO: Record<EstadoCanal["tono"], string> = {
   verde: "text-green-700",
   ambar: "text-amber-700",
-  rojo: "text-red-700",
-  gris: "text-slate-600",
+  rojo: "text-[var(--e-error)]",
+  gris: "text-[var(--e-texto-2)]",
 };
 
 export const DESCRIPCION_CANALES =

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import Link from "next/link";
+import { VolverAHoy } from "@/components/perfiles/volver-a-hoy";
 
 /**
  * Pantalla de error común (15/11): si una pantalla falla al armarse, se avisa en
@@ -18,9 +18,7 @@ export default function ErrorDePantalla({ error, reset }: { error: Error & { dig
         <h1 className="text-lg font-semibold text-slate-950">Algo salió mal al mostrar esta pantalla</h1>
         <p className="mt-2 text-sm text-slate-700">No se perdió nada. Podés reintentar ahora o volver a Hoy y entrar de nuevo.</p>
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Link href="/hoy" className="btn-suave tactil inline-flex items-center justify-center">
-            Volver a Hoy
-          </Link>
+          <VolverAHoy className="btn-suave tactil inline-flex items-center justify-center" />
           <button type="button" onClick={() => reset()} className="btn-gold tactil">
             Reintentar
           </button>

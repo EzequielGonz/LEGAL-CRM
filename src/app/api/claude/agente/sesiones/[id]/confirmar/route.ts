@@ -2,6 +2,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { leerAccion, leerSesionAgente } from "@/lib/claude/agente/servidor";
 import { decidirAccion } from "@/lib/claude/agente/sesion";
 import { json, respuestaDeError, UUID } from "@/lib/claude/agente/respuestas";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -14,6 +15,8 @@ export const maxDuration = 120;
 export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("usar el agente");
+  if (freno) return freno;
   const { id } = await props.params;
   const body = await request.json().catch(() => ({}));
   const accionId = String(body?.accion_id ?? "");

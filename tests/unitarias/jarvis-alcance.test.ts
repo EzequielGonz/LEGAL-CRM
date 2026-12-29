@@ -14,6 +14,7 @@ import {
 } from "../../src/lib/jarvis/alcance";
 import { RUBRO_IDS } from "../../src/lib/rubros";
 import { DECLARACIONES_JARVIS_TODOS } from "../../src/lib/asistente/motor";
+import { soloCodigo } from "./soporte/codigo";
 
 test("Jarvis único: los dos alcances se llaman como los ve el dueño", () => {
   assert.equal(ETIQUETA_ALCANCE.perfil, "Este perfil");
@@ -80,14 +81,20 @@ test("internet: solo con el gasto libre, con la clave y una vez por turno", () =
 
 test("internet: la búsqueda chequea el tope compartido antes y registra el gasto después", () => {
   const servidor = readFileSync(join(__dirname, "../../src/lib/jarvis/servidor.ts"), "utf8");
-  const cuerpo = servidor.slice(servidor.indexOf("async function buscarEnInternet"), servidor.indexOf("const limpio"));
-  assert.ok(cuerpo.length > 0 || servidor.includes("async function buscarEnInternet"));
-  const funcion = servidor.slice(servidor.indexOf("async function buscarEnInternet"));
+  // El recorte es solo esa función: con el resto del archivo, la llamada de otra función tapaba la que faltara acá.
+  const inicio = servidor.indexOf("async function buscarEnInternet");
+  const fin = inicio + servidor.slice(inicio).search(/\r?\n\}\r?\n/);
+  assert.ok(inicio >= 0 && fin > inicio, "existe buscarEnInternet y se encuentra su cierre");
+  const funcion = servidor.slice(inicio, fin);
   const iTope = funcion.indexOf("chequearTopeGemini");
   const iPermiso = funcion.indexOf("puedeBuscarEnInternet");
   const iLlamada = funcion.indexOf("googleSearch");
   const iGasto = funcion.indexOf("registrarGastoJarvis");
   assert.ok(iTope > 0 && iPermiso > iTope && iLlamada > iPermiso && iGasto > iLlamada, "tope → permiso → búsqueda → gasto");
+  // El camino bueno tiene que anotar el gasto por su cuenta: con el registro del `catch` solo no alcanza.
+  const caminoBueno = funcion.slice(iLlamada, funcion.indexOf("catch (", iLlamada));
+  assert.ok(funcion.indexOf("catch (", iLlamada) > iLlamada, "la búsqueda tiene su manejo de errores");
+  assert.match(caminoBueno, /registrarGastoJarvis\([^;]*COSTO_BUSQUEDA_GOOGLE_USD/, "la búsqueda que sale bien anota su costo");
 });
 
 test("«Los cuatro perfiles»: cada herramienta del panel pide «perfil» y no hay nombres repetidos", () => {
@@ -105,7 +112,7 @@ test("el servidor comprueba el alcance: la ruta de Jarvis lee el alcance y repit
   const ruta = readFileSync(join(__dirname, "../../src/app/api/jarvis/mensaje/route.ts"), "utf8");
   assert.match(ruta, /leerAlcance\(body\)/);
   assert.match(ruta, /requireSession\(request\)/);
-  assert.match(ruta, /chequearTopeGemini/);
+  assert.match(soloCodigo(ruta), /await chequearTopeGemini\(/);
   const motor = readFileSync(join(__dirname, "../../src/lib/asistente/motor.ts"), "utf8");
   assert.match(motor, /perfilDeHerramienta\(alcance, a\.perfil\)/, "en «Este perfil» se rechaza otro perfil");
 });
@@ -122,7 +129,12 @@ test("reabrir con plantilla: siempre pregunta antes de enviar (confirmación ref
   assert.equal(faltaParaConfirmar("contacto", {})?.codigo, "envio", "sin marcar que se revisó, no sale");
   assert.equal(faltaParaConfirmar("contacto", { confirmar_envio: true }), null);
   const reabrir = readFileSync(join(__dirname, "../../src/lib/jarvis/reabrir-servidor.ts"), "utf8");
-  const proponer = reabrir.slice(reabrir.indexOf("export async function proponerReabrirConPlantilla"), reabrir.indexOf("export async function ejecutarReabrirConPlantilla"));
+  const desde = reabrir.indexOf("export async function proponerReabrirConPlantilla");
+  const hasta = reabrir.indexOf("export async function ejecutarReabrirConPlantilla");
+  // Si una de las dos cambia de nombre o de lugar, el recorte queda vacío y «nunca envía» pasaría solo.
+  assert.ok(desde >= 0 && hasta > desde, "se encuentran las dos funciones, proponer antes que ejecutar");
+  assert.ok(reabrir.slice(hasta).includes("enviarReapertura("), "confirmar sí envía, con el nombre que se busca");
+  const proponer = reabrir.slice(desde, hasta);
   assert.ok(!proponer.includes("enviarReapertura("), "proponer nunca envía");
   assert.match(reabrir, /no es de este perfil/, "al confirmar vuelve a comprobar que el chat sea del perfil");
 });

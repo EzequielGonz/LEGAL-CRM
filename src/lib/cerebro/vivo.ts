@@ -11,7 +11,7 @@
  * Cada alerta lleva su rubro (o ninguno si es de todo el panel): «Mandar a la
  * Oficina» usa ese alcance, así nada de un rubro termina en otro. Puras.
  */
-import type { ItemSalud } from "@/lib/salud/reglas";
+import { hrefEnPerfil, type ItemSalud } from "@/lib/salud/reglas";
 import type { Alcance } from "@/lib/alcance";
 import type { RubroSlug } from "@/lib/rubros";
 import { NOMBRE_RUBRO, alcanceDeItem, esRubroSlug, textoSinDatos } from "@/lib/cerebro/salud-cerebro";
@@ -70,13 +70,16 @@ export function alertasVivas(d: DatosVivos): AlertaViva[] {
 
   for (const i of d.salud) {
     if (i.estado === "verde") continue;
+    const perfil = esRubroSlug(i.perfil) ? i.perfil : null;
+    const href = i.href && i.href.startsWith("/") ? i.href : "/salud";
     out.push({
       clave: `salud:${i.clave}`,
       gravedad: i.estado === "rojo" ? "alta" : "media",
       titulo: i.titulo,
       detalle: i.detalle,
-      perfil: esRubroSlug(i.perfil) ? i.perfil : null,
-      href: i.href && i.href.startsWith("/") ? i.href : "/salud",
+      perfil,
+      // 25/12: el Cerebro no tiene un perfil abierto. Lo de los cuatro que se resuelve en los chats pide elegir negocio.
+      href: perfil ? hrefEnPerfil(href, perfil) : href === "/inbox" ? "/perfiles" : href,
     });
   }
 

@@ -18,10 +18,26 @@ jobs:
       - name: Descomprimir y limpiar
         run: |
           ZIP="$(ls kocos-pipeline*.zip | head -n1)"
+          # 11/12 noche (auditoría B, C12): nada de rutas absolutas ni «..» dentro del zip.
+          if zipinfo -1 "$ZIP" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+            echo "El zip trae rutas fuera de la carpeta: no se aplica."; exit 1
+          fi
           unzip -o "$ZIP"
           rm -f kocos-pipeline*.zip
           rm -f agent.ts tools.ts campaigns.ts inbound.ts notify-marketing.ts analysis.ts followups.ts google-places.ts import-scrape.ts leads.ts outreach.ts scrape-jobs.ts web-analysis.ts route.ts page.tsx layout.tsx conversation-thread.tsx auto-outreach-control.tsx lead-badges.tsx lead-list.tsx scrape-queue-form.tsx 0005_marketing_pipeline.sql
           find . -maxdepth 1 -type f -name '* ([0-9]*).*' -delete
+
+      # 11/12 noche (auditoría B, C12): antes de subir, tipos y pruebas. Si fallan, no se sube nada.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tipos y pruebas antes de subir
+        run: |
+          npm run typecheck
+          npm run test:tipos
+          npm test
 
       - name: Guardar cambios
         run: |

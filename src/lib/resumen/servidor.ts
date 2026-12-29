@@ -1,7 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { leerRubrosActivos, loadPerfiles, type PerfilStats } from "@/lib/perfiles-stats";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
-import { propuestasPendientes } from "@/lib/jarvis/servidor";
+import { contarPropuestas } from "@/lib/resumen/lista";
 import { leerSaludCompleta } from "@/lib/salud/completa";
 import { itemsDelPerfil } from "@/lib/salud/por-perfil";
 import { startOfArgentinaDay } from "@/lib/horario";
@@ -41,7 +41,8 @@ export async function leerResumenTodo(ahora = new Date()): Promise<PerfilResumen
       // cifra podía no coincidir con la lista durante casi un minuto.
       const [citas, prop, esperan] = await Promise.all([
         citasDeHoy(AREAS_DE_PERFIL[slug] ?? [slug], ahora),
-        propuestasPendientes(slug, ahora).then((r) => r.visibles.length).catch(() => null),
+        // 25/12: el conteo real, el mismo que la lista. Antes se cortaba en 30 y, si fallaba la base, daba 0.
+        rubroId ? contarPropuestas(rubroId, ahora).catch(() => null) : Promise.resolve(null),
         rubroId ? leerQuienesEsperan(rubroId, AREAS_DE_PERFIL[slug] ?? [slug]).then((q) => (q.lista ? q.lista.length : null)).catch(() => null) : Promise.resolve(null),
       ]);
       const items = salud ? itemsDelPerfil(salud, slug).filter((i) => i.estado === "rojo" || i.estado === "amarillo").length : null;

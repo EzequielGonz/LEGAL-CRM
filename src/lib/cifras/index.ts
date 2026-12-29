@@ -5,9 +5,9 @@
  * se llama igual, cuenta lo mismo y abre la misma lista. La lectura de la base está en `./servidor`.
  */
 import type { SlugPerfil } from "@/lib/marca";
-import type { PersonaQueEspera } from "@/lib/cifras/esperan";
+import { soloPidieronPersona, type PersonaQueEspera } from "@/lib/cifras/esperan";
 
-export { personasQueEsperan, claveDePersona, etiquetaDeEspera, siguenEsperando, sinChat, type PersonaQueEspera, type EntradaEspera, type MotivoEspera, type UltimoMensaje, type RespuestaHumana } from "@/lib/cifras/esperan";
+export { personasQueEsperan, claveDePersona, etiquetaDeEspera, siguenEsperando, sinChat, soloPidieronPersona, type PersonaQueEspera, type EntradaEspera, type MotivoEspera, type UltimoMensaje, type RespuestaHumana } from "@/lib/cifras/esperan";
 
 /** Cifras de un rubro. null = no se pudo leer (se muestra «—», nunca cero). */
 export interface CifrasRubro {
@@ -37,7 +37,7 @@ export function cifrasDeEspera(lista: PersonaQueEspera[] | null): Pick<CifrasRub
   if (!lista) return { esperanRespuesta: null, pidieronPersona: null, teEscribieron: null };
   return {
     esperanRespuesta: lista.length,
-    pidieronPersona: lista.filter((p) => p.motivos.includes("pidio_persona")).length,
+    pidieronPersona: (soloPidieronPersona(lista) ?? []).length,
     teEscribieron: lista.filter((p) => p.motivos.includes("te_escribio")).length,
   };
 }

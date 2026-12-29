@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { MENSAJE_MOTIVO, MOTIVO_MAX, MOTIVO_MIN, OPCIONES_POSPONER, ROTULO_POSPONER, type OpcionPosponer } from "@/lib/recordatorios/reglas";
+import { MENSAJE_MOTIVO, textoDeFalloRecordatorio, MOTIVO_MAX, MOTIVO_MIN, OPCIONES_POSPONER, ROTULO_POSPONER, type OpcionPosponer } from "@/lib/recordatorios/reglas";
 
 /**
  * Botones «Hecho», «Posponer» y «Archivar» de un recordatorio (05/12, plan B2). Llaman a la ruta del panel, que
@@ -32,15 +32,19 @@ export function AccionesRecordatorio({ id, perfil, texto, alTerminar }: { id: st
         body: JSON.stringify({ perfil, accion, opcion, motivo: accion === "archivar" ? motivo.trim() : undefined }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error ?? "No se pudo guardar.");
+      if (!res.ok) {
+        setError(textoDeFalloRecordatorio(data?.error));
+        return;
+      }
       setAbierto(null);
       setMotivo("");
       alTerminar(
         accion === "hecho" ? `Listo: «${texto}» quedó hecho.` : accion === "archivar" ? `Archivado: «${texto}». Queda guardado con su motivo; no se borró.` : `Pospuesto: «${texto}».`,
         accion === "posponer" ? data?.recordatorio?.vence_at : undefined
       );
-    } catch (e) {
-      setError((e as Error).message);
+    } catch {
+      // Un fallo de red trae textos en inglés («Failed to fetch»): se muestra el texto fijo en español.
+      setError(textoDeFalloRecordatorio(undefined));
     } finally {
       setEnviando(false);
     }
@@ -53,19 +57,19 @@ export function AccionesRecordatorio({ id, perfil, texto, alTerminar }: { id: st
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <button type="button" className="btn-gold-sm" disabled={enviando} onClick={() => enviar("hecho")}>
+      <button type="button" className="btn-gold-sm tactil" disabled={enviando} onClick={() => enviar("hecho")}>
         Hecho<span className="sr-only">: {texto}</span>
       </button>
-      <button type="button" className="btn-suave-sm" disabled={enviando} aria-expanded={abierto === "posponer"} aria-controls={abierto === "posponer" ? idMenu : undefined} onClick={() => alternar("posponer")}>
+      <button type="button" className="btn-suave-sm tactil" disabled={enviando} aria-expanded={abierto === "posponer"} aria-controls={abierto === "posponer" ? idMenu : undefined} onClick={() => alternar("posponer")}>
         Posponer<span className="sr-only">: {texto}</span>
       </button>
-      <button type="button" className="btn-suave-sm" disabled={enviando} aria-expanded={abierto === "archivar"} aria-controls={abierto === "archivar" ? idMenu : undefined} onClick={() => alternar("archivar")}>
+      <button type="button" className="btn-suave-sm tactil" disabled={enviando} aria-expanded={abierto === "archivar"} aria-controls={abierto === "archivar" ? idMenu : undefined} onClick={() => alternar("archivar")}>
         Archivar<span className="sr-only">: {texto}</span>
       </button>
       {abierto === "posponer" ? (
         <div id={idMenu} role="group" aria-label={`Posponer «${texto}»`} className="flex flex-wrap gap-2">
           {OPCIONES_POSPONER.map((o) => (
-            <button key={o} type="button" className="btn-suave-sm" disabled={enviando} onClick={() => enviar("posponer", o)}>
+            <button key={o} type="button" className="btn-suave-sm tactil" disabled={enviando} onClick={() => enviar("posponer", o)}>
               {ROTULO_POSPONER[o]}
             </button>
           ))}
@@ -81,7 +85,7 @@ export function AccionesRecordatorio({ id, perfil, texto, alTerminar }: { id: st
             void enviar("archivar");
           }}
         >
-          <label htmlFor={idMotivo} className="text-[13px] text-slate-700">
+          <label htmlFor={idMotivo} className="text-sm text-slate-700">
             ¿Por qué lo archivás?
           </label>
           <input
@@ -95,16 +99,16 @@ export function AccionesRecordatorio({ id, perfil, texto, alTerminar }: { id: st
             placeholder="Ej.: ya lo llamé por teléfono"
             className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-950"
           />
-          <button type="submit" className="btn-gold-sm" disabled={enviando}>
+          <button type="submit" className="btn-gold-sm tactil" disabled={enviando}>
             {enviando ? "Archivando…" : "Archivar"}
           </button>
-          <button type="button" className="btn-suave-sm" disabled={enviando} onClick={() => setAbierto(null)}>
+          <button type="button" className="btn-suave-sm tactil" disabled={enviando} onClick={() => setAbierto(null)}>
             Cancelar
           </button>
         </form>
       ) : null}
       {error ? (
-        <p role="alert" className="w-full text-[13px] text-red-700">
+        <p role="alert" className="w-full text-sm text-red-700">
           {error}
         </p>
       ) : null}

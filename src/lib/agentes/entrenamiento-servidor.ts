@@ -12,10 +12,11 @@
  * Usa el tope de gasto de Gemini compartido (chequearTopeGemini).
  */
 import { createAdminClient } from "@/lib/supabase/admin";
+import { anotar, exigir, type ErrorBase } from "@/lib/base/resultado";
 import { probarBotReal } from "@/lib/ai-agent/probar-real";
 import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
 import { botsDeBase, cambiarInstrucciones } from "@/lib/laboratorio/bot-base";
-import { asignacionActiva } from "@/lib/agentes/servicio";
+import { asignacionActiva, contenidoAsignado } from "@/lib/agentes/servicio";
 import type { Area } from "@/lib/supabase/database.types";
 import type { RubroSlug } from "@/lib/rubros";
 import { NOMBRE_PERFIL, PERFILES_BOT, areaPrincipal, areasDelPerfil, puedeTocarAgente, rubroIdDe } from "./rubro";
@@ -51,6 +52,19 @@ export function entrenamientoApagado(): boolean {
 
 const TIEMPO_POR_LLAMADA_MS = 15_000;
 
+/**
+ * 19/12 (plan de errores, tanda T8): escritura que va después de un cambio ya hecho (el pedido ya está en
+ * Bandeja o el bot ya cambió). Se reintenta una vez; si sigue fallando, queda en el registro del servidor
+ * con los ids y lanza `FallaDeBase`: nunca se informa éxito sin el guardado.
+ */
+async function guardarConReintento(escribir: () => PromiseLike<{ data: unknown; error: ErrorBase }>, contexto: string, ids: Record<string, unknown>): Promise<void> {
+  const primera = await escribir();
+  if (!primera.error) return;
+  const segunda = await escribir();
+  if (segunda.error) console.error(`[entrenamiento] ${contexto}: falló dos veces`, ids, segunda.error.message ?? "error de la base");
+  exigir(segunda, contexto);
+}
+
 // ---------------------------------------------------------------------
 // Lectura de conversaciones reales (solo para anonimizar en memoria)
 // ---------------------------------------------------------------------
@@ -78,7 +92,8 @@ async function conversacionesRecientes(perfil: RubroSlug, desde: Date): Promise<
     .limit(2000);
   if (e2) throw e2;
   const contactoIds = [...new Set(lista.map((c) => c.contact_id).filter(Boolean))] as string[];
-  const { data: contactos } = contactoIds.length ? await s.from("contacts").select("id, full_name").in("id", contactoIds) : { data: [] as any[] };
+  // Sin los nombres no hay qué enmascarar: si la lectura falla se corta acá, antes de Gemini y del corpus.
+  const contactos = contactoIds.length ? exigir(await s.from("contacts").select("id, full_name").in("id", contactoIds), "leer nombres de contactos") : [];
   const nombreDe = new Map(((contactos ?? []) as any[]).map((c) => [c.id, c.full_name ? [String(c.full_name)] : []]));
   const porConv = new Map<string, { direction: string; body: string | null }[]>();
   for (const m of (mensajes ?? []) as any[]) {
@@ -181,7 +196,7 @@ export async function rubrosPendientes(ahora: Date = new Date()): Promise<RubroS
 }
 
 async function claveDelPedido(perfil: RubroSlug): Promise<string> {
-  const { data } = await createAdminClient().from("agent_library").select("clave, rol, rubro_id").eq("rubro_id", rubroIdDe(perfil));
+  const data = exigir(await createAdminClient().from("agent_library").select("clave, rol, rubro_id").eq("rubro_id", rubroIdDe(perfil)), "leer agentes del rubro");
   return ((data ?? []) as any[]).find((a) => puedeTocarAgente(a, rubroIdDe(perfil)))?.clave ?? "principal";
 }
 
@@ -217,7 +232,8 @@ export async function correrEntrenamientoSemanal(perfil: RubroSlug, opciones: { 
       } as any);
       if (errArchivo) throw new EntrenamientoError("No se pudo guardar la corrida anterior: no se vuelve a correr para no perderla.", 503);
     }
-    if (p.pedido_id) await s.from("agent_requests").update({ estado: "descartado", resolucion: "Reemplazado por una corrida nueva de la misma semana.", updated_at: ahora.toISOString() }).eq("id", p.pedido_id).eq("estado", "pendiente");
+    // Si no se puede cancelar el pedido viejo, no se crea uno nuevo: se corta antes de tocar la corrida.
+    if (p.pedido_id) exigir(await s.from("agent_requests").update({ estado: "descartado", resolucion: "Reemplazado por una corrida nueva de la misma semana.", updated_at: ahora.toISOString() }).eq("id", p.pedido_id).eq("estado", "pendiente"), "descartar pedido de la corrida anterior");
     // Con «Correr ahora» (forzar) la persona decide: vuelve a contar desde 1.
     const intentos = opciones.forzar ? 1 : Number(p.intentos ?? 1) + 1;
     const { data: tomada, error } = await tabla()
@@ -236,12 +252,15 @@ export async function correrEntrenamientoSemanal(perfil: RubroSlug, opciones: { 
     id = (data as any).id;
   }
 
+  // Fuera del try: si el pedido ya quedó en Bandeja y después falla el guardado, la marca de error lo conserva
+  // para que «Correr ahora» lo descarte en vez de dejarlo huérfano.
+  let pedidoId: string | null = null;
   try {
     await exigirTope(perfil);
     const desde = new Date(ahora.getTime() - 7 * 86_400_000);
     const { casos, descartadas } = armarCasosDesdeConversaciones(await conversacionesRecientes(perfil, desde));
     if (!casos.length) {
-      await tabla().update({ estado: "sin_casos", casos: [], descartadas, updated_at: new Date().toISOString() }).eq("id", id);
+      exigir(await tabla().update({ estado: "sin_casos", casos: [], descartadas, updated_at: new Date().toISOString() }).eq("id", id), "marcar corrida sin casos");
       return { yaCorrida: false, id, estado: "sin_casos", casos: 0 };
     }
     // 06/12: se prueba el bot que atiende de verdad (si hay una versión de la biblioteca activa, esa).
@@ -249,7 +268,6 @@ export async function correrEntrenamientoSemanal(perfil: RubroSlug, opciones: { 
     const completos = resultados.filter((r) => !r.cortado);
     if (!completos.length) throw new EntrenamientoError("No alcanzó el tiempo para probar ningún caso. Probá de nuevo más tarde.", 503);
     const propuesta = armarPropuesta(completos.map((r) => r.resumen), NOMBRE_PERFIL[perfil]);
-    let pedidoId: string | null = null;
     if (propuesta.texto) {
       const clave = await claveDelPedido(perfil);
       const { data: ped, error: errPedido } = await s
@@ -267,28 +285,43 @@ export async function correrEntrenamientoSemanal(perfil: RubroSlug, opciones: { 
       if (errPedido || !pedidoId) {
         // Sin pedido nadie se entera de que hay algo para aprobar: queda en error, con la propuesta guardada y registrado.
         const motivo = `La propuesta se armó pero no se pudo crear el pedido en Bandeja (${String(errPedido?.message ?? "sin id").slice(0, 160)}). Probá «Correr ahora».`;
-        await tabla()
-          .update({ estado: "error", error: motivo, casos, descartadas, resultados: { casos: resultados, tokens }, propuesta: propuesta.texto, motivos: propuesta.motivos, pedido_id: null, updated_at: new Date().toISOString() })
-          .eq("id", id);
-        await s.from("ops_change_log").insert({ actor: opciones.actor ?? "latido", action: "entrenamiento_semanal_sin_pedido", target: `bot_entrenamiento_semanal:${id}`, before: null, after: { perfil, semana }, note: motivo } as any);
+        exigir(
+          await tabla()
+            .update({ estado: "error", error: motivo, casos, descartadas, resultados: { casos: resultados, tokens }, propuesta: propuesta.texto, motivos: propuesta.motivos, pedido_id: null, updated_at: new Date().toISOString() })
+            .eq("id", id),
+          "marcar corrida con error por pedido no creado"
+        );
+        await anotar(s.from("ops_change_log").insert({ actor: opciones.actor ?? "latido", action: "entrenamiento_semanal_sin_pedido", target: `bot_entrenamiento_semanal:${id}`, before: null, after: { perfil, semana }, note: motivo } as any), "bitácora: entrenamiento sin pedido");
         return { yaCorrida: false, id, estado: "error", casos: completos.length, cortados: resultados.length - completos.length, tokens };
       }
     }
-    await tabla()
-      .update({
-        estado: propuesta.texto ? "propuesta" : "sin_cambios",
-        casos,
-        descartadas,
-        resultados: { casos: resultados, tokens },
-        propuesta: propuesta.texto,
-        motivos: propuesta.motivos,
-        pedido_id: pedidoId,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", id);
+    // El pedido ya está en Bandeja: se reintenta el guardado una vez y, si no queda, no se informa «propuesta».
+    await guardarConReintento(
+      () =>
+        tabla()
+          .update({
+            estado: propuesta.texto ? "propuesta" : "sin_cambios",
+            casos,
+            descartadas,
+            resultados: { casos: resultados, tokens },
+            propuesta: propuesta.texto,
+            motivos: propuesta.motivos,
+            pedido_id: pedidoId,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", id),
+      "guardar propuesta",
+      { corrida: id, pedido: pedidoId }
+    );
     return { yaCorrida: false, id, estado: propuesta.texto ? "propuesta" : "sin_cambios", casos: completos.length, cortados: resultados.length - completos.length, tokens };
   } catch (err: any) {
-    await tabla().update({ estado: "error", error: String(err?.message ?? err).slice(0, 300), updated_at: new Date().toISOString() }).eq("id", id);
+    // El error original sale tal cual; si tampoco se puede marcar, queda en el registro del servidor con el id.
+    await anotar(
+      tabla()
+        .update({ estado: "error", error: String(err?.message ?? err).slice(0, 300), ...(pedidoId ? { pedido_id: pedidoId } : {}), updated_at: new Date().toISOString() })
+        .eq("id", id),
+      `marcar corrida ${id} con error`
+    );
     throw err;
   }
 }
@@ -323,6 +356,24 @@ async function corridaDelPerfil(perfil: RubroSlug, id: string) {
 }
 
 /**
+ * El contenido de la versión asignada cuando hay una más nueva. Antes de pisar la actual se asegura su foto: el
+ * borrador no se pierde. Sin la foto de la asignada no se arma nada.
+ */
+async function contenidoDeAsignada(actual: Record<string, any>, version: number): Promise<{ instrucciones: string; campos: Record<string, unknown> }> {
+  const s = createAdminClient();
+  const foto = async (v: number) => exigir(await s.from("agent_library_versions").select("snapshot").eq("clave", actual.clave).eq("version", v).maybeSingle(), "leer una versión del bot") as any;
+  const asignada = (await foto(version))?.snapshot;
+  if (!asignada) throw new EntrenamientoError(`La versión ${version} que está asignada no tiene foto guardada: no se puede armar la propuesta sobre ella.`, 409);
+  if (!(await foto(actual.version))) {
+    const { id: _id, ...snapshot } = actual;
+    exigir(await s.from("agent_library_versions").insert({ clave: actual.clave, version: actual.version, snapshot: snapshot as any, motivo: "Guardada antes de aprobar la revisión semanal", created_by: "operador" }), "guardar la versión actual del bot");
+  }
+  const campos: Record<string, unknown> = {};
+  for (const k of ["nombre", "objetivo", "modos", "limites", "conocimiento"]) if (asignada[k] !== undefined) campos[k] = asignada[k];
+  return { instrucciones: String(asignada.instrucciones ?? ""), campos };
+}
+
+/**
  * Aprobar la propuesta (con PIN, lo pide la ruta). Si el bot del perfil responde
  * con una versión de la biblioteca, se crea una versión nueva de ese bot; si no,
  * se cambian las instrucciones del bot de base, con historial y «volver atrás».
@@ -337,17 +388,25 @@ export async function aprobarPropuesta(perfil: RubroSlug, id: string, actor: str
     const { data: ag } = await s.from("agent_library").select("*").eq("clave", asig.agente_clave).maybeSingle();
     if (!ag || !puedeTocarAgente(ag as any, rubroIdDe(perfil))) throw new EntrenamientoError("El bot asignado no es de este perfil.", 409);
     const nueva = (ag as any).version + 1;
+    // 25/12: la propuesta se suma a la versión ASIGNADA (la que se probó), no a un borrador más nuevo.
+    const base = asig.version === (ag as any).version ? (ag as any) : await contenidoDeAsignada(ag as any, asig.version);
     const { data: guardado, error } = await s
       .from("agent_library")
-      .update({ instrucciones: instruccionesConPropuesta((ag as any).instrucciones ?? "", f.propuesta), version: nueva, updated_at: new Date().toISOString(), updated_by: actor })
+      .update({ ...base.campos, instrucciones: instruccionesConPropuesta(base.instrucciones ?? "", f.propuesta), version: nueva, updated_at: new Date().toISOString(), updated_by: actor })
       .eq("clave", (ag as any).clave)
       .eq("version", (ag as any).version)
       .select("*")
       .maybeSingle();
     if (error || !guardado) throw new EntrenamientoError("Otra persona cambió este bot recién. Recargá y volvé a intentar.", 409);
     const { id: _x, ...snapshot } = guardado as any;
-    await s.from("agent_library_versions").insert({ clave: (ag as any).clave, version: nueva, snapshot, motivo: `Revisión semanal ${f.semana} aprobada`, created_by: actor });
-    await s.from("agent_assignments").update({ version: nueva, updated_at: new Date().toISOString() }).eq("rubro_id", rubroIdDe(perfil)).eq("area", areaPrincipal(perfil));
+    // El bot ya cambió: sin la foto no hay vuelta atrás, así que no se devuelve ok sin el historial.
+    await guardarConReintento(
+      () => s.from("agent_library_versions").insert({ clave: (ag as any).clave, version: nueva, snapshot, motivo: `Revisión semanal ${f.semana} aprobada`, created_by: actor }),
+      `guardar foto de la versión ${nueva}`,
+      { clave: (ag as any).clave, version: nueva }
+    );
+    // 25/12: en todas las áreas donde responde ese bot (en Jurídico, también Penal): cada una responde su versión asignada.
+    exigir(await s.from("agent_assignments").update({ version: nueva, updated_at: new Date().toISOString() }).eq("rubro_id", rubroIdDe(perfil)).eq("agente_clave", (ag as any).clave), "activar versión aprobada");
     donde = `versión ${nueva} de «${(ag as any).nombre}»`;
   } else {
     const bot = (await botsDeBase(perfil)).find((b) => b.area === areaPrincipal(perfil));
@@ -356,9 +415,20 @@ export async function aprobarPropuesta(perfil: RubroSlug, id: string, actor: str
     donde = "instrucciones del bot de base (se puede volver atrás desde el Laboratorio)";
   }
   const ahora = new Date().toISOString();
-  await s.from("bot_entrenamiento_semanal" as any).update({ estado: "aprobada", aprobada_por: actor, aprobada_at: ahora, updated_at: ahora }).eq("id", f.id);
-  if (f.pedido_id) await s.from("agent_requests").update({ estado: "resuelto", resolucion: `Aprobado: ${donde}.`, updated_at: ahora }).eq("id", f.pedido_id);
-  await s.from("ops_change_log").insert({ actor, action: "aprobar_revision_semanal_bot", target: `bot_entrenamiento_semanal:${f.id}`, before: null, after: { perfil, semana: f.semana, donde }, note: "Entrenamiento semanal: propuesta aprobada con PIN" } as any);
+  // El cambio ya está aplicado: la corrida y el pedido no pueden quedar pendientes sin aviso.
+  await guardarConReintento(
+    () => s.from("bot_entrenamiento_semanal" as any).update({ estado: "aprobada", aprobada_por: actor, aprobada_at: ahora, updated_at: ahora }).eq("id", f.id),
+    "marcar propuesta semanal aprobada",
+    { corrida: f.id }
+  );
+  if (f.pedido_id) {
+    await guardarConReintento(
+      () => s.from("agent_requests").update({ estado: "resuelto", resolucion: `Aprobado: ${donde}.`, updated_at: ahora }).eq("id", f.pedido_id),
+      "cerrar pedido de la propuesta aprobada",
+      { corrida: f.id, pedido: f.pedido_id }
+    );
+  }
+  await anotar(s.from("ops_change_log").insert({ actor, action: "aprobar_revision_semanal_bot", target: `bot_entrenamiento_semanal:${f.id}`, before: null, after: { perfil, semana: f.semana, donde }, note: "Entrenamiento semanal: propuesta aprobada con PIN" } as any), "bitácora: aprobar revisión semanal");
   return { ok: true, donde };
 }
 
@@ -367,8 +437,10 @@ export async function descartarPropuesta(perfil: RubroSlug, id: string, actor: s
   if (f.estado !== "propuesta") throw new EntrenamientoError("Esta corrida no tiene una propuesta pendiente.", 409);
   const s = createAdminClient();
   const ahora = new Date().toISOString();
-  await s.from("bot_entrenamiento_semanal" as any).update({ estado: "descartada", updated_at: ahora }).eq("id", f.id);
-  if (f.pedido_id) await s.from("agent_requests").update({ estado: "descartado", resolucion: `Descartado por ${actor}.`, updated_at: ahora }).eq("id", f.pedido_id);
+  // Primero el pedido (escribirlo de nuevo no cambia nada) y después la corrida: si el pedido falla, la corrida
+  // sigue en «propuesta» y el reintento funciona; al revés quedaba el pedido pendiente en Bandeja sin dueño.
+  if (f.pedido_id) exigir(await s.from("agent_requests").update({ estado: "descartado", resolucion: `Descartado por ${actor}.`, updated_at: ahora }).eq("id", f.pedido_id), "descartar pedido de la propuesta");
+  exigir(await s.from("bot_entrenamiento_semanal" as any).update({ estado: "descartada", updated_at: ahora }).eq("id", f.id), "descartar propuesta semanal");
   return { ok: true };
 }
 
@@ -403,13 +475,16 @@ export async function bibliotecaEnVivo(perfil: RubroSlug): Promise<{ clave: stri
   const asig = await asignacionActiva(areaPrincipal(perfil) as Area);
   if (!asig || asig.rubro_id !== rubroIdDe(perfil)) return null;
   const s = createAdminClient();
-  const { data: ag } = await s.from("agent_library").select("clave, rol, rubro_id, instrucciones, limites").eq("clave", asig.agente_clave).maybeSingle();
+  // 19/12: una falla de la base no cae callada a la configuración de base ni a instrucciones vacías: lanza.
+  const ag = exigir(await s.from("agent_library").select("clave, rol, rubro_id, version, instrucciones, limites").eq("clave", asig.agente_clave).maybeSingle(), "leer agente activo");
   if (!ag || !puedeTocarAgente(ag as any, rubroIdDe(perfil))) return null;
-  const { data: principal } = await s.from("agent_library").select("instrucciones").eq("clave", "principal").maybeSingle();
+  const asignado = await contenidoAsignado(asig, ag);
+  if (!asignado) return null;
+  const principal = exigir(await s.from("agent_library").select("instrucciones").eq("clave", "principal").maybeSingle(), "leer instrucciones principales");
   return {
     clave: (ag as any).clave,
-    instrucciones: [String((principal as any)?.instrucciones ?? ""), String((ag as any).instrucciones ?? "")].filter(Boolean).join("\n\n"),
-    limites: ((ag as any).limites as string[]) ?? [],
+    instrucciones: [String((principal as any)?.instrucciones ?? ""), asignado.instrucciones].filter(Boolean).join("\n\n"),
+    limites: asignado.limites,
   };
 }
 
@@ -438,7 +513,7 @@ async function opcionesDe(perfil: RubroSlug, v: Variante): Promise<OpcionesSimul
     instrucciones = String((foto as any).snapshot?.instrucciones ?? "");
     limites = ((foto as any).snapshot?.limites as string[]) ?? [];
   }
-  const { data: principal } = await s.from("agent_library").select("instrucciones").eq("clave", "principal").maybeSingle();
+  const principal = exigir(await s.from("agent_library").select("instrucciones").eq("clave", "principal").maybeSingle(), "leer instrucciones principales para comparar");
   return { biblioteca: { instrucciones: [String((principal as any)?.instrucciones ?? ""), instrucciones].filter(Boolean).join("\n\n"), limites } };
 }
 

@@ -4,7 +4,7 @@ import { requirePageSession } from "@/lib/acceso/pagina";
 import { ChatAsistenteGeneral, type AccesoAsistente } from "@/components/asistente/chat-asistente-general";
 import { resumenSemanaEnMemoria } from "@/lib/asistente/semana-cache";
 import { NOMBRE_PERFIL } from "@/lib/asistente/general";
-import { propuestasPendientes } from "@/lib/jarvis/servidor";
+import { leerPropuestasPendientes } from "@/lib/jarvis/servidor";
 import { SLUGS_PERFIL } from "@/lib/marca";
 import { JvBentoGeneral } from "@/components/jarvis/jv-bento-general";
 import { OrbeVivo } from "@/components/jarvis/jv-orbe-vivo";
@@ -44,8 +44,9 @@ async function Semana() {
 async function Pendientes() {
   const grupos = await Promise.all(
     SLUGS_PERFIL.map(async (slug) => {
-      const r = await propuestasPendientes(slug).catch(() => ({ visibles: [] }));
-      return { perfil: slug, nombre: NOMBRE_PERFIL[slug], propuestas: r.visibles.slice(0, 3).map((p) => ({ ...p })) };
+      // null = no se pudo leer: la pantalla lo dice, no pone «Todo al día».
+      const r = await leerPropuestasPendientes(slug).catch(() => null);
+      return { perfil: slug, nombre: NOMBRE_PERFIL[slug], propuestas: r ? r.visibles.slice(0, 3).map((p) => ({ ...p })) : null };
     })
   );
   return <PropuestasVidrio grupos={grupos} />;
@@ -53,7 +54,8 @@ async function Pendientes() {
 
 export default async function AsistentePage({ searchParams }: { searchParams: Promise<{ pedido?: string | string[] }> }) {
   const sp = await searchParams;
-  const pedido = typeof sp.pedido === "string" ? sp.pedido.slice(0, 1000) : "";
+  // Entero: si no entra en un mensaje, la caja lo avisa (24/12).
+  const pedido = typeof sp.pedido === "string" ? sp.pedido : "";
   const sesion = await requirePageSession();
   if (!sesion.ok) return sesion.fallback;
   return (

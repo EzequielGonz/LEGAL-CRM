@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useCallback, useEffect, useState } from "react";
 import { abrirAsistente } from "@/components/asistente/asistente-panel";
 import { pedirConfirmacion } from "@/components/ui/dialogo-confirmar";
@@ -88,10 +89,10 @@ export function RolesPorBase({ perfil }: { perfil: string }) {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn-suave" onClick={() => abrirAsistente("Armemos un rol para el agente: quiero que con la base … ")}>
+          <button type="button" className={clasesBoton("fantasma")} onClick={() => abrirAsistente("Armemos un rol para el agente: quiero que con la base … ")}>
             Armarlo con Jarvis
           </button>
-          <button type="button" className="btn-gold" onClick={() => setForm({ ...VACIO })}>
+          <button type="button" className={clasesBoton("secundario")} onClick={() => setForm({ ...VACIO })}>
             Nuevo rol
           </button>
         </div>
@@ -129,10 +130,10 @@ export function RolesPorBase({ perfil }: { perfil: string }) {
             />
           </label>
           <div className="flex flex-wrap gap-2">
-            <button type="submit" className="btn-gold" disabled={busy}>
+            <button type="submit" aria-busy={busy} className={clasesBoton("secundario")} disabled={busy}>
               {busy ? "Guardando…" : form.id ? "Guardar cambios" : "Guardar rol"}
             </button>
-            <button type="button" className="btn-suave" onClick={() => setForm(null)} disabled={busy}>
+            <button type="button" className={clasesBoton("fantasma")} onClick={() => setForm(null)} disabled={busy}>
               Cancelar
             </button>
           </div>
@@ -154,15 +155,15 @@ export function RolesPorBase({ perfil }: { perfil: string }) {
                     <div className="min-w-0">
                       <p className="font-medium text-slate-900">{r.nombre}</p>
                       {r.objetivo ? <p className="text-sm text-slate-700">{r.objetivo}</p> : null}
-                      <p className="mt-1 line-clamp-2 text-xs text-slate-600">{r.instrucciones}</p>
+                      <p title={r.instrucciones} className="mt-1 line-clamp-2 text-xs text-slate-600">{r.instrucciones}</p>
                     </div>
                     <div className="flex shrink-0 gap-1">
-                      <button type="button" className="btn-suave text-xs" onClick={() => setForm({ id: r.id, nombre: r.nombre, objetivo: r.objetivo, tono: r.tono, instrucciones: r.instrucciones })}>
+                      <button type="button" className={clasesBoton("fantasma", "sm")} onClick={() => setForm({ id: r.id, nombre: r.nombre, objetivo: r.objetivo, tono: r.tono, instrucciones: r.instrucciones })}>
                         Editar
                       </button>
                       <button
                         type="button"
-                        className="btn-suave text-xs"
+                        className={clasesBoton("peligro", "sm")}
                         disabled={busy}
                         onClick={async () => {
                           if (await pedirConfirmacion({ titulo: `¿Archivar el rol «${r.nombre}»?`, texto: "Las bases que lo usan quedan solo con la base general.", confirmar: "Archivar", peligro: true })) enviar({ accion: "archivar", id: r.id }, "Rol archivado.");
@@ -186,7 +187,7 @@ export function RolesPorBase({ perfil }: { perfil: string }) {
               {bases.map((b) => (
                 <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3">
                   <div className="min-w-0">
-                    <p className="truncate font-medium text-slate-900">{b.name}</p>
+                    <p title={b.name} className="truncate font-medium text-slate-900">{b.name}</p>
                     <p className="text-xs text-slate-600">
                       {b.created_rows ?? 0} contactos · {fechaAR(b.created_at)}
                     </p>

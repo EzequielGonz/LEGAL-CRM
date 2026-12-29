@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
+import { areaCanalCampana, canalWhatsAppDeArea } from "@/lib/campanas/canal-whatsapp";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { attachRecipients, baseContacts, contactPriorities, planRecipients, planSummary } from "@/lib/campaign-recipients";
+import { attachRecipients, baseContacts, comprobarBaseDeSeleccion, contactPriorities, SeleccionInvalida, planRecipients, planSummary } from "@/lib/campaign-recipients";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { validarEleccionWasender } from "@/lib/wasender/campanas";
@@ -16,7 +17,8 @@ import { ENTRENAMIENTO } from "@/lib/campanas/entrenamiento";
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
-  const body = await request.json();
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object") return NextResponse.json({ error: "El pedido no trae un JSON válido." }, { status: 400 });
   const contact_ids: string[] | undefined = body?.contact_ids;
   const base_id: string | undefined = typeof body?.base_id === "string" ? body.base_id : undefined;
   const include_previously_contacted = body?.include_previously_contacted;
@@ -58,7 +60,7 @@ export async function POST(request: Request) {
   // estadísticas, el envío y el filtrado por área de esa otra línea.
   const { data: channel, error: channelError } = await supabase
     .from("channels")
-    .select("area")
+    .select("area, type")
     .eq("id", channel_id)
     .single();
 
@@ -66,9 +68,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "El canal seleccionado no existe." }, { status: 400 });
   }
 
+  if (channel.type !== "whatsapp") {
+    return NextResponse.json({ error: "Elegí un canal de WhatsApp para la campaña." }, { status: 400 });
+  }
+
   // Línea asignada (opcional al crear: sin línea la campaña queda en borrador
   // y no se puede lanzar hasta asignarla). Tiene que ser del mismo perfil.
   let lineId: string | null = null;
+  let areaLinea: string | null = null;
   let waLineaId: string | null = null;
   let waPlantillaId: string | null = null;
   // 13/11: en vez de una plantilla, rotar entre las plantillas de inicio del perfil.
@@ -78,12 +85,26 @@ export async function POST(request: Request) {
     waPlantillaId = !waRotar && typeof body?.wasender_plantilla_id === "string" && body.wasender_plantilla_id ? body.wasender_plantilla_id : null;
     const problema = await validarEleccionWasender(AREA_TO_RUBRO_ID[channel.area as string], { lineaId: waLineaId, plantillaId: waPlantillaId }, supabase);
     if (problema) return NextResponse.json({ error: problema }, { status: 400 });
+    if (waLineaId) {
+      const { data: linea, error } = await (supabase.from("wasender_lineas" as any) as any).select("area").eq("id", waLineaId).maybeSingle();
+      if (error || !linea) return NextResponse.json({ error: "No se pudo comprobar la línea de WhatsApp." }, { status: 503 });
+      areaLinea = linea.area;
+    }
   } else if (line_id) {
     const { data: line } = await supabase.from("profile_lines").select("id, rubro_id, area").eq("id", line_id).maybeSingle();
     if (!line || line.rubro_id !== AREA_TO_RUBRO_ID[channel.area as string]) {
       return NextResponse.json({ error: "La línea elegida no pertenece a este perfil." }, { status: 400 });
     }
     lineId = line.id;
+    areaLinea = line.area;
+  }
+  // 26/12: si la línea recibe las respuestas en otra área del perfil, se guarda el canal de esa área.
+  let canalDeSalida = channel_id;
+  const areaSalida = areaLinea ? areaCanalCampana(channel.area, areaLinea, porWasender ? "wasender" : "meta") : null;
+  if (areaSalida && areaSalida !== channel.area) {
+    const canal = await canalWhatsAppDeArea(supabase, areaSalida);
+    if (!canal.ok) return NextResponse.json({ error: canal.motivo }, { status: 503 });
+    canalDeSalida = canal.id;
   }
   // 24/10: rol del bot para esta campaña (opcional). Tiene que ser del mismo perfil.
   let rolId: string | null = null;
@@ -124,12 +145,57 @@ export async function POST(request: Request) {
     templateName = tpl.name;
   }
 
+  if (!base_id && contact_ids !== undefined && !Array.isArray(contact_ids)) {
+    return NextResponse.json({ error: "Selección inválida" }, { status: 400 });
+  }
+  // Destinatarios: de una base completa (base_id) o de una selección
+  // (contact_ids). Un solo criterio para los dos casos (ver
+  // src/lib/campaign-recipients.ts): los detenidos nunca entran y los ya
+  // contactados quedan afuera salvo decisión explícita. La campaña queda en
+  // borrador: crearla no envía nada. La prioridad de envío sale de la lesión
+  // ("diagnostico"/"tipo_de_consulta"): fractura, muerte o amputación van
+  // primero — ver computeCampaignPriority.
+  let plan: Awaited<ReturnType<typeof planRecipients>> | null = null;
+  try {
+    if (base_id || (Array.isArray(contact_ids) && contact_ids.length > 0)) {
+      let ids: string[] = [];
+      let priority = new Map<string, number>();
+      let filasSinContacto = 0;
+      if (base_id) {
+        const { data: base, error } = await supabase.from("imported_bases").select("id, area").eq("id", base_id).maybeSingle();
+        if (error) throw error;
+        if (!base || base.area !== channel.area) {
+          return NextResponse.json(
+            { error: "La base no es de este perfil o no existe." },
+            { status: 400 }
+          );
+        }
+        const bc = await baseContacts(base_id);
+        ids = bc.ids;
+        priority = bc.priority;
+        filasSinContacto = bc.filasSinContacto;
+      } else {
+        await comprobarBaseDeSeleccion(body?.origen_base_id);
+        ids = contact_ids as string[];
+        priority = await contactPriorities(ids, channel.area);
+      }
+      plan = await planRecipients(ids, {
+        includePreviouslyContacted: include_previously_contacted === true,
+        priority,
+        filasSinContacto,
+      });
+    }
+  } catch (err) {
+    if (err instanceof SeleccionInvalida) return NextResponse.json({ error: err.message }, { status: 400 });
+    return NextResponse.json({ error: "No se pudieron verificar los destinatarios. Volvé a intentar." }, { status: 503 });
+  }
+
   const { data: campaign, error } = await supabase
     .from("campaigns")
     .insert({
       name,
       area: channel.area,
-      channel_id,
+      channel_id: canalDeSalida,
       message_template_name: templateName,
       template_id: templateId,
       status: "borrador",
@@ -164,41 +230,9 @@ export async function POST(request: Request) {
 
   if (error) return respuestaErrorInterno(error, "campaigns");
 
-  // Destinatarios: de una base completa (base_id) o de una selección
-  // (contact_ids). Un solo criterio para los dos casos (ver
-  // src/lib/campaign-recipients.ts): los detenidos nunca entran y los ya
-  // contactados quedan afuera salvo decisión explícita. La campaña queda en
-  // borrador: crearla no envía nada. La prioridad de envío sale de la lesión
-  // ("diagnostico"/"tipo_de_consulta"): fractura, muerte o amputación van
-  // primero — ver computeCampaignPriority.
   let destinatarios: ReturnType<typeof planSummary> | null = null;
   try {
-    if (base_id || (Array.isArray(contact_ids) && contact_ids.length > 0)) {
-      let ids: string[] = [];
-      let priority = new Map<string, number>();
-      let filasSinContacto = 0;
-      if (base_id) {
-        const { data: base } = await supabase.from("imported_bases").select("id, area").eq("id", base_id).maybeSingle();
-        if (!base || base.area !== channel.area) {
-          return NextResponse.json(
-            { campaign, warning: "Campaña creada sin destinatarios: la base no es de este perfil o no existe." },
-            { status: 207 }
-          );
-        }
-        const bc = await baseContacts(base_id);
-        ids = bc.ids;
-        priority = bc.priority;
-        filasSinContacto = bc.filasSinContacto;
-      } else {
-        ids = contact_ids as string[];
-        priority = await contactPriorities(ids, channel.area);
-      }
-      const plan = await planRecipients(ids, {
-        campaignId: campaign.id,
-        includePreviouslyContacted: include_previously_contacted === true,
-        priority,
-        filasSinContacto,
-      });
+    if (plan) {
       await attachRecipients(campaign.id, plan);
       destinatarios = planSummary(plan);
     }

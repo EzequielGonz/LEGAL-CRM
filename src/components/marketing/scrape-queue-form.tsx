@@ -3,6 +3,7 @@
 import { useState, useId } from "react";
 import { useRouter } from "next/navigation";
 import { cantidad as cuantas } from "@/lib/textos/pantalla";
+import { pedirConfirmacion } from "@/components/ui/dialogo-confirmar";
 
 // Ciudades principales de Argentina (capitales provinciales y grandes centros urbanos).
 const CIUDADES_ARGENTINA = [
@@ -50,7 +51,7 @@ const CIUDADES_ARGENTINA = [
 ];
 
 /** Carga muchas búsquedas de Google Maps de una vez (una por ciudad) para el barrido nacional. */
-export function ScrapeQueueForm() {
+export function ScrapeQueueForm({ hayPendientes = false }: { hayPendientes?: boolean }) {
   const router = useRouter();
   // 15/11: cada etiqueta queda asociada a su campo.
   const idCampos = useId();
@@ -85,6 +86,27 @@ export function ScrapeQueueForm() {
     router.refresh();
   }
 
+  // 25/12: lo que está en cola ocupa el tope del día; así se libera sin esperar a que corra.
+  async function cancelarPendientes() {
+    if (!(await pedirConfirmacion({ titulo: "¿Cancelar las búsquedas en cola?", texto: "Las que ya están corriendo siguen.", confirmar: "Cancelar búsquedas" }))) return;
+    setLoading(true);
+    setError(null);
+    setOkMessage(null);
+    try {
+      const res = await fetch("/api/marketing/scraping/queue", { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) setError(data.error ?? "No se pudieron cancelar.");
+      else {
+        setOkMessage(`Canceladas: ${cuantas(data.canceladas ?? 0, "búsqueda")}.`);
+        router.refresh();
+      }
+    } catch {
+      setError("Sin conexión: no se canceló nada.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <div className="mb-6 rounded-xl border border-slate-200 bg-white p-4">
       <button type="button" onClick={() => setOpen(!open)} className="text-sm font-semibold text-slate-800">
@@ -94,7 +116,7 @@ export function ScrapeQueueForm() {
         <form onSubmit={handleSubmit} className="mt-3 space-y-3">
           <p className="text-xs text-slate-500">
             Cargá un rubro y una lista de ciudades: se crea una búsqueda por ciudad y el sistema las corre solas, de a una,
-            analizando los negocios a medida que entran. Cada búsqueda consume créditos de tu cuenta de Outscraper.
+            analizando los negocios a medida que entran. Cada búsqueda consume créditos de tu cuenta de Outscraper y entra en el mismo tope diario de Extraer negocios.
           </p>
           <div className="flex flex-wrap gap-3">
             <div>
@@ -143,6 +165,11 @@ export function ScrapeQueueForm() {
             </button>
             {zonas.length > 0 && (
               <span className="text-xs text-slate-400">Hasta {zonas.length * cantidad} negocios en total</span>
+            )}
+            {hayPendientes && (
+              <button type="button" onClick={cancelarPendientes} disabled={loading} className="tactil rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 disabled:opacity-60">
+                Cancelar las que están en cola
+              </button>
             )}
           </div>
           {error && <p role="alert" className="text-sm text-red-600">{error}</p>}

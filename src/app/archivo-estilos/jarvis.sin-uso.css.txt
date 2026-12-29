@@ -1,0 +1,8 @@
+/* Reglas archivadas de src/components/jarvis/jarvis.css. Se guardan como texto para que no se compilen.
+   Si alguna hace falta, se copia de vuelta a la hoja original. */
+
+/* Archivado el 19/12 desde src/components/jarvis/jarvis.css · diseño verificado #9: loop decorativo infinito (punto del saludo del parte del día, cada 2 s) */
+@media (prefers-reduced-motion: no-preference) {
+  .jv-vivo { animation: jv-vivo 2s ease-in-out infinite; }
+}
+@keyframes jv-vivo { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.3); } }

@@ -1,0 +1,164 @@
+/* Declaraciones pisadas que se sacaron al fundir las 12 hojas globales en src/app/panel-base.css (20/12/2026).
+   Cada una tenía, más abajo, con el mismo selector y dentro de las mismas reglas @, la misma propiedad con igual o
+   mayor importancia, así que nunca llegaba a la pantalla. Se guardan como texto (orden 9: nada se borra).
+   Total: 123 declaraciones y 33 reglas o bloques que quedaron vacíos. Hecho con docs/archivo-css/fundir.mjs. */
+
+/* [globals] pisada por [renovacion] línea 1568 de la cascada sin limpiar */ ::-webkit-scrollbar-thumb:hover { background: rgb(var(--c-gold-500)); }
+/* [panel] pisada por [renovacion] línea 1533 de la cascada sin limpiar */ :root { --e-borde: rgb(var(--c-slate-900) / 0.09); }
+/* [panel] pisada por [renovacion] línea 1534 de la cascada sin limpiar */ :root { --e-borde-fuerte: rgb(var(--c-slate-900) / 0.16); }
+/* [panel] pisada por [renovacion] línea 1535 de la cascada sin limpiar */ :root { --e-sombra-1: 0 1px 2px rgb(var(--c-slate-900) / 0.05), 0 4px 14px -10px rgb(var(--c-slate-900) / 0.16); }
+/* [panel] pisada por [renovacion] línea 1536 de la cascada sin limpiar */ :root { --e-sombra-2: 0 2px 4px rgb(var(--c-slate-900) / 0.06), 0 14px 30px -18px rgb(var(--c-slate-900) / 0.26); }
+/* [panel] pisada por [renovacion] línea 1598 de la cascada sin limpiar */ :is(main#contenido, .modo-telefono) h2:is([class~="text-sm"], [class~="text-xs"]) { gap: 0.6rem; }
+/* [panel] pisada por [renovacion] línea 1599 de la cascada sin limpiar */ :is(main#contenido, .modo-telefono) h2:is([class~="text-sm"], [class~="text-xs"]) { font-size: 0.75rem; }
+/* [panel] pisada por [renovacion] línea 1600 de la cascada sin limpiar */ :is(main#contenido, .modo-telefono) h2:is([class~="text-sm"], [class~="text-xs"]) { font-weight: 600; }
+/* [panel] pisada por [renovacion] línea 1601 de la cascada sin limpiar */ :is(main#contenido, .modo-telefono) h2:is([class~="text-sm"], [class~="text-xs"]) { letter-spacing: 0.12em; }
+/* [panel] pisada por [renovacion] línea 1602 de la cascada sin limpiar */ :is(main#contenido, .modo-telefono) h2:is([class~="text-sm"], [class~="text-xs"]) { text-transform: uppercase; }
+/* [panel] pisada por [renovacion] línea 1605 de la cascada sin limpiar */ :is(main#contenido, .modo-telefono) h2:is([class~="text-sm"], [class~="text-xs"])::before { content: ""; }
+/* [panel] pisada por [renovacion] línea 1611 de la cascada sin limpiar */ :is(main#contenido, .modo-telefono) a:is([class~="rounded-xl"], [class~="rounded-2xl"])[class~="border"][class~="bg-white"]:hover { border-color: rgb(var(--c-gold-500) / 0.5); }
+/* [panel] pisada por [renovacion] línea 1614 de la cascada sin limpiar */ .tarjeta-cifra-regla { display: block; }
+/* [panel] pisada por [renovacion] línea 1617 de la cascada sin limpiar */ .tarjeta-cifra-etiqueta { font-size: 0.75rem; }
+/* [panel] pisada por [renovacion] línea 1618 de la cascada sin limpiar */ .tarjeta-cifra-etiqueta { font-weight: 600; }
+/* [panel] pisada por [renovacion] línea 1619 de la cascada sin limpiar */ .tarjeta-cifra-etiqueta { letter-spacing: 0.08em; }
+/* [panel] pisada por [renovacion] línea 1620 de la cascada sin limpiar */ .tarjeta-cifra-etiqueta { text-transform: uppercase; }
+/* [panel] pisada por [renovacion] línea 1623 de la cascada sin limpiar */ :is(main#contenido, .modo-telefono) tbody tr:hover > td { background-color: rgb(var(--c-gold-50) / 0.8); }
+/* [panel] pisada por [renovacion] línea 1587 de la cascada sin limpiar */ .btn-gold { min-height: 2.75rem; }
+/* [panel] pisada por [renovacion] línea 1626 de la cascada sin limpiar */ [data-tema] :is(button, a)[class~="border-slate-300"]:not(:disabled):hover { background-color: rgb(var(--c-gold-50)); }
+/* [panel] pisada por [renovacion] línea 1630 de la cascada sin limpiar */ [data-tema] :is(input:not(.pin-campo), select, textarea):focus { box-shadow: 0 0 0 3px rgb(var(--c-gold-500) / 0.22); }
+/* [panel] pisada por [renovacion] línea 1654 de la cascada sin limpiar */ @media (min-width: 1024px) → .menu-estudio { position: sticky; }
+/* [panel] pisada por [renovacion] línea 1655 de la cascada sin limpiar */ @media (min-width: 1024px) → .menu-estudio { z-index: 2; }
+/* [panel] pisada por [renovacion] línea 1648 de la cascada sin limpiar */ .menu-estudio { background: linear-gradient(180deg, rgb(var(--c-slate-900)), rgb(var(--c-slate-950)) 55%); }
+/* [panel] pisada por [renovacion] línea 1650 de la cascada sin limpiar */ .menu-estudio { box-shadow: inset -1px 0 0 rgb(255 255 255 / 0.06); }
+/* [panel] pisada por [renovacion] línea 1659 de la cascada sin limpiar */ .menu-marca { background: rgb(255 255 255 / 0.05); }
+/* [panel] pisada por [renovacion] línea 1660 de la cascada sin limpiar */ .menu-marca { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08); }
+/* [panel] pisada por [renovacion] línea 1663 de la cascada sin limpiar */ .menu-estudio nav { padding-top: 1.1rem; }
+/* [panel] pisada por [renovacion] línea 1666 de la cascada sin limpiar */ .menu-item { color: rgb(var(--c-slate-300)); }
+/* [panel] pisada por [renovacion] línea 1669 de la cascada sin limpiar */ .menu-item:hover { background: rgb(255 255 255 / 0.06); }
+/* [panel] pisada por [renovacion] línea 1673 de la cascada sin limpiar */ .menu-item[aria-current="page"] { background: rgb(var(--c-gold-500) / 0.18); }
+/* [panel] pisada por [renovacion] línea 1674 de la cascada sin limpiar */ .menu-item[aria-current="page"] { box-shadow: inset 3px 0 0 rgb(var(--c-gold-400)); }
+/* [panel] pisada por [renovacion] línea 1675 de la cascada sin limpiar */ .menu-item[aria-current="page"] { color: rgb(var(--c-gold-100)); }
+/* [panel] pisada por [renovacion] línea 1682 de la cascada sin limpiar */ .menu-item[aria-current="page"] svg { color: rgb(var(--c-gold-300)); }
+/* [panel] pisada por [renovacion] línea 1686 de la cascada sin limpiar */ .menu-pie a, .menu-pie button { color: rgb(var(--c-slate-400)); }
+/* [panel] pisada por [renovacion] línea 1694 de la cascada sin limpiar */ #menu-perfil nav svg { shape-rendering: geometricPrecision; }
+/* [panel] pisada por [renovacion] línea 1697 de la cascada sin limpiar */ #menu-perfil nav { padding-bottom: 1.75rem; }
+/* [panel] pisada por [renovacion] línea 1924 de la cascada sin limpiar */ .cabecera-telefono { background: linear-gradient(160deg, rgb(var(--c-slate-900)), rgb(var(--c-slate-950))); }
+/* [panel] pisada por [renovacion] línea 1925 de la cascada sin limpiar */ .cabecera-telefono { box-shadow: 0 18px 40px -24px rgb(var(--c-slate-950) / 0.8); }
+/* [panel] pisada por [renovacion] línea 1926 de la cascada sin limpiar */ .cabecera-telefono { padding-top: max(1.5rem, env(safe-area-inset-top)); }
+/* [panel] pisada por [renovacion] línea 1929 de la cascada sin limpiar */ .cabecera-telefono::after { content: ""; }
+/* [panel] pisada por [renovacion] línea 1761 de la cascada sin limpiar */ .barra-movil { background: linear-gradient(180deg, rgb(var(--c-slate-900)), rgb(var(--c-slate-950))); }
+/* [panel] pisada por [renovacion] línea 1764 de la cascada sin limpiar */ .barra-movil { box-shadow: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 10px 24px -16px rgb(0 0 0 / 0.7); }
+/* [renovacion] pisada por [renovacion] línea 2016 de la cascada sin limpiar */ .menu-item svg { color: rgb(var(--c-slate-400)); }
+/* [renovacion] pisada por [renovacion] línea 2035 de la cascada sin limpiar */ .pestanas-seccion { background: rgb(var(--c-slate-100)); }
+/* [tema-premium] pisada por [diseno] línea 2850 de la cascada sin limpiar */ html[data-modo="oscuro"] main h1 { font-family: var(--d-f-titulo); }
+/* [tema-premium] pisada por [diseno] línea 2850 de la cascada sin limpiar */ html[data-modo="oscuro"] main h1 { font-weight: 600; }
+/* [tema-premium] pisada por [diseno] línea 2850 de la cascada sin limpiar */ html[data-modo="oscuro"] main h1 { letter-spacing: -0.01em; }
+/* [vidrio] pisada por [vidrio] línea 2604 de la cascada sin limpiar */ .barra-inferior { background: var(--vidrio-fondo-alto); }
+/* [vidrio] pisada por [motion] línea 4912 de la cascada sin limpiar */ .barra-inferior { box-shadow: var(--vidrio-brillo), 0 18px 36px -18px rgb(15 23 42 / 0.55); }
+/* [vidrio] pisada por [diseno] línea 3186 de la cascada sin limpiar */ @media (max-width: 1023.98px) → .con-barra-inferior { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
+/* [vidrio] pisada por [retoque] línea 6129 de la cascada sin limpiar */ li.perfil-pc .perfil-pc-cifra { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5); }
+/* [diseno] pisada por [motion] línea 4833 de la cascada sin limpiar */ :root { --d-sombra-1: 0 1px 2px rgb(15 23 42 / 0.05), 0 6px 18px -12px rgb(15 23 42 / 0.22); }
+/* [diseno] pisada por [motion] línea 4834 de la cascada sin limpiar */ :root { --d-sombra-2: 0 2px 6px -2px rgb(15 23 42 / 0.08), 0 22px 44px -26px rgb(15 23 42 / 0.32); }
+/* [diseno] pisada por [motion] línea 4845 de la cascada sin limpiar */ html[data-modo="oscuro"] { --d-sombra-1: 0 1px 0 rgb(255 255 255 / 0.03), 0 10px 28px -16px rgb(0 0 0 / 0.75); }
+/* [diseno] pisada por [motion] línea 4846 de la cascada sin limpiar */ html[data-modo="oscuro"] { --d-sombra-2: 0 1px 0 rgb(255 255 255 / 0.04), 0 26px 56px -30px rgb(0 0 0 / 0.9); }
+/* [premium] pisada por [premium] línea 3734 de la cascada sin limpiar */ .pm-contando::after { content: attr(data-cuenta); }
+/* [panel-premium] pisada por [retoque] línea 6121 de la cascada sin limpiar */ .hy-decidir > li { padding: var(--d-e2) 0; }
+/* [panel-premium] pisada por [retoque] línea 6067 de la cascada sin limpiar */ .hy-cifra { gap: 2px; }
+/* [panel-premium] pisada por [retoque] línea 6068 de la cascada sin limpiar */ .hy-cifra { padding: 10px 14px; }
+/* [panel-premium] pisada por [retoque] línea 6071 de la cascada sin limpiar */ .hy-cifra { border-radius: 14px; }
+/* [panel-premium] pisada por [retoque] línea 6072 de la cascada sin limpiar */ .hy-cifra { border: 1px solid var(--d-linea); }
+/* [panel-premium] pisada por [retoque] línea 6073 de la cascada sin limpiar */ .hy-cifra { background: rgb(var(--d-tarjeta)); }
+/* [panel-premium] pisada por [retoque] línea 6077 de la cascada sin limpiar */ .hy-cifra:focus-visible { outline: 2px solid currentColor; }
+/* [panel-premium] pisada por [retoque] línea 6077 de la cascada sin limpiar */ .hy-cifra:focus-visible { outline-offset: 2px; }
+/* [panel-premium] pisada por [retoque] línea 6078 de la cascada sin limpiar */ .hy-cifra__valor { font-size: 1.375rem; }
+/* [panel-premium] pisada por [retoque] línea 6078 de la cascada sin limpiar */ .hy-cifra__valor { font-weight: 600; }
+/* [panel-premium] pisada por [retoque] línea 6078 de la cascada sin limpiar */ .hy-cifra__valor { letter-spacing: -0.01em; }
+/* [panel-premium] pisada por [retoque] línea 6079 de la cascada sin limpiar */ .hy-cifra__nombre { font-size: 0.875rem; }
+/* [panel-premium] pisada por [retoque] línea 6079 de la cascada sin limpiar */ .hy-cifra__nombre { color: var(--d-texto-2); }
+/* [panel-premium] pisada por [retoque] línea 6079 de la cascada sin limpiar */ .hy-cifra__nombre { text-decoration: underline; }
+/* [motion] pisada por [motion] línea 4835 de la cascada sin limpiar */ :root { --m-sombra-reposo: 0 1px 2px rgb(15 23 42 / 0.06), 0 4px 12px -6px rgb(15 23 42 / 0.16); }
+/* [motion] pisada por [motion] línea 4836 de la cascada sin limpiar */ :root { --m-sombra-alta: 0 1px 2px rgb(15 23 42 / 0.08), 0 8px 18px -8px rgb(15 23 42 / 0.22), 0 22px 44px -22px rgb(15 23 42 / 0.3); }
+/* [motion] pisada por [motion] línea 4847 de la cascada sin limpiar */ html[data-modo="oscuro"] { --m-sombra-reposo: 0 1px 0 rgb(255 255 255 / 0.03), 0 8px 20px -12px rgb(0 0 0 / 0.7); }
+/* [motion] pisada por [motion] línea 4848 de la cascada sin limpiar */ html[data-modo="oscuro"] { --m-sombra-alta: 0 1px 0 rgb(255 255 255 / 0.05), 0 10px 22px -10px rgb(0 0 0 / 0.7), 0 28px 56px -28px rgb(0 0 0 / 0.85); }
+/* [vivo] pisada por [retoque] línea 5611 de la cascada sin limpiar */ :root { --vv-violeta: #bcb9d2; }
+/* [vivo] pisada por [retoque] línea 5612 de la cascada sin limpiar */ :root { --vv-violeta-2: #b3b0cc; }
+/* [vivo] pisada por [retoque] línea 5613 de la cascada sin limpiar */ :root { --vv-rosa: #d6c4cc; }
+/* [vivo] pisada por [retoque] línea 5614 de la cascada sin limpiar */ :root { --vv-amarillo: #d9d1ba; }
+/* [vivo] pisada por [retoque] línea 5615 de la cascada sin limpiar */ :root { --vv-agua: #bdd1cb; }
+/* [vivo] pisada por [retoque] línea 5616 de la cascada sin limpiar */ :root { --vv-lila: #c8c6d9; }
+/* [vivo] pisada por [retoque] línea 5617 de la cascada sin limpiar */ :root { --vv-rosa-claro: #dacdd3; }
+/* [vivo] pisada por [retoque] línea 5618 de la cascada sin limpiar */ :root { --vv-celeste: #c0ceda; }
+/* [vivo] pisada por [retoque] línea 5619 de la cascada sin limpiar */ :root { --vv-tinta: #1d1a28; }
+/* [vivo] pisada por [vivo] línea 5530 de la cascada sin limpiar */ .vv-celda { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55),
+    inset 0 -1px 0 rgb(0 0 0 / 0.08),
+    0 1px 2px rgb(0 0 0 / 0.25),
+    0 18px 40px -22px color-mix(in srgb, var(--vv-fondo) 85%, black); }
+/* [vivo] pisada por [vivo] línea 5532 de la cascada sin limpiar */ .vv-celda::after { background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.38), transparent); }
+/* [vivo] pisada por [vivo] línea 5429 de la cascada sin limpiar */ .vv-barras__n { font-size: 0.875rem; }
+/* [vivo] pisada por [vivo] línea 5426 de la cascada sin limpiar */ .vv-barras__riel { background: rgb(29 26 40 / 0.1); }
+/* [vivo] pisada por [vivo] línea 5427 de la cascada sin limpiar */ .vv-barras__b { background: rgb(29 26 40 / 0.55); }
+/* [vivo] pisada por [retoque] línea 5649 de la cascada sin limpiar */ .vv-barras__b { background: linear-gradient(180deg, #4a3bd0, var(--vv-tinta)); }
+/* [vivo] pisada por [vivo] línea 5428 de la cascada sin limpiar */ .vv-barras__i--fuerte .vv-barras__b { background: var(--vv-tinta); }
+/* [vivo] pisada por [retoque] línea 5650 de la cascada sin limpiar */ .vv-barras__i--fuerte .vv-barras__b { background: linear-gradient(180deg, #8f88c4, #6c66a3); }
+/* [vivo] pisada por [retoque] línea 5653 de la cascada sin limpiar */ .vv-paralaje { background: #161127; }
+/* [vivo] pisada por [retoque] línea 5654 de la cascada sin limpiar */ .vv-paralaje__cielo { background: linear-gradient(180deg, #2a1f63 0%, #5b3a8a 45%, #c0628a 78%, #f0a067 100%); }
+/* [vivo] pisada por [retoque] línea 5655 de la cascada sin limpiar */ .vv-paralaje__sol { background: radial-gradient(circle at 40% 35%, #fff2b8, #ffd25a 60%, #f6b63b); }
+/* [vivo] pisada por [retoque] línea 5655 de la cascada sin limpiar */ .vv-paralaje__sol { box-shadow: 0 0 60px 10px rgb(255 205 90 / 0.45); }
+/* [vivo] pisada por [vivo] línea 5418 de la cascada sin limpiar */ .vv-paralaje__capa { height: 62%; }
+/* [vivo] pisada por [vivo] línea 5423 de la cascada sin limpiar */ .vv-paralaje__capa--lejos { fill: #6e4aa8; }
+/* [vivo] pisada por [retoque] línea 5657 de la cascada sin limpiar */ .vv-paralaje__capa--lejos { fill: #9a6fd6 !important; }
+/* [vivo] pisada por [vivo] línea 5423 de la cascada sin limpiar */ .vv-paralaje__capa--lejos { opacity: 0.85; }
+/* [vivo] pisada por [retoque] línea 5657 de la cascada sin limpiar */ .vv-paralaje__capa--lejos { opacity: 0.55 !important; }
+/* [vivo] pisada por [vivo] línea 5424 de la cascada sin limpiar */ .vv-paralaje__capa--medio { fill: #3b2766; }
+/* [vivo] pisada por [retoque] línea 5658 de la cascada sin limpiar */ .vv-paralaje__capa--medio { fill: #4b2f8a !important; }
+/* [vivo] pisada por [vivo] línea 5420 de la cascada sin limpiar */ .vv-paralaje__capa--medio { height: 52%; }
+/* [vivo] pisada por [vivo] línea 5425 de la cascada sin limpiar */ .vv-paralaje__capa--cerca { fill: #140f25; }
+/* [vivo] pisada por [retoque] línea 5659 de la cascada sin limpiar */ .vv-paralaje__capa--cerca { fill: #170f2c !important; }
+/* [vivo] pisada por [vivo] línea 5421 de la cascada sin limpiar */ .vv-paralaje__capa--cerca { height: 40%; }
+/* [vivo] pisada por [retoque] línea 5664 de la cascada sin limpiar */ .vv-neu__icono { color: var(--vv-violeta-2); }
+/* [vivo] pisada por [vivo] línea 5536 de la cascada sin limpiar */ html .cc-cabecera-chat { position: sticky; }
+/* [vivo] pisada por [vivo] línea 5537 de la cascada sin limpiar */ html[data-modo="oscuro"] .cc-cabecera-chat { background: var(--e-superficie) !important; }
+/* [vivo] pisada por [retoque] línea 5715 de la cascada sin limpiar */ html li.perfil-pc { transform: perspective(1100px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(0); }
+/* [vivo] pisada por [retoque] línea 5724 de la cascada sin limpiar */ @media (hover: hover) and (pointer: fine) → html li.perfil-pc:hover .vv-perfil-logo { transform: translateZ(30px) scale(1.06) rotate(-3deg); }
+/* [vivo] pisada por [retoque] línea 5656 de la cascada sin limpiar */ .vv-trazo rect { stroke: #ffd77a; }
+/* [vivo] pisada por [retoque] línea 5656 de la cascada sin limpiar */ .vv-trazo rect { filter: drop-shadow(0 0 6px rgb(255 210 110 / 0.8)); }
+/* [vivo] pisada por [retoque] línea 5727 de la cascada sin limpiar */ @media (prefers-reduced-motion: reduce) → html li.perfil-pc { transform: none !important; }
+/* [vivo] pisada por [retoque] línea 5645 de la cascada sin limpiar */ html .lienzo-contenido h1:not(.sr-only):not(.vv-cartel__titulo)::after { content: ""; }
+/* [vivo] pisada por [retoque] línea 5660 de la cascada sin limpiar */ .vv-paralaje__escena::after { background: linear-gradient(90deg, rgb(12 9 26 / 0.8) 0%, rgb(12 9 26 / 0.5) 50%, rgb(12 9 26 / 0.05) 100%); }
+/* [vivo] pisada por [retoque] línea 5661 de la cascada sin limpiar */ .vv-ingreso-escena .vv-paralaje__escena::after { background: radial-gradient(circle at 50% 50%, rgb(12 9 26 / 0.5), rgb(12 9 26 / 0.05) 70%); }
+/* [vivo] pisada por [vivo] línea 5586 de la cascada sin limpiar */ html .vv-celda--res.pc-activa { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--vv-violeta-2), 0 20px 40px -20px rgb(0 0 0 / 0.8); }
+/* [vivo] pisada por [retoque] línea 5635 de la cascada sin limpiar */ html .cc-fila[aria-current="page"] { box-shadow: inset 3px 0 var(--e-aro-fuerte); }
+/* [vivo] pisada por [retoque] línea 5636 de la cascada sin limpiar */ html .cc-fila[aria-current="page"] { background: var(--e-oro-suave); }
+/* [vivo] pisada por [retoque] línea 5631 de la cascada sin limpiar */ html :is(.cc-fila, .cc-ficha, .cc-cabecera-chat) .avatar-ficha { color: var(--vv-tinta) !important; }
+/* [vivo] pisada por [retoque] línea 5632 de la cascada sin limpiar */ html :is(.cc-fila, .cc-ficha, .cc-cabecera-chat) .avatar-ficha { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 6px 14px -8px rgb(0 0 0 / 0.8); }
+/* [globals] regla vacía al sacar lo pisado */ ::-webkit-scrollbar-thumb:hover {  }
+/* [panel] regla vacía al sacar lo pisado */ :is(main#contenido, .modo-telefono) tbody tr:hover > td {  }
+/* [panel] regla vacía al sacar lo pisado */ [data-tema] :is(button, a)[class~="border-slate-300"]:not(:disabled):hover {  }
+/* [panel] regla vacía al sacar lo pisado */ [data-tema] :is(input:not(.pin-campo), select, textarea):focus {  }
+/* [panel] regla vacía al sacar lo pisado */ .menu-estudio {  }
+/* [panel] regla vacía al sacar lo pisado */ .menu-estudio {  }
+/* [panel] regla vacía al sacar lo pisado */ .menu-marca {  }
+/* [panel] regla vacía al sacar lo pisado */ .menu-estudio nav {  }
+/* [panel] regla vacía al sacar lo pisado */ .menu-item {  }
+/* [panel] regla vacía al sacar lo pisado */ .menu-item:hover {  }
+/* [panel] regla vacía al sacar lo pisado */ .menu-item[aria-current="page"] {  }
+/* [panel] regla vacía al sacar lo pisado */ .menu-item[aria-current="page"] svg {  }
+/* [panel] regla vacía al sacar lo pisado */ .menu-pie a, .menu-pie button {  }
+/* [panel] regla vacía al sacar lo pisado */ #menu-perfil nav svg {  }
+/* [panel] regla vacía al sacar lo pisado */ .cabecera-telefono {  }
+/* [renovacion] regla vacía al sacar lo pisado */ .menu-item svg {  }
+/* [vidrio] regla vacía al sacar lo pisado */ .con-barra-inferior {  }
+/* [vidrio] regla vacía al sacar lo pisado */ li.perfil-pc .perfil-pc-cifra {  }
+/* [panel-premium] regla vacía al sacar lo pisado */ .hy-cifra:focus-visible {  }
+/* [vivo] regla vacía al sacar lo pisado */ .vv-barras__i--fuerte .vv-barras__b {  }
+/* [vivo] regla vacía al sacar lo pisado */ html li.perfil-pc:hover .vv-perfil-logo {  }
+/* [vivo] regla vacía al sacar lo pisado */ html li.perfil-pc {  }
+/* [vivo] regla vacía al sacar lo pisado */ .vv-paralaje__capa--lejos {  }
+/* [vivo] regla vacía al sacar lo pisado */ .vv-paralaje__capa--medio {  }
+/* [vivo] regla vacía al sacar lo pisado */ .vv-paralaje__capa--cerca {  }
+/* [vivo] regla vacía al sacar lo pisado */ .vv-barras__b {  }
+/* [vivo] regla vacía al sacar lo pisado */ .vv-barras__i--fuerte .vv-barras__b {  }
+/* [vivo] regla vacía al sacar lo pisado */ .vv-ingreso-escena .vv-paralaje__escena::after {  }
+/* [vivo] regla vacía al sacar lo pisado */ html .vv-celda--res.pc-activa {  }
+/* [vivo] regla vacía al sacar lo pisado */ html .cc-fila[aria-current="page"] {  }
+/* [vivo] regla vacía al sacar lo pisado */ html :is(.cc-fila, .cc-ficha, .cc-cabecera-chat) .avatar-ficha {  }
+/* [panel] regla vacía al sacar lo pisado */ @media (min-width: 1024px) {  }
+/* [vidrio] regla vacía al sacar lo pisado */ @media (max-width: 1023.98px) { /* El contenido deja lugar para la barra, que flota sobre el final de la pantalla. */ }

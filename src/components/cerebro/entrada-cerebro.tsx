@@ -1,8 +1,8 @@
 import Link from "next/link";
 
 /**
- * Acceso al Cerebro del negocio en Inicio (21/11): una píldora chica, con
- * un punto que late, que abre el cerebro en una pestaña nueva.
+ * Acceso al Cerebro del negocio en Inicio (21/11): una píldora chica que abre el cerebro en una pestaña nueva.
+ * Ola 1 visual (20/12): tokens del panel, 44 px, foco visible y sin punto que late (nada se mueve solo).
  */
 export function EntradaCerebro() {
   return (
@@ -12,14 +12,11 @@ export function EntradaCerebro() {
         prefetch={false}
         target="_blank"
         rel="noopener"
-        className="group inline-flex min-h-[40px] items-center gap-2.5 rounded-full border border-white/15 bg-white/5 px-4 text-sm font-medium text-white/90 backdrop-blur transition hover:border-[#ff4f9a]/70 hover:bg-[#ff4f9a]/10 hover:text-white motion-safe:hover:-translate-y-px"
+        className="group inline-flex min-h-11 items-center gap-2 rounded-full border border-[var(--e-aro)] bg-[var(--e-superficie)] px-4 text-sm font-medium text-[var(--e-texto)] [box-shadow:var(--e-sombra)] transition-transform duration-150 ease-out hover:bg-[var(--e-oro-suave)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)] motion-safe:hover:-translate-y-0.5 motion-reduce:transition-none"
       >
-        <span aria-hidden="true" className="relative grid h-2.5 w-2.5 place-items-center">
-          <span className="absolute inset-0 rounded-full bg-[#ff4f9a] opacity-70 motion-safe:animate-ping" />
-          <span className="relative h-2.5 w-2.5 rounded-full bg-[#ff4f9a] shadow-[0_0_10px_#ff4f9a]" />
-        </span>
+        <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--e-oro)]" />
         Cerebro del negocio
-        <span aria-hidden="true" className="text-white/50 transition group-hover:translate-x-0.5 group-hover:text-white">
+        <span aria-hidden="true" className="text-[var(--e-texto-2)] transition-transform duration-150 ease-out group-hover:translate-x-0.5 motion-reduce:transition-none">
           ↗
         </span>
         <span className="sr-only">(se abre en una pestaña nueva)</span>

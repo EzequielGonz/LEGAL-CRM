@@ -1,4 +1,8 @@
+import { esUuid } from "@/lib/rutas/comprobar";
+import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { exigir } from "@/lib/base/resultado";
+import { COLUMNAS_PARA_CAMPANA, motivoDeLaBase } from "@/lib/bases/utilizable";
 import { detainedContactIds } from "@/lib/detention";
 import { cambiosDePrioridad, prioridadDeEnvio, resumenPorGravedad, type FuenteDeDiagnostico } from "@/lib/bases/gravedad";
 import { computeCampaignPriority } from "@/lib/bases/priority";
@@ -54,13 +58,32 @@ export interface RecipientPlan {
   priority: Map<string, number>;
 }
 
+/** Lee la base y, si no se puede usar (archivada, a medias o importándose), corta con el motivo. null = no existe. */
+async function baseUtilizable(supabase: ReturnType<typeof createAdminClient>, baseId: string) {
+  const base = exigir(await supabase.from("imported_bases").select(COLUMNAS_PARA_CAMPANA).eq("id", baseId).maybeSingle(), "leer la base de la campaña") as any;
+  const motivo = base ? await motivoDeLaBase(supabase, base) : null;
+  if (motivo) throw new SeleccionInvalida(motivo);
+  return base;
+}
+
+/**
+ * Para una selección de contactos hecha desde una base: hay que decir de cuál, y esa base se controla igual que si se
+ * usara entera.
+ */
+export async function comprobarBaseDeSeleccion(origenBaseId: unknown): Promise<void> {
+  if (typeof origenBaseId !== "string" || !esUuid(origenBaseId)) {
+    throw new SeleccionInvalida("Falta saber de qué base son los contactos elegidos. Volvé a abrir la base y elegilos de nuevo.");
+  }
+  if (!(await baseUtilizable(createAdminClient(), origenBaseId))) throw new SeleccionInvalida("La base de los contactos elegidos ya no existe.");
+}
+
 /**
  * Contactos de una base, con la prioridad que surge de su propia fila. 22/11: en Jurídico la
  * prioridad sigue el orden de gravedad (`prioridadDeEnvio`); en los otros perfiles, la de siempre.
  */
 export async function baseContacts(baseId: string): Promise<{ ids: string[]; priority: Map<string, number>; filasSinContacto: number }> {
   const supabase = createAdminClient();
-  const { data: base } = await supabase.from("imported_bases").select("area").eq("id", baseId).maybeSingle();
+  const base = await baseUtilizable(supabase, baseId);
   const juridico = esJuridico((base as any)?.area);
   const ids: string[] = [];
   const priority = new Map<string, number>();
@@ -93,12 +116,25 @@ export async function baseContacts(baseId: string): Promise<{ ids: string[]; pri
  * Prioridad según lo guardado en cada contacto (selección manual). `area`: la de la campaña;
  * sin área (o fuera de Jurídico) vale la prioridad de siempre.
  */
-export async function contactPriorities(ids: string[], area?: string | null): Promise<Map<string, number>> {
+export class SeleccionInvalida extends Error {}
+
+export function validarSeleccion(ids: string[], filas: { id: string; rubro_id: string | null }[], area: string) {
+  const rubro = AREA_TO_RUBRO_ID[area];
+  const validos = new Set(filas.filter(f => f.rubro_id === rubro).map(f => f.id));
+  if (typeof rubro !== "string" || ids.some(id => !validos.has(id))) {
+    throw new SeleccionInvalida("Hay contactos inexistentes o de otro perfil.");
+  }
+}
+
+export async function contactPriorities(ids: string[], area: string): Promise<Map<string, number>> {
+  if (!ids.every(id => typeof id === "string" && esUuid(id))) throw new SeleccionInvalida("La selección contiene identificadores inválidos.");
   const juridico = esJuridico(area);
   const supabase = createAdminClient();
   const out = new Map<string, number>();
-  for (const part of chunk(ids, ID_CHUNK)) {
-    const { data } = await supabase.from("contacts").select("id, qualification_data").in("id", part);
+  for (const part of chunk(contactosUnicos(ids), ID_CHUNK)) {
+    const { data, error } = await supabase.from("contacts").select("id, rubro_id, qualification_data").in("id", part);
+    if (error) throw error;
+    validarSeleccion(part, data ?? [], area);
     for (const c of (data ?? []) as any[]) {
       out.set(c.id, prioridadSegunArea(juridico, c.qualification_data?.diagnostico, c.qualification_data?.tipo_de_consulta));
     }
@@ -106,12 +142,17 @@ export async function contactPriorities(ids: string[], area?: string | null): Pr
   return out;
 }
 
+export function verificarTanda(error: unknown) {
+  if (error) throw new Error("No se pudo verificar el historial. Volvé a intentar.");
+}
+
 /** Contactados anteriormente, con la evidencia que existe hoy. */
 export async function previouslyContactedIds(ids: string[]): Promise<Set<string>> {
   const supabase = createAdminClient();
   const out = new Set<string>();
   for (const part of chunk(ids, ID_CHUNK)) {
-    const { data } = await supabase.from("opportunities").select("contact_id, contact_state").in("contact_id", part);
+    const { data, error } = await supabase.from("opportunities").select("contact_id, contact_state").in("contact_id", part);
+    verificarTanda(error);
     for (const o of (data ?? []) as any[]) {
       if ((CONTACT_STATE_RANK[o.contact_state] ?? 0) >= CONTACT_STATE_RANK.contactado_sin_respuesta) out.add(o.contact_id);
     }
@@ -124,38 +165,63 @@ export async function previouslyContactedIds(ids: string[]): Promise<Set<string>
   return out;
 }
 
-export async function planRecipients(
-  contactIds: string[],
-  opts: { campaignId?: string | null; includePreviouslyContacted?: boolean; priority?: Map<string, number>; filasSinContacto?: number }
-): Promise<RecipientPlan> {
+type OpcionesPlan = { campaignId?: string | null; includePreviouslyContacted?: boolean; priority?: Map<string, number>; filasSinContacto?: number };
+
+/** Varias filas de la base pueden corresponder a la misma persona. Se conserva la primera. */
+export function contactosUnicos(ids: readonly string[]): string[] {
+  return [...new Set(ids)];
+}
+
+export async function planRecipients(contactIds: string[], opts: OpcionesPlan): Promise<RecipientPlan> {
   const supabase = createAdminClient();
-  const unique = [...new Set(contactIds)];
+  const unique = contactosUnicos(contactIds);
   const detained = await detainedContactIds(unique);
   const notDetained = unique.filter((id) => !detained.has(id));
 
   const inCampaign = new Set<string>();
   if (opts.campaignId) {
     for (const part of chunk(notDetained, ID_CHUNK)) {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("campaign_contacts")
         .select("contact_id")
         .eq("campaign_id", opts.campaignId)
         .in("contact_id", part);
+      verificarTanda(error);
       for (const r of (data ?? []) as any[]) inCampaign.add(r.contact_id);
     }
   }
-  const candidates = notDetained.filter((id) => !inCampaign.has(id));
-  const contacted = await previouslyContactedIds(candidates);
-  const contactadosEnCandidatos = candidates.filter((id) => contacted.has(id)).length;
-  const elegibles = opts.includePreviouslyContacted ? candidates : candidates.filter((id) => !contacted.has(id));
+  const seleccion = pendientesDeCampana(unique.length, notDetained, inCampaign);
+  const contactados = await previouslyContactedIds(seleccion.pendientes);
+  return planConHistorial(seleccion, contactados, opts);
+}
+
+/** Solo se consultan los antecedentes de quienes todavía pueden entrar a esta campaña. */
+export function pendientesDeCampana(total: number, disponibles: readonly string[], enCampana: ReadonlySet<string>) {
+  return {
+    candidatos: total,
+    detenidos: total - disponibles.length,
+    ya_en_campana: enCampana.size,
+    pendientes: disponibles.filter((id) => !enCampana.has(id)),
+  };
+}
+
+/** Los contactos anteriores se cuentan una sola vez, aunque hayan participado en varias campañas. */
+export function planConHistorial(
+  seleccion: ReturnType<typeof pendientesDeCampana>,
+  contactados: ReadonlySet<string>,
+  opts: OpcionesPlan,
+): RecipientPlan {
+  const { pendientes, candidatos, detenidos, ya_en_campana } = seleccion;
+  const contactadosEnCandidatos = pendientes.filter((id) => contactados.has(id)).length;
+  const elegibles = opts.includePreviouslyContacted ? pendientes : pendientes.filter((id) => !contactados.has(id));
 
   return {
-    candidatos: unique.length,
+    candidatos,
     elegibles,
-    detenidos: unique.length - notDetained.length,
+    detenidos,
     contactados_anteriormente: contactadosEnCandidatos,
     contactados_incluidos: opts.includePreviouslyContacted ? contactadosEnCandidatos : 0,
-    ya_en_campana: inCampaign.size,
+    ya_en_campana,
     filas_sin_contacto: opts.filasSinContacto ?? 0,
     priority: opts.priority ?? new Map(),
   };

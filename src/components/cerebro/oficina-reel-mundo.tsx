@@ -7,14 +7,14 @@
  * pizarras, ventanas con persianas, árboles) se modela acá con varias piezas, no cajas sueltas.
  * Texturas de piso y pantallas: lienzos dibujados en el cliente con una semilla fija.
  */
-import { memo, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { ENTRADA, SALAS, SALAS_ORDEN, asientosDeSala, murosDeRect, BANDEJA_CEREBRO, type Muro } from "@/lib/oficina/edificio";
 import { ALTO_PARED, tapasDePasillo, type Lugar } from "@/lib/oficina/recorrido";
 import type { Area } from "@/lib/oficina/reglas";
-import type { SalaVisual } from "@/lib/oficina/panel";
+import { rotuloParaTuOk, type SalaVisual } from "@/lib/oficina/panel";
 
 export const RUTA_MUEBLES = "/modelos/oficina/muebles.glb";
 /** Escala del kit de Kenney (su escritorio mide 0,38 de alto; uno real, 0,76 m). */
@@ -336,8 +336,39 @@ const mS = new THREE.Matrix4();
 const mC = new THREE.Matrix4();
 const mF = new THREE.Matrix4();
 
-const InstanciasMueble = memo(function InstanciasMueble({ pl, items, sombra }: { pl: Plantilla; items: Mueble[]; sombra: boolean }) {
+/** Tintes por material del kit (wood, woodDark, carpet, metal…): cada estilo de piso viste igual
+ * los mismos muebles con otros colores, sin cargar modelos nuevos. */
+export type TintesMuebles = Partial<Record<string, string>>;
+
+const InstanciasMueble = memo(function InstanciasMueble({ pl, items, sombra, tintes }: { pl: Plantilla; items: Mueble[]; sombra: boolean; tintes?: TintesMuebles }) {
   const refs = useRef<(THREE.InstancedMesh | null)[]>([]);
+  const silla = items[0].m === "chairDesk";
+  const mats = useMemo(
+    () =>
+      pl.partes.map((parte) => {
+        const nombre = parte.mat.name;
+        // El tapizado del sillón de escritorio comparte el «carpet» coral de las alfombras.
+        const t = silla && nombre === "carpet" ? tintes?.carpetBlue : tintes?.[nombre];
+        if (!t) return parte.mat;
+        const c = (parte.mat as THREE.MeshStandardMaterial).clone();
+        c.color.set(t);
+        if (nombre.startsWith("metal")) {
+          c.metalness = 0.64;
+          c.roughness = 0.38;
+        } else if (nombre.startsWith("wood")) {
+          c.roughness = 0.48;
+        } else if (nombre === "lamp") {
+          c.emissive.set(t);
+          c.emissiveIntensity = 1.4;
+        } else if (nombre === "glass") {
+          c.roughness = 0.12;
+          c.metalness = 0.45;
+        }
+        return c;
+      }),
+    [pl, tintes, silla],
+  );
+  useEffect(() => () => mats.forEach((m, k) => m !== pl.partes[k].mat && m.dispose()), [mats, pl]);
   useLayoutEffect(() => {
     pl.partes.forEach((parte, k) => {
       const im = refs.current[k];
@@ -363,7 +394,7 @@ const InstanciasMueble = memo(function InstanciasMueble({ pl, items, sombra }: {
           ref={(el) => {
             refs.current[k] = el;
           }}
-          args={[parte.geo, parte.mat, items.length]}
+          args={[parte.geo, mats[k], items.length]}
           castShadow={sombra}
           receiveShadow
         />
@@ -372,7 +403,7 @@ const InstanciasMueble = memo(function InstanciasMueble({ pl, items, sombra }: {
   );
 });
 
-function MueblesKenney({ items, sombra }: { items: Mueble[]; sombra: boolean }) {
+export function MueblesKenney({ items, sombra, tintes }: { items: Mueble[]; sombra: boolean; tintes?: TintesMuebles }) {
   const { scene } = useGLTF(RUTA_MUEBLES, false, false);
   const pls = useMemo(() => plantillas(scene), [scene]);
   const porPieza = useMemo(() => {
@@ -382,7 +413,7 @@ function MueblesKenney({ items, sombra }: { items: Mueble[]; sombra: boolean }) 
   }, [items]);
   return (
     <group>
-      {Object.entries(porPieza).map(([nombre, lista]) => (pls[nombre] ? <InstanciasMueble key={nombre} pl={pls[nombre]} items={lista} sombra={sombra} /> : null))}
+      {Object.entries(porPieza).map(([nombre, lista]) => (pls[nombre] ? <InstanciasMueble key={nombre} pl={pls[nombre]} items={lista} sombra={sombra} tintes={tintes} /> : null))}
     </group>
   );
 }
@@ -928,10 +959,12 @@ function Hojas({ n }: { n: number }) {
   );
 }
 
-const SUB_OK: [string, string] = ["entrega para tu OK", "entregas para tu OK"];
+const SUB_OK: [string, string] = ["entrega espera tu OK", "entregas esperan tu OK"];
 const SUB_TRABAJO: [string, string] = ["agente trabajando", "agentes trabajando"];
+/** Con cero en la pantalla del Cerebro no va un «0» grande que repite el título (revisión 19/12). */
+const VACIO_OK: [string, string] = ["Todo al día", "El comité aprueba el resto"];
 
-function PantallaGrande({ x, z, r, hojas, titulo, sub }: { x: number; z: number; r: number; hojas: number; titulo: string; sub: [string, string] }) {
+function PantallaGrande({ x, z, r, hojas, titulo, sub, vacio }: { x: number; z: number; r: number; hojas: number; titulo: string; sub: [string, string]; vacio?: [string, string] }) {
   const tex = useMemo(() => {
     const c = document.createElement("canvas");
     c.width = 512;
@@ -945,12 +978,16 @@ function PantallaGrande({ x, z, r, hojas, titulo, sub }: { x: number; z: number;
     g.fillStyle = "#c9b3ff";
     g.font = "600 22px system-ui, sans-serif";
     g.fillText(titulo.toUpperCase(), 28, 46);
+    // Con cero y texto de vacío, en lugar del número va «Todo al día» (sin pisar el gráfico de la derecha).
+    const sinNada = hojas === 0 && vacio ? vacio : null;
     g.fillStyle = "#ffffff";
-    g.font = "italic 700 92px Georgia, serif";
-    g.fillText(String(hojas), 28, 168);
-    g.font = "500 26px system-ui, sans-serif";
+    g.font = sinNada ? "italic 700 44px Georgia, serif" : "italic 700 92px Georgia, serif";
+    if (sinNada) g.fillText(sinNada[0], 28, 160, 262);
+    else g.fillText(String(hojas), 28, 168);
+    g.font = sinNada ? "500 22px system-ui, sans-serif" : "500 26px system-ui, sans-serif";
     g.fillStyle = "#e9c677";
-    g.fillText(hojas === 1 ? sub[0] : sub[1], 28, 214);
+    if (sinNada) g.fillText(sinNada[1], 28, 214, 262);
+    else g.fillText(hojas === 1 ? sub[0] : sub[1], 28, 214);
     g.strokeStyle = "#6fd3a3";
     g.lineWidth = 4;
     g.beginPath();
@@ -964,7 +1001,7 @@ function PantallaGrande({ x, z, r, hojas, titulo, sub }: { x: number; z: number;
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
-  }, [hojas, titulo, sub]);
+  }, [hojas, titulo, sub, vacio]);
   return (
     <group position={[x, 1.55, z]} rotation={[0, r, 0]}>
       <mesh geometry={unitCaja} scale={[2.1, 1.22, 0.06]}>
@@ -1149,7 +1186,7 @@ export function Mundo({ salas, hojas, sombras, luces, aerea, resaltada, alTocarP
       <MesaPool x={-3.2} z={12.1} mats={mats} />
       <Orbe animar={animar} />
       <Hojas n={hojas} />
-      <PantallaGrande x={-3.7} z={SALAS.direccion.z0 + 0.12} r={0} hojas={hojas} titulo="Cerebro · Para tu OK" sub={SUB_OK} />
+      <PantallaGrande x={-3.7} z={SALAS.direccion.z0 + 0.12} r={0} hojas={hojas} titulo={`Cerebro · ${rotuloParaTuOk(hojas).titulo}`} sub={SUB_OK} vacio={VACIO_OK} />
       <PantallaGrande x={3.7} z={SALAS.direccion.z0 + 0.12} r={0} hojas={SALAS_ORDEN.reduce((n, a) => n + salas[a].trabajando, 0)} titulo="Oficina en vivo" sub={SUB_TRABAJO} />
       {lucesSalas.map((l, i) => (
         <pointLight key={i} position={[l.x, 2.3, l.z]} color={l.c} intensity={l.i} distance={13} decay={1.5} />

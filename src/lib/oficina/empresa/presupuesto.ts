@@ -3,7 +3,7 @@
  * prioridad sobre la Oficina.
  *
  *  - Gemini: la Oficina usa como máximo USD 5 por mes de los USD 30 (ORDENES 8).
- *  - Claude: como máximo USD 30 por mes de los USD 100 (ORDENES 19).
+ *  - Claude: como máximo USD 30 por mes de los USD 120 (ORDENES 19).
  *  - Los dos topes se cambian desde el panel, nunca por encima del total de cada proveedor.
  *  - Cupo diario = tope mensual / 30. Corte automático al 100 % del cupo y aviso al 80 %.
  *  - Si los bots ya gastaron el 70 % de Gemini del mes, la Oficina se pausa sola.
@@ -15,7 +15,7 @@
 export type ProveedorEmpresa = "gemini" | "claude";
 
 /** Lo que los dueños autorizaron por mes para todo el panel (bots + Oficina). */
-export const TOTAL_MENSUAL_USD: Record<ProveedorEmpresa, number> = { gemini: 30, claude: 100 };
+export const TOTAL_MENSUAL_USD: Record<ProveedorEmpresa, number> = { gemini: 30, claude: 120 };
 export const DIAS_CUPO = 30;
 export const FRACCION_AVISO = 0.8;
 export const FRACCION_PAUSA_BOTS = 0.7;
@@ -185,7 +185,7 @@ export function decidirTurno(i: { encendida: boolean; origen: OrigenTurno; dentr
   const avisos = [i.gemini, i.claude].filter((c) => c.estado === "aviso").map((c) => c.motivo);
   const no = (motivo: string): DecisionTurno => ({ corre: false, motivo, usaGemini: false, usaClaude: false, avisos });
   if (i.origen === "cron" && !i.encendida) return no("La empresa está apagada.");
-  if (i.origen === "cron" && !i.dentroDeHorario) return no("Fuera de horario: la empresa trabaja de 8 a 22.");
+  if (i.origen === "cron" && !i.dentroDeHorario) return no(`Fuera de horario: ${HORARIO.texto.toLowerCase()}.`);
   if (i.pausaBots.pausada) return no(i.pausaBots.motivo);
   if (i.claude.estado === "cortado") return no(`${i.claude.motivo} Sin Claude no hay revisión, así que no se trabaja.`);
   const usaGemini = i.gemini.estado !== "cortado";
@@ -271,15 +271,16 @@ export function minutosArgentina(ahora: Date): number {
   return ((Math.floor(ms / 60_000) % 1440) + 1440) % 1440;
 }
 
-export const HORARIO = { desde: 8 * 60, hasta: 22 * 60, texto: "De 8 a 22, cada 30 minutos" } as const;
+// 12/12 (dueño): «que trabajen 24/7». Los topes de gasto siguen cortando igual.
+export const HORARIO = { desde: 0, hasta: 24 * 60, texto: "Las 24 horas, cada 30 minutos" } as const;
 
-/** De 8:00 a 22:00 de Argentina (con 4 minutos de gracia para el latido de las 22, que puede llegar tarde). */
+/** Dentro del horario de la empresa (hoy, las 24 horas; con 4 minutos de gracia por si el latido llega tarde). */
 export function dentroDeHorario(ahora: Date): boolean {
   const m = minutosArgentina(ahora);
   return m >= HORARIO.desde && m <= HORARIO.hasta + 4;
 }
 
-/** Próximo latido programado (en punto o y media, de 8 a 22 de Argentina), después de `ahora`. */
+/** Próximo latido programado (en punto o y media, dentro del horario), después de `ahora`. */
 export function proximoLatido(ahora: Date): Date {
   const media = 30 * 60_000;
   let d = new Date(Math.floor(ahora.getTime() / media) * media + media);

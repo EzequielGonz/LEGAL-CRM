@@ -3,16 +3,18 @@
 import { usePathname } from "next/navigation";
 import { PaletaBusqueda } from "@/components/ayuda/paleta-busqueda";
 import { RecorridoTutorial } from "@/components/ayuda/recorrido-tutorial";
+import { AtajosGlobales } from "@/components/ayuda/atajos-globales";
 import { abrirBuscador, useModoTutorial, useTextoAtajoBuscar, verRecorrido } from "@/components/ayuda/eventos";
 import "@/components/ayuda/ayuda.css";
 
 /** Pantallas públicas: ahí no hay búsqueda ni tutorial (no hay sesión). */
 const SIN_AYUDA = ["/login", "/landing", "/recuperar"];
 /** Pantallas generales sin el menú del perfil: llevan un botón flotante de ayuda. */
-const GENERALES = ["/cerebro", "/oficina", "/asistente", "/bandeja", "/perfiles"];
+const GENERALES = ["/cerebro", "/oficina", "/asistente", "/perfiles", "/empresa"];
 
 /**
  * Ayuda global (B1): la búsqueda Ctrl+K y el modo tutorial, montados una sola vez en el layout raíz.
+ * 19/12: también los atajos de la guía §5 (G y una letra, «?» y Ctrl+Mayús+O), en AtajosGlobales.
  * Dentro de un perfil, los botones están en el menú; en las pantallas generales hay un botón chico
  * abajo a la derecha con «Buscar» y «Recorrido».
  */
@@ -26,6 +28,7 @@ export function AyudaGlobal() {
     <>
       <PaletaBusqueda />
       <RecorridoTutorial />
+      <AtajosGlobales />
       {general && (
         <div className="ayuda-flotante" role="group" aria-label="Ayuda" data-pantalla={pathname.split("/")[1] || undefined}>
           <button type="button" onClick={abrirBuscador} className="ayuda-flotante-boton" aria-keyshortcuts="Control+K Meta+K">

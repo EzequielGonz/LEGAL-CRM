@@ -8,9 +8,16 @@ import { CIFRAS_SEMANA, totalSemana, variacion, type ClaveSemana, type CifrasPer
  */
 export const CIERRE_CONFIRMAR = "Proponémelo paso a paso y no ejecutes nada hasta que yo te lo confirme.";
 
-/** Dirección del asistente con el pedido en la URL. */
+/** Lo que entra en la dirección sin que el navegador o Vercel la rechacen. */
+const TOPE_EN_LA_DIRECCION = 4000;
+/**
+ * Dirección del asistente con el pedido en la URL. 25/12: va entero o no va. Si no entra, Jarvis abre con el aviso y
+ * el pedido queda copiado (lo copia el botón): nunca viaja una parte.
+ */
 export function urlAsistente(pedido: string): string {
-  return `/asistente?pedido=${encodeURIComponent(pedido.slice(0, 600))}`;
+  if (pedido.length > TOPE_EN_LA_DIRECCION) return "/asistente?pedido_largo=1";
+  // Un emoji cortado al medio rompe encodeURIComponent.
+  return `/asistente?pedido=${encodeURIComponent(pedido.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/g, ""))}`;
 }
 
 const POR_CLAVE: Record<ClaveCifra, (perfil: string, n: string) => string> = {

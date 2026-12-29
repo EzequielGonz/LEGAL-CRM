@@ -15,6 +15,7 @@ import { slugDeRubro } from "@/lib/rubros";
 import { esPlantillaDelRubro } from "@/lib/chat/reapertura";
 import { findWabaTemplate, listWabaPhoneNumberIds, listWabaTemplates, MetaApiError, metaErrorText } from "@/lib/plantillas/meta";
 import { fechaAR } from "@/lib/fecha-ar";
+import { anotar, exigir } from "@/lib/base/resultado";
 
 /**
  * Catálogo de plantillas (pregunta 22, bloque 1.8): lectura desde Meta,
@@ -377,27 +378,34 @@ export async function createAssignment(input: {
   if (problems.length) throw new AssignmentError(problems.join(". "));
   const sources = (input.sources as string[]).slice();
 
-  const { data: prev } = await supabase
-    .from("template_assignments")
-    .select("id, variable_sources")
-    .eq("line_id", line.id)
-    .eq("purpose", info.key)
-    .eq("template_id", tpl.id)
-    .eq("active", true)
-    .maybeSingle();
+  // 19/12 (plan de errores, T4): si no se puede leer la asignación activa, lanza (no se crea otra encima).
+  const prev = exigir(
+    await supabase
+      .from("template_assignments")
+      .select("id, variable_sources")
+      .eq("line_id", line.id)
+      .eq("purpose", info.key)
+      .eq("template_id", tpl.id)
+      .eq("active", true)
+      .maybeSingle(),
+    "leer la asignación activa de la plantilla"
+  );
   if (prev) {
     const { error } = await supabase
       .from("template_assignments")
       .update({ variable_sources: sources, note: input.note ?? null })
       .eq("id", prev.id);
     if (error) throw new AssignmentError(error.message, 500);
-    await supabase.from("ops_change_log").insert({
-      actor: "panel",
-      action: "asignar_plantilla",
-      target: `template_assignments:${prev.id}`,
-      before: { variable_sources: prev.variable_sources },
-      after: { variable_sources: sources },
-    });
+    await anotar(
+      supabase.from("ops_change_log").insert({
+        actor: "panel",
+        action: "asignar_plantilla",
+        target: `template_assignments:${prev.id}`,
+        before: { variable_sources: prev.variable_sources },
+        after: { variable_sources: sources },
+      }),
+      `bitácora asignar_plantilla ${prev.id}`
+    );
     return { id: prev.id, reactivada: false };
   }
   const { data: row, error } = await supabase
@@ -413,13 +421,16 @@ export async function createAssignment(input: {
     .select("id")
     .single();
   if (error || !row) throw new AssignmentError(error?.message ?? "No se pudo guardar", 500);
-  await supabase.from("ops_change_log").insert({
-    actor: "panel",
-    action: "asignar_plantilla",
-    target: `template_assignments:${row.id}`,
-    before: null,
-    after: { line_id: line.id, purpose: info.key, template: `${tpl.name} (${tpl.language})`, variable_sources: sources },
-  });
+  await anotar(
+    supabase.from("ops_change_log").insert({
+      actor: "panel",
+      action: "asignar_plantilla",
+      target: `template_assignments:${row.id}`,
+      before: null,
+      after: { line_id: line.id, purpose: info.key, template: `${tpl.name} (${tpl.language})`, variable_sources: sources },
+    }),
+    `bitácora asignar_plantilla ${row.id}`
+  );
   return { id: row.id, reactivada: false };
 }
 
@@ -433,13 +444,16 @@ export async function deactivateAssignment(id: string): Promise<void> {
     .update({ active: false, deactivated_at: new Date().toISOString() })
     .eq("id", id);
   if (error) throw new AssignmentError(error.message, 500);
-  await supabase.from("ops_change_log").insert({
-    actor: "panel",
-    action: "desactivar_asignacion_plantilla",
-    target: `template_assignments:${id}`,
-    before: { active: true },
-    after: { active: false },
-  });
+  await anotar(
+    supabase.from("ops_change_log").insert({
+      actor: "panel",
+      action: "desactivar_asignacion_plantilla",
+      target: `template_assignments:${id}`,
+      before: { active: true },
+      after: { active: false },
+    }),
+    `bitácora desactivar_asignacion_plantilla ${id}`
+  );
 }
 
 /** ¿El error dice que falta la columna `preferida` (migración 0665 sin aplicar)? */
@@ -554,13 +568,16 @@ export async function marcarPreferida(input: {
     }
   }
 
-  await supabase.from("ops_change_log").insert({
-    actor: "panel",
-    action: "elegir_plantilla_por_uso",
-    target: `profile_lines:${line.id}`,
-    before: { purpose: info.key, preferidas: antes },
-    after: { purpose: info.key, preferida: id },
-  });
+  await anotar(
+    supabase.from("ops_change_log").insert({
+      actor: "panel",
+      action: "elegir_plantilla_por_uso",
+      target: `profile_lines:${line.id}`,
+      before: { purpose: info.key, preferidas: antes },
+      after: { purpose: info.key, preferida: id },
+    }),
+    `bitácora elegir_plantilla_por_uso línea ${line.id}`
+  );
   return { id };
 }
 

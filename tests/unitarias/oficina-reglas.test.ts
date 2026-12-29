@@ -15,7 +15,9 @@ import {
   type TareaOficina,
 } from "../../src/lib/oficina/reglas";
 
-const base = (x: Partial<TareaOficina>): TareaOficina => ({
+const base = (x: Partial<TareaOficina>): TareaOficina =>
+  // Solo los campos que miran estas reglas.
+  ({
   id: "t1",
   estado: "pendiente",
   area: "redes",
@@ -27,7 +29,7 @@ const base = (x: Partial<TareaOficina>): TareaOficina => ({
   resultado: null,
   updated_at: "2026-11-22T10:00:00Z",
   ...x,
-});
+}) as unknown as TareaOficina;
 
 test("la ruta siempre termina en Dirección, sin repetir ni áreas raras", () => {
   assert.deepEqual(normalizarRuta(["redes", "redes", "inventada", "direccion", "seo"]), ["redes", "seo", "direccion"]);

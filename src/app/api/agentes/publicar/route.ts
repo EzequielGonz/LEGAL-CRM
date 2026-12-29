@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { confirmPin } from "@/lib/acceso/confirmar-pin";
 import { publicarVersion } from "@/lib/agentes/servicio";
 import { agenteDelPerfil, responderError, soloDelPerfil } from "../_comun";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,8 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("publicar una versión del bot");
+  if (freno) return freno;
   const body = await request.json().catch(() => ({}));
   const sp = soloDelPerfil(request, body);
   if (!sp.ok) return sp.response;

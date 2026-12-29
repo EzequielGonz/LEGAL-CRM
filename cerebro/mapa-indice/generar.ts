@@ -13,6 +13,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { indiceDeGrafos, type NodoGrafo } from "../../src/lib/cerebro/mapa";
+import { leerSello } from "../../src/lib/conocimiento/huella-codigo.mjs";
 
 const raiz = process.cwd();
 const leer = (ruta: string): NodoGrafo[] => {
@@ -22,5 +23,7 @@ const leer = (ruta: string): NodoGrafo[] => {
 
 const indice = indiceDeGrafos(leer("cerebro/mapa-codigo/graph.json"), leer("cerebro/mapa-cerebro/graph.json"), new Date().toISOString().slice(0, 10));
 const destino = join(raiz, "cerebro/mapa-indice/indice.json");
-writeFileSync(destino, JSON.stringify(indice) + "\n");
+// Con qué código se hizo el mapa. Sin un sello válido queda sin huella y el panel lo dice.
+const sello = leerSello(raiz);
+writeFileSync(destino, JSON.stringify({ generado: indice.generado, huella: sello?.huella ?? null, commit: sello?.commit ?? null, entradas: indice.entradas }) + "\n");
 console.log(`Índice del mapa: ${indice.entradas.length} entradas → ${destino}`);

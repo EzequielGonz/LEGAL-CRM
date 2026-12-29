@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { conVolver } from "@/lib/navegacion";
 import { cuandoCorto, enlaceConversacion, iniciales } from "@/lib/cartera";
 import type { SlugPerfil } from "@/lib/marca";
-import { ACCIONES, cuerpoDeAccion, faltaTexto, planDeLote, puedeHacer, TOPE_LOTE, type AccionContacto } from "@/lib/contactos/consulta";
+import { ACCIONES, avisoReversa, cuerpoDeAccion, faltaTexto, planDeLote, puedeHacer, TOPE_EXPORTACION, TOPE_LOTE, type AccionContacto } from "@/lib/contactos/consulta";
 import type { FilaContacto } from "@/lib/contactos/servidor";
 import { Dialogo } from "./dialogo";
 import { FormularioCita } from "@/components/agenda/formulario-cita";
@@ -22,7 +22,7 @@ type Pendiente = { accion: AccionContacto; filas: FilaContacto[] };
  * contactar, y acciones en lote con selección y CSV. Todo lo que cambia datos pide confirmación y usa la ruta que
  * ya existe (`/api/oportunidades/[id]`), que deja el historial. Nada se borra.
  */
-export function TablaContactos({ filas, slug, aqui, filtrosCsv }: { filas: FilaContacto[]; slug: SlugPerfil; aqui: string; filtrosCsv: string }) {
+export function TablaContactos({ filas, slug, aqui, filtrosCsv, total }: { filas: FilaContacto[]; slug: SlugPerfil; aqui: string; filtrosCsv: string; total: number }) {
   const router = useRouter();
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [pend, setPend] = useState<Pendiente | null>(null);
@@ -97,7 +97,7 @@ export function TablaContactos({ filas, slug, aqui, filtrosCsv }: { filas: FilaC
         {aviso}
       </p>
 
-      <div className="ct-lista" role="table" aria-label="Contactos">
+      <div className="ct-lista ct-lista--contactos" role="table" aria-label="Contactos">
         <div className="ct-cabeza" role="row">
           <label className="ct-check" role="columnheader">
             <input type="checkbox" checked={todas} onChange={() => setSel(todas ? new Set() : new Set(filas.map((f) => f.id)))} aria-label="Seleccionar todas las de esta página" />
@@ -108,12 +108,12 @@ export function TablaContactos({ filas, slug, aqui, filtrosCsv }: { filas: FilaC
           <span role="columnheader" className="ct-oculta-m">Cita</span>
           <span role="columnheader" className="ct-der">Acciones</span>
         </div>
-        {filas.map((f, i) => {
+        {filas.map((f) => {
           const ficha = f.contactId ? conVolver(`/ficha/${f.contactId}`, aqui) : null;
           const chat = f.conversationId ? conVolver(enlaceConversacion(slug, f.conversationId), aqui) : null;
           const marcada = sel.has(f.id);
           return (
-            <div key={f.id} role="row" className={`ct-fila${marcada ? " ct-fila--marcada" : ""}`} style={{ ["--ct-orden" as string]: Math.min(i, 12) }}>
+            <div key={f.id} role="row" className={`ct-fila${marcada ? " ct-fila--marcada" : ""}`}>
               <label className="ct-check" role="cell">
                 <input type="checkbox" checked={marcada} onChange={() => alternar(f.id)} aria-label={`Seleccionar a ${f.nombre}`} />
               </label>
@@ -129,6 +129,9 @@ export function TablaContactos({ filas, slug, aqui, filtrosCsv }: { filas: FilaC
                   </p>
                   <p className="ct-solo-m">
                     <span className={`pm-pastilla pm-pastilla--${ESTADO_PASTILLA[f.tono]}`}><span className="pm-pastilla__punto" aria-hidden="true" />{f.estadoTexto}</span>
+                    <span className="ct-tenue">Etapa: {f.etapaRotulo}</span>
+                    {f.actividad ? <span className="ct-tenue">Actividad: {cuandoCorto(f.actividad)}</span> : null}
+                    {f.cita ? <span className="ct-tenue">Cita: {cuandoCorto(f.cita)}</span> : null}
                   </p>
                 </div>
               </div>
@@ -142,10 +145,10 @@ export function TablaContactos({ filas, slug, aqui, filtrosCsv }: { filas: FilaC
               <div role="cell" className="ct-oculta-m ct-tenue">{f.actividad ? cuandoCorto(f.actividad) : "—"}</div>
               <div role="cell" className="ct-oculta-m ct-tenue">{f.cita ? cuandoCorto(f.cita) : "—"}</div>
               <div role="cell" className="ct-acciones-fila">
-                {ficha ? <Link prefetch={false} href={ficha} className="pm-boton pm-boton--primario ct-boton">Ficha</Link> : null}
-                {chat ? <Link prefetch={false} href={chat} className="pm-boton pm-boton--secundario ct-boton">Chat</Link> : null}
+                {ficha ? <Link prefetch={false} href={ficha} className="pm-boton pm-boton--secundario ct-boton">Ficha</Link> : null}
+                {chat ? <Link prefetch={false} href={chat} className="ct-link">Chat</Link> : null}
                 <details className="ct-mas">
-                  <summary className="pm-boton pm-boton--secundario ct-boton" aria-label={`Más acciones para ${f.nombre}`}>Más ▾</summary>
+                  <summary className="pm-boton pm-boton--fantasma ct-boton" aria-label={`Más acciones para ${f.nombre}`}>Más ▾</summary>
                   <ul className="ct-menu">
                     {f.contactId ? (
                       <li>
@@ -156,9 +159,20 @@ export function TablaContactos({ filas, slug, aqui, filtrosCsv }: { filas: FilaC
                       const r = puedeHacer(a, estadoDe(f));
                       return (
                         <li key={a}>
-                          <button type="button" disabled={!r.ok} title={r.ok ? undefined : `No: ${r.porque}`} onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); abrir(a, [f]); }}>
+                          <button
+                            type="button"
+                            aria-disabled={!r.ok}
+                            aria-describedby={r.ok ? undefined : `ct-no-${f.id}-${a}`}
+                            className={r.ok ? undefined : "ct-menu__no"}
+                            onClick={(e) => {
+                              if (!r.ok) return;
+                              e.currentTarget.closest("details")?.removeAttribute("open");
+                              abrir(a, [f]);
+                            }}
+                          >
                             {a === "derivar" ? "Derivar" : a === "perder" ? "Marcar perdido" : a === "no_contactar" ? "No contactar" : a === "captar" ? "Mover a Captado" : ACCIONES[a].rotulo}
                           </button>
+                          {r.ok ? null : <span id={`ct-no-${f.id}-${a}`} className="ct-menu__motivo">No se puede: {r.porque}</span>}
                         </li>
                       );
                     })}
@@ -185,6 +199,7 @@ export function TablaContactos({ filas, slug, aqui, filtrosCsv }: { filas: FilaC
 
       <p className="ct-exportar">
         <a className="ct-link" href={`/api/contactos/exportar?${filtrosCsv}`} download>Exportar a CSV todo lo que muestran los filtros</a>
+        {total > TOPE_EXPORTACION ? <span className="ct-ayuda"> El archivo trae las primeras {TOPE_EXPORTACION.toLocaleString("es-AR")} de {total.toLocaleString("es-AR")} personas. Usá los filtros para exportar por partes.</span> : null}
       </p>
 
       <Dialogo abierto={!!pend} titulo={def ? (pend!.filas.length > 1 ? `${def.rotulo}: ${plan?.aplicables.length ?? 0} personas` : `${def.rotulo}: ${pend!.filas[0].nombre}`) : ""} onCerrar={cerrar}>
@@ -194,7 +209,7 @@ export function TablaContactos({ filas, slug, aqui, filtrosCsv }: { filas: FilaC
               {pend.filas.length > 1
                 ? `Vas a aplicar «${def.rotulo}» a ${plan.aplicables.length} de ${pend.filas.length} personas.`
                 : `Vas a cambiar a ${pend.filas[0].nombre} a «${def.rotulo}».`}{" "}
-              {def.ayuda} Podés revertirlo desde la ficha.
+              {def.ayuda} {avisoReversa(pend.accion)}
             </p>
             {plan.omitidas.length > 0 ? (
               <details className="ct-omitidas">
@@ -212,7 +227,7 @@ export function TablaContactos({ filas, slug, aqui, filtrosCsv }: { filas: FilaC
             {ocupado ? <p role="status" className="ct-ayuda">Aplicando… {ocupado.hechas} de {ocupado.total}</p> : null}
             <div className="ct-acciones">
               <button type="button" className="pm-boton pm-boton--secundario" onClick={cerrar} disabled={!!ocupado}>Cancelar</button>
-              <button type="submit" className="pm-boton pm-boton--primario" disabled={!!ocupado || plan.aplicables.length === 0}>{ocupado ? "Aplicando…" : "Confirmar"}</button>
+              <button type="submit" aria-busy={!!ocupado} className={`pm-boton pm-boton--${pend.accion === "no_contactar" || pend.accion === "perder" ? "peligro" : "primario"}`} disabled={!!ocupado || plan.aplicables.length === 0}>{ocupado ? "Aplicando…" : "Confirmar"}</button>
             </div>
           </form>
         ) : null}

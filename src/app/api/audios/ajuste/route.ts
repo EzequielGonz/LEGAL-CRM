@@ -5,6 +5,8 @@ import { RUBRO_IDS } from "@/lib/rubros";
 import { audiosEncendidos } from "@/lib/audios/reglas";
 import { cambiarAudiosDePerfil, leerLlaveAudios } from "@/lib/audios/transcribir";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { anotar } from "@/lib/base/resultado";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -19,17 +21,24 @@ export async function POST(request: Request) {
   const { perfil, encendido } = await request.json().catch(() => ({ perfil: null, encendido: null }));
   if (typeof perfil !== "string" || !(perfil in RUBRO_IDS)) return NextResponse.json({ error: "Perfil inválido." }, { status: 400 });
   if (typeof encendido !== "boolean") return NextResponse.json({ error: "Falta indicar si se enciende o se apaga." }, { status: 400 });
+  if (encendido) {
+    const freno = respuestaDiferidoFrenado("encender los audios del bot");
+    if (freno) return freno;
+  }
   const supabase = createAdminClient();
   try {
     const antes = audiosEncendidos(await leerLlaveAudios(supabase), perfil);
     await cambiarAudiosDePerfil(perfil, encendido, "panel", supabase);
-    await supabase.from("ops_change_log").insert({
-      actor: "panel",
-      action: encendido ? "encender_audios_a_texto" : "apagar_audios_a_texto",
-      target: `system_settings:audios_a_texto:${perfil}`,
-      before: { encendido: antes },
-      after: { encendido },
-    });
+    await anotar(
+      supabase.from("ops_change_log").insert({
+        actor: "panel",
+        action: encendido ? "encender_audios_a_texto" : "apagar_audios_a_texto",
+        target: `system_settings:audios_a_texto:${perfil}`,
+        before: { encendido: antes },
+        after: { encendido },
+      }),
+      "audios/ajuste bitácora"
+    );
     return NextResponse.json({ ok: true, perfil, encendido });
   } catch (err: any) {
     return respuestaErrorInterno(err, "audios/ajuste", 500);

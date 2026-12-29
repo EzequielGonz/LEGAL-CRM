@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -177,8 +178,9 @@ export function TemplatesManager({
                   type="button"
                   onClick={() => sync(l.id)}
                   disabled={!l.access.ok || syncing !== null}
+                  aria-busy={syncing === l.id}
                   title={l.access.ok ? "" : `Falta en la configuración privada: ${l.access.missing.join(", ")}`}
-                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  className={clasesBoton("secundario", "sm")}
                 >
                   {syncing === l.id ? "Leyendo…" : "Leer plantillas de Meta"}
                 </button>
@@ -243,7 +245,7 @@ export function TemplatesManager({
               <button
                 type="button"
                 onClick={() => setOpen(open === t.id ? null : t.id)}
-                className="mt-1 text-xs font-medium text-slate-700 underline"
+                className={clasesBoton("fantasma", "sm")}
               >
                 {open === t.id ? "Ocultar" : "Ver texto y asignar"}
               </button>
@@ -380,15 +382,15 @@ function TemplateDetail({
                 {confirming === a.id ? (
                   <span className="flex items-center gap-1">
                     ¿Desactivar?
-                    <button type="button" onClick={() => deactivate(a.id)} disabled={busy} className="font-medium text-red-600 underline">
+                    <button type="button" onClick={() => deactivate(a.id)} disabled={busy} aria-busy={busy} className={clasesBoton("peligro", "sm")}>
                       Sí
                     </button>
-                    <button type="button" onClick={() => setConfirming(null)} className="underline">
+                    <button type="button" onClick={() => setConfirming(null)} className={clasesBoton("fantasma", "sm")}>
                       No
                     </button>
                   </span>
                 ) : (
-                  <button type="button" onClick={() => setConfirming(a.id)} className="underline">
+                  <button type="button" onClick={() => setConfirming(a.id)} className={clasesBoton("fantasma", "sm")}>
                     Desactivar
                   </button>
                 )}
@@ -446,7 +448,7 @@ function TemplateDetail({
               type="button"
               onClick={assign}
               disabled={busy || !lineId || sources.some((s) => !s)}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              aria-busy={busy} className={clasesBoton("secundario", "sm")}
             >
               {busy ? "Guardando…" : "Asignar (no envía)"}
             </button>

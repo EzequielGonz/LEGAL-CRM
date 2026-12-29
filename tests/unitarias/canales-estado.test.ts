@@ -49,7 +49,8 @@ test("Configuración ya no muestra «Conectado» por tener credenciales", () => 
   for (const ruta of ["src/components/configuracion/configuracion-perfil.tsx", "src/app/(dashboard)/configuracion/page.tsx"]) {
     const codigo = readFileSync(ruta, "utf8");
     assert.doesNotMatch(codigo, /is_connected \? "Conectado"/);
-    assert.match(codigo, /conEstadoComprobado/);
+    // La llamada, no el nombre: el import solo ya alcanzaba.
+    assert.match(codigo, /await conEstadoComprobado\(/);
   }
 });
 

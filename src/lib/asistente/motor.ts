@@ -35,10 +35,19 @@ import { tarjetasDeResultados, type TarjetaJarvis } from "@/lib/jarvis/tablero";
 import { leerQuienesEsperan } from "@/lib/cifras/servidor";
 import { cifrasDeEspera } from "@/lib/cifras";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
-import { conLimite, historialLiviano, motivoDePausaLegible, JarvisSinTiempoError, PLAZOS_JARVIS, planDeHerramientas, plazoParaHerramienta, plazoParaLlamada, SALIDA_HERRAMIENTA_VENCIDA, salidaLiviana, type ParcialesJarvis } from "@/lib/jarvis/sin-ia";
+import { conLimite, historialLiviano, motivoDePausaLegible, JarvisSinTiempoError, PLAZOS_JARVIS, planDeHerramientas, plazoDeIntento, plazoParaHerramienta, plazoParaLlamada, SALIDA_HERRAMIENTA_VENCIDA, salidaLiviana, textoSinRespuesta, type ParcialesJarvis } from "@/lib/jarvis/sin-ia";
 import { bucleConHerramientasClaude } from "@/lib/claude/bucle";
+import { contextoDelCerebro } from "@/lib/cerebro/nucleo/contexto-servidor";
 import type { MotorClaude } from "@/lib/ia/motor";
+import { abrirGastoDeTurno, type GastoDeTurno } from "@/lib/ia/reserva-servidor";
+import { costoClaudeUsd, type UsoClaude } from "@/lib/claude/precios";
+import { cortoSinRespuesta } from "@/lib/asistente/conciliar";
+import { COSTO_BUSQUEDA_GOOGLE_USD } from "@/lib/presupuesto/reglas";
+import { bloqueRetomar, claveDeHecho, leerConRepeticion, yaGuardada, yaHecha, type LoGuardado } from "@/lib/jarvis/relevo";
+import { armarPermiso, bloqueRestricciones, conRestricciones, esHerramientaQueEscribe, puedeUsarHerramienta, type PermisoTurno } from "@/lib/jarvis/restricciones";
 import { DECLARACIONES_LABORATORIO, NOMBRES_LABORATORIO, REGLAS_LABORATORIO, ejecutarHerramientaLaboratorio } from "@/lib/laboratorio/asistente";
+import { taparClaves, taparClavesProfundo } from "@/lib/seguridad/claves";
+import { esFallaDeBase, exigir } from "@/lib/base/resultado";
 
 export interface MensajeAsistente {
   rol: "usuario" | "asistente";
@@ -124,6 +133,7 @@ export interface PropuestaVista {
   resumen: string;
   detalle: unknown;
   estado: string;
+  rubroId?: string;
 }
 
 export interface RespuestaAsistente {
@@ -218,15 +228,19 @@ async function briefCorto(rubroId: string, slug: SlugPerfil): Promise<BriefCorto
   };
 }
 
-async function guardarPropuesta(rubroId: string, tipo: string, titulo: string, resumen: string, payload: unknown): Promise<PropuestaVista> {
+async function guardarPropuesta(rubroId: string, tipo: string, titulo: string, resumen: string, payload: unknown, retomadas: readonly PropuestaVista[] = []): Promise<PropuestaVista> {
+  // 25/12 (relevo): si el pedido ya la había guardado, se sigue desde esa; no se crea otra.
+  const previa = yaGuardada(retomadas, { tipo, rubroId, payload: taparClavesProfundo(payload) });
+  if (previa) return previa;
   const { data, error } = await createAdminClient()
     .from("asistente_acciones" as any)
-    .insert({ rubro_id: rubroId, tipo, titulo, resumen, payload })
+    // 12/12: las claves nunca quedan guardadas en texto (ORDENES 12).
+    .insert({ rubro_id: rubroId, tipo, titulo: taparClaves(titulo), resumen: taparClaves(resumen), payload: taparClavesProfundo(payload) })
     .select("id, tipo, titulo, resumen, estado")
     .single();
   if (error || !data) throw new Error(`No se pudo guardar la propuesta: ${error?.message ?? "sin respuesta"}`);
   const d: any = data;
-  return { id: d.id, tipo: d.tipo, titulo: d.titulo, resumen: d.resumen, estado: d.estado, detalle: payload };
+  return { id: d.id, tipo: d.tipo, titulo: d.titulo, resumen: d.resumen, estado: d.estado, detalle: payload, rubroId };
 }
 
 const FORMATO_LABEL: Record<string, string> = { post: "posteos", historia: "historias", carrusel: "carruseles" };
@@ -253,6 +267,8 @@ interface Contexto {
   propuestas: PropuestaVista[];
   enlaces: { href: string; texto: string }[];
   vistas: Map<string, PropuestaVista>;
+  /** Propuestas que ya había guardado este pedido antes del relevo. */
+  retomadas?: readonly PropuestaVista[];
 }
 
 async function ejecutar(nombre: string, args: Record<string, unknown>, ctx: Contexto): Promise<Record<string, unknown>> {
@@ -262,7 +278,14 @@ async function ejecutar(nombre: string, args: Record<string, unknown>, ctx: Cont
       const areas = AREAS_DE_PERFIL[ctx.slug] ?? [ctx.slug];
       const [m, camp, piezas, quienes] = await Promise.all([
         getProfileMetrics(ctx.rubroId),
-        (s.from("campaigns") as any).select("name, status, pause_reason").in("area", areas).is("archived_at", null).order("created_at", { ascending: false }).limit(5),
+        // 19/12: si falla, lanza; antes salía «campanas: []» como si no hubiera ninguna.
+        (s.from("campaigns") as any)
+          .select("name, status, pause_reason")
+          .in("area", areas)
+          .is("archived_at", null)
+          .order("created_at", { ascending: false })
+          .limit(5)
+          .then((r: any) => exigir(r, "resumen_perfil: leer campañas")),
         s.from("content_pieces").select("estado", { count: "exact", head: true }).eq("rubro_id", ctx.rubroId).eq("estado", "programada"),
         // 11/12: «esperan» con la misma lista que Hoy, así Jarvis y Hoy dicen la misma N.
         leerQuienesEsperan(ctx.rubroId, areas).catch(() => ({ lista: null })),
@@ -280,7 +303,7 @@ async function ejecutar(nombre: string, args: Record<string, unknown>, ctx: Cont
         en_seguimiento: m.captacion.en_seguimiento,
         perdidos: m.captacion.perdido,
         revision_pendiente: m.revision_pendiente,
-        campanas: (camp.data ?? []).map((c: any) => ({ nombre: c.name, estado: c.status, ...(c.status === "pausada" ? { motivo_pausa: motivoDePausaLegible(c.pause_reason) } : {}) })),
+        campanas: ((camp ?? []) as any[]).map((c: any) => ({ nombre: c.name, estado: c.status, ...(c.status === "pausada" ? { motivo_pausa: motivoDePausaLegible(c.pause_reason) } : {}) })),
         publicaciones_programadas: piezas.count ?? 0,
       };
     }
@@ -294,12 +317,16 @@ async function ejecutar(nombre: string, args: Record<string, unknown>, ctx: Cont
         .order("captured_at", { ascending: false, nullsFirst: false })
         .limit(limite);
       if (args.solo_sin_derivar === true) q = q.eq("derivation_state", "no_derivado");
-      const { data } = await q;
+      // 19/12: si falla, lanza (la herramienta responde error), nunca «captados: []».
+      const data = exigir(await q, "listar_captados: leer oportunidades");
       const filas = (data ?? []) as any[];
       const ids = filas.map((f) => f.contact_id).filter(Boolean);
-      const { data: citas } = ids.length
-        ? await s.from("appointments").select("contact_id, starts_at, status").in("contact_id", ids).gte("starts_at", new Date().toISOString()).order("starts_at", { ascending: true })
-        : { data: [] as any[] };
+      const citas = ids.length
+        ? exigir(
+            await s.from("appointments").select("contact_id, starts_at, status").in("contact_id", ids).gte("starts_at", new Date().toISOString()).order("starts_at", { ascending: true }),
+            "listar_captados: leer próximas citas"
+          )
+        : [];
       return {
         captados: filas.map((f) => ({
           nombre: f.contacts?.full_name ?? "Sin nombre",
@@ -335,7 +362,7 @@ async function ejecutar(nombre: string, args: Record<string, unknown>, ctx: Cont
       const detalle = Object.entries(cuenta).map(([f, n]) => `${n} ${FORMATO_LABEL[f]}`).join(", ");
       const redes = pedido.redes.map((r) => (r === "instagram" ? "Instagram" : "Facebook")).join(" y ");
       const resumen = `${detalle} en ${redes}, del ${pedido.desde} durante ${pedido.dias} día(s).${descartadas ? ` ${descartadas} pieza(s) no pasaron los controles y se dejaron afuera.` : ""}`;
-      const prop = await guardarPropuesta(ctx.rubroId, "publicaciones", `Calendario de ${pedido.dias} día(s)`, resumen, { pedido, piezas: plan });
+      const prop = await guardarPropuesta(ctx.rubroId, "publicaciones", `Calendario de ${pedido.dias} día(s)`, resumen, { pedido, piezas: plan }, ctx.retomadas);
       ctx.propuestas.push(prop);
       return { propuesta: prop.id, resumen, aviso: "Quedó como propuesta: falta que la responsable toque Confirmar." };
     }
@@ -360,18 +387,29 @@ async function ejecutar(nombre: string, args: Record<string, unknown>, ctx: Cont
       return { propuesta: prop.id, resumen: cambio.resumen, aviso: "Quedó como propuesta: el bot sigue igual hasta que se confirme." };
     }
     case "proponer_pausa_campana": {
-      const { data: camp } = await s
-        .from("campaigns")
-        .select("id, name, status")
-        .in("area", ctx.slug === "juridico" ? ["civil", "penal"] : [ctx.slug])
-        .eq("status", "en_curso")
-        .is("archived_at", null)
-        .order("created_at", { ascending: false })
-        .limit(1);
+      // 19/12: si no se pudieron leer, se dice; antes respondía «no hay ninguna campaña en curso».
+      let camp: { id: string; name: string; status: string }[] | null;
+      try {
+        camp = exigir(
+          await s
+            .from("campaigns")
+            .select("id, name, status")
+            .in("area", ctx.slug === "juridico" ? ["civil", "penal"] : [ctx.slug])
+            .eq("status", "en_curso")
+            .is("archived_at", null)
+            .order("created_at", { ascending: false })
+            .limit(1),
+          "proponer_pausa_campana: leer campañas"
+        );
+      } catch (err) {
+        if (!esFallaDeBase(err)) throw err;
+        console.error("[asistente]", err.message);
+        return { error: "No pude leer las campañas en este momento. Probá de nuevo en un rato." };
+      }
       const c: any = (camp ?? [])[0];
       if (!c) return { resultado: "No hay ninguna campaña en curso para pausar." };
       const motivo = typeof args.motivo === "string" && args.motivo.trim() ? args.motivo.trim().slice(0, 200) : "Pausada desde el asistente";
-      const prop = await guardarPropuesta(ctx.rubroId, "pausar_campana", `Pausar «${c.name}»`, `La campaña deja de enviar hasta que se reanude. Motivo: ${motivo}.`, { campana_id: c.id, motivo });
+      const prop = await guardarPropuesta(ctx.rubroId, "pausar_campana", `Pausar «${c.name}»`, `La campaña deja de enviar hasta que se reanude. Motivo: ${motivo}.`, { campana_id: c.id, motivo }, ctx.retomadas);
       ctx.propuestas.push(prop);
       return { propuesta: prop.id };
     }
@@ -382,14 +420,14 @@ async function ejecutar(nombre: string, args: Record<string, unknown>, ctx: Cont
     case "proponer_menu": {
       const fabrica = seccionesDePerfil(ctx.slug);
       if (args.restablecer === true) {
-        const prop = await guardarPropuesta(ctx.rubroId, "personalizar_menu", "Volver al menú original", "El menú de este perfil vuelve a ser el original: nombres, orden y secciones. Se puede deshacer.", { restablecer: true });
+        const prop = await guardarPropuesta(ctx.rubroId, "personalizar_menu", "Volver al menú original", "El menú de este perfil vuelve a ser el original: nombres, orden y secciones. Se puede deshacer.", { restablecer: true }, ctx.retomadas);
         ctx.propuestas.push(prop);
         return { propuesta: prop.id, aviso: "Quedó como propuesta: el menú no cambia hasta que se confirme." };
       }
       const f = fusionarMenu(await leerMenuPersonal(ctx.rubroId).catch(() => null), args.cambios, fabrica);
       if (!f.ok) return { error: f.error };
       const resumen = `${f.descripcion.join(". ")}. Solo cambia el menú de este perfil; se puede deshacer.`;
-      const prop = await guardarPropuesta(ctx.rubroId, "personalizar_menu", "Cambiar el menú del perfil", resumen, { cambios: args.cambios });
+      const prop = await guardarPropuesta(ctx.rubroId, "personalizar_menu", "Cambiar el menú del perfil", resumen, { cambios: args.cambios }, ctx.retomadas);
       ctx.propuestas.push(prop);
       return { propuesta: prop.id, resumen, aviso: "Quedó como propuesta: el menú no cambia hasta que se confirme." };
     }
@@ -416,7 +454,7 @@ async function ejecutar(nombre: string, args: Record<string, unknown>, ctx: Cont
           slug: ctx.slug,
           rubroId: ctx.rubroId,
           guardar: async (tipo, titulo, resumen, payload) => {
-            const prop = await guardarPropuesta(ctx.rubroId, tipo, titulo, resumen, payload);
+            const prop = await guardarPropuesta(ctx.rubroId, tipo, titulo, resumen, payload, ctx.retomadas);
             ctx.vistas.set(prop.id, prop);
             return { id: prop.id };
           },
@@ -435,7 +473,7 @@ function ctxPanel(ctx: Contexto): CtxPanel {
     slug: ctx.slug,
     rubroId: ctx.rubroId,
     guardar: async (tipo, titulo, resumen, payload) => {
-      const prop = await guardarPropuesta(ctx.rubroId, tipo, titulo, resumen, payload);
+      const prop = await guardarPropuesta(ctx.rubroId, tipo, titulo, resumen, payload, ctx.retomadas);
       ctx.vistas.set(prop.id, prop);
       return { id: prop.id };
     },
@@ -457,15 +495,22 @@ async function bucleConHerramientas(
   declaraciones: unknown[],
   ejecutarUna: (nombre: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>,
   /** 22/11 (Jarvis): recibe los tokens de cada vuelta para dejar el gasto registrado. */
-  alUso?: (u: { entrada: number; salida: number; razonamiento: number }) => void
+  alUso?: (u: { entrada: number; salida: number; razonamiento: number }) => void,
+  /** 25/12 (REL-9): antes de cada vuelta nueva, ¿el gasto de este turno todavía entra? */
+  frenar?: () => Error | null,
+  /** 25/12: con el relevo, cada intento tiene solo el tiempo que queda de la ruta. */
+  totalMs: number = PLAZOS_JARVIS.totalMs
 ): Promise<string> {
   // 11/12: límite claro por llamada (15 s, con corte real) y presupuesto total (40 s) por debajo del máximo de la
   // ruta: antes una llamada colgada dejaba a Jarvis esperando hasta que Vercel cortaba («tiempo agotado»).
-  const inicio = Date.now();
+  // 25/12: si queda menos que eso, el reloj arranca corrido y todos los límites de abajo ya lo descuentan.
+  const inicio = Date.now() - (PLAZOS_JARVIS.totalMs - Math.min(PLAZOS_JARVIS.totalMs, totalMs));
   for (let i = 0; i < 8; i++) {
     const plazo = plazoParaLlamada(inicio, Date.now());
     // Sin tiempo para otra vuelta: se avisa como tiempo agotado (lo que ya quedó guardado se informa aparte).
-    if (plazo === 0) throw new JarvisSinTiempoError("total", PLAZOS_JARVIS.totalMs);
+    if (plazo === 0) throw new JarvisSinTiempoError("total", totalMs);
+    const sinPlata = i > 0 ? frenar?.() : null;
+    if (sinPlata) throw sinPlata;
     const corte = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let r: any;
@@ -539,6 +584,13 @@ function armarContenidos(mensajes: MensajeAsistente[], imagenes: ImagenAdjunta[]
   return contents;
 }
 
+/** Largo del contexto para estimar el gasto (una imagen o un PDF cuenta como unos 1.500 tokens). */
+function largoDeContexto(contents: any[], sistemaTexto: string, declaraciones: unknown[]): number {
+  let n = sistemaTexto.length + JSON.stringify(declaraciones).length;
+  for (const c of contents) for (const p of c.parts ?? []) n += typeof p.text === "string" ? p.text.length : 6_000;
+  return n;
+}
+
 export async function conversarConAsistente(
   slug: SlugPerfil,
   mensajes: MensajeAsistente[],
@@ -548,25 +600,43 @@ export async function conversarConAsistente(
   const rubroId = RUBRO_IDS[slug];
   const ctx: Contexto = { slug, rubroId, propuestas: [], enlaces: [], vistas: new Map() };
   const nombre = (await briefCorto(rubroId, slug)).nombre;
-  const contents = armarContenidos(mensajes, imagenes, opciones.textos ?? []);
+  // 25/12: el mismo freno por intención y restricciones que Jarvis. El armador de campañas ya es un pedido de preparar.
+  const permiso = armarPermiso(mensajes, { prepararPorDefecto: opciones.modo === "campanas" });
+  const contents = armarContenidos(mensajes, imagenes, opciones.textos ?? [], bloqueRestricciones(permiso.restricciones) || undefined);
   // 11/12 (auditoría B): el gasto de cada charla queda anotado en agent_turn_logs (el tope lo mira la ruta).
   const tokens = { entrada: 0, salida: 0, razonamiento: 0 };
   const t0 = Date.now();
   const anotar = (resultado: "enviado" | "sin_texto" | "error", error?: string) =>
     anotarGastoIA({ rubroId, uso: "analisis", herramientas: ["asistente"], modelo: identificadorModelo(), tokens, latenciaMs: Date.now() - t0, resultado, error });
   let texto = "";
+  const sistemaTexto = sistema(slug, nombre, opciones.modo);
+  const gasto = await abrirGastoDeTurno({ proveedor: "gemini", origen: "asistente", rubroId, caracteres: largoDeContexto(contents, sistemaTexto, DECLARACIONES as any[]) });
+  const ejecutarConPermiso = async (n: string, a: Record<string, unknown>) => {
+    const p = puedeUsarHerramienta(n, a, permiso);
+    return p.ok ? ejecutar(n, conRestricciones(n, a, permiso.restricciones), ctx) : { error: p.motivo };
+  };
   try {
-    texto = await bucleConHerramientas(contents, sistema(slug, nombre, opciones.modo), DECLARACIONES, (n, a) => ejecutar(n, a, ctx), (u) => {
-      tokens.entrada += u.entrada;
-      tokens.salida += u.salida;
-      tokens.razonamiento += u.razonamiento;
-    });
+    texto = await bucleConHerramientas(
+      contents,
+      sistemaTexto,
+      DECLARACIONES,
+      ejecutarConPermiso,
+      (u) => {
+        tokens.entrada += u.entrada;
+        tokens.salida += u.salida;
+        tokens.razonamiento += u.razonamiento;
+        gasto.contador.sumar({ entrada: u.entrada, salida: u.salida + u.razonamiento });
+      },
+      gasto.contador.frenar
+    );
+    await anotar(texto ? "enviado" : "sin_texto");
   } catch (err) {
     await anotar("error", String((err as Error)?.message ?? err));
     throw err;
+  } finally {
+    await gasto.cerrar(true);
   }
-  await anotar(texto ? "enviado" : "sin_texto");
-  return { texto: texto || "Listo.", propuestas: ctx.propuestas, enlaces: ctx.enlaces };
+  return { texto: texto || textoSinRespuesta({ propuestas: ctx.propuestas.length, borradores: 0 }), propuestas: ctx.propuestas, enlaces: ctx.enlaces };
 }
 
 // ---------------------------------------------------------------------------
@@ -584,18 +654,34 @@ export interface RespuestaJarvis extends RespuestaAsistente {
   tarjetas: TarjetaJarvis[];
   /** Propuestas que se descartaron por ser de las que Jarvis no hace. */
   descartadas: number;
+  /** 25/12: lo guardado en el pedido, para la ficha y para seguirlo. */
+  guardado: GuardadoJarvis;
 }
+
+/** Lo que un pedido ya dejó guardado; con esto otro modelo sigue sin crearlo de nuevo. */
+export type GuardadoJarvis = LoGuardado<PropuestaVista, BorradorJarvis>;
 
 /** Error de una charla cortada que ya había dejado propuestas o borradores guardados (11/12). */
 export interface CortadoConParciales {
-  parcialesJarvis?: { propuestas: PropuestaVista[]; enlaces: { href: string; texto: string }[]; borradores: BorradorJarvis[] };
+  parcialesJarvis?: GuardadoJarvis;
+}
+
+/** Lo que recibe el modelo cuando no se sabe si algo quedó guardado. */
+const AVISO_GUARDADO_INCIERTO = "Se cortó antes de saber si quedó guardado. No lo repitas: decile que mire lo que espera su OK antes de pedirlo de nuevo.";
+
+/** El modelo terminó sin escribir nada y sin guardar nada (25/12). Dice «UNAVAILABLE» para que cuente como falla pasajera. */
+export class RespuestaVaciaError extends Error {
+  constructor(quien: string) {
+    super(`${quien} devolvió una respuesta vacía (UNAVAILABLE).`);
+    this.name = "RespuestaVaciaError";
+  }
 }
 
 /** Lo que quedó guardado antes del corte, leído del error (o null). Para la respuesta sin IA. */
 export function parcialesDelError(err: unknown): (CortadoConParciales["parcialesJarvis"] & { cuenta: ParcialesJarvis }) | null {
   const p = (err as CortadoConParciales | null)?.parcialesJarvis;
   if (!p) return null;
-  return { ...p, cuenta: { propuestas: p.propuestas.length, borradores: p.borradores.length } };
+  return { ...p, cuenta: { propuestas: p.propuestas.length, borradores: p.borradores.length, pedidos: p.pedidos } };
 }
 
 export interface OpcionesJarvis {
@@ -615,6 +701,14 @@ export interface OpcionesJarvis {
   claude?: MotorClaude | null;
   /** Para el registro del gasto de Claude: quién lo pidió. */
   origenClaude?: "jarvis" | "cerebro";
+  /** 25/12: hora límite (en ms) para que suelte el modelo, sea cual sea y en cualquier intento. */
+  venceEn?: number;
+  /** 20/12: etiqueta del registro de uso de Claude. */
+  etiquetaClaude?: string | null;
+  /** 25/12: lo que este pedido ya dejó guardado con otro modelo (o antes, si se está siguiendo). */
+  retomar?: GuardadoJarvis | null;
+  /** Permiso del turno calculado con la charla entera; sin él se arma con los mensajes recibidos. */
+  permiso?: PermisoTurno;
 }
 
 /** Arreglos 06/12: en «Los cuatro perfiles», el pedido de código también puede ser de todo el panel («todos»). */
@@ -646,18 +740,21 @@ export function esPedidoDeTodoElPanel(perfil: unknown): boolean {
 }
 
 export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: MensajeAsistente[], imagenes: ImagenAdjunta[], opciones: OpcionesJarvis): Promise<RespuestaJarvis> {
-  const propuestas: PropuestaVista[] = [];
-  const enlaces: { href: string; texto: string }[] = [];
+  const retomar = opciones.retomar ?? null;
+  const retomadas: readonly PropuestaVista[] = retomar?.propuestas ?? [];
+  const propuestas: PropuestaVista[] = [...retomadas];
+  const enlaces: { href: string; texto: string }[] = [...(retomar?.enlaces ?? [])];
   const vistas = new Map<string, PropuestaVista>();
-  const borradores: BorradorJarvis[] = [];
+  const borradores: BorradorJarvis[] = [...(retomar?.borradores ?? [])];
   const busquedas = { hechas: 0 };
+  const permiso = opciones.permiso ?? armarPermiso(mensajes, { prepararPorDefecto: !!opciones.contexto || (opciones.archivos?.length ?? 0) > 0 });
   const rubroGasto = rubroDelAlcance(alcance);
   // Un contexto por perfil, con las mismas listas: cada propuesta queda guardada con el rubro de su perfil.
   const contextos = new Map<SlugPerfil, Contexto>();
   const contextoDe = (slug: SlugPerfil): Contexto => {
     let c = contextos.get(slug);
     if (!c) {
-      c = { slug, rubroId: RUBRO_IDS[slug], propuestas, enlaces, vistas };
+      c = { slug, rubroId: RUBRO_IDS[slug], propuestas, enlaces, vistas, retomadas };
       contextos.set(slug, c);
     }
     return c;
@@ -671,7 +768,7 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
     rubroGasto,
     nombresDelTurno: () => leidos.flatMap((l) => nombresDeResultados(l.resultado)),
     guardar: async (tipo, titulo, resumen, payload) => {
-      const prop = await guardarPropuesta(RUBRO_IDS[slug], tipo, titulo, resumen, payload);
+      const prop = await guardarPropuesta(RUBRO_IDS[slug], tipo, titulo, resumen, payload, retomadas);
       propuestas.push(prop);
       return { id: prop.id };
     },
@@ -704,7 +801,7 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
       filas: new Map(),
       inicio: Date.now(),
       guardar: async (slug, tipo, titulo, resumen, payload) => {
-        const prop = await guardarPropuesta(RUBRO_IDS[slug], tipo, titulo, resumen, payload);
+        const prop = await guardarPropuesta(RUBRO_IDS[slug], tipo, titulo, resumen, payload, retomadas);
         propuestas.push(prop);
         return { id: prop.id };
       },
@@ -741,22 +838,100 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
       return r;
     };
   }
+  // Orden 22: Jarvis toma su contexto del núcleo común del Cerebro (con «Este perfil», solo ese rubro).
+  sistemaJarvis = [sistemaJarvis, await contextoDelCerebro({ para: "jarvis", consulta: mensajes.at(-1)?.texto, perfil: alcance.tipo === "perfil" ? alcance.perfil : null })].filter(Boolean).join("\n\n");
 
   const uso: UsoModelo = { entrada: 0, salida: 0, razonamiento: 0, llamadas: 0 };
   const usadas = new Set<string>();
   const t0 = Date.now();
   let texto = "";
+  // 24/12: el pedido de código ya queda escrito en la Bandeja. Si después se corta, el respaldo no tiene que volver a cargarlo.
+  let pedidos = retomar?.pedidos ?? 0;
+  const pedidosIds = [...(retomar?.pedidosIds ?? [])];
+  // 25/12 (plan página 19): qué se guardó y qué se está guardando. Si el turno se corta con algo en curso, no se sabe si
+  // entró: queda incierto y no se repite.
+  const yaHechas = new Set(retomar?.hechas ?? []);
+  const hechas = new Set(yaHechas);
+  const enCurso = new Map<string, number>();
+  const inciertas = new Set<string>();
+  const guardadoAhora = (visibles: PropuestaVista[]): GuardadoJarvis => ({ propuestas: visibles, enlaces: [...enlaces], borradores: [...borradores], pedidos, pedidosIds: [...pedidosIds], hechas: [...hechas], inciertas: [...new Set([...inciertas, ...enCurso.keys()])] });
+  const sinRepetir = (lista: PropuestaVista[]) => [...new Map(lista.map((p) => [p.id, p])).values()];
+  // Las restricciones y lo ya guardado van con el pedido, como datos del dueño: nunca adentro de las instrucciones.
+  extra = [extra, bloqueRestricciones(permiso.restricciones), bloqueRetomar(retomar)].filter(Boolean).join("\n\n") || undefined;
+  const contents = armarContenidos(mensajes, imagenes, opciones.textos ?? [], extra);
+  let gasto: GastoDeTurno | null = null;
+  let usoConocido = !opciones.claude;
   try {
-    const ejecutarSegura = async (n: string, a: Record<string, unknown>) => {
+    const vence = opciones.venceEn ?? t0 + PLAZOS_JARVIS.totalMs;
+    // El mismo perfil dicho de dos formas («Marketing», «kocos») es el mismo.
+    const perfilDeClave = (v: unknown): string | null => {
+      if (alcance.tipo === "perfil") return alcance.perfil;
+      const p = resolverPerfil(v);
+      return "perfil" in p ? p.perfil : null;
+    };
+    const resumenDeLoGuardado = () => [...retomadas.map((p) => `${p.titulo} (${p.estado})`), ...(retomar?.pedidosIds ?? []).map((id) => `Pedido de código ${id}, espera permiso`)];
+    const ejecutarSegura = async (n: string, original: Record<string, unknown>) => {
       usadas.add(n);
+      const permitida = puedeUsarHerramienta(n, original, permiso);
+      if (!permitida.ok) return { error: permitida.motivo };
+      const a = conRestricciones(n, original, permiso.restricciones);
+      if (n === "buscar_en_internet" && !opciones.claude) gasto?.contador.sumarUsd(COSTO_BUSQUEDA_GOOGLE_USD);
+      if (!esHerramientaQueEscribe(n) && n !== "dejar_borrador") {
+        return leerConRepeticion(() => ejecutarUna(n, a), () => plazoDeIntento(vence, Date.now()));
+      }
+      const clave = claveDeHecho(n, a, perfilDeClave(a.perfil));
+      if (yaHecha(yaHechas, clave)) return { ya_estaba: true, ya_guardado: resumenDeLoGuardado(), aviso: "Esto ya había quedado de antes en este mismo pedido: no lo crees de nuevo ni digas que cambiaste algo. Contá lo que ya hay y en qué estado está. Si pidió otra cosa además, decile que la pida en un mensaje aparte." };
+      if (inciertas.has(clave)) return { error: AVISO_GUARDADO_INCIERTO };
+      enCurso.set(clave, (enCurso.get(clave) ?? 0) + 1);
+      try {
+        const r = await guardarSeguro(n, a);
+        if (!r.error) hechas.add(clave);
+        // Si al guardar apareció la misma de antes, se cuenta esa y no la versión que acaba de escribir el modelo.
+        const previa = retomadas.find((p) => p.id === r.propuesta);
+        return previa ? { propuesta: previa.id, ya_estaba: true, resumen: `${previa.titulo}. ${previa.resumen}`, aviso: "Ya estaba guardada de antes en este pedido: es esta, tal como quedó. No se guardó ningún cambio nuevo." } : r;
+      } catch {
+        inciertas.add(clave);
+        return { error: AVISO_GUARDADO_INCIERTO };
+      } finally {
+        const quedan = (enCurso.get(clave) ?? 1) - 1;
+        if (quedan > 0) enCurso.set(clave, quedan);
+        else enCurso.delete(clave);
+      }
+    };
+    // Un error común de una herramienta que guarda se conoce: no guardó. Uno de tiempo o de red deja la duda.
+    const guardarSeguro = async (n: string, a: Record<string, unknown>): Promise<Record<string, unknown>> => {
       if (HERRAMIENTAS_VEDADAS.includes(n)) return { error: "Jarvis no tiene esa herramienta: lanzar, publicar y escribirle a una persona lo hacen los dueños." };
-      return ejecutarUna(n, a);
+      let r: Record<string, unknown>;
+      try {
+        r = await ejecutarUna(n, a);
+      } catch (err) {
+        if (cortoSinRespuesta(err)) throw err;
+        r = { error: String((err as Error)?.message ?? err).slice(0, 200) };
+      }
+      if (n === "pedir_cambio_de_codigo" && r.pedido) pedidos += 1;
+      if (n === "pedir_cambio_de_codigo" && r.pedido) pedidosIds.push(String(r.pedido));
+      return r;
+    };
+    // REL-9: el gasto se reserva antes de llamar, se suma en cada vuelta y se concilia al final.
+    gasto = await abrirGastoDeTurno({ proveedor: opciones.claude ? "claude" : "gemini", origen: opciones.claude ? opciones.origenClaude ?? "jarvis" : "jarvis", rubroId: rubroGasto, caracteres: largoDeContexto(contents, sistemaJarvis, declaraciones), precio: opciones.claude?.modelo.precio });
+    const { contador } = gasto;
+    const precioClaude = opciones.claude?.modelo.precio;
+    // Recién acá: lo que se tardó en preparar el pedido ya se descontó.
+    const totalMs = plazoDeIntento(opciones.venceEn, Date.now());
+    const opcionesClaude = {
+      plazoTotalMs: totalMs,
+      etiqueta: opciones.etiquetaClaude,
+      alUso: (u: UsoClaude) => {
+        usoConocido = true;
+        if (precioClaude) contador.sumarUsd(costoClaudeUsd(u, precioClaude));
+      },
+      frenar: contador.frenar,
     };
     texto = opciones.claude
       ? // Con Claude no se llama a `alUso`: su gasto va a claude_gasto y `registrarGastoJarvis` no anota nada de Gemini.
-        await bucleConHerramientasClaude(armarContenidos(mensajes, imagenes, opciones.textos ?? [], extra), sistemaJarvis, declaraciones, ejecutarSegura, opciones.claude, opciones.origenClaude ?? "jarvis")
+        await bucleConHerramientasClaude(contents, sistemaJarvis, declaraciones, ejecutarSegura, opciones.claude, opciones.origenClaude ?? "jarvis", opcionesClaude)
       : await bucleConHerramientas(
-      armarContenidos(mensajes, imagenes, opciones.textos ?? [], extra),
+      contents,
       sistemaJarvis,
       declaraciones,
       ejecutarSegura,
@@ -765,22 +940,29 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
         uso.salida += u.salida;
         uso.razonamiento += u.razonamiento;
         uso.llamadas += 1;
-      }
+        contador.sumar({ entrada: u.entrada, salida: u.salida + u.razonamiento });
+      },
+      contador.frenar,
+      totalMs
     );
+    // Sin texto y sin nada guardado no hay respuesta: es una falla más, y la puede tomar el otro modelo.
+    if (!texto && propuestas.length === 0 && borradores.length === 0 && pedidos === 0) throw new RespuestaVaciaError(opciones.claude ? "Claude" : "Gemini");
   } catch (err) {
     await registrarGastoJarvis(rubroGasto, uso, Date.now() - t0, "error", Array.from(usadas));
     // 11/12 (revisión): si se cortó (tiempo agotado, 402, caída) después de guardar propuestas o borradores, no se
     // pierden: viajan pegados al error y la respuesta sin IA los muestra y lo dice.
-    const { visibles } = sinVedadas(propuestas);
-    if (err && typeof err === "object" && (visibles.length > 0 || borradores.length > 0)) {
-      const parciales: CortadoConParciales["parcialesJarvis"] = { propuestas: visibles, enlaces, borradores };
+    await gasto?.cerrar(usoConocido);
+    const { visibles } = sinVedadas(sinRepetir(propuestas));
+    if (err && typeof err === "object" && (visibles.length > 0 || borradores.length > 0 || pedidos > 0 || enCurso.size > 0 || inciertas.size > 0)) {
+      const parciales: CortadoConParciales["parcialesJarvis"] = guardadoAhora(visibles);
       Object.assign(err, { parcialesJarvis: parciales });
     }
     throw err;
   }
   await registrarGastoJarvis(rubroGasto, uso, Date.now() - t0, texto ? "enviado" : "sin_texto", Array.from(usadas));
+  await gasto.cerrar(usoConocido);
   // Defensa extra: si una propuesta de las vedadas se coló (p. ej. por una operación del catálogo), se descarta.
-  const { visibles, vedadas } = sinVedadas(propuestas);
+  const { visibles, vedadas } = sinVedadas(sinRepetir(propuestas));
   if (vedadas.length > 0) {
     await createAdminClient()
       .from("asistente_acciones" as any)
@@ -794,7 +976,7 @@ export async function conversarConJarvis(alcance: AlcanceJarvis, mensajes: Mensa
     const propios = leidos.filter((l) => l.perfil === slug);
     if (propios.length) tarjetas.push(...tarjetasDeResultados(propios, slug));
   }
-  return { texto: texto || "Listo.", propuestas: visibles, enlaces, borradores, tarjetas, descartadas: vedadas.length };
+  return { texto: texto || textoSinRespuesta({ propuestas: visibles.length, borradores: borradores.length, pedidos }), propuestas: visibles, enlaces, borradores, tarjetas, descartadas: vedadas.length, guardado: guardadoAhora(visibles) };
 }
 
 // ---------------------------------------------------------------------------
@@ -860,11 +1042,11 @@ export const DECLARACIONES_DEL_GENERAL = DECLARACIONES_DEL_GENERAL_BASE();
 export async function conversarConAsistenteGeneral(
   mensajes: MensajeAsistente[],
   imagenes: ImagenAdjunta[] = [],
-  opciones: { textos?: TextoAdjunto[]; archivos?: ResumenArchivo[]; contexto?: ContextoGeneral | null; ruta?: string; claude?: MotorClaude | null; origenClaude?: "jarvis" | "cerebro" } = {}
+  opciones: { textos?: TextoAdjunto[]; archivos?: ResumenArchivo[]; contexto?: ContextoGeneral | null; ruta?: string; claude?: MotorClaude | null; origenClaude?: "jarvis" | "cerebro"; venceEn?: number; etiquetaClaude?: string | null; retomar?: GuardadoJarvis | null; permiso?: PermisoTurno } = {}
 ): Promise<RespuestaJarvis> {
   // 06/12: la pantalla real (Jarvis en /asistente, el Cerebro o el Laboratorio), no siempre «asistente».
   const ruta = opciones.ruta ? rutaSegura(opciones.ruta) : opciones.contexto ? "/laboratorio" : "/asistente";
-  return conversarConJarvis({ tipo: "todos" }, mensajes, imagenes, { pantalla: pantallaDeRuta(ruta).pantalla, ruta, textos: opciones.textos, archivos: opciones.archivos, contexto: opciones.contexto ?? null, claude: opciones.claude ?? null, origenClaude: opciones.origenClaude });
+  return conversarConJarvis({ tipo: "todos" }, mensajes, imagenes, { pantalla: pantallaDeRuta(ruta).pantalla, ruta, textos: opciones.textos, archivos: opciones.archivos, contexto: opciones.contexto ?? null, claude: opciones.claude ?? null, origenClaude: opciones.origenClaude, venceEn: opciones.venceEn, etiquetaClaude: opciones.etiquetaClaude, retomar: opciones.retomar, permiso: opciones.permiso });
 }
 
 // ---------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { FollowupError, generateRepescaBase } from "@/lib/seguimiento/panel";
 import { requireSession } from "@/lib/acceso/autorizacion";
+import { respuestaErrorInterno } from "@/lib/error-publico";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,7 @@ export async function POST(request: Request) {
     const bases = await generateRepescaBase(rubroId);
     return NextResponse.json({ ok: true, bases });
   } catch (err) {
-    const e = err as FollowupError;
-    return NextResponse.json({ error: e.message }, { status: e.status ?? 500 });
+    if (err instanceof FollowupError) return NextResponse.json({ error: err.message }, { status: err.status });
+    return respuestaErrorInterno(err, "seguimiento/repesca");
   }
 }

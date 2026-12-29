@@ -26,16 +26,13 @@ test("esperan: una respuesta del equipo anterior a su último mensaje no cuenta 
   assert.equal(quedan.length, 1);
 });
 
-test("esperan: sin chat se cuenta, y Chats avisa cuántos no tiene (no los puede mostrar)", () => {
+test("esperan: sin chat se cuenta, y Chats avisa cuántos no tiene (no los puede mostrar) · resto", () => {
   const quedan = siguenEsperando([pidio("1", null, null)], [], []);
   assert.equal(quedan.length, 1);
   assert.equal(sinChat([{ conversationId: null }, { conversationId: "v2" }]), 1);
   assert.equal(sinChat(null), null);
   const ruta = leer("src/app/api/inbox/route.ts");
   assert.match(ruta, /esperanSinChat/);
-  const lista = leer("src/components/inbox/conversation-list.tsx");
-  assert.match(lista, /no tienen chat/);
-  assert.match(lista, /enlaceEsperan\(/);
 });
 
 test("esperan: la lectura del servidor filtra a los que ya recibieron respuesta y no vuelve a otra cuenta", () => {
@@ -61,8 +58,8 @@ test("memoria: olvidarCifras vacía todas las memorias de cifras juntas, y no la
   assert.equal(lecturas, 3, "después de olvidar, la próxima lectura vuelve a la base");
 });
 
-test("memoria: las rutas que responden, derivan, toman el chat o cierran descartes olvidan las cifras", () => {
-  for (const r of ["src/app/api/conversations/[id]/messages/route.ts", "src/app/api/conversations/[id]/plantilla/route.ts", "src/app/api/conversations/[id]/toggle-ai/route.ts", "src/app/api/hoy/descartar/route.ts", "src/app/api/oportunidades/[id]/route.ts"]) {
+test("memoria: las rutas que responden, derivan, toman el chat o cierran descartes olvidan las cifras · resto", () => {
+  for (const r of ["src/app/api/conversations/[id]/toggle-ai/route.ts", "src/app/api/hoy/descartar/route.ts", "src/app/api/oportunidades/[id]/route.ts"]) {
     assert.match(leer(r), /return conOlvido\(postSinOlvido\)\(/, r);
   }
   assert.match(leer("src/lib/perfiles-stats.ts"), /deCifras: true/, "la memoria de Perfiles también se vacía");

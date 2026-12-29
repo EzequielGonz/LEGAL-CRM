@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { agruparPorDia, horaAR, hoyAR, pasoDeVista, parsearVista, rangoDeVista, tituloDia, tituloRango } from "@/lib/agenda-vista";
+import { agruparPorDia, diaPrimeraPasada, horaAR, hoyAR, pasoDeVista, parsearVista, rangoDeVista, tituloDia, tituloRango } from "@/lib/agenda-vista";
 import { enlaceConversacion } from "@/lib/cartera";
 import { conVolver } from "@/lib/navegacion";
 import type { SlugPerfil } from "@/lib/marca";
+import { avisoMensajeDeCita } from "@/lib/citas/reglas";
 import { AccionesCita, type CitaVista } from "@/components/agenda/acciones-cita";
 import { NuevaCita } from "@/components/agenda/nueva-cita";
 import "@/app/contactos/contactos.css";
@@ -25,7 +26,7 @@ export async function VistaCitas({ slug, areas, basePath, sp }: { slug: SlugPerf
   const { vista, fecha } = parsearVista(sp.vista, sp.fecha);
   const conCanceladas = sp.canceladas === "1";
   const { dias, desde, hastaExclusivo } = rangoDeVista(vista, fecha);
-  let q = createAdminClient().from("appointments").select("*, contacts(full_name, phone)").in("area", areas).gte("starts_at", desde).lt("starts_at", hastaExclusivo).order("starts_at", { ascending: true }).limit(400);
+  let q = createAdminClient().from("appointments").select("*, contacts(full_name, phone), cita_tareas(kind, status, status_reason)").in("area", areas).gte("starts_at", desde).lt("starts_at", hastaExclusivo).order("starts_at", { ascending: true }).limit(400);
   if (!conCanceladas) q = q.neq("status", "cancelada");
   const { data, error } = await q;
   const citas = ((data ?? []) as any[]);
@@ -39,6 +40,7 @@ export async function VistaCitas({ slug, areas, basePath, sp }: { slug: SlugPerf
   const abiertas = citas.filter((c) => c.status === "pendiente" || c.status === "confirmada").length;
   const porCerrar = citas.filter((c) => (c.status === "pendiente" || c.status === "confirmada") && new Date(c.ends_at) < new Date()).length;
   const aqui = href({});
+  const diaPasadas = diaPrimeraPasada(citas);
 
   return (
     <section aria-label="Agenda de citas" className="ct-citas">
@@ -59,7 +61,7 @@ export async function VistaCitas({ slug, areas, basePath, sp }: { slug: SlugPerf
 
       <p className="ct-resumen">
         <strong>{abiertas}</strong> {abiertas === 1 ? "cita abierta" : "citas abiertas"} en este período
-        {porCerrar > 0 ? <> · <span className="ct-resumen__alerta">{porCerrar} ya {porCerrar === 1 ? "pasó" : "pasaron"}: cargá si asistió</span></> : null}
+        {porCerrar > 0 ? <> · <Link prefetch={false} className="ct-resumen__alerta ct-link" href={href({ vista: "dia", fecha: diaPasadas ?? fecha })}>{porCerrar} ya {porCerrar === 1 ? "pasó" : "pasaron"}: cargá si asistió</Link></> : null}
         {" · "}
         <Link prefetch={false} className="ct-link" href={href({ canceladas: conCanceladas ? undefined : "1" })}>{conCanceladas ? "Ocultar canceladas" : "Ver canceladas"}</Link>
       </p>
@@ -95,6 +97,11 @@ export async function VistaCitas({ slug, areas, basePath, sp }: { slug: SlugPerf
                             {c.kind === "llamada" ? <span className="ct-etiqueta">{c.llamada_estado === "confirmado" ? "Llamada · día elegido" : "Llamada · día a confirmar"}</span> : null}
                             {c.reschedule_of ? <span className="ct-etiqueta">Reagendada</span> : null}
                           </p>
+                          {c.status === "pendiente" || c.status === "confirmada"
+                            ? ((c.cita_tareas ?? []) as { kind: string; status: string; status_reason: string | null }[])
+                                .filter((t) => t.status === "a_revisar")
+                                .map((t) => <p key={t.kind} className="ct-resumen__alerta">{avisoMensajeDeCita(t.kind, t.status_reason)}</p>)
+                            : null}
                         </div>
                         <AccionesCita cita={v} />
                       </li>

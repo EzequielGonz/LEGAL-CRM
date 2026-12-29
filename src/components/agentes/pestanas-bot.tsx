@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import "./pestanas-bot.css";
 
@@ -90,7 +91,7 @@ export function PestanasBot({ pestanas, inicial, etiqueta }: { pestanas: Pestana
             aria-selected={p.id === activa}
             aria-controls={`${base}-panel-${p.id}`}
             tabIndex={p.id === activa ? 0 : -1}
-            className="bot-pestanas__tab"
+            className={`bot-pestanas__tab ${clasesBoton("fantasma", "sm")}`}
             onClick={() => elegir(p.id)}
             onKeyDown={(e) => teclas(e, i)}
           >

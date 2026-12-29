@@ -36,18 +36,19 @@ export async function mapConTope<T, R>(items: readonly T[], fn: (item: T) => Pro
       return;
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const tope = new Promise<"tiempo">((resolve) => {
-      timer = setTimeout(() => resolve("tiempo"), opts.tiempoMs);
+    const vencimiento = Symbol("tiempo");
+    const tope = new Promise<typeof vencimiento>((resolve) => {
+      timer = setTimeout(() => resolve(vencimiento), opts.tiempoMs);
     });
-    const tarea = fn(item);
     try {
+      const tarea = fn(item);
       const r = await Promise.race([tarea, tope]);
-      if (r === "tiempo") {
+      if (r === vencimiento) {
         // Si termina después del tiempo y falla, ese error no debe quedar sin atender.
         tarea.catch((err) => opts.alFallar?.(item, err));
         resultados[i] = opts.sinTiempo(item, "tiempo_agotado");
       } else {
-        resultados[i] = r as R;
+        resultados[i] = r;
       }
     } catch (err) {
       opts.alFallar?.(item, err);

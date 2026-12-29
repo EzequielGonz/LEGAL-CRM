@@ -12,7 +12,7 @@
  *    en la Oficina con el rubro de ese control, nunca otro).
  *  - textoSinDatos: tapa números largos antes de mandar un texto a la Oficina.
  */
-import type { ItemSalud } from "@/lib/salud/reglas";
+import { hrefEnPerfil, type ItemSalud } from "@/lib/salud/reglas";
 import type { Alcance } from "@/lib/alcance";
 import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
 
@@ -108,7 +108,7 @@ export function pedidoArreglo(i: Pick<ItemSalud, "titulo" | "detalle">): string 
 export function arreglosDe(i: ItemSalud, extra: { reintentables?: number } = {}): Arreglo[] {
   if (i.estado === "verde") return [];
   const out: Arreglo[] = [];
-  if (i.href && i.href.startsWith("/")) out.push({ tipo: "enlace", etiqueta: i.accion || "Ir a arreglarlo", href: i.href });
+  if (i.href && i.href.startsWith("/")) out.push({ tipo: "enlace", etiqueta: i.accion || "Ir a arreglarlo", href: esRubroSlug(i.perfil) ? hrefEnPerfil(i.href, i.perfil) : i.href });
   const linea = /^wasender_(.+)$/.exec(i.clave)?.[1];
   if (linea && UUID.test(linea) && esRubroSlug(i.perfil)) out.push({ tipo: "revisar_linea", etiqueta: "Revisar la conexión ahora", lineaId: linea, perfil: i.perfil });
   if (i.clave.startsWith("seguimiento_") && esRubroSlug(i.perfil) && (extra.reintentables ?? 0) > 0) {

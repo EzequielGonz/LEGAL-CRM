@@ -117,7 +117,7 @@ export const PASOS: Record<PantallaTutorial, PasoTutorial[]> = {
   hoy: [
     { donde: ["#hoy-tablero", "main h1"], titulo: "Hoy", texto: "Es tu punto de partida: lo que pasó y lo que conviene hacer hoy en este perfil." },
     { donde: ["#hoy-lista", "#hoy-decidir"], titulo: "Lo que pide atención", texto: "Arriba van las cosas urgentes. Tocá una para ir directo al chat o a la ficha." },
-    { donde: ["#menu-perfil", ".barra-inferior"], titulo: "El menú", texto: "Hoy, Chats, Contactos, Campañas y Resultados. Lo demás está en «Más»." },
+    { donde: ["#menu-perfil", ".barra-inferior"], titulo: "El menú", texto: "Hoy, Chats, Contactos y Campañas, siempre a mano. Lo demás está en «Más» (en el celular, también Resultados)." },
     BUSCAR,
   ],
   chats: [

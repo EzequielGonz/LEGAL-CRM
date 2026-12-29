@@ -300,7 +300,9 @@ test("A29/Search Console: sin variables ni habilitación no conecta; estado firm
   const st = firmarEstado("rubro-1", t, env);
   assert.deepEqual(verificarEstado(st, t + 60_000, env), { ok: true, rubroId: "rubro-1" });
   assert.equal(verificarEstado(st, t + 11 * 60_000, env).ok, false, "vence");
-  assert.equal(verificarEstado(st.replace(/.$/, (c) => (c === "A" ? "B" : "A")), t, env).ok, false, "firma alterada");
+  // El último carácter de base64url puede contener bits de relleno que no afectan los bytes.
+  const firmaAlterada = st.replace(/.(?=.$)/, (c) => c === "A" ? "B" : "A");
+  assert.equal(verificarEstado(firmaAlterada, t, env).ok, false, "firma alterada");
   const c = cifrarToken("token-de-prueba", env);
   assert.ok(!c.includes("token-de-prueba"));
   assert.equal(descifrarToken(c, env), "token-de-prueba");

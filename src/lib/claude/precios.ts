@@ -130,7 +130,7 @@ export function usdCorto(v: number): string {
   return `USD ${v.toFixed(dec).replace(".", ",")}`;
 }
 
-export type OrigenGastoClaude = "chat" | "jarvis" | "oficina" | "cerebro" | "code";
+export type OrigenGastoClaude = "chat" | "jarvis" | "oficina" | "cerebro" | "code" | "bots";
 
 export interface GastoClaude {
   origen: OrigenGastoClaude;

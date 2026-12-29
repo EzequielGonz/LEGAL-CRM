@@ -5,8 +5,8 @@ export { palabrasDeCartel };
 
 /**
  * Carteles animados (vuelta 6, marcados por el dueño en el video Df93dArgY10):
- * títulos que aparecen palabra por palabra y palabras clave en itálica serif
- * dentro de un recuadro fino. En `texto`, lo que va entre corchetes se resalta:
+ * títulos que aparecen palabra por palabra y palabras clave dentro de un recuadro fino.
+ * 20/12 (guía única §2): todo en Inter Tight, sin itálica serif; la palabra marcada se distingue por el recuadro. En `texto`, lo que va entre corchetes se resalta:
  * «¿Con qué [perfil] trabajás?». Puro CSS (sin JS): el texto completo está en
  * el HTML y el lector de pantalla lo lee entero; con movimiento reducido aparece quieto.
  */
@@ -52,7 +52,7 @@ export function Cartel({ texto, como: Etiqueta = "h2", antetitulo, tamano = "l",
   );
 }
 
-/** Cita en serif itálica entre comillas latinas, como en el video. */
+/** Cita entre comillas latinas, en Inter Tight (20/12: sin serif itálica, guía única §2). */
 export function Cita({ children, className }: { children: ReactNode; className?: string }) {
   return <p className={`vv-cita${className ? ` ${className}` : ""}`}>«{children}»</p>;
 }

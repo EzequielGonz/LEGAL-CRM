@@ -27,7 +27,7 @@ export async function POST(request: Request) {
   const pedidos: (string | null)[] = Array.isArray(body?.roles) && body.roles.length ? body.roles.slice(0, 2).map((r: unknown) => (typeof r === "string" && r ? r : null)) : [null];
   if (!process.env.GEMINI_API_KEY) return NextResponse.json({ error: "Falta la clave de Gemini en el servidor." }, { status: 503 });
   const rubroId = RUBRO_IDS[perfil];
-  const tope = await chequearTopeGemini({ rubroId });
+  const tope = await chequearTopeGemini({ rubroId }, new Date(), "en_vivo");
   if (tope.bloquea) return NextResponse.json({ error: "Se llegó al tope de gasto de IA configurado: por ahora no se puede simular." }, { status: 429 });
 
   const roles = await listarRoles(rubroId);

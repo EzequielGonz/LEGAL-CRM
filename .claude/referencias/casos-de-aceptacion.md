@@ -10,10 +10,10 @@ Versión 1.0 · 13/10/2026. Cada caso se comprueba sobre la versión que se entr
 | A04 | Abrir tasas y métricas externas | Denominador y detalle reales, sin visitantes identificables | V13 | — | Especificado |
 | A05 | Regresar desde ficha o chat | Filtros, orden y posición conservados | V10 | `reglas-base-captacion` (retorno seguro) | Implementado (estado en la dirección); probado el retorno seguro; navegación pendiente |
 | A06 | Buscar un registro fuera de la página visible | Búsqueda total en el servidor y conteo correcto | V11 | `operacion-diaria`, `sesion-por-operacion` | Probado con imitaciones: incluye columnas importadas |
-| A07 | Búsqueda vacía, sin resultados y error | Estados distintos y acción clara; error ≠ cero | V10 | — | Especificado |
+| A07 | Búsqueda vacía, sin resultados y error | Estados distintos y acción clara; error ≠ cero | V10 | `aceptacion-busqueda-guardado` | Parcial (12/12). Estados de Contactos probados. Queda pendiente la paleta de búsqueda. |
 | A08 | Respuesta entrante de noche o domingo | La IA responde si está habilitada y el canal lo permite | nuevo (política entrante 24 h) | `reglas-base-captacion`, `captacion-y-atencion` | Probado con imitaciones (13/10); 24 h apagada |
 | A09 | Campaña o seguimiento fuera de franja | No envía; revalida hora y políticas al ejecutar | C08, V04, V05 | `calendario`, `seguimientos-marketing` («corrección 2») | Probado |
-| A10 | Dos conversaciones simultáneas | Atención independiente, orden por chat y contexto separado | V12 | `intervencion-humana` (parcial) | Implementado sin probar de punta a punta |
+| A10 | Dos conversaciones simultáneas | Atención independiente, orden por chat y contexto separado | V12 | `intervencion-humana` (parcial), `aceptacion-conversaciones` | Probado con dos chats intercalados en el simulador (12/12). Falta el recorrido de punta a punta. |
 | A11 | Frío que nunca respondió | Sin segundo contacto automático | C09, V05 | `seguimientos-marketing` | Probado |
 | A12 | Segundo sin respuesta o respondido | Detener en el primero; tercero solo con respuesta y nuevo estancamiento | V05 | `seguimiento-circuito`, `seguimientos-marketing` | Probado |
 | A13 | Cita incumplida | Un reagendamiento válido una hora después del inicio enviado | C03 | `reglas-base-captacion`, `captacion-y-atencion` | Probado con imitaciones (13/10); sin ejecutor programado |
@@ -25,7 +25,7 @@ Versión 1.0 · 13/10/2026. Cada caso se comprueba sobre la versión que se entr
 | A19 | Compartir ficha | Texto y campos elegidos; el barrio no se inventa; derivación separada | V08 | `estados-entrega` (ficha), bloque 1.7 | Probado en parte (compartir ≠ derivar); casillas de campos, especificado |
 | A20 | Derivado con resultado pendiente | Agenda y seguimiento posterior sin alterar la captación | nuevo (sección 10) | `captacion-y-atencion` | Probado con imitaciones |
 | A21 | Importación con ceros, desconocidos y repetidos | Conservación, diagnóstico y conflictos, sin envíos | V11 | `bases` (unitarias), `campanas-envio-seguro` | Probado en parte |
-| A22 | Base con varias campañas | Acumulados coherentes y detalle por campaña sin duplicación | V10 | — | Especificado |
+| A22 | Base con varias campañas | Acumulados coherentes y detalle por campaña sin duplicación | V10 | `aceptacion-base-campanas` | Parcial (12/12). Plan de destinatarios y desglose probados en memoria. «Contactados» puede repetir personas entre campañas. |
 | A23 | Crear, pausar y reanudar campañas | Resumen sencillo, causas claras y ningún envío repetido | V04 | `campanas-envio-seguro`, `pausa-general` | Probado (sin repetir envíos); el resumen, especificado |
 | A24 | Nueva versión del principal | Derivados y diferencias trazables; publicación controlada | V12 | `etapa3-agentes` (unitaria e integración) | Probado: crear desde el principal (versión 1 trazable), publicar exige evaluación aprobada, activar exige versión publicada y PIN |
 | A25 | Dataset y ajuste | Datos revisados, división sin fuga, presupuesto y trabajo único | V12 | `etapa3-agentes` | Probado: partición por familia sin cruces, solo aprobados exportados, JSONL validado con hash, trabajo «preparado» → «autorizado» con PIN y límite; el envío al proveedor no está implementado |
@@ -36,8 +36,8 @@ Versión 1.0 · 13/10/2026. Cada caso se comprueba sobre la versión que se entr
 | A30 | Perfil, línea o recurso incompatibles | Rechazo en el servidor y cero envío o exposición cruzada | V02, V03 | `sesion-por-operacion`, `seguimientos-marketing` («corrección 1») | Probado |
 | A31 | Pausa o baja mientras el modelo redacta | Mensaje retenido, historial conservado | V04 | `intervencion-humana`, `pausa-general` | Probado (campañas y seguimiento); el agente de respuestas, implementado sin probar de punta a punta |
 | A32 | 200 candidatos antiguos y uno nuevo válido | Planificación del válido sin bloqueo ni reactivación antigua | V05 | `seguimientos-marketing` («corrección 3») | Probado |
-| A33 | Teclado, teléfono y movimiento reducido | Acciones operables, foco visible y lectura sin desplazamiento innecesario | V10 | — | Especificado (bloque 1.13); el foco actual no cumple |
-| A34 | Guardar falla o la API rechaza el cambio | Error visible; nunca «Guardado» sin confirmación real | V10 | — | Especificado |
+| A33 | Teclado, teléfono y movimiento reducido | Acciones operables, foco visible y lectura sin desplazamiento innecesario | V10 | `aceptacion-accesibilidad` | Parcial (12/12). Teclado y reglas de foco y movimiento probados sin navegador. Falta verificar el foco efectivo y la lectura en teléfono del bloque 1.13. |
+| A34 | Guardar falla o la API rechaza el cambio | Error visible; nunca «Guardado» sin confirmación real | V10 | `aceptacion-busqueda-guardado` | Parcial (12/12). Avisos de resultado posterior ante fallas de conexión y rechazos HTTP. Falta verificar la persistencia y los demás formularios. |
 | A35 | Publicación o restauración del proyecto | Estado operativo conservado; migraciones y tareas no se repiten | V14 | migraciones repetibles, `revertir_0200_0201.sql` | Probado en la base; el despliegue, comprobado solo en Preview |
 
 Además de estos casos, cada entrega corre la compilación con las dependencias reales, los tipos, el lint, las pruebas unitarias e integración, y revisa los recorridos y botones de las pantallas tocadas. Una prueba con Meta simulado no demuestra entrega real; una pantalla vacía no valida un cierre completo.

@@ -2,8 +2,10 @@
  * Lecturas del recontacto de las 72 h por plantilla de Meta (22/11). Las reglas están en
  * ./recontacto-plantilla (puras). Acá solo se lee la base: no se envía ni se escribe nada.
  * Ante la duda (una lectura que falla), se devuelve null y la regla frena: se prefiere no escribir.
+ * `ultimoEntranteDe` lanza en cambio `FallaDeBase` (19/12), porque su null significa «no escribió».
  */
 import { createAdminClient } from "@/lib/supabase/admin";
+import { exigir } from "@/lib/base/resultado";
 import { startOfArgentinaDay } from "@/lib/horario";
 import { CLAVE_CALIDAD } from "@/lib/whatsapp/calidad-servidor";
 import { motivoDeFreno } from "@/lib/wasender/ritmo";
@@ -21,17 +23,23 @@ export async function configRecontactoPlantilla(perfil: string, supabase: Db = c
   return configDelRubro((data as any)?.value ?? null, perfil);
 }
 
-/** Último mensaje de la persona en la conversación (abre la ventana de 24 h de Meta). */
+/**
+ * Último mensaje de la persona en la conversación (abre la ventana de 24 h de Meta). null = no escribió.
+ * 19/12 (plan de errores, T4): si la lectura falla, lanza `FallaDeBase`; nunca se toma como «no escribió».
+ */
 export async function ultimoEntranteDe(conversationId: string, supabase: Db = createAdminClient()): Promise<Date | null> {
-  const { data } = await supabase
-    .from("messages")
-    .select("created_at")
-    .eq("conversation_id", conversationId)
-    .eq("direction", "entrante")
-    .is("duplicate_of", null)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const data = exigir(
+    await supabase
+      .from("messages")
+      .select("created_at")
+      .eq("conversation_id", conversationId)
+      .eq("direction", "entrante")
+      .is("duplicate_of", null)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    "leer el último mensaje de la persona"
+  );
   return (data as any)?.created_at ? new Date((data as any).created_at) : null;
 }
 
@@ -160,7 +168,7 @@ export async function enviadosHoyPorLinea(lineId: string, ahora: Date, supabase:
   if (ids === null) return null;
   let total = 0;
   if (ids.length) {
-    const { count, error } = await supabase.from("campaign_contacts").select("id", { count: "exact", head: true }).in("campaign_id", ids).in("status", ENVIADOS).gte("sent_at", desde);
+    const { count, error } = await supabase.from("campaign_contacts").select("id", { count: "exact", head: true }).in("campaign_id", ids).in("status", [...ENVIADOS, "opt_out"]).gte("sent_at", desde);
     if (error) return null;
     total += count ?? 0;
   }

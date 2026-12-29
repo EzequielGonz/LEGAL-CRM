@@ -1,12 +1,12 @@
 /**
  * Pantallas del 11/12 (pedido del dueño): teléfonos legibles, Contactos abre en «Esperan a una persona»
- * y Chats en «Esperan tu respuesta». Sin datos reales: números de ejemplo.
+ * y Chats, desde el 25/12, en el grupo que elige el servidor. Sin datos reales: números de ejemplo.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { digitosNacionalesAR, telefonoLegible } from "@/lib/telefono-legible";
 import { armarConsulta, enlaceContactos, parsearFiltros } from "@/lib/contactos/consulta";
-import { atencionDeLaLista } from "@/lib/inbox/vista-inicial";
+import { leerDireccion } from "@/lib/chats/direccion";
 import { indicadorPorClave } from "@/lib/indicadores";
 import { filasParaDecidir, franjaDeEstado } from "@/lib/hoy/resumen-hoy";
 
@@ -46,11 +46,16 @@ test("Contactos: la vista viaja siempre en la dirección (la exportación y las 
   assert.match(enlaceContactos("/contactos", "juridico", f, { vista: "todos" }), /vista=todos/);
 });
 
-test("Chats: sin filtro abre en «Esperan tu respuesta»; «todas» es la lista completa", () => {
-  assert.equal(atencionDeLaLista(null), "esperan");
-  assert.equal(atencionDeLaLista(""), "esperan");
-  assert.equal(atencionDeLaLista("todas"), "todas");
-  assert.equal(atencionDeLaLista("tomados"), "tomados");
+test("Chats: sin filtro, el grupo con el que abre lo elige el servidor (25/12); «todas» es la lista completa", () => {
+  const de = (consulta: string) => {
+    const { grupo, atencion } = leerDireccion(new URLSearchParams(consulta));
+    return [grupo, atencion];
+  };
+  assert.deepEqual(de(""), ["auto", null]);
+  assert.deepEqual(de("atencion="), ["auto", null]);
+  assert.deepEqual(de("atencion=todas"), ["todas", null]);
+  assert.deepEqual(de("atencion=esperan"), ["todas", "esperan"]);
+  assert.deepEqual(de("atencion=tomados"), ["todas", "tomados"]);
 });
 
 test("Hoy: la franja que solo repite Salud se marca (la dice el aviso único); la de una línea, no", () => {

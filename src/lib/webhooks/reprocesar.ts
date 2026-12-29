@@ -7,6 +7,8 @@
  * pantalla).
  */
 
+import type { ComprobacionDeChat } from "@/lib/webhooks/chats-retenidos";
+
 /** Palabra que hay que escribir para reprocesar un retenido sin firma válida. */
 export const CONFIRMAR_SIN_FIRMA = "SIN FIRMA";
 
@@ -36,6 +38,23 @@ export function decidirReprocesar(input: { reason: string | null | undefined; pa
     return { ok: false, status: 409, error: `${AVISO_SIN_FIRMA} Si igual querés reprocesarlo, escribí «${CONFIRMAR_SIN_FIRMA}» para confirmar.` };
   }
   return { ok: true, sinFirma: true };
+}
+
+/**
+ * «Abrí el chat que ya existe antes de reprocesar»: si el mensaje ya está guardado, o no se pudo comprobar, no se
+ * reprocesa. Devuelve qué contestar, o null si se puede seguir. Pura.
+ */
+export function frenoPorChatGuardado(c: ComprobacionDeChat): { status: 409 | 503; error: string; conversationId?: string } | null {
+  switch (c.estado) {
+    case "guardado":
+      return { status: 409, error: "Ese mensaje ya está guardado: abrí el chat en vez de reprocesarlo.", conversationId: c.conversationId };
+    case "guardado_sin_enlace":
+      return { status: 409, error: "Ese mensaje ya está guardado: reprocesarlo no cambia nada. Descartalo si ya lo revisaste." };
+    case "sin_comprobar":
+      return { status: 503, error: "No se pudo comprobar si el mensaje ya está en un chat. Volvé a probar en un rato." };
+    default:
+      return null;
+  }
 }
 
 /** Nota que queda en el retenido cuando se reprocesa uno sin firma. */

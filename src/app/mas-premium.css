@@ -8,28 +8,13 @@
  */
 main#contenido:has([data-mas="1"]) { --mas-curva: cubic-bezier(0.22, 1, 0.36, 1); }
 
-/* Títulos: tipografía prolija y un trazo del acento que se dibuja al entrar. */
+/* Títulos: tipografía prolija. */
 main#contenido:has([data-mas="1"]) .lienzo-contenido h1 {
-  position: relative;
-  padding-bottom: 0.65rem;
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: -0.025em;
   line-height: 1.15;
   text-wrap: balance;
   color: var(--d-texto);
-}
-main#contenido:has([data-mas="1"]) .lienzo-contenido h1::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 2.75rem;
-  height: 3px;
-  border-radius: 3px;
-  background: rgb(var(--c-gold-500));
-  box-shadow: 0 2px 8px rgb(var(--c-gold-500) / 0.45);
-  transform-origin: left;
-  animation: mas-trazo 0.6s var(--mas-curva) 0.15s backwards;
 }
 main#contenido:has([data-mas="1"]) .lienzo-contenido :is(h2, h3) { letter-spacing: -0.015em; text-wrap: balance; }
 main#contenido:has([data-mas="1"]) .lienzo-contenido p { text-wrap: pretty; }
@@ -53,7 +38,7 @@ main#contenido:has([data-mas="1"]) .lienzo-contenido :is([class*="rounded-xl"], 
 main#contenido:has([data-mas="1"]) .lienzo-contenido table { border-collapse: separate; border-spacing: 0; }
 main#contenido:has([data-mas="1"]) .lienzo-contenido thead th {
   font-size: 0.75rem;
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--d-texto-2);
@@ -89,7 +74,6 @@ main#contenido:has([data-mas="1"]) .lienzo-contenido textarea { min-height: 5.5r
 }
 
 @keyframes mas-entra { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@keyframes mas-trazo { from { transform: scaleX(0); opacity: 0; } to { transform: none; opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) {
   main#contenido:has([data-mas="1"]) .lienzo-contenido * { animation: none !important; transition: none !important; transform: none !important; }

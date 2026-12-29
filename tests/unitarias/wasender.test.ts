@@ -452,7 +452,7 @@ test("wasender: el webhook sin la firma de la línea no procesa nada y queda ret
   }
 });
 
-test("wasender: con la firma correcta se guarda el estado de la línea; si se cae, queda apagada", async () => {
+test("wasender: una desconexión temporal conserva la habilitación, cerrar sesión apaga la línea sin pausar campañas", async () => {
   const anterior = process.env.WASENDER_CLAVE_CIFRADO;
   process.env.WASENDER_CLAVE_CIFRADO = ENV.WASENDER_CLAVE_CIFRADO;
   try {
@@ -464,12 +464,15 @@ test("wasender: con la firma correcta se guarda el estado de la línea; si se ca
     assert.equal(registro.updates[0].cambios.estado, "connected");
     assert.equal("habilitada" in registro.updates[0].cambios, false);
 
+    for (const status of ["DISCONNECTED", "CONNECTED"]) {
+      await procesarWebhook({ lineaId: LINEA_ID, firma: "secreto-ficticio", payload: { event: "session.status", data: { status } } }, { supabase });
+      assert.equal(registro.updates.at(-1).cambios.estado, status.toLowerCase());
+      assert.equal("habilitada" in registro.updates.at(-1).cambios, false);
+    }
+
     await procesarWebhook({ lineaId: LINEA_ID, firma: "secreto-ficticio", payload: { event: "session.status", data: { status: "LOGGED_OUT" } } }, { supabase });
-    assert.equal(registro.updates[1].cambios.habilitada, false);
-    // 12/11: al caerse la línea, sus campañas en curso se pausan con el motivo (no se reanudan solas).
-    const pausa = registro.updates[2];
-    assert.deepEqual([pausa.tabla, pausa.cambios.status, pausa.wasender_line_id, pausa.status], ["campaigns", "pausada", LINEA_ID, "en_curso"]);
-    assert.match(pausa.cambios.pause_reason, /se desconectó/);
+    assert.equal(registro.updates.at(-1).cambios.habilitada, false);
+    assert.equal(registro.updates.some((u) => u.tabla === "campaigns"), false);
 
     const qr = await procesarWebhook({ lineaId: LINEA_ID, firma: "secreto-ficticio", payload: { event: "qrcode.updated", data: { qr: "2@x" } } }, { supabase });
     assert.deepEqual(qr.resultados, ["qr"]);

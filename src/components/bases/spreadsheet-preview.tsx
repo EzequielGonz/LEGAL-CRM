@@ -30,9 +30,9 @@ export function SpreadsheetPreview({ rows }: { rows: Record<string, unknown>[] }
       <table className="w-full min-w-max text-xs">
         <thead className="sticky top-0 border-b border-slate-200 bg-slate-50 text-left uppercase text-slate-500">
           <tr>
-            <th className="whitespace-nowrap px-3 py-2">#</th>
+            <th scope="col" className="whitespace-nowrap px-3 py-2">#</th>
             {columns.map((col) => (
-              <th key={col} className="whitespace-nowrap px-3 py-2">
+              <th scope="col" key={col} className="whitespace-nowrap px-3 py-2">
                 {col}
               </th>
             ))}

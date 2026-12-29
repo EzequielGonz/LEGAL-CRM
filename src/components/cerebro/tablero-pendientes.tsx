@@ -32,7 +32,7 @@ export interface TareaClaude {
 }
 
 const COLOR: Record<RubroCerebro, string> = {
-  todos: "var(--pink)",
+  todos: "var(--oro-t)",
   juridico: "var(--vita)",
   coberturas_medicas: "var(--cob)",
   agencia_0km: "var(--auto)",

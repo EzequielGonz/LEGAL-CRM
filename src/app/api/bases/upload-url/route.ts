@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Area } from "@/lib/supabase/database.types";
 import { requireSession } from "@/lib/acceso/autorizacion";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 /**
  * Genera una URL firmada para que el navegador suba el archivo original
@@ -28,6 +29,8 @@ export async function POST(request: Request) {
   if (!AREAS.includes(area)) {
     return NextResponse.json({ error: "Área inválida" }, { status: 400 });
   }
+  const rechazo = rechazoDeOtroPerfil(request, { area });
+  if (rechazo) return rechazo;
   if (!fileName || typeof fileName !== "string") {
     return NextResponse.json({ error: "Falta el nombre del archivo" }, { status: 400 });
   }

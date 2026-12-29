@@ -19,6 +19,7 @@ const leer = (r: string) => readFileSync(join(process.cwd(), r), "utf8");
 test("tutorial: cada ruta del menú, en los cuatro perfiles, tiene al menos un paso", () => {
   const sinPaso: string[] = [];
   for (const slug of PERFILES) {
+    assert.ok(seccionesDePerfil(slug).flatMap((s) => s.tabs).length > 0, `${slug}: el menú no trae rutas para recorrer`);
     for (const s of seccionesDePerfil(slug)) {
       for (const t of s.tabs) {
         const ruta = t.href.split("?")[0];
@@ -55,7 +56,9 @@ test("tutorial: en el celular se señala lo visible y Buscar se explica con la l
   // 11/12 (pedido del dueño): Jarvis en un solo lugar, la burbuja. En el celular el paso señala el orbe,
   // que está a la vista en todas las pantallas (los pasos de Jarvis lo tienen como segunda opción).
   assert.doesNotMatch(menu, /data-tutorial="jarvis"/);
-  for (const p of Object.values(PASOS).flat().filter((x) => x.titulo === "Pedile a Jarvis")) assert.ok(p.donde.includes(".jv-orbe2"));
+  const deJarvis = Object.values(PASOS).flat().filter((x) => x.titulo === "Pedile a Jarvis");
+  assert.ok(deJarvis.length > 0, "si se renombra el paso, el bucle no comprobaría nada");
+  for (const p of deJarvis) assert.ok(p.donde.includes(".jv-orbe2"));
 });
 
 test("tutorial: Campañas le habla al dueño (él las lanza)", () => {

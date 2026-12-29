@@ -36,6 +36,35 @@ export interface EntradaMapa {
 export interface IndiceMapa {
   generado: string;
   entradas: EntradaMapa[];
+  /** Huella del código con el que se hizo el mapa (ver `src/lib/conocimiento/huella-codigo.mjs`). */
+  huella?: string | null;
+  /** Versión del código indexada: es un dato para ubicarse, no se usa para comparar. */
+  commit?: string | null;
+}
+
+export interface VersionMapa {
+  estado: "al_dia" | "viejo" | "sin_comparar";
+  generado: string | null;
+  /** Primeros 8 del commit indexado, o null si no se guardó. */
+  commit: string | null;
+  texto: string;
+}
+
+/**
+ * Qué versión del código está en el mapa y si es la de hoy. Se compara por la huella del contenido: el número de
+ * versión cambia hasta con un documento. Si falta alguna de las dos huellas lo dice; nunca lo da por al día. Pura.
+ */
+export function versionDelMapa(indice: Pick<IndiceMapa, "generado" | "huella" | "commit"> | null, huellaActual: string | null | undefined): VersionMapa {
+  if (!indice) return { estado: "sin_comparar", generado: null, commit: null, texto: "No pude leer el mapa del código." };
+  const generado = indice.generado || null;
+  const commit = indice.commit ? indice.commit.slice(0, 8) : null;
+  const [a, m, d] = (generado ?? "").split("-");
+  const cual = `Mapa ${d ? `del ${d}/${m}/${a}` : "sin fecha"}${commit ? `, versión ${commit}` : ""}`;
+  const base = { generado, commit };
+  if (!indice.huella) return { ...base, estado: "sin_comparar", texto: `${cual}: no guarda con qué código se hizo. Puede estar viejo; mirá el archivo antes de cambiar algo.` };
+  if (!huellaActual) return { ...base, estado: "sin_comparar", texto: `${cual}: no pude compararlo con el código de hoy. Mirá el archivo antes de cambiar algo.` };
+  if (indice.huella !== huellaActual) return { ...base, estado: "viejo", texto: `${cual}: quedó viejo, el código cambió después. Mirá el archivo antes de cambiar algo.` };
+  return { ...base, estado: "al_dia", texto: `${cual}: al día con el código.` };
 }
 
 export interface NodoGrafo {

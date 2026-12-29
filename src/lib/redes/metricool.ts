@@ -11,8 +11,11 @@
  * `content_policies.destino_ref`.
  */
 import type { Canal, Formato } from "@/lib/contenido/politica";
+import { frenarSalida } from "@/lib/entorno/salidas";
 
 export const METRICOOL_API = "https://app.metricool.com/api";
+/** 25/12: sin tope, la función se cortaba esperando y la pieza quedaba como si nunca se hubiera mandado. */
+const ESPERA_MS = 15_000;
 
 export interface CredencialesMetricool {
   token: string;
@@ -91,6 +94,9 @@ export async function programarEnMetricool(
   cred: CredencialesMetricool | null = credencialesMetricool(),
   fetchImpl: typeof fetch = fetch
 ): Promise<{ id: string; url: string | null }> {
+  // 25/12: «sin_conexion» hace que quien llama devuelva la pieza a «lista»: nunca queda como programada.
+  const freno = frenarSalida("redes", pieza.canal);
+  if (freno) throw new MetricoolError(freno.mensaje, 0, "sin_conexion");
   if (!cred) throw new MetricoolError("Falta conectar Metricool en la configuración privada del servidor (METRICOOL_USER_TOKEN y METRICOOL_USER_ID).", 0, "sin_conexion");
   if (!/^\d+$/.test(blogId)) throw new MetricoolError("El identificador de la marca de Metricool no es válido.", 0, "sin_conexion");
   const qs = new URLSearchParams({ blogId, userId: cred.userId });
@@ -100,11 +106,15 @@ export async function programarEnMetricool(
       method: "POST",
       headers: { "X-Mc-Auth": cred.token, "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(cuerpoMetricool(pieza)),
+      signal: AbortSignal.timeout(ESPERA_MS),
     });
   } catch (err) {
     throw new MetricoolError(`Metricool no respondió: ${String((err as Error)?.message ?? err).slice(0, 160)}`, 0, "sin_respuesta");
   }
-  const texto = await res.text();
+  // Contestó, pero se cortó antes de terminar: pudo haberla programado.
+  const texto = await res.text().catch(() => {
+    throw new MetricoolError("Metricool no terminó de responder.", 0, "sin_respuesta");
+  });
   let json: any = null;
   try {
     json = JSON.parse(texto);
@@ -122,12 +132,14 @@ export async function programarEnMetricool(
 
 /** Borra una publicación programada en Metricool (antes de que salga). */
 export async function borrarEnMetricool(blogId: string, postId: string, cred: CredencialesMetricool | null = credencialesMetricool(), fetchImpl: typeof fetch = fetch): Promise<boolean> {
+  if (frenarSalida("redes", "publicación")) return false;
   if (!cred || !/^\d+$/.test(blogId) || !/^[\w-]{1,64}$/.test(postId)) return false;
   const qs = new URLSearchParams({ blogId, userId: cred.userId });
   try {
     const res = await fetchImpl(`${METRICOOL_API}/v2/scheduler/posts/${encodeURIComponent(postId)}?${qs.toString()}`, {
       method: "DELETE",
       headers: { "X-Mc-Auth": cred.token, Accept: "application/json" },
+      signal: AbortSignal.timeout(ESPERA_MS),
     });
     return res.ok;
   } catch {

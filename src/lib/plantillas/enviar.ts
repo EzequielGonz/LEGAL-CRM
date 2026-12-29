@@ -3,6 +3,7 @@ import { RUBRO_IDS } from "@/lib/rubros";
 import { PLANTILLAS_PROPUESTAS, type PlantillaPropuesta } from "@/lib/plantillas/propuestas";
 import { findWabaTemplate, MetaApiError, metaErrorText, META_GRAPH_VERSION } from "@/lib/plantillas/meta";
 import { MissingAccessError, wabaEnvName } from "@/lib/plantillas";
+import { exigirSalida } from "@/lib/entorno/salidas";
 
 /**
  * Envío de las plantillas propuestas de un rubro a Meta para su revisión.
@@ -41,6 +42,7 @@ export function payloadMeta(p: PlantillaPropuesta) {
 }
 
 async function crearEnMeta(wabaId: string, token: string, payload: unknown): Promise<void> {
+  exigirSalida("meta", wabaId);
   const res = await fetch(`https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(wabaId)}/message_templates`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },

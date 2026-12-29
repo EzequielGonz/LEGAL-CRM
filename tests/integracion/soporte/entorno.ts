@@ -9,7 +9,8 @@
  *   externa hace fallar la prueba: ninguna prueba puede enviar un mensaje
  *   real ni tocar producción.
  */
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { promisify } from "node:util";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { hashPin } from "@/lib/acceso/pin";
@@ -48,6 +49,15 @@ export function sql(query: string): string {
     process.env.PRUEBAS_PSQL ?? "docker compose -f tests/integracion/docker-compose.yml exec -T db psql -U postgres -d crm_pruebas"
   ).split(/\s+/);
   return execFileSync(cmd[0], [...cmd.slice(1), "-X", "-At", "-v", "ON_ERROR_STOP=1", "-c", query], { encoding: "utf8" }).trim();
+}
+
+/** Igual que `sql`, pero sin esperar: para que otro proceso trabaje en la base mientras corre lo que se prueba. */
+export async function sqlAparte(query: string): Promise<string> {
+  const cmd = (
+    process.env.PRUEBAS_PSQL ?? "docker compose -f tests/integracion/docker-compose.yml exec -T db psql -U postgres -d crm_pruebas"
+  ).split(/\s+/);
+  const { stdout } = await promisify(execFile)(cmd[0], [...cmd.slice(1), "-X", "-At", "-v", "ON_ERROR_STOP=1", "-c", query], { encoding: "utf8" });
+  return stdout.trim();
 }
 
 /** Cliente con la clave de servicio de la base de pruebas (para preparar y revisar datos). */
@@ -236,6 +246,12 @@ export class RedSimulada {
       const wamid = `wamid.PRUEBA.${this.contador}.${randomUUID()}`;
       return json(200, { messaging_product: "whatsapp", contacts: [{ input: body.to, wa_id: body.to }], messages: [{ id: wamid }] });
     }
+    // 19/12: estado de la línea (las campañas lo consultan antes de enviar): número conectado y en verde.
+    const numero = url.pathname.match(/^\/v21\.0\/(\d+)$/);
+    if (numero && method === "GET" && url.searchParams.get("fields")?.includes("quality_rating")) {
+      if (!headers.get("authorization")?.startsWith("Bearer ")) return json(401, { error: { message: "Falta el token", code: 190 } });
+      return json(200, { id: numero[1], display_phone_number: "+54 11 0000-0000", verified_name: "Línea de prueba", status: "CONNECTED", code_verification_status: "VERIFIED", quality_rating: "GREEN", name_status: "APPROVED" });
+    }
     const media = url.pathname.match(/^\/v21\.0\/([A-Za-z0-9._-]+)$/);
     if (media && method === "GET") {
       const m = this.medios.get(decodeURIComponent(media[1]));
@@ -278,12 +294,12 @@ export class RedSimulada {
 // Datos inventados
 // ---------------------------------------------------------------------------
 
-let secuencia = 0;
+// Arranca en un número al azar: al repetir las pruebas sobre la misma base no se agotan los teléfonos libres.
+let secuencia = Math.floor(Math.random() * 1_000_000);
 /** Teléfono ficticio (54 9 11 00 + 6 cifras): distinto en cada llamada de esta ejecución. */
 export function telefonoFicticio(): string {
   secuencia++;
-  const proceso = String(process.pid % 100).padStart(2, "0");
-  return `5491100${proceso}${String(secuencia % 10000).padStart(4, "0")}`;
+  return `5491100${String(secuencia % 1_000_000).padStart(6, "0")}`;
 }
 
 export async function canalId(area: string, type = "whatsapp"): Promise<string> {
@@ -306,8 +322,12 @@ export async function crearContacto(opts: { area?: string; nombre?: string | nul
       })
       .select("id, phone")
       .single();
-    // Si el número inventado ya existía (otra ejecución sobre la misma base), se prueba con otro.
-    if (error && (error as any).code === "23505" && !opts.telefono && intento < 20) continue;
+    // Si el número inventado ya existía (otra prueba con el mismo bloque de números), se salta lejos: de a uno se
+    // agotaban los intentos cuando la otra ya había creado más de veinte.
+    if (error && (error as any).code === "23505" && !opts.telefono && intento < 20) {
+      secuencia += 487;
+      continue;
+    }
     if (error || !data) throw new Error(`No se pudo crear el contacto de prueba: ${error?.message}`);
     return { id: data.id as string, phone: data.phone as string };
   }

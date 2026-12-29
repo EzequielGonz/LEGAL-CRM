@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { esRubroSlug } from "@/lib/cerebro/salud-cerebro";
 import { reintentarFallidos } from "@/lib/cerebro/vivo-servidor";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -17,6 +18,8 @@ export const maxDuration = 60;
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("reintentar seguimientos");
+  if (freno) return freno;
   const body = await request.json().catch(() => ({}));
   if (body?.accion !== "reintentar_seguimientos") return NextResponse.json({ error: "Arreglo no válido." }, { status: 400 });
   if (!esRubroSlug(body?.perfil)) return NextResponse.json({ error: "Elegí el perfil." }, { status: 400 });

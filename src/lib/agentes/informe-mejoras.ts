@@ -9,6 +9,7 @@
  */
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { exigir } from "@/lib/base/resultado";
 import { identificadorModelo } from "@/lib/agentes/modelo";
 import { llamarGemini } from "@/lib/presupuesto/llamada";
 import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
@@ -93,7 +94,9 @@ async function conversacionesDelPeriodo(slug: RubroSlug, desde: Date): Promise<C
   });
   const contactoIds = [...new Set(lista.map((c) => c.contact_id).filter(Boolean))] as string[];
   const contactos = await enTandas(contactoIds, 120, async (parte) => {
-    const { data } = await s.from("contacts").select("id, full_name, status").in("id", parte);
+    // Sin los nombres no hay qué enmascarar: si la lectura falla se corta acá, antes de Gemini y del alta «procesando».
+    const r = await s.from("contacts").select("id, full_name, status").in("id", parte);
+    const data = exigir(r, "leer contactos para el informe de mejoras");
     return (data ?? []) as any[];
   });
   const porContacto = new Map(contactos.map((c) => [c.id, c]));

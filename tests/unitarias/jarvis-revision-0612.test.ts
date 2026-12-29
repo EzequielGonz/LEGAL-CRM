@@ -13,6 +13,7 @@ import { RUBRO_IDS } from "../../src/lib/rubros";
 import { COSTO_BUSQUEDA_GOOGLE_USD, CONFIG_PRESUPUESTO_POR_DEFECTO, costoEstimadoUsd, tokensEquivalentesUsd } from "../../src/lib/presupuesto/reglas";
 import { pantallaDeRuta } from "../../src/lib/jarvis/pantallas";
 import { avisoDescartados } from "../../src/lib/asistente/motor";
+import { soloCodigo } from "./soporte/codigo";
 
 const raiz = join(__dirname, "..", "..");
 
@@ -77,7 +78,7 @@ test("ruta general: Cerebro y Laboratorio llevan su pantalla real; los adjuntos 
   assert.equal(pantallaDeRuta("/laboratorio").pantalla, "agentes");
   assert.equal(pantallaDeRuta("/asistente").pantalla, "asistente");
   const chat = readFileSync(join(raiz, "src/components/asistente/chat-asistente-general.tsx"), "utf8");
-  assert.match(chat, /usePathname/);
+  assert.match(soloCodigo(chat), /\busePathname\(\)/);
   assert.match(chat, /<ResultadosJarvis /, "los borradores y tarjetas se ven en la pantalla de Jarvis, el Cerebro y el Laboratorio");
   const sin = [{ rol: "usuario" as const, texto: "mirá" }];
   assert.equal(avisoDescartados(sin, 0), sin);

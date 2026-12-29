@@ -5,6 +5,7 @@
  */
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Esfuerzo } from "@/lib/claude/modelos";
+import { taparClaves } from "@/lib/seguridad/claves";
 
 export type EstadoSesion = "activa" | "publicada" | "archivada";
 
@@ -67,7 +68,7 @@ export async function listarSesiones(archivadas: boolean): Promise<SesionCode[]>
 }
 
 export async function crearSesion(s: { titulo: string; rama: string; baseSha: string; modelo: string | null; esfuerzo: Esfuerzo | null }): Promise<SesionCode> {
-  const { data, error } = await db().from("claude_code_sesiones").insert({ titulo: s.titulo, rama: s.rama, base_sha: s.baseSha, modelo: s.modelo, esfuerzo: s.esfuerzo }).select(COLUMNAS_SESION).single();
+  const { data, error } = await db().from("claude_code_sesiones").insert({ titulo: taparClaves(s.titulo), rama: s.rama, base_sha: s.baseSha, modelo: s.modelo, esfuerzo: s.esfuerzo }).select(COLUMNAS_SESION).single();
   if (error) lanzar(error);
   return data as SesionCode;
 }
@@ -90,7 +91,7 @@ export async function actualizarSesion(
 ): Promise<SesionCode | null> {
   const { data, error } = await db()
     .from("claude_code_sesiones")
-    .update({ ...cambios, updated_at: new Date().toISOString() })
+    .update({ ...cambios, ...(typeof cambios.titulo === "string" ? { titulo: taparClaves(cambios.titulo) } : {}), updated_at: new Date().toISOString() })
     .eq("id", id)
     .select(COLUMNAS_SESION)
     .maybeSingle();
@@ -116,15 +117,16 @@ export async function guardarMensajeCode(m: {
     .insert({
       sesion_id: m.sesionId,
       rol: m.rol,
-      texto: m.texto.slice(0, 400_000),
-      herramientas: (m.herramientas ?? []).slice(0, 200).map((h) => ({ nombre: h.nombre.slice(0, 40), resumen: h.resumen.slice(0, 300), ok: h.ok })),
+      // 12/12: las claves nunca quedan guardadas en texto (ORDENES 12).
+      texto: taparClaves(m.texto).slice(0, 400_000),
+      herramientas: (m.herramientas ?? []).slice(0, 200).map((h) => ({ nombre: h.nombre.slice(0, 40), resumen: taparClaves(h.resumen).slice(0, 300), ok: h.ok })),
       modelo: m.modelo ?? null,
       esfuerzo: m.esfuerzo ?? null,
       estado: m.estado ?? "ok",
       tokens_entrada: Math.max(0, Math.round(m.tokensEntrada ?? 0)),
       tokens_salida: Math.max(0, Math.round(m.tokensSalida ?? 0)),
       costo_usd: Math.max(0, m.costoUsd ?? 0),
-      error: m.error ? m.error.slice(0, 500) : null,
+      error: m.error ? taparClaves(m.error).slice(0, 500) : null,
     });
   if (error) console.error("[claude-code/mensaje] No se pudo guardar:", error.message);
 }

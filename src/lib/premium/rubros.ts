@@ -8,7 +8,7 @@ export const NOMBRE_RUBRO: Record<SlugPerfil, string> = {
   marketing: "Marketing",
 };
 
-/** Acentos del brief (22/11). Espejo de `--pm-ac-*` en `src/app/premium.css` (una prueba los compara). */
+/** Acentos del brief (22/11). Espejo de `--pm-ac-*` en la sección 08 de `src/app/panel-base.css`, antes `premium.css` (una prueba los compara). */
 export const ACENTO_RUBRO: Record<SlugPerfil, string> = {
   juridico: "#8B9CFF",
   coberturas_medicas: "#4FD1C5",

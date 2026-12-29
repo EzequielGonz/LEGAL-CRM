@@ -10,7 +10,7 @@ export function NuevaCita({ slug }: { slug: string }) {
   const [aviso, setAviso] = useState<string | null>(null);
   return (
     <>
-      <button type="button" className="pm-boton pm-boton--primario" onClick={() => { setAviso(null); setAbierto(true); }}>+ Nueva cita</button>
+      <button type="button" className="pm-boton pm-boton--primario" data-atajo-nuevo="" aria-keyshortcuts="Control+Shift+O Meta+Shift+O" title="Atajo: Ctrl+Mayús+O (⌘⇧O en Mac)" onClick={() => { setAviso(null); setAbierto(true); }}>+ Nueva cita</button>
       <p role="status" aria-live="polite" className={aviso ? "ct-aviso ct-aviso--en-linea" : "ct-solo-lector"}>{aviso}</p>
       <Dialogo abierto={abierto} titulo="Nueva cita" onCerrar={() => setAbierto(false)}>
         {abierto ? <FormularioCita slug={slug} onCancelar={() => setAbierto(false)} onListo={(m) => { setAbierto(false); setAviso(m); }} /> : null}

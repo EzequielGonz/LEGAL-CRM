@@ -166,8 +166,8 @@ export function Comparacion({ filas, titulo }: { filas: { etiqueta: string; actu
 }
 
 /** Barras horizontales simples (tarjetas de resultado y campañas). */
-export function Barras({ datos, titulo, segundo }: { datos: { etiqueta: string; valor: number; segundo?: number }[]; titulo: string; segundo?: string }) {
-  const max = Math.max(1, ...datos.map((d) => d.valor));
+export function Barras({ datos, titulo, segundo }: { datos: { etiqueta: string; valor: number | null; segundo?: number | null }[]; titulo: string; segundo?: string }) {
+  const max = Math.max(1, ...datos.map((d) => d.valor ?? 0));
   return (
     <ul className="jv-g-barras" aria-label={titulo}>
       {datos.map((d, i) => (
@@ -176,7 +176,7 @@ export function Barras({ datos, titulo, segundo }: { datos: { etiqueta: string; 
             {d.etiqueta}
           </span>
           <span className="jv-g-barras-carril" aria-hidden="true">
-            <span className="jv-g-barras-b" style={{ width: `${Math.max(2, (d.valor / max) * 100)}%`, animationDelay: `${120 + i * 80}ms` }} />
+            {d.valor !== null && <span className="jv-g-barras-b" style={{ width: `${Math.max(2, (d.valor / max) * 100)}%`, animationDelay: `${120 + i * 80}ms` }} />}
             {typeof d.segundo === "number" && <span className="jv-g-barras-b2" style={{ width: `${Math.max(0, (d.segundo / max) * 100)}%`, animationDelay: `${200 + i * 80}ms` }} />}
           </span>
           <span className="jv-g-barras-n">

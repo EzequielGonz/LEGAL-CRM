@@ -9,12 +9,14 @@
 
 export const TIPOS_IMAGEN = ["image/jpeg", "image/png", "image/gif", "image/webp"] as const;
 export const TIPO_PDF = "application/pdf";
+/** Texto plano: Word, Excel, CSV y Markdown llegan convertidos a texto desde la pantalla (12/12). */
+export const TIPO_TEXTO = "text/plain";
 export const MAX_ADJUNTOS = 5;
 /** Tope de archivos por mensaje, ya decodificados (3 MB). */
 export const MAX_BYTES_ADJUNTOS = 3 * 1024 * 1024;
 /** Cuántos adjuntos viejos se vuelven a mandar con el historial (los más nuevos). */
 export const MAX_ADJUNTOS_EN_HISTORIAL = 6;
-export const TEXTO_LIMITE_ADJUNTOS = "Hasta 5 archivos y 3 MB en total por mensaje (imágenes JPG, PNG, GIF o WebP, y PDF).";
+export const TEXTO_LIMITE_ADJUNTOS = "Hasta 5 archivos y 3 MB en total por mensaje: imágenes (JPG, PNG, GIF, WebP), PDF, Word, Excel, CSV y texto.";
 
 export interface AdjuntoDatos {
   nombre: string;
@@ -63,7 +65,7 @@ export function validarAdjuntos(v: unknown, acepta: { imagenes: boolean; pdf: bo
   for (const x of v) {
     const tipo = typeof x?.tipo === "string" ? x.tipo.toLowerCase() : "";
     const nombre = limpiarNombre(x?.nombre);
-    if (!esImagen(tipo) && tipo !== TIPO_PDF) return { ok: false, error: `«${nombre}»: solo se pueden adjuntar imágenes (JPG, PNG, GIF, WebP) y PDF.` };
+    if (!esImagen(tipo) && tipo !== TIPO_PDF && tipo !== TIPO_TEXTO) return { ok: false, error: `«${nombre}»: solo se pueden adjuntar imágenes (JPG, PNG, GIF, WebP), PDF, Word, Excel, CSV y texto.` };
     if (esImagen(tipo) && !acepta.imagenes) return { ok: false, error: "Este modelo no lee imágenes. Elegí otro para adjuntarlas." };
     if (tipo === TIPO_PDF && !acepta.pdf) return { ok: false, error: "Este modelo no lee PDF. Elegí otro para adjuntarlos." };
     const datos = typeof x?.datos === "string" ? x.datos.replace(/^data:[^,]*,/, "").replace(/\s+/g, "") : "";
@@ -80,6 +82,28 @@ export function bloquesDeAdjuntos(a: AdjuntoDatos[]): Record<string, unknown>[] 
   return a.map((x) =>
     x.tipo === TIPO_PDF
       ? { type: "document", source: { type: "base64", media_type: TIPO_PDF, data: x.datos } }
-      : { type: "image", source: { type: "base64", media_type: x.tipo, data: x.datos } }
+      : x.tipo === TIPO_TEXTO
+        ? { type: "document", source: { type: "text", media_type: TIPO_TEXTO, data: textoDeBase64(x.datos) || "(archivo vacío)" }, title: x.nombre }
+        : { type: "image", source: { type: "base64", media_type: x.tipo, data: x.datos } }
   );
+}
+
+/** Decodifica base64 a texto UTF-8 (sirve en el servidor y en el navegador). Pura. */
+export function textoDeBase64(b64: string): string {
+  try {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder("utf-8").decode(bytes);
+  } catch {
+    return "";
+  }
+}
+
+/** Codifica texto UTF-8 a base64 (para mandar un Word o Excel ya convertido). Pura. */
+export function base64DeTexto(t: string): string {
+  const bytes = new TextEncoder().encode(t);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
 }

@@ -3,16 +3,22 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { adjuntosDescartados, avisoDescartados, conversarConJarvis, parcialesDelError, validarImagenes, validarTextos, type MensajeAsistente } from "@/lib/asistente/motor";
 import { sanearResumenes } from "@/lib/asistente/general";
 import { leerAlcance, rubroDelAlcance } from "@/lib/jarvis/alcance";
+import { MAX_MENSAJE_JARVIS, avisoTextoLargo } from "@/lib/jarvis/largo";
 import { pantallaDeRuta, perfilCoincideConRuta, rutaSegura } from "@/lib/jarvis/pantallas";
-import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
-import { esFaltaDeCreditoIA } from "@/lib/ia/credito";
-import { geminiFrenadoPorCredito, marcarSinCreditoIA } from "@/lib/ia/credito-servidor";
 import { respuestaSinIA } from "@/lib/jarvis/tablero";
 import { leerPanelSinIA, leerTablero } from "@/lib/jarvis/servidor";
 import { conLimite, motivoDeFalla, PLAZOS_JARVIS, respuestaPorReglas, type MotivoSinIA, type PanelSinIA } from "@/lib/jarvis/sin-ia";
 import { SLUGS_PERFIL } from "@/lib/marca";
+import { esFaltaDeCreditoIA } from "@/lib/ia/credito";
 import { motorDeRequest } from "@/lib/ia/motor";
+import { geminiFrenadoPorCredito } from "@/lib/ia/credito-servidor";
+import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
 import { textoConAvisoMotor } from "@/lib/ia/eleccion";
+import { esTareaSencilla, leerPedidoBarato, type CausaRespaldo } from "@/lib/jarvis/respaldo";
+import { avisoInciertas } from "@/lib/jarvis/ficha";
+import { abrirTurno, cerrarTurno, correrTurno, fallaDelTurno, motorInicial, relojDelTurno, type DatosDelPedido, type TurnoAbierto } from "@/lib/jarvis/turno-servidor";
+import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
+import { queHizoConPropuestas } from "@/lib/cerebro/nucleo/bitacora";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -29,6 +35,7 @@ export const maxDuration = 60;
  * ejecuta acá: lo que cambia algo vuelve como propuesta y se confirma aparte.
  */
 export async function POST(request: Request) {
+  const t0 = Date.now();
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => ({}));
@@ -37,18 +44,24 @@ export async function POST(request: Request) {
   const alcance = leido.valor;
   // Cada rubro separado: si la pantalla dice otro perfil, no se mezcla (leerAlcance ya lo comprobó; se repite a la vista).
   if (alcance.tipo === "perfil" && !perfilCoincideConRuta(alcance.perfil, body?.ruta)) return NextResponse.json({ error: "El perfil no coincide con la pantalla. Recargá la página." }, { status: 400 });
-  const mensajes: MensajeAsistente[] = Array.isArray(body?.mensajes)
+  // 24/12: un pedido nuevo que no entra se rechaza entero (cortarlo perdía la restricción del final); solo se recorta el historial.
+  const largo = avisoTextoLargo(String((Array.isArray(body?.mensajes) ? body.mensajes.at(-1)?.texto : null) ?? ""), MAX_MENSAJE_JARVIS);
+  if (largo) return NextResponse.json({ error: largo }, { status: 400 });
+  const charla: MensajeAsistente[] = Array.isArray(body?.mensajes)
     ? body.mensajes
         .filter((m: any) => (m?.rol === "usuario" || m?.rol === "asistente") && typeof m?.texto === "string" && m.texto.trim())
-        .map((m: any) => ({ rol: m.rol, texto: String(m.texto).slice(0, 4000) }))
-        // 22/11: solo los últimos 20 turnos llegan al modelo (tope de costo).
-        .slice(-20)
+        .map((m: any) => ({ rol: m.rol, texto: String(m.texto).slice(0, MAX_MENSAJE_JARVIS) }))
+        .slice(-200)
     : [];
+  // 22/11: solo los últimos 20 turnos llegan al modelo (tope de costo). 25/12: las restricciones se leen de la charla entera.
+  const mensajes = charla.slice(-20);
   if (mensajes.length === 0 || mensajes[mensajes.length - 1].rol !== "usuario") return NextResponse.json({ error: "Escribí qué necesitás." }, { status: 400 });
   // Sin IA (sin clave, con el tope, sin crédito, caída o con tiempo agotado): respuesta por reglas con las cifras del
   // panel. 11/12: esperan (la misma lista que Hoy), captados y campañas pausadas con su motivo, y una línea que dice
   // por qué no hay IA. En «Los cuatro perfiles» va un bloque por perfil (nunca se suman perfiles distintos).
-  const sinIA = async (motivo: MotivoSinIA, parciales: ReturnType<typeof parcialesDelError> = null) => {
+  // 20/12 (revisión): `aviso` dice por qué no respondió Claude de respaldo (tope de Claude alcanzado).
+  let datosDelPedido: DatosDelPedido | null = null;
+  const sinIA = async (motivo: MotivoSinIA, parciales: ReturnType<typeof parcialesDelError> = null, aviso: string | null = null) => {
     const slugs = alcance.tipo === "perfil" ? [alcance.perfil] : [...SLUGS_PERFIL];
     const [paneles, tablero] = await Promise.all([
       Promise.all(slugs.map((sl) => leerPanelSinIA(sl).catch(() => null))),
@@ -59,7 +72,7 @@ export async function POST(request: Request) {
     const semana = tablero ? respuestaSinIA(mensajes[mensajes.length - 1].texto, tablero, "sin_clave").tarjetas : [];
     // 11/12 (revisión): lo que Jarvis guardó antes del corte (propuestas, borradores) se muestra igual para confirmar.
     return NextResponse.json({
-      texto: r.texto,
+      texto: textoConAvisoMotor(r.texto, aviso),
       propuestas: parciales?.propuestas ?? [],
       enlaces: parciales?.enlaces ?? [],
       borradores: parciales?.borradores ?? [],
@@ -67,46 +80,77 @@ export async function POST(request: Request) {
       descartadas: 0,
       sinIA: true,
       motivoSinIA: motivo,
+      ...datosDelPedido,
     });
   };
   // 11/12 (ORDENES 19): interruptor «Usar Claude». Si Claude no se puede (sin clave, tope, falla), sigue Gemini con aviso.
   const motor = await motorDeRequest(request, body, "jarvis");
-  const conClaude = motor.motor === "claude" ? motor.claude : null;
-  const avisoMotor = motor.aviso;
-  if (!conClaude) {
-  if (!process.env.GEMINI_API_KEY) return sinIA("sin_clave");
-
-  // Tope de gasto de IA (USD 30 al mes, compartido): si se llegó, Jarvis no llama al modelo y lo dice claro.
-  const tope = await chequearTopeGemini({ rubroId: rubroDelAlcance(alcance) });
-  if (tope.bloquea) return sinIA("tope");
-  // 10/12: si Gemini contestó 402 (sin crédito) hace menos de 15 min, no se vuelve a llamar: se contesta con los números.
-  if (await geminiFrenadoPorCredito().catch(() => false)) return sinIA("sin_credito");
-  }
   // 06/12: imágenes o PDF que no entran (tope de 3,5 MB o más de tres) se cuentan; Jarvis lo dice y la hoja lo muestra.
   const imagenes = validarImagenes(body?.imagenes);
   const descartados = adjuntosDescartados(body?.imagenes, imagenes);
-  const conAviso = descartados > 0 ? avisoDescartados(mensajes, descartados) : mensajes;
+  // 20/12: interruptor «Agente barato (Claude Haiku)», apagado por defecto. Prendido, las preguntas sencillas van a
+  // Haiku (si hay clave y el tope de Claude deja); si no se puede, sigue Gemini sin avisar de más.
+  const cuantosAdjuntos = imagenes.length + (Array.isArray(body?.textos) ? body.textos.length : 0) + (Array.isArray(body?.archivos) ? body.archivos.length : 0);
+  const barato = leerPedidoBarato(body, request.headers.get("cookie")) && esTareaSencilla(mensajes[mensajes.length - 1].texto, { adjuntos: cuantosAdjuntos });
+  let turno: TurnoAbierto;
   try {
-    const ruta = rutaSegura(body?.ruta);
-    const r = await conversarConJarvis(alcance, conAviso, imagenes, {
-      pantalla: pantallaDeRuta(ruta).pantalla,
-      ruta,
-      textos: validarTextos(body?.textos),
-      // Las planillas subidas para campañas son del flujo de los cuatro perfiles.
-      archivos: alcance.tipo === "todos" ? sanearResumenes(body?.archivos) : [],
-      claude: conClaude,
-      origenClaude: "jarvis",
-    });
-    return NextResponse.json({ ...r, texto: textoConAvisoMotor(r.texto, avisoMotor), motor: conClaude ? "claude" : "gemini", adjuntosDescartados: descartados });
+    turno = await abrirTurno({ body, alcance, charla, prepararPorDefecto: alcance.tipo === "todos" && sanearResumenes(body?.archivos).length > 0 });
   } catch (err) {
+    return NextResponse.json({ error: (err as Error).message }, { status: 503 });
+  }
+  const conAviso = descartados > 0 ? avisoDescartados(mensajes, descartados) : mensajes;
+  const ruta = rutaSegura(body?.ruta);
+  // Clave, tope de gasto (USD 30 al mes, compartido) y crédito de Gemini: antes de llamarlo y antes de relevar a Claude.
+  // 10/12: si contestó 402 hace menos de 15 min no se vuelve a llamar.
+  const descarteDeGemini = async (): Promise<CausaRespaldo | null> => {
+    if (!process.env.GEMINI_API_KEY) return "sin_clave";
+    if ((await chequearTopeGemini({ rubroId: rubroDelAlcance(alcance) }, new Date(), "en_vivo")).bloquea) return "tope";
+    return (await geminiFrenadoPorCredito().catch(() => false)) ? "sin_credito" : null;
+  };
+  const { venceEn, restanteMs } = relojDelTurno(t0);
+  try {
+    // 25/12 (plan página 19): un solo camino para elegir proveedor, relevarlo y seguir desde lo ya guardado.
+    const { respuesta: r, motor: usado, intentos } = await correrTurno(turno, {
+      inicial: await motorInicial(motor, barato),
+      descarteDeGemini,
+      restanteMs,
+      responder: (m, retomar) =>
+        conversarConJarvis(alcance, conAviso, imagenes, {
+          pantalla: pantallaDeRuta(ruta).pantalla,
+          ruta,
+          textos: validarTextos(body?.textos),
+          // Las planillas subidas para campañas son del flujo de los cuatro perfiles.
+          archivos: alcance.tipo === "todos" ? sanearResumenes(body?.archivos) : [],
+          claude: m.claude,
+          origenClaude: "jarvis",
+          etiquetaClaude: m.etiqueta,
+          // Una sola hora límite para todos los intentos: la ruta corta a los 60 s.
+          venceEn,
+          retomar,
+          permiso: turno.permiso,
+        }),
+    });
+    const conClaude = usado.proveedor === "claude";
+    const delPedido = await cerrarTurno(turno, { respondio: true, guardado: r.guardado, intentos });
+    // Orden 22: la respuesta con acción (propuestas o borradores) queda en la bitácora común del Cerebro.
+    // 12/12: anota también la respuesta sin propuestas (antes casi nunca anotaba y la bitácora quedaba vacía).
+    const marcaClaude = conClaude ? (usado.respaldo ? " (con Claude de respaldo: Gemini no respondió)" : usado.etiqueta ? " (con el agente barato, Claude Haiku)" : " (con Claude)") : "";
+    anotarAlTerminar({ pieza: "jarvis", rol: alcance.tipo === "perfil" ? "este perfil" : "los cuatro perfiles", rubro: alcance.tipo === "perfil" ? alcance.perfil : null, queHizo: r.propuestas.length > 0 || r.borradores.length > 0 ? `${queHizoConPropuestas(r.propuestas.map((p) => p.tipo), r.borradores.length)}${marcaClaude}` : `Respondió una consulta del dueño en ${ruta || "el panel"}${marcaClaude}.`, pendiente: r.propuestas.length > 0 ? "Esperan el botón del dueño." : null, referencia: ruta });
+    const { guardado, ...respuesta } = r;
+    const texto = [r.texto, avisoInciertas(guardado.inciertas.length)].filter(Boolean).join("\n\n");
+    return NextResponse.json({ ...respuesta, texto: textoConAvisoMotor(texto, usado.aviso), motor: usado.proveedor, respaldo: usado.respaldo, adjuntosDescartados: descartados, ...delPedido });
+  } catch (falla) {
+    const { causa: err, guardado, aviso, intentos } = fallaDelTurno(falla);
     console.error("[jarvis]", (err as Error)?.message ?? err);
     // 5/12: sin crédito no sirve «probá de nuevo»; contesta con los números del panel y dice por qué.
-    // 10/12: además lo recuerda 15 min (Jarvis, la tanda de la Oficina y el rescate no vuelven a llamar).
-    const parciales = parcialesDelError(err);
-    if (await marcarSinCreditoIA(err).catch(() => esFaltaDeCreditoIA(err))) return sinIA("sin_credito", parciales);
-    // 11/12: tiempo agotado o cualquier otra falla de Gemini: Jarvis contesta igual, por reglas, con las cifras.
+    // 11/12: tiempo agotado o cualquier otra falla: Jarvis contesta igual, por reglas, con las cifras y lo guardado.
     try {
-      return await sinIA(motivoDeFalla(err), parciales);
+      const delPedido = await cerrarTurno(turno, { respondio: false, guardado, intentos });
+      const parciales = guardado ? { ...guardado, cuenta: { propuestas: guardado.propuestas.length, borradores: guardado.borradores.length, pedidos: guardado.pedidos } } : null;
+      const avisoSinRespaldo = [avisoInciertas(guardado?.inciertas.length ?? 0), aviso].filter(Boolean).join(" ") || null;
+      datosDelPedido = delPedido;
+      if (esFaltaDeCreditoIA(err)) return await sinIA("sin_credito", parciales, avisoSinRespaldo);
+      return await sinIA(motivoDeFalla(err), parciales, avisoSinRespaldo);
     } catch {
       return NextResponse.json({ error: "No pude responder ahora. Probá de nuevo en unos segundos." }, { status: 502 });
     }

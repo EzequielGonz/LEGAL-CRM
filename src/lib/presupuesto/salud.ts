@@ -12,6 +12,12 @@ export interface ResumenParaSalud {
   perfiles: { slug: string; nombre: string; diaUsd: number; topeDiaUsd: number; turnosFrenadosHoy: number }[];
 }
 
+/**
+ * Dónde se ve (y se cambian los topes de) el gasto: «Gasto contra el tope» de la Oficina. Ajustes no tiene
+ * ningún control de presupuesto, así que los botones de Salud ya no llevan ahí (auditoría 20/12).
+ */
+export const HREF_GASTO = "/oficina";
+
 const usd = (n: number) => `USD ${n.toFixed(2).replace(".", ",")}`;
 
 /** Un control del mes (de todo el sistema) y uno por cada perfil que llegó a su tope de hoy. Pura. */
@@ -27,14 +33,14 @@ export function itemsPresupuestoGemini(r: ResumenParaSalud | null | undefined): 
       detalle: r.config.frenar
         ? "Los bots no usan la IA: cada conversación nueva se cierra con el mensaje de respaldo y pasa a una persona. El recontacto automático no sale."
         : "El freno está apagado: los bots siguen usando la IA por encima del presupuesto.",
-      accion: "Decidir si se sube el presupuesto del mes",
-      href: "/configuracion",
+      accion: "Ver el gasto contra el tope",
+      href: HREF_GASTO,
     });
   } else if (mes.estado === "aviso" || mes.estado === "tope_dia" || mes.estado === "libre") {
     const aviso = mes.gastoMesUsd >= r.config.mensualUsd * r.config.avisoFraccion;
     items.push(
       aviso
-        ? { clave: "presupuesto_gemini", estado: "amarillo", titulo: `Gasto de IA al ${mes.porcentajeMes} % del mes`, detalle: `${usd(mes.gastoMesUsd)} de ${usd(r.config.mensualUsd)}. Al llegar al 100 % los bots dejan de usar la IA.`, accion: "Revisar el gasto", href: "/configuracion" }
+        ? { clave: "presupuesto_gemini", estado: "amarillo", titulo: `Gasto de IA al ${mes.porcentajeMes} % del mes`, detalle: `${usd(mes.gastoMesUsd)} de ${usd(r.config.mensualUsd)}. Al llegar al 100 % los bots dejan de usar la IA.`, accion: "Ver el gasto contra el tope", href: HREF_GASTO }
         : { clave: "presupuesto_gemini", estado: "verde", titulo: "Gasto de IA del mes", detalle: `${usd(mes.gastoMesUsd)} de ${usd(r.config.mensualUsd)} (${mes.porcentajeMes} %).` }
     );
   }
@@ -51,7 +57,7 @@ export function itemsPresupuestoGemini(r: ResumenParaSalud | null | undefined): 
         ? `Hoy lleva ${usd(p.diaUsd)} de ${usd(p.topeDiaUsd)}.${p.turnosFrenadosHoy ? ` ${cantidad(p.turnosFrenadosHoy, "conversación pasó", "conversaciones pasaron")} a una persona.` : ""} Se destraba a la medianoche de Argentina.`
         : `Hoy lleva ${usd(p.diaUsd)} de ${usd(p.topeDiaUsd)}. Es solo un aviso: el bot sigue respondiendo (los precios por token son estimados). El tope del mes sí frena.`,
       accion: frenaElDia ? "Mirar las conversaciones que pasaron a una persona" : "Revisar el gasto del perfil",
-      href: frenaElDia ? "/inbox" : "/configuracion",
+      href: frenaElDia ? "/inbox" : HREF_GASTO,
     });
   }
   return items;

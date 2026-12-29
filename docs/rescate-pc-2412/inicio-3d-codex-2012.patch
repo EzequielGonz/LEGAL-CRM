@@ -1,0 +1,109 @@
+diff --git a/src/components/inicio/inicio-3d.module.css b/src/components/inicio/inicio-3d.module.css
+--- a/src/components/inicio/inicio-3d.module.css
++++ b/src/components/inicio/inicio-3d.module.css
+@@ -245,12 +245,25 @@
+   background: var(--e-oro-texto);
+   border-color: var(--e-oro-texto);
+ }
++.acciones :is(button, a) > span {
++  min-width: 0;
++  white-space: normal;
++  overflow-wrap: anywhere;
++}
++.descripcion {
++  display: block;
++  margin-top: 4px;
++  font-size: var(--t-sm);
++  font-weight: 400;
++  line-height: 1.4;
++}
++.acciones a .descripcion { color: var(--e-texto-2); }
+ .acciones svg { flex: none; transition: transform 150ms ease-out; }
+ .acciones :is(a, button):active { opacity: .8; }
+ @media (max-width: 639px) {
+   .eleccion { max-width: 360px; }
+   .eleccion h2 { margin-bottom: 32px; }
+-  .acciones { grid-template-columns: 1fr; }
++  .acciones { grid-template-columns: minmax(0, 1fr); }
+   .inicio .acciones :is(button, a) { min-height: 64px; font-size: var(--t-lg); padding: 16px; }
+ }
+ @media (max-height: 560px) {
+diff --git a/src/components/inicio/inicio-3d.tsx b/src/components/inicio/inicio-3d.tsx
+--- a/src/components/inicio/inicio-3d.tsx
++++ b/src/components/inicio/inicio-3d.tsx
+@@ -97,7 +97,7 @@ export function Inicio3D({ saludoInicial }: { saludoInicial: string }) {
+       reloj = window.setTimeout(actualizar, 60000 - (ahora.getTime() % 60000));
+     }
+     function liberarEscena() {
+-      lienzo.removeEventListener("webglcontextlost", terminar);
++      lienzo.removeEventListener("webglcontextlost", mostrarSinEscena);
+       escena?.desmontar();
+       escena = undefined;
+     }
+@@ -122,13 +122,22 @@ export function Inicio3D({ saludoInicial }: { saludoInicial: string }) {
+       modal.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FUNDIDO_MS, easing: "ease-in", fill: "forwards" });
+       salida = window.setTimeout(terminar, FUNDIDO_MS);
+     }
+-    function elegir() {
+-      if (estado !== "viaje") return;
++    function mostrarSinEscena() {
++      if (estado !== "espera" && estado !== "viaje") return;
++      boton.disabled = true;
++      lineas.hidden = true;
++      lineas.getAnimations?.({ subtree: true }).forEach((a) => a.cancel());
++      elegir(false);
++      liberarEscena();
++    }
++    function elegir(animar = true) {
++      if (animar && estado !== "viaje") return;
+       estado = "selector";
+       clearTimeout(salida);
+       selector.hidden = false;
+-      selector.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FUNDIDO_MS, easing: "ease-out" });
++      if (animar) selector.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FUNDIDO_MS, easing: "ease-out" });
+       panel.current?.focus({ preventScroll: true });
++      if (!animar) return;
+       salida = window.setTimeout(() => {
+         lineas.hidden = true;
+         liberarEscena();
+@@ -221,12 +230,13 @@ export function Inicio3D({ saludoInicial }: { saludoInicial: string }) {
+     };
+     actualizar();
+     reducir.addEventListener("change", cambiarMovimiento);
+-    lienzo.addEventListener("webglcontextlost", terminar);
++    lienzo.addEventListener("webglcontextlost", mostrarSinEscena);
+     import("./escena").then(({ montarEscena }) => {
+       if (estado !== "espera") return;
+-      escena = montarEscena(lienzo, boton, terminar, ciudad.current!);
++      escena = montarEscena(lienzo, boton, mostrarSinEscena, ciudad.current!);
++      if (estado !== "espera") return liberarEscena();
+       if (pendiente) entrar.current();
+-    }).catch(terminar);
++    }).catch(mostrarSinEscena);
+     return cerrar;
+   }, []);
+ 
+@@ -260,8 +270,21 @@ export function Inicio3D({ saludoInicial }: { saludoInicial: string }) {
+           <span className={styles.hora}>Buenos Aires <time>{horaLocal}</time></span>
+           <h2 id="inicio-destino">¿A dónde querés entrar?</h2>
+           <div className={styles.acciones}>
+-            <button type="button" ref={panel} onClick={() => saltar.current()}>Panel <Flecha /></button>
+-            <a href="/oficina">Empresa autónoma <Flecha /></a>
++            <button type="button" ref={panel} onClick={() => saltar.current()}
++              aria-labelledby="inicio-panel" aria-describedby="inicio-panel-info">
++              <span>
++                <span id="inicio-panel">Panel</span>
++                <span id="inicio-panel-info" className={styles.descripcion}>Tu trabajo diario, chats y campañas.</span>
++              </span>
++              <Flecha />
++            </button>
++            <a href="/oficina" aria-labelledby="inicio-empresa" aria-describedby="inicio-empresa-info">
++              <span>
++                <span id="inicio-empresa">Empresa autónoma</span>
++                <span id="inicio-empresa-info" className={styles.descripcion}>Oficina, tareas y decisiones de los agentes.</span>
++              </span>
++              <Flecha />
++            </a>
+           </div>
+         </div>
+       </section>

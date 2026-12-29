@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { TEXTO_ARRANQUE, TEXTO_SIN_CLAUDE, puedeArrancar } from "@/lib/oficina/reglas";
 import { disparar, disparoConectado } from "@/lib/oficina/servidor";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,8 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("arrancar la Oficina");
+  if (freno) return freno;
   const db = createAdminClient();
 
   const [ultimo, pendientes, repasar] = await Promise.all([

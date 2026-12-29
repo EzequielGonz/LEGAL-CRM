@@ -7,6 +7,7 @@ import { buscarEnCerebro, seccionesDe } from "../../src/lib/jarvis/cerebro-memor
 test("parte el markdown en secciones y encuentra la que responde", () => {
   const md = "# Órdenes\nintro\n## Recontacto\nSale una vez por oportunidad y 30 días por teléfono.\n## Diseño\nSin fondo raro.";
   const s = seccionesDe("02.md", md);
+  assert.deepEqual(seccionesDe("02.md", md.replace(/\n/g, "\r\n")), s);
   assert.equal(s.length, 3);
   const r = buscarEnCerebro(s, "¿cada cuánto sale el recontacto?");
   assert.equal(r[0].titulo, "Recontacto");

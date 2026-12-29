@@ -2,7 +2,7 @@
  * Reglas puras de los elementos de la vuelta 6 (carteles y barras chicas). Sin React, para probarlas sueltas.
  */
 
-/** Parte un texto con [marcas] en palabras; cada una sabe si va resaltada (itálica serif recuadrada). */
+/** Parte un texto con [marcas] en palabras; cada una sabe si va resaltada (recuadrada, en Inter Tight). */
 export function palabrasDeCartel(texto: string): { palabra: string; marcada: boolean }[] {
   const salida: { palabra: string; marcada: boolean }[] = [];
   const re = /\[([^\]]+)\]|([^\s[\]]+)/g;

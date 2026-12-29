@@ -39,7 +39,7 @@ test("orden de pisos: Dirección arriba y Diseño y preferencias en la planta ba
     ["direccion", "landing-seo", "panel", "redes", "cerebro", "diseno-preferencias"],
   );
   // Un piso que no conoce va al final, sin perder a nadie.
-  const conRaro = ordenPisos([{ id: "azotea" }, { id: "panel" }, { id: "direccion" }] as { id: string }[]);
+  const conRaro = ordenPisos([{ id: "azotea" }, { id: "panel" }, { id: "direccion" }] as Parameters<typeof ordenPisos>[0]);
   assert.deepEqual(conRaro.map((p) => p.id), ["direccion", "panel", "azotea"]);
   assert.equal(PISOS.length, 6);
 });

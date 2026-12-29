@@ -71,7 +71,7 @@ export function AnotarRecordatorio({ perfil, contactId, conversationId, origen }
 
   return (
     <section aria-labelledby={`${idCampo}-t`} className="rounded-lg border border-slate-200 px-3 py-3">
-      <h3 id={`${idCampo}-t`} className="text-[13px] font-medium text-slate-600">
+      <h3 id={`${idCampo}-t`} className="text-sm font-medium text-slate-600">
         Recordatorio
       </h3>
       <form onSubmit={guardar} className="mt-2 flex flex-wrap items-start gap-2">
@@ -101,7 +101,7 @@ export function AnotarRecordatorio({ perfil, contactId, conversationId, origen }
         <button type="submit" className="btn-gold-sm" disabled={enviando || !frase.trim()}>
           {enviando ? "Guardando…" : "Guardar"}
         </button>
-        <p id={idAyuda} className="w-full text-[13px] text-slate-600">
+        <p id={idAyuda} className="w-full text-sm text-slate-600">
           {vista && !vista.error && vista.vence ? (
             <>
               Se va a anotar: <strong className="text-slate-950">{vista.texto}</strong> · {cuandoEnPalabras(vista.vence, ahora ?? new Date())}
@@ -114,11 +114,11 @@ export function AnotarRecordatorio({ perfil, contactId, conversationId, origen }
         </p>
       </form>
       {error ? (
-        <p role="alert" className="mt-1 text-[13px] text-red-700">
+        <p role="alert" className="mt-1 text-sm text-red-700">
           {error}
         </p>
       ) : null}
-      <p ref={foco.estado} tabIndex={-1} role="status" aria-live="polite" className={aviso ? "mt-1 text-[13px] text-slate-800" : "sr-only"}>
+      <p ref={foco.estado} tabIndex={-1} role="status" aria-live="polite" className={aviso ? "mt-1 text-sm text-slate-800" : "sr-only"}>
         {aviso ?? ""}
       </p>
       <p role="status" aria-live="polite" className="sr-only">

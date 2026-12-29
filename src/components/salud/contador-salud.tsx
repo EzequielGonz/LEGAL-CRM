@@ -1,4 +1,5 @@
 import { itemsDelPerfil } from "@/lib/salud/por-perfil";
+import { conTope } from "@/lib/cifras/memoria";
 import { saludResumida } from "@/components/salud/barra-salud";
 
 /**
@@ -8,7 +9,7 @@ import { saludResumida } from "@/components/salud/barra-salud";
 export async function ContadorSalud({ slug }: { slug: string }) {
   let rojos = 0;
   try {
-    rojos = itemsDelPerfil(await saludResumida(), slug).filter((i) => i.estado === "rojo").length;
+    rojos = itemsDelPerfil(await conTope(saludResumida(), 5_000, []), slug).filter((i) => i.estado === "rojo").length;
   } catch {
     return null;
   }

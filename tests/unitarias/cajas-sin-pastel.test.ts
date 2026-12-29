@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { seccionCss } from "./apoyo-hoja-panel";
 
 // 4/12 · auditoría, orden del dueño «sin pastel»: las cajas de cifras usan la superficie del panel y el acento del rubro.
 test("cajas de cifras: la superficie es neutra y el color del rubro va solo en el anillo y la barra más alta", () => {
-  const css = readFileSync("src/app/vivo.css", "utf8");
+  const css = seccionCss("vivo");
   const tramo = css.slice(css.lastIndexOf("«sin pastel»"));
   assert.match(tramo, /html \.vv-celda \{[^}]*--vv-fondo: #1b1d26;[^}]*--vv-tinta: #f3f4fa;/s);
   assert.match(tramo, /html\[data-modo="claro"\] \.vv-celda \{[^}]*--vv-fondo: #ffffff;/s);

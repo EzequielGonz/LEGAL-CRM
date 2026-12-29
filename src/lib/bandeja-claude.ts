@@ -15,6 +15,7 @@
 import { RUBRO_IDS } from "@/lib/rubros";
 import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
 import { etiquetaAlcance, expandirTareas, normalizarAlcance, validarAlcance, type Alcance } from "@/lib/alcance";
+import { taparClaves } from "@/lib/seguridad/claves";
 
 /**
  * 05/12: «espera_permiso» es un pedido de código que armó Jarvis. No es parte
@@ -188,7 +189,8 @@ const AVISO_DATO: Record<"correo" | "numero", string> = {
 // --- Validaciones ---------------------------------------------------------
 
 export function validarPedido(v: unknown): Resultado<string> {
-  const texto = typeof v === "string" ? v.replace(/\r\n/g, "\n").trim() : "";
+  // 12/12: una clave pegada en el pedido no se guarda: se tapa antes (ORDENES 12).
+  const texto = typeof v === "string" ? taparClaves(v.replace(/\r\n/g, "\n").trim()) : "";
   if (!texto) return { ok: false, error: "Escribí qué querés que haga Claude." };
   if (texto.length > MAX_PEDIDO) return { ok: false, error: `El pedido es muy largo (máximo ${MAX_PEDIDO} caracteres).` };
   const dato = pareceDatoPersonal(texto);

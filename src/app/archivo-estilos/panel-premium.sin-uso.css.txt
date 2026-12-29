@@ -1,0 +1,62 @@
+/* Archivado el 12/12 (consolidación de estilos del panel): reglas de panel-premium.css cuyos selectores
+   usan clases que ya no aparecen en ningún componente (src/). Motivo: código muerto que sumaba capas.
+   Si alguna hace falta, se copia de vuelta a la hoja original. */
+
+/* selectores quitados de una regla compartida: */ .pp .hy-enlace:focus-visible {}
+
+.pp .menu-pie-claudecode { min-height: 2.5rem; }
+
+.hy-protagonista { display: grid; justify-items: center; align-content: center; text-align: center; gap: var(--d-e3); min-height: 100%; }
+
+.hy-etiqueta { font-size: 1.05rem; font-weight: 650; letter-spacing: -0.01em; color: var(--d-texto); }
+
+.hy-contexto { font-size: 0.875rem; color: var(--d-texto-2); max-width: 28ch; }
+
+.hy-semana .hy-etiqueta { font-size: 0.9rem; font-weight: 600; }
+
+.hy-semana .hy-contexto { font-size: 0.8125rem; }
+
+.hy-enlace {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--d-e3);
+  border-radius: 12px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--d-texto);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.hy-semana > li > .hy-contexto { align-self: start; }
+
+/* selectores quitados de una regla compartida: */ .pp .hy-enlace {}
+
+/* selectores quitados de una regla compartida: */ .pp .hy-etiqueta {}
+
+/* selectores quitados de una regla compartida: */ .pp .hy-contexto {}
+
+.hy-atajos { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+
+.hy-atajo {
+  display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1rem; border-radius: 999px;
+  border: 1px solid var(--d-linea); background: rgb(var(--d-tarjeta-2)); color: var(--d-texto);
+  font-size: 0.875rem; font-weight: 600; text-decoration: none;
+  box-shadow: var(--pp-brillo, inset 0 1px 0 rgb(255 255 255 / 0.07)), 0 1px 2px rgb(0 0 0 / 0.12);
+  transition: transform 150ms ease, border-color 150ms ease;
+}
+
+.hy-atajo:hover { border-color: var(--d-linea-fuerte); transform: translateY(-1px); }
+
+.hy-atajo:focus-visible { outline: 2px solid rgb(var(--c-gold-600)); outline-offset: 2px; }
+
+.hy-atajo { transition: none; }
+
+.hy-atajo:hover { transform: none; }
+
+.hy-encabezado__ante { margin: 0; font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.02em; color: var(--d-texto-2); }
+
+.hy-encabezado__titulo { margin: 2px 0 0; font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem); font-weight: 650; letter-spacing: -0.02em; color: var(--d-texto); }
+
+.hy-encabezado__frases { margin: 4px 0 0; max-width: 60ch; font-size: 0.95rem; color: var(--d-texto-2); }

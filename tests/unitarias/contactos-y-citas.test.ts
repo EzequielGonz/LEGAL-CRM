@@ -38,8 +38,8 @@ test("consulta: etapa usa las condiciones del indicador, origen, fechas en hora 
 test("búsqueda: nombre o teléfono, sin separadores peligrosos", () => {
   assert.equal(armarOrBusqueda(""), null);
   assert.equal(armarOrBusqueda("%_,()"), null);
-  assert.equal(armarOrBusqueda("Ana"), "full_name.ilike.%Ana%,phone.ilike.%Ana%");
-  assert.equal(armarOrBusqueda("11 5555-1234"), "full_name.ilike.%11 5555-1234%,phone.ilike.%1155551234%");
+  assert.match(armarOrBusqueda("Ana")!, /^full_name\.imatch\.[^,()]+,phone\.ilike\.%Ana%$/);
+  assert.match(armarOrBusqueda("11 5555-1234")!, /^and\(full_name\.imatch\.11,full_name\.imatch\.5555\.1234\),phone\.ilike\.%1155551234%$/);
 });
 
 test("enlaces: cambiar un filtro vuelve a la página 1 y conserva el resto", () => {

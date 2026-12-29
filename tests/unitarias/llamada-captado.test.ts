@@ -5,6 +5,7 @@ import {
   instanteDiaAntes,
   instanteLlamada,
   instanteUnaHora,
+  esRespuestaAlMenu,
   interpretarPreferencia,
   textoPreguntaDia,
   textoRecordatorioDiaAntes,
@@ -78,4 +79,122 @@ test("llamada: las plantillas de recordatorio van a Meta como utilidad, con ejem
   const { validas, errores } = normalizarFilasPlantillas(recs.map((p) => ({ perfil: p.rubro, nombre: p.nombre, categoria: "utilidad", cuerpo: p.cuerpo, botones: p.botones.join("|"), ejemplos: p.ejemplos!.join("|") })));
   assert.equal(errores.length, 0);
   assert.deepEqual(validas[0].ejemplos, recs[0].ejemplos);
+});
+
+// Martes 22/12/2026, 10:00 de Argentina.
+const MAR = new Date("2026-12-22T13:00:00Z");
+
+test("llamada (25/12): decir que NO puede un día no lo elige; se le pide otro día", () => {
+  for (const frase of ["el martes no puedo", "No puedo el jueves", "mañana no puedo", "no puedo a la tarde", "el lunes no me queda bien, no me sirve", "No puedo el jueves, mejor a la tarde", "hoy no puedo, mejor a la tarde", "No me queda mejor el jueves", "el jueves no, mejor a la tarde", "no me viene mejor el jueves", "no es mejor el lunes"]) {
+    assert.deepEqual(interpretarPreferencia(frase, MAR), { dia: null, franja: null, pideCambio: true }, frase);
+  }
+});
+
+test("llamada (25/12): nombrar un día sin elegirlo lo ve una persona", () => {
+  for (const frase of [
+    "no me llamen mañana",
+    "gracias, hasta mañana",
+    "nos hablamos mañana",
+    "el lunes me despidieron",
+    "mañana te aviso",
+    "a la tarde trabajo",
+    "a la mañana estoy trabajando",
+    "el sábado a la tarde",
+    "lunes o martes a la tarde",
+    "el martes a las 15",
+    "el viernes tengo turno médico",
+    "¿a qué hora me llaman mañana?",
+    "el martes 5",
+    "3 de la tarde",
+    "el martes pasado",
+    "antes del jueves",
+    "después del lunes",
+    "más tarde",
+  ]) {
+    assert.deepEqual(interpretarPreferencia(frase, MAR), { dia: null, franja: null, pideCambio: false }, frase);
+  }
+  // «Hoy» cuando ya no se llega y «mañana» que cae sábado: no se corre a otro día por su cuenta.
+  assert.equal(interpretarPreferencia("hoy a la mañana", MAR).dia, null);
+  const vie = new Date("2026-12-25T13:00:00Z");
+  assert.deepEqual(interpretarPreferencia("mañana a la tarde", vie), { dia: null, franja: null, pideCambio: false });
+  // Qué día deja: no se sabe si es el nuevo o el viejo.
+  assert.deepEqual(interpretarPreferencia("quiero cambiar el martes", MAR), { dia: null, franja: null, pideCambio: true });
+});
+
+test("llamada (25/12): un día o una franja elegidos se entienden, solos o con cortesías", () => {
+  const casos: [string, number | null, "manana" | "tarde" | null][] = [
+    ["el martes a la tarde", 2, "tarde"],
+    ["Jueves", 4, null],
+    ["3", 3, null],
+    ["el 3", 3, null],
+    ["Opción 3.", 3, null],
+    ["3 miércoles", 3, null],
+    ["el jueves 24", 4, null],
+    ["mañana", 3, null],
+    ["mañana a la mañana", 3, "manana"],
+    ["pasado mañana por la tarde", 4, "tarde"],
+    ["hoy a la tarde", 2, "tarde"],
+    ["Hola, ¿puede ser el viernes?", 5, null],
+    ["Dale, el lunes temprano. Gracias!", 1, "manana"],
+    ["buenas tardes, el miércoles", 3, null],
+    ["prefiero a la tarde", null, "tarde"],
+    ["cualquier día a la tarde", null, "tarde"],
+    ["mejor el viernes", 5, null],
+    ["cambiar al jueves", 4, null],
+    ["no puedo, mejor el jueves", 4, null],
+    ["no, mejor el jueves", 4, null],
+    ["no puedo a la mañana, mejor a la tarde", null, "tarde"],
+    ["el lunes no, mejor el jueves a la tarde", 4, "tarde"],
+    ["sí, el martes después del mediodía", 2, "tarde"],
+    ["el próximo lunes", 1, null],
+    ["llamame el viernes", 5, null],
+  ];
+  for (const [frase, dia, franja] of casos) {
+    const p = interpretarPreferencia(frase, MAR);
+    assert.deepEqual({ dia: p.dia, franja: p.franja }, { dia, franja }, frase);
+  }
+  assert.deepEqual(interpretarPreferencia("mejor otro día", MAR), { dia: null, franja: null, pideCambio: true });
+  assert.deepEqual(interpretarPreferencia("gracias!", MAR), { dia: null, franja: null, pideCambio: false });
+});
+
+test("llamada (25/12, revisión): horas, saludos y «me da igual» no eligen un día", () => {
+  for (const frase of [
+    "el martes a las 2", "el viernes a las 5", "jueves a las 4", "el lunes a la 1",
+    "mañana o tarde", "cualquiera, mañana o tarde", "a la mañana o a la tarde", "hoy o mañana",
+    "gracias, buen lunes", "buen viernes!", "que tengas un buen jueves",
+    "el martes que viene", "el próximo martes",
+    "más o menos el lunes", "el lunes no me olvido",
+  ]) {
+    assert.deepEqual(interpretarPreferencia(frase, MAR), { dia: null, franja: null, pideCambio: false }, frase);
+  }
+});
+
+test("llamada (25/12, revisión): el número del menú con su franja se entiende", () => {
+  const casos: [string, number, "manana" | "tarde" | null][] = [["3 a la tarde", 3, "tarde"], ["3, tarde", 3, "tarde"], ["el 3 a la tarde", 3, "tarde"], ["2 a la mañana", 2, "manana"], ["5 mañana", 5, "manana"], ["el jueves, mañana o tarde", 4, null], ["el lunes que viene", 1, null], ["buen día, el jueves", 4, null]];
+  for (const [frase, dia, franja] of casos) assert.deepEqual(interpretarPreferencia(frase, MAR), { dia, franja, pideCambio: false }, frase);
+  for (const si of ["3", "el 3", "3 a la tarde", "3, tarde"]) assert.equal(esRespuestaAlMenu(si), true, si);
+  for (const no of ["jueves a la tarde", "3 de la tarde", "mañana"]) assert.equal(esRespuestaAlMenu(no), false, no);
+});
+
+test("llamada (25/12, revisión): si descarta un día o una franja, pide cambio (se frenan los recordatorios)", () => {
+  for (const frase of ["el lunes no", "el lunes imposible", "a la tarde no", "imposible el lunes", "cualquiera menos el lunes", "el lunes no puedo", "mañana no, mejor temprano"]) {
+    assert.deepEqual(interpretarPreferencia(frase, MAR), { dia: null, franja: null, pideCambio: true }, frase);
+  }
+  assert.deepEqual(interpretarPreferencia("el lunes no, mejor el jueves", MAR), { dia: 4, franja: null, pideCambio: true });
+});
+
+test("llamada (25/12): «por lo menos» y «al menos» no descartan el día que nombran", () => {
+  const casos: [string, number | null, "manana" | "tarde" | null][] = [["por lo menos a la tarde", null, "tarde"], ["al menos el jueves", 4, null], ["que sea al menos el jueves a la tarde", 4, "tarde"]];
+  for (const [frase, dia, franja] of casos) assert.deepEqual(interpretarPreferencia(frase, MAR), { dia, franja, pideCambio: false }, frase);
+  // Con un «no» de verdad, o un «menos» que sí descarta, sigue igual.
+  for (const frase of ["al menos el jueves no", "cualquiera menos el jueves", "menos a la tarde"]) assert.deepEqual(interpretarPreferencia(frase, MAR), { dia: null, franja: null, pideCambio: true }, frase);
+});
+
+test("llamada (25/12): si descarta un día y ya dice otro, lo ve una persona en vez de preguntarle de nuevo", () => {
+  for (const frase of ["hoy no, el lunes", "hoy no puedo, llamame mañana", "no puedo el lunes, el martes sí", "a la tarde no, a la mañana sí", "el lunes a la mañana no, el jueves"]) {
+    assert.deepEqual(interpretarPreferencia(frase, MAR), { dia: null, franja: null, pideCambio: true, nombraOtro: true }, frase);
+  }
+  for (const frase of ["hoy no", "el lunes a la mañana no puedo", "no puedo ni lunes ni martes", "el lunes no, el martes tampoco", "no puedo a la mañana", "no puedo, otro día"]) {
+    assert.deepEqual(interpretarPreferencia(frase, MAR), { dia: null, franja: null, pideCambio: true }, frase);
+  }
 });

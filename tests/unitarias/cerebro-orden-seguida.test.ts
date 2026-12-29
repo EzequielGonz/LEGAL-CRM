@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { soloCodigo } from "./soporte/codigo";
 import { idsAConsultar, ordenSeguidaTras, type EventoOrden, type OrdenSeguida } from "../../src/lib/cerebro/orden-seguida";
 
 const A = "0f0f0f0f-0000-4000-8000-000000000001";
@@ -44,5 +45,6 @@ test("la barra consulta el estado con la orden seguida, no con el paso de la bar
   const fuente = readFileSync(join(__dirname, "../../src/components/cerebro/barra-mando.tsx"), "utf8");
   assert.match(fuente, /const idsOrden = idsAConsultar\(seguida\)/);
   assert.doesNotMatch(fuente, /res\?\.tipo === "ordenado" \? res\.ids/);
-  assert.match(fuente, /Dejar de seguir/);
+  // El comentario de cabecera también dice «Dejar de seguir»: se exige el botón.
+  assert.match(soloCodigo(fuente), />\s*Dejar de seguir\s*<\/button>/);
 });

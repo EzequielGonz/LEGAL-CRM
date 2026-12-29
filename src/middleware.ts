@@ -71,7 +71,13 @@ export async function middleware(request: NextRequest) {
       const destino = equivalenteEnPerfil(pathname, search, esSlugPerfil(perfilParam) ? perfilParam : origen);
       if (destino) return NextResponse.redirect(new URL(destino, request.url));
     }
-    const response = NextResponse.next();
+    // 12/12 (PC-11): la pantalla sabe qué se pidió, para volver ahí si primero hay que elegir perfil.
+    let response: NextResponse;
+    if (esPagina) {
+      const cabeceras = new Headers(request.headers);
+      cabeceras.set("x-ruta", `${pathname}${search}`);
+      response = NextResponse.next({ request: { headers: cabeceras } });
+    } else response = NextResponse.next();
     // 4/12: solo en cargas de página. Las precargas de enlaces (que acá no se distinguen de un clic) ya no pisan
     // el último perfil usado; la navegación interna la recuerda la pantalla al mostrarse (RecordarPerfil).
     // 05/12: la pantalla real dentro del video de la Oficina (un marco propio, destino «iframe») tampoco cambia

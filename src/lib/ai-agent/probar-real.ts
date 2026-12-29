@@ -18,6 +18,7 @@ import { conocimientoParaTurno } from "@/lib/conocimiento/servicio";
 import { esCrisis, esEnojoConNosotros, TEXTO_CRISIS, TEXTO_DISCULPA_AMENAZA, TEXTO_DISCULPA_ENOJO } from "@/lib/agentes/crisis-y-enojo";
 import { esRespuestaAutomatica } from "@/lib/agentes/automaticos";
 import { reclamoEnMensaje } from "@/lib/atencion/reclamos";
+import { perfilDeArea } from "@/lib/navegacion";
 import { cierreDeReserva, esCierreValido, instruccionCierre, pedidoDeCierre } from "@/lib/agentes/cierre-captacion";
 import { notaSinPrueba, validarPruebaDeCaptacion, type MensajeDeHistorial } from "@/lib/captacion/prueba";
 import { AREA_TO_RUBRO_ID, RUBRO_IDS } from "@/lib/rubros";
@@ -178,7 +179,7 @@ export async function probarBotReal(input: { area: Area; rubroId: string | null;
         turnos.push({ rol: "bot", texto: TEXTO_CRISIS, herramientas: ["sistema: crisis (líneas de ayuda, cartel urgente y chat a una persona)"] });
         break;
       }
-      const reclamo = reclamoEnMensaje(m, { captado: false });
+      const reclamo = reclamoEnMensaje(m, { captado: false, juridico: perfilDeArea(input.area) === "juridico" });
       if (reclamo?.tipo === "amenaza_legal") {
         turnos.push({ rol: "bot", texto: TEXTO_DISCULPA_AMENAZA, herramientas: ["sistema: amenaza (disculpa, se detiene y avisa)"] });
         break;

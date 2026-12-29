@@ -24,9 +24,9 @@ export async function GET(request: Request) {
   const presupuesto = await resumenPresupuestoClaude();
   try {
     const lista = await listarModelosClaude();
-    // 11/12: por defecto uno equilibrado (la Sonnet más nueva para el chat, la Opus más nueva para el agente), no el más caro.
+    // 11/12: por defecto uno equilibrado: la Sonnet más nueva para el chat y para el agente (el dueño pidió bajar el modelo según la tarea porque tiene poco uso). Opus queda a un clic en la caja.
     const pred = modeloEquilibrado(lista, "sonnet", modeloPredeterminadoEnv());
-    const predAgente = modeloEquilibrado(lista, "opus", null);
+    const predAgente = modeloEquilibrado(lista, "sonnet", null);
     return NextResponse.json({ hayClave: true, aviso: null, gemini, modelos: lista.map(opcionParaPantalla), predeterminado: pred?.id ?? null, predeterminadoAgente: predAgente?.id ?? null, presupuesto }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     return NextResponse.json({ hayClave: true, gemini, aviso: `No pude leer los modelos de Claude: ${mensajeErrorClaude(e)}`, modelos: [], predeterminado: null, predeterminadoAgente: null, presupuesto }, { headers: { "Cache-Control": "no-store" } });

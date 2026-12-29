@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useState } from "react";
 import { areasParaLineaNueva } from "@/lib/juridico/linea-unica";
 import { useRouter } from "next/navigation";
@@ -151,7 +152,7 @@ export function ProfileSettings({
         </label>
       </div>
       <div className="flex items-center gap-3">
-        <button type="button" onClick={saveProfile} disabled={saving} className="btn-gold">
+        <button type="button" onClick={saveProfile} disabled={saving} aria-busy={saving} className={clasesBoton("primario")}>
           {saving ? "Guardando..." : "Guardar perfil"}
         </button>
         {msg && <span role={msg.ok ? "status" : "alert"} className={`text-xs ${msg.ok ? "text-green-600" : "text-red-600"}`}>{msg.text}</span>}
@@ -165,7 +166,7 @@ export function ProfileSettings({
       <div>
         <div className="mb-2 flex items-center justify-between gap-3">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Líneas de WhatsApp oficial (Meta)</h3>
-          <button type="button" onClick={() => router.refresh()} className="btn-suave-sm">
+          <button type="button" onClick={() => router.refresh()} className={clasesBoton("fantasma", "sm")}>
             Volver a comprobar con Meta
           </button>
         </div>
@@ -209,7 +210,7 @@ export function ProfileSettings({
                     Archivada{l.archived_reason ? `: ${l.archived_reason}` : ""}
                   </span>
                 ) : (
-                  <button type="button" onClick={() => patchLine(l.id, { active: !l.active })} aria-label={`${l.active ? "Desactivar" : "Activar"} la línea ${l.label}`} className="tactil rounded border border-slate-300 px-3 hover:bg-slate-50">
+                  <button type="button" onClick={() => patchLine(l.id, { active: !l.active })} aria-label={`${l.active ? "Desactivar" : "Activar"} la línea ${l.label}`} className={clasesBoton(l.active ? "peligro" : "secundario", "sm")}>
                     {l.active ? "Desactivar" : "Activar"}
                   </button>
                 )}
@@ -231,7 +232,7 @@ export function ProfileSettings({
                   key={d.key}
                   type="button"
                   onClick={() => addLine({ credential_key: d.key })}
-                  className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs text-slate-700 hover:border-gold-400"
+                  className={clasesBoton("secundario", "sm")}
                   title="Asignar a este perfil"
                 >
                   Conexión {nombreConexion(d.key)} {d.credentials.ok ? "" : "(le faltan datos)"} · asignar<span className="solo-avanzado font-mono"> · {d.key}</span>
@@ -272,7 +273,7 @@ export function ProfileSettings({
           </label>
         </div>
         <div className="mt-2 flex items-center gap-3">
-          <button type="button" onClick={() => addLine()} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+          <button type="button" onClick={() => addLine()} className={clasesBoton("secundario")}>
             Registrar línea
           </button>
           <span role="status" className={`text-sm ${lineMsg?.ok ? "text-green-700" : "text-red-700"}`}>{lineMsg?.text ?? ""}</span>

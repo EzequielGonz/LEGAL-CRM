@@ -1,0 +1,15 @@
+/* Archivado el 12/12 (consolidación de estilos del panel): reglas de vidrio.css cuyos selectores
+   usan clases que ya no aparecen en ningún componente (src/). Motivo: código muerto que sumaba capas.
+   Si alguna hace falta, se copia de vuelta a la hoja original. */
+
+/* selectores quitados de una regla compartida: */ #menu-perfil[data-plegado="1"] .menu-grupo {}
+
+/* Archivado el 19/12 desde src/app/vidrio.css · accesibilidad (letra del gráfico del período ≥ 12 px): las letras dejaron de ser <text> del SVG y pasaron a HTML (.grafico-etiqueta) */
+.grafico-texto { fill: rgb(var(--c-slate-500)); font-variant-numeric: tabular-nums; }
+
+/* Archivado el 19/12 desde src/app/vidrio.css (revisión de diseño) · diseño verificado #7: el menú plegable ya no anima
+   el ancho (animar width recalcula toda la página en cada cuadro). La flecha sigue girando con transform. */
+@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  #menu-perfil { transition: width 380ms cubic-bezier(0.22, 0.9, 0.24, 1); }
+  .menu-plegar svg { transition: transform 300ms cubic-bezier(0.22, 0.9, 0.24, 1); }
+}

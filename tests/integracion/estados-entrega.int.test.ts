@@ -56,7 +56,7 @@ test("4: el mensaje de campaña guarda el identificador de Meta y su estado inic
 
   // Polling del Inbox: no hay mensajes nuevos, pero sí el estado actualizado del que ya se ve.
   const url = `http://local/api/conversations/${msg!.conversation_id}/messages?after=${encodeURIComponent(msg!.created_at)}`;
-  const res = await leerMensajes(pedido(url), { params: { id: msg!.conversation_id } });
+  const res = await leerMensajes(pedido(url), { params: Promise.resolve({ id: msg!.conversation_id }) });
   const body = await res.json();
   assert.equal(res.status, 200);
   assert.deepEqual(body.messages, []);
@@ -76,4 +76,21 @@ test("4: la respuesta manual también guarda el identificador y el estado", asyn
   await applyDeliveryStatus({ id: data!.external_message_id, status: "read", timestamp: ahora(), recipient_id: c.phone });
   const after2 = await db().from("messages").select("delivery_status").eq("id", data!.id).single();
   assert.equal(after2.data!.delivery_status, "leido");
+});
+
+test("26/12: lo que la persona escribe mientras sale nuestro mensaje queda después del nuestro, no contestado", async () => {
+  const c = await crearContacto({ area: "civil" });
+  const conv = await crearConversacion(c.id, { area: "civil" });
+  red.alRecibirEnvio = async () => {
+    await new Promise((r) => setTimeout(r, 60));
+    const { error } = await db().from("messages").insert({ conversation_id: conv, sender_type: "prospecto", direction: "entrante", body: "Otra cosa que me olvidé" });
+    assert.equal(error, null);
+  };
+  try {
+    await sendOutboundMessage({ conversationId: conv, senderType: "admin", body: "Hola, te escribo del estudio." });
+  } finally {
+    red.alRecibirEnvio = null;
+  }
+  const { data } = await db().from("messages").select("direction").eq("conversation_id", conv).order("created_at");
+  assert.deepEqual(data!.map((m) => m.direction), ["saliente", "entrante"]);
 });

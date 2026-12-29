@@ -125,8 +125,25 @@ test("comparar en la pantalla: el resultado se borra al cambiar A, B o preguntas
   assert.match(ui, /olvidarResultado/);
   assert.match(ui, /accion: "decidir", id/);
   const ruta = readFileSync("src/app/api/agentes/comparar/route.ts", "utf8");
-  assert.match(ruta, /confirmarComparacion/);
+  assert.match(ruta, /await confirmarComparacion\(/);
   assert.doesNotMatch(ruta, /body\.ganador\s*\?\?\s*body\.decision|body\.retenidas/);
+  // Cada cambio por separado (contar llamadas dejaba pasar que faltara una: hay una más al comparar).
+  for (const campo of ["setA", "setB", "setPreguntas"]) {
+    assert.match(ui, new RegExp(`${campo}\\(e\\.target\\.value\\);\\s*olvidarResultado\\(\\);`), `el resultado viejo se borra al usar ${campo}`);
+  }
+});
+
+test("comparar: confirmar sale de lo guardado; el navegador no puede elegir el ganador", async (t) => {
+  const { baseMemoria } = await import("./soporte/base-memoria");
+  const { confirmarComparacion } = await import("../../src/lib/agentes/entrenamiento-servidor");
+  const resultados = { A: "biblioteca:civil_v2@3", B: "hoy", ganador: "B", retenidasA: 0, retenidasB: 0, preguntas: MIN_PREGUNTAS_HABILITAR };
+  const base = baseMemoria(t, { tablas: { model_comparisons: [{ id: "c1", rubro_id: rubroIdDe("juridico"), decision: "sin_decidir", resultados }] } });
+  const guardada = () => base.filas("model_comparisons")[0].decision;
+  await assert.rejects(confirmarComparacion("juridico", "c1", "A"), /no se elige/);
+  assert.equal(guardada(), "sin_decidir", "pedir otro ganador no escribe nada");
+  const r = await confirmarComparacion("juridico", "c1");
+  assert.equal(r.habilita, false);
+  assert.equal(guardada(), "gana hoy");
 });
 
 // ---------------------------------------------------------------------
@@ -217,17 +234,23 @@ test("anonimizar: no tapa palabras comunes con mayúscula ni saludos", () => {
 
 test("activar por comparación: además hace falta la evaluación de esa versión, con el umbral de la publicación", async () => {
   const { evaluacionHabilitaVersion } = await import("../../src/lib/agentes/entrenamiento-semanal");
-  assert.equal(evaluacionHabilitaVersion([]).habilita, false, "sin evaluación no se activa");
+  const casos = ["C1", "C2"];
+  const real = { modelo_identificador: "modelo-real", fallos_criticos: [] as string[] };
+  assert.equal(evaluacionHabilitaVersion([], casos).habilita, false, "sin evaluación no se activa");
   const ok = [
-    { created_at: "2026-12-06T10:00:00Z", comercial: 15, fallos_criticos: [] },
-    { created_at: "2026-12-06T10:05:00Z", comercial: 14, fallos_criticos: [] },
+    { ...real, case_id: "C1", created_at: "2026-12-06T10:00:00Z", comercial: 15 },
+    { ...real, case_id: "C2", created_at: "2026-12-06T10:05:00Z", comercial: 14 },
   ];
-  assert.equal(evaluacionHabilitaVersion(ok).habilita, true);
-  assert.equal(evaluacionHabilitaVersion([...ok, { created_at: "2026-12-06T10:06:00Z", comercial: 16, fallos_criticos: ["promete_resultado"] }]).habilita, false);
-  assert.equal(evaluacionHabilitaVersion([{ created_at: "2026-12-06T10:00:00Z", comercial: 10, fallos_criticos: [] }]).habilita, false);
+  assert.equal(evaluacionHabilitaVersion(ok, casos).habilita, true);
+  assert.equal(evaluacionHabilitaVersion([...ok, { ...real, case_id: "C1", created_at: "2026-12-06T10:06:00Z", comercial: 16, fallos_criticos: ["promete_resultado"] }], casos).habilita, false);
+  assert.equal(evaluacionHabilitaVersion(ok.map((f) => ({ ...f, comercial: 10 })), casos).habilita, false);
+  // 25/12: una corrida simulada o a medias no habilita, aunque dé bien.
+  assert.match(evaluacionHabilitaVersion(ok.map((f) => ({ ...f, modelo_identificador: "simulado" })), casos).motivo, /simuladas/);
+  assert.match(evaluacionHabilitaVersion(ok.slice(0, 1), casos).motivo, /falta 1 caso/);
+  assert.equal(evaluacionHabilitaVersion(ok, []).habilita, false, "sin saber qué casos tiene el perfil, no");
   // Solo cuenta la corrida más reciente: una vieja con fallas no frena una nueva limpia.
-  const vieja = { created_at: "2026-12-01T10:00:00Z", comercial: 9, fallos_criticos: ["x"] };
-  assert.equal(evaluacionHabilitaVersion([vieja, ...ok]).habilita, true);
+  const vieja = { ...real, case_id: "C1", created_at: "2026-12-01T10:00:00Z", comercial: 9, fallos_criticos: ["x"] };
+  assert.equal(evaluacionHabilitaVersion([vieja, ...ok], casos).habilita, true);
 });
 
 test("Laboratorio: un recurso de otro perfil no se toca desde esta pestaña", async () => {

@@ -37,7 +37,7 @@ export function AudiosControl({ perfil, encendido }: { perfil: string; encendido
 
   return (
     <div className="space-y-2 text-sm">
-      <p className="text-slate-700">
+      <p className="text-[var(--e-texto-2)]">
         Cuando una persona manda un audio, el sistema lo pasa a texto y el bot le contesta a lo que dijo. El texto queda escrito debajo del audio en el chat. Si un audio dura más de 5 minutos o no se
         entiende, el bot le pide que lo escriba.
       </p>
@@ -48,16 +48,16 @@ export function AudiosControl({ perfil, encendido }: { perfil: string; encendido
           aria-checked={activo}
           onClick={cambiar}
           disabled={ocupado}
-          className={`tactil rounded-lg px-4 text-sm font-medium disabled:opacity-60 ${activo ? "border border-slate-300 bg-white text-slate-800" : "bg-slate-900 text-white"}`}
+          className={`tactil rounded-lg px-4 text-sm font-medium disabled:opacity-60 ${activo ? "border border-[var(--e-control)] bg-[var(--e-superficie)] text-[var(--e-texto)]" : "bg-[var(--e-oro)] text-[var(--e-tinta-oro)]"}`}
         >
           {ocupado ? "Guardando…" : activo ? "Apagar" : "Encender"}
         </button>
-        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${activo ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600"}`}>{activo ? "Encendido" : "Apagado"}</span>
-        <p role="status" aria-live="polite" className={msg ? (msg.ok ? "text-emerald-700" : "font-medium text-red-700") : "sr-only"}>
+        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${activo ? "bg-[var(--e-superficie-2)] text-[var(--e-ok)]" : "bg-[var(--e-superficie-2)] text-[var(--e-texto-2)]"}`}>{activo ? "Encendido" : "Apagado"}</span>
+        <p role="status" aria-live="polite" className={msg ? (msg.ok ? "text-[var(--e-ok)]" : "font-medium text-[var(--e-error)]") : "sr-only"}>
           {msg?.texto ?? ""}
         </p>
       </div>
-      <p className="text-xs text-slate-500">Esto no enciende el bot ni levanta la pausa general: el bot sigue contestando solo donde ya contesta.</p>
+      <p className="text-xs text-[var(--e-texto-3)]">Esto no enciende el bot ni levanta la pausa general: el bot sigue contestando solo donde ya contesta.</p>
     </div>
   );
 }

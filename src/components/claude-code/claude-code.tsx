@@ -285,7 +285,7 @@ export function ClaudeCode({ hayClave, hayToken }: { hayClave: boolean; hayToken
             </li>
           ))}
         </ul>
-        {/* Lugar del bloque «Uso» (gasto de la API del panel vs USD 100, organización y plan Max). `vueltas` cambia después de cada mensaje. */}
+        {/* Lugar del bloque «Uso» (gasto de la API del panel vs USD 120, organización y plan Max). `vueltas` cambia después de cada mensaje. */}
         <div className="cc-uso" data-vueltas={vueltas}>
           <UsoClaude />
         </div>

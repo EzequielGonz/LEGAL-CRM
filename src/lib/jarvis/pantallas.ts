@@ -3,10 +3,11 @@
  * puras: sin navegador, sin base y sin reloj. Las usan el panel (cliente),
  * la ruta del servidor y las pruebas.
  *
- * Cada rubro va separado: el perfil sale de la ruta (`/panel/<perfil>/…` o
+ * Cada rubro va separado: el perfil sale de la ruta (`/inbox`, `/panel/<perfil>/…` o
  * `?perfil=`) y, si la ruta no lo dice, del marco que envuelve la pantalla.
  */
 import { SLUGS_PERFIL, type SlugPerfil } from "@/lib/marca";
+import { perfilDeRuta as perfilDeNavegacion } from "@/lib/perfil-ruta";
 
 export type PantallaId =
   | "hoy"
@@ -30,7 +31,7 @@ export type PantallaId =
 
 export interface PantallaActual {
   pantalla: PantallaId;
-  /** Perfil que dice la ruta; null si la ruta no lo dice (Jurídico en sus direcciones históricas). */
+  /** Perfil explícito o implícito de la lista de chats, si se conoce. */
   perfilEnRuta: SlugPerfil | null;
 }
 
@@ -89,10 +90,12 @@ export function rutaSegura(ruta: unknown): string {
   return limpia.startsWith("/") ? limpia : `/${limpia}`;
 }
 
-/** Perfil que dice la ruta: `/panel/<perfil>/…` o `?perfil=<perfil>`. */
+/** Perfil de la lista jurídica, de `/panel/<perfil>/…` o de `?perfil=<perfil>`. */
 export function perfilDeRuta(ruta: unknown): SlugPerfil | null {
   if (typeof ruta !== "string") return null;
   const [camino, consulta = ""] = ruta.split("#")[0].split("?");
+  // Solo la lista. Una conversación por id puede corresponder a otro perfil.
+  if (camino === "/inbox" || camino === "/inbox/") return perfilDeNavegacion(camino);
   const m = /^\/panel\/([a-z0-9_]+)/.exec(camino);
   if (m && (SLUGS_PERFIL as readonly string[]).includes(m[1])) return m[1] as SlugPerfil;
   const q = /(?:^|&)perfil=([a-z0-9_]+)/.exec(consulta);

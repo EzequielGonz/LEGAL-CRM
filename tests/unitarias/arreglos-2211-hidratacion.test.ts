@@ -30,8 +30,16 @@ test("la duración queda entre 420 y 900 ms", () => {
 });
 
 test("el contador no agrega nodos ni reescribe texto dentro de lo que maneja React", () => {
-  const fuente = readFileSync(join(__dirname, "../../src/components/ui/efectos-vidrio.tsx"), "utf8");
+  const fuente = readFileSync(join(__dirname, "../../src/archivo/ui/efectos-vidrio.tsx.txt"), "utf8");
   assert.ok(!/appendChild|createElement|textContent\s*=/.test(fuente), "debe tocar solo atributos y clases, nunca hijos ni texto");
+  // El de arriba quedó archivado: el contador que corre hoy es `useConteo`, y es el que no puede tocar nodos.
+  const vivo = readFileSync(join(__dirname, "../../src/components/premium/animacion.ts"), "utf8");
+  assert.match(vivo, /export function useConteo\(/);
+  assert.match(vivo, /setAttribute\("data-cuenta", textoDePaso\(/);
+  assert.ok(
+    !/appendChild|createElement|insertBefore|replaceChildren|\.(append|prepend|before|after|replaceWith|insertAdjacent\w+)\(|(textContent|innerText|innerHTML|outerHTML|nodeValue)\s*\+?=(?!=)/.test(vivo),
+    "el contador vivo toca solo atributos y clases"
+  );
 });
 
 function archivos(dir: string): string[] {
@@ -42,7 +50,9 @@ function archivos(dir: string): string[] {
 }
 
 test("ningún <p> envuelve a un Kicker (que ya es un <p>): <p> dentro de <p> es HTML inválido", () => {
-  const malos = archivos(join(__dirname, "../../src")).filter((f) =>
+  const fuentes = archivos(join(__dirname, "../../src"));
+  assert.ok(fuentes.some((f) => readFileSync(f, "utf8").includes("<Kicker")), "hay usos de <Kicker> que revisar (si se renombra, la lista de abajo quedaba vacía sola)");
+  const malos = fuentes.filter((f) =>
     readFileSync(f, "utf8")
       .split("\n")
       .some((l) => {

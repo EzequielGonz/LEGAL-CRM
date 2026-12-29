@@ -1,51 +1,52 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { ComponentPropsWithoutRef, ReactNode } from "react";
 
-export interface BotonProps {
-  children?: ReactNode;
-  /** Con `href` es un enlace; sin `href`, un <button>. */
-  href?: string;
-  /** primario: acento del rubro; secundario: superficie neutra. */
-  variante?: "primario" | "secundario";
-  /** Ícono (SVG) antes del texto. */
-  icono?: ReactNode;
-  /** Botón de solo ícono, cuadrado de 44 px: exige `etiqueta`. */
-  soloIcono?: boolean;
-  /** Nombre accesible (obligatorio en solo ícono). */
-  etiqueta?: string;
-  /** Estado «hundido» (por ejemplo un filtro encendido). */
-  presionado?: boolean;
-  deshabilitado?: boolean;
-  tipo?: "button" | "submit";
-  className?: string;
+type Variante = "primario" | "secundario" | "fantasma" | "peligro" | "icono";
+type Tamano = "sm" | "md" | "lg";
+
+/** Las acciones que necesitan conservar su elemento nativo (pestañas, refs,
+ * descargas y envíos de formulario) usan las mismas variantes que Boton. */
+export function clasesBoton(variante: Variante = "secundario", tamano: Tamano = "md") {
+  return `pm-boton pm-boton--${variante} pm-boton--${tamano}`;
 }
 
-/**
- * Botón neumórfico sobrio (versión oscura): sale de la superficie con luz arriba a la izquierda y
- * sombra abajo a la derecha; al presionar se hunde. Solo para botones de acción e íconos, no para tarjetas.
- * Objetivo táctil de 44 px, foco visible del acento y nombre accesible.
- */
-export function Boton({ children, href, variante = "secundario", icono, soloIcono = false, etiqueta, presionado, deshabilitado, tipo = "button", className }: BotonProps) {
-  const clases = `pm-boton pm-boton--${variante}${soloIcono ? " pm-boton--icono" : ""}${className ? ` ${className}` : ""}`;
+type Contenido =
+  | { variante: "icono"; icono: ReactNode; etiqueta: string; soloIcono?: true }
+  | { variante?: Exclude<Variante, "icono">; soloIcono: true; icono: ReactNode; etiqueta: string }
+  | { variante?: Exclude<Variante, "icono">; soloIcono?: false; icono?: ReactNode; etiqueta?: string };
+
+export type BotonProps = Contenido & {
+  children?: ReactNode;
+  tamano?: Tamano;
+  presionado?: boolean;
+  deshabilitado?: boolean;
+  cargando?: boolean;
+  className?: string;
+  title?: string;
+} & (
+  | { href: string; prefetch?: boolean; tipo?: never }
+  | ({ href?: never; prefetch?: never; tipo?: "button" | "submit" } & Omit<ComponentPropsWithoutRef<"button">, "type" | "children" | "className" | "title" | "disabled">)
+);
+
+export function Boton({
+  children, href, prefetch, variante = "secundario", tamano, icono, soloIcono, etiqueta,
+  presionado, deshabilitado, cargando, tipo = "button", className, title, ...atributos
+}: BotonProps) {
+  const cuadrado = soloIcono || variante === "icono";
+  const clases = [clasesBoton(cuadrado ? "icono" : variante, tamano), className].filter(Boolean).join(" ");
   const contenido = (
     <>
-      {icono ? (
-        <span className="pm-boton__icono" aria-hidden="true">
-          {icono}
-        </span>
-      ) : null}
-      {soloIcono ? null : children}
+      {icono && <span className="pm-boton__icono" aria-hidden="true">{icono}</span>}
+      {!cuadrado && children}
     </>
   );
-  if (href && !deshabilitado) {
-    return (
-      <Link href={href} className={clases} aria-label={etiqueta} aria-pressed={presionado}>
-        {contenido}
-      </Link>
-    );
+  const comun = { className: clases, title, "aria-label": etiqueta, "aria-busy": cargando || undefined };
+  if (href !== undefined) {
+    if (deshabilitado || cargando) return <span {...comun} role="link" aria-disabled="true">{contenido}</span>;
+    return <Link {...comun} href={href} prefetch={prefetch} aria-current={presionado ? "page" : undefined}>{contenido}</Link>;
   }
   return (
-    <button type={tipo} className={clases} aria-label={etiqueta} aria-pressed={presionado} disabled={deshabilitado}>
+    <button {...atributos} {...comun} type={tipo} aria-pressed={presionado} disabled={deshabilitado || cargando}>
       {contenido}
     </button>
   );

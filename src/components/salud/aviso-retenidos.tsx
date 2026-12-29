@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { avisoDeRetenidos, filtroRetenidosDelPerfil } from "@/lib/definiciones/retenidos";
+import { avisoDeRetenidos, FILTRO_POSIBLE_CLIENTE, filtroRetenidosDelPerfil } from "@/lib/definiciones/retenidos";
 import type { SlugPerfil } from "@/lib/marca";
 
 /**
@@ -13,7 +13,7 @@ async function contarRetenidos(slug: SlugPerfil): Promise<{ cantidad: number; po
   const s = createAdminClient();
   const f = filtroRetenidosDelPerfil(slug);
   const consulta = () => {
-    const q = (s.from("webhook_quarantine") as any).select("id", { count: "exact", head: true }).is("reviewed_at", null);
+    const q = (s.from("webhook_quarantine") as any).select("id", { count: "exact", head: true }).is("reviewed_at", null).or(FILTRO_POSIBLE_CLIENTE);
     return f.tipo === "eq" ? q.eq("rubro_id", f.valor) : q.or(f.valor);
   };
   const [todos, falla] = await Promise.all([consulta(), consulta().eq("reason", "error_procesamiento")]);
@@ -26,13 +26,13 @@ export async function AvisoRetenidos({ slug }: { slug: SlugPerfil }) {
   const aviso = conteo ? avisoDeRetenidos(slug, conteo) : null;
   if (!aviso) return null;
   return (
-    <section role="status" aria-labelledby="aviso-retenidos" className="mb-4 rounded-xl border border-amber-200 bg-white p-4">
-      <h2 id="aviso-retenidos" className="text-base font-semibold text-amber-900">
+    <section role="status" aria-labelledby="aviso-retenidos" className="mb-4 rounded-xl border border-amber-200 bg-[var(--e-superficie)] p-4">
+      <h2 id="aviso-retenidos" className="text-base font-semibold text-[var(--e-texto)]">
         {aviso.titulo}
       </h2>
-      <p className="mt-1 text-sm text-slate-700">{aviso.detalle}</p>
+      <p className="mt-1 text-sm text-[var(--e-texto-2)]">{aviso.detalle}</p>
       <p className="mt-2 text-sm">
-        <Link prefetch={false} href={aviso.href} className="tactil inline-flex items-center font-medium text-slate-900 underline underline-offset-2">
+        <Link prefetch={false} href={aviso.href} className="tactil inline-flex items-center font-medium text-[var(--e-texto)] underline underline-offset-2">
           Revisar los retenidos
         </Link>
       </p>

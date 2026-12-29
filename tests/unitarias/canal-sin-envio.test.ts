@@ -19,7 +19,10 @@ test("canal sin envío: lo escrito a mano se rechaza antes de tomar el chat y de
   const rechazo = mensajeria.indexOf("if (!puedeEnviarElCanal(channelType)) throw new CanalSinEnvioError()");
   assert.ok(rechazo > 0, "falta el rechazo");
   assert.ok(rechazo < mensajeria.indexOf('rpc("claim_manual_send"'), "tiene que ir antes de pausar el bot del chat");
-  assert.ok(rechazo < mensajeria.indexOf("const { data: saved } = await insertMessageRow"), "tiene que ir antes de guardar el mensaje");
+  // 19/12: el guardado ahora reintenta una vez (plan de errores, tanda 1); se busca la primera llamada.
+  const guardado = mensajeria.indexOf("let guardado = await insertMessageRow");
+  assert.ok(guardado > 0, "falta el guardado del mensaje");
+  assert.ok(rechazo < guardado, "tiene que ir antes de guardar el mensaje");
 });
 
 test("canal sin envío: la ruta responde con un aviso claro y no con «ok»", () => {

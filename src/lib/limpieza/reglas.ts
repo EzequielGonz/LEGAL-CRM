@@ -87,3 +87,17 @@ export const TEXTO_REGLA: Record<string, { titulo: string; que: string }> = {
   incidencia_de_migracion: { titulo: "Incidencias de la migración", que: "Eran diferencias de datos del 10/10, no reclamos. Quedan archivadas con su nota." },
   relectura_sin_cambio: { titulo: "Releídos: quedan donde estaban", que: "El bot releyó el chat y no correspondía moverlos." },
 };
+
+/** Lo que define cómo está la persona hoy. Los motivos y las fechas se reescriben solos: no dicen que alguien la movió. */
+const ESTADOS_QUE_CUENTAN = ["capture_state", "attention_state", "followup_state", "posible_captacion", "status", "ai_enabled"];
+
+/**
+ * ¿Cambió algo desde el movimiento? (25/12). Deshacer vuelve a escribir los valores de aquel día: si alguno de los estados
+ * no está ni como lo dejó la limpieza ni como estaba antes, lo movió otro después y no se pisa. Pura.
+ */
+export function cambioDespuesDeLaLimpieza(antes: Record<string, unknown> | undefined, despues: Record<string, unknown> | undefined, actual: Record<string, unknown> | null): boolean {
+  if (!antes || !despues) return false;
+  if (!actual) return true;
+  const v = (o: Record<string, unknown>, k: string) => o[k] ?? null;
+  return ESTADOS_QUE_CUENTAN.some((k) => k in antes && v(actual, k) !== v(despues, k) && v(actual, k) !== v(antes, k));
+}

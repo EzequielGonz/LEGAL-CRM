@@ -94,7 +94,7 @@ test("resumen y frase de un piso: lo que te necesita primero; sin dato no es cer
   const r = resumenDe(agentesDePiso(e, "landing-seo"));
   assert.equal(r.total, 5);
   assert.equal(r.porEstado.esperando_ok, 1);
-  assert.equal(fraseDePiso(r), "1 espera tu OK, 2 trabajan");
+  assert.equal(fraseDePiso(r), "1 en auditoría, 2 trabajan");
   assert.equal(resumenDe([]).gastoUsd, null);
   assert.equal(fraseDePiso(resumenDe([])), "Sin agentes todavía");
   const pausa = resumenDe(agentesDePiso(e, "landing-seo").map((a) => ({ ...a, estado: "en_pausa" as const, gastoUsd: null })));

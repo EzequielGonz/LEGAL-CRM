@@ -17,10 +17,12 @@ const NOMBRE_ETAPA: Record<string, string> = {
   recontacto: "recontacto del bot",
   segundoIntento: "segundo intento",
   descartes: "cierre de descartes",
+  caidos: "cierre de caídos",
   rescate: "rescate de respuestas",
   calidad: "calidad de las líneas",
+  reintento131049: "reintento de los limitados por Meta",
   marketing: "prospección de Marketing",
-  servidor: "servidor",
+  servidor: "citas y contenido",
   extraccion: "extracción",
   avisos: "avisos",
   formularios: "formularios de la web",
@@ -28,14 +30,28 @@ const NOMBRE_ETAPA: Record<string, string> = {
   catalogo: "catálogo",
   fallas: "aviso de fallas",
   presupuestoIa: "gasto de IA",
+  adjuntos: "archivos recibidos",
 };
 
-function textoDeError(valor: unknown): string | null {
+function errorPropio(valor: unknown): string | null {
   if (!valor || typeof valor !== "object") return null;
   const v = valor as Record<string, unknown>;
   if (typeof v.error === "string" && v.error.trim()) return v.error;
   // El seguimiento sigue enviando aunque falle la programación; su error viaja aparte.
   if (typeof v.errorPlan === "string" && v.errorPlan.trim()) return v.errorPlan;
+  // Marketing suma prospectos aunque falle la búsqueda o el análisis.
+  if (typeof v.analisis_error === "string" && v.analisis_error.trim()) return v.analisis_error;
+  return null;
+}
+
+/** El error de la etapa o el de una de sus partes (citas y contenido, las zonas de la extracción, el gasto de Claude). */
+function textoDeError(valor: unknown): string | null {
+  const propio = errorPropio(valor);
+  if (propio || !valor || typeof valor !== "object") return propio;
+  for (const [parte, v] of Object.entries(valor)) {
+    const error = errorPropio(v);
+    if (error) return Array.isArray(valor) ? error : `${parte}: ${error}`;
+  }
   return null;
 }
 

@@ -13,6 +13,7 @@ test("velocidad: Hoy lee todo en una sola tanda en paralelo", () => {
   for (const enSerie of ["await consultarEstadosLineas", "await getAutomationPause", "await contarIndicador", "await getCampaignMetrics"]) assert.ok(!tablero.includes(enSerie), `${enSerie} ya no espera en serie`);
   assert.match(tablero, /conTope\(consultarEstadosLineas/, "Meta con tope");
   const pagina = leer("src/app/hoy/page.tsx");
+  assert.ok(pagina.indexOf("async function CuerpoHoy") >= 0, "existe CuerpoHoy (si no, el recorte quedaba de una letra)");
   const cuerpo = pagina.slice(pagina.indexOf("async function CuerpoHoy"));
   assert.ok(!/\bawait\b/.test(cuerpo), "la página no hace lecturas antes del tablero");
 });
@@ -28,6 +29,7 @@ test("velocidad: Salud arranca Meta y lo demás junto con la primera tanda, con 
   const salud = leer("src/lib/salud/index.ts");
   assert.ok(salud.indexOf("const accesoLineasP") < salud.indexOf("const [[latido"), "Meta arranca antes de esperar la primera tanda");
   assert.match(salud, /conTope\(consultarEstadosLineas/);
+  assert.ok(salud.indexOf("const SLUG_POR_RUBRO") >= 0, "existe el mapa");
   assert.ok(salud.indexOf("const SLUG_POR_RUBRO") < salud.indexOf("const accesoLineasP"), "el mapa se declara antes de usarlo");
   assert.match(leer("src/app/salud/page.tsx"), /requirePageSession\(\)/);
 });

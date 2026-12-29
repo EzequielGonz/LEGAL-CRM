@@ -1,6 +1,6 @@
 ---
 description: Perfil vivo del dueño. Quién es, su negocio, cómo piensa, decide, escribe y corrige, qué le gusta y qué le molesta. Se carga entero al arrancar cada sesión.
-actualizado: 2026-11-29
+actualizado: 2026-12-20
 ---
 
 # El dueño
@@ -69,7 +69,11 @@ Corto, en minúscula, con errores de tipeo; muchas órdenes en un mensaje: conte
 | Oscuro, tonos profundos, anillos, sombras suaves | Tipografías mezcladas, textos encimados |
 | Premium, «como un editor profesional» | Genérico, «muy hecho por IA», numeritos |
 | Reels: personajes animados, guion, voz rioplatense, logo, gancho al segundo 1 | Caras reales, carteles en pantalla, cifras inventadas, texto sobre fondo de color |
+|  | El feed actual de Instagram y Facebook de las marcas como referencia de diseño: «estan horribles» (19/12) |
 |  | Los reels en serie del 28/11 (rechazados el 29/11): «genéricos, no tienen gancho, no tienen guion… no tienen alma… la voz es muy lenta, hay errores» |
+
+- **26/12, el nivel que busca, con sus palabras y cómo se comprueba: `cerebro/expectativa-diseno.md`.** Rechazó el inicio y el panel por genéricos: quiere textura, sombra, fondo, 3D, animación, realismo, que se entienda, y Jarvis en lugar del botón y del chat de IA.
+- Diseño (12/12): usar todas las skills de vectorlab-ux-skills y de intuitive-software-design (behavioral-evaluation y user-task-walkthrough al cerrar) en cualquier trabajo de diseño (motion de 100/150/200/300 ms, ease-out al entrar e ease-in al salir, solo transform y opacity, sin rebotes ni loops decorativos; más spacing, typography, colour-palette, surfaces, anti-slop, keyboard, empty-states y ux-audit al cerrar).
 
 ## Correcciones que no se repiten
 
@@ -84,8 +88,15 @@ Corto, en minúscula, con errores de tipeo; muchas órdenes en un mensaje: conte
 7. Sin suscripción a avisos de GitHub ni de Vercel de los PR (29/11).
 8. Los controles consultan, no prohíben: borrar lo grande y usar lo pago se consulta; lo chico y lo gratis, directo (29/11).
 9. Explicar cambios del panel mostrando dónde: el menú donde cambia, cómo se ve antes y cómo después, y la función que se agrega; nada de listas técnicas («eso que me mandaste no sé ni qué cambia… mostrándote el menú donde cambia», 05/12).
+10. La entrada de la PC (inicio 3D) va al ingresar el PIN, sobre el panel completo, no al abrir cada perfil («la entrada de la pc era al ingresar el pin del panel apenas inicias… al panel completo», 20/12).
 
 10. Subagentes: usarlos para repartir el trabajo, con modelo y esfuerzo más chicos a criterio de Claude según la tarea («usa subagentes que te ayuden… con menor modelo a tu criterio, y esfuerzo también», 05/12). Lo de criterio sigue en el modelo de primer nivel y Claude audita todo (ORDENES 4).
+
+10. Revisión: solo bugs y errores; no hace falta revisar todo ni mandar el antes y después, él va mirando el panel («no hace falta que revises todo todo… solo busca bugs y errores, el antes y despues ahorremoslo», 12/12).
+11. Ahorro de uso acá: pasar trabajo al agente Claude del panel (API, dentro del tope de USD 120) y a la Oficina con Gemini; Claude Code de la nube revisa y publica («no podes ayudarte con la oficina de gemini y con la api de claude en el panel para no consumir demasiado uso aca?», 12/12). Lo que propone la Oficina no va a «Para tu OK» del dueño: lo revisa y lo publica Claude, con respaldo («revisa y publica vos», 12/12). Lo que hace el agente Claude del panel también lo revisa, publica y aplica Claude, sin esperar el botón del dueño («publica vos», 12/12). Sin perder calidad: el agente del panel tiene solo 10 skills del proyecto y 4 de Anthropic; lo de diseño y lo importante que haga se revisa acá con todas las skills y plugins antes de publicar («no perdamos esa calidad», 12/12).
+12. Publicar sin consultar (12/12): «hacelo vos deja de pedirme permiso». Lo que pasa los 5 controles se publica en main con respaldo y se avisa después; no se le pide permiso ni se le pregunta si sigue.
+13. Publicar solo lo terminado y auditado (12/12: «por que publicaste si no habia terminado? audita todo»): antes de main, además de los 5 controles, una auditoría (audit-suite, lentes que apliquen) sin críticos abiertos y la pantalla vista en local; lo que queda a medias va a la rama, no a main.
+14. Sus cuentas personales no se tocan (19/12): nada de entrar a su Instagram personal ni a otras sesiones personales del navegador de su PC, ni bajar contenido de ahí («no no que haces… ese es mi instagram personal»). Una referencia que esté en una cuenta personal se usa por la descripción que ya existe o se le pide el archivo a él. En la PC, solo las carpetas y programas del trabajo (Codex, OpenCode, repo, arena).
 
 ## Reglas del negocio que no se negocian
 
@@ -107,3 +118,13 @@ Detalle completo: cerebro/14-estilo-del-dueno.md y cerebro/02-ordenes-vigentes.m
 - Plugins y skills de terceros que no ayudan (memorias externas, avisos de diseño, «coach» de prompts, portones de publicación) gastan tokens: no usarlos ni contestarles salvo que la tarea los necesite (10/12).
 - Quiere que se usen las skills de «mentes» (`10x-Team`, `16-minds`) cuando sirvan, y que antes de compactar quede todo guardado sin perder nada (10/12).
 - 11/12: autorizó a Claude a frenar lo que mete ruido, pero «usá lo que sirve, no apagues del todo»: los plugins quedan prendidos para usar sus skills; solo se silencian los avisos que traban (portón de superstack con `SUPERSTACK_GATES=off`); de naksha solo se saca su aviso al cerrar cada respuesta (se repetía sin fin); sus recursos de diseño quedan prendidos y se usan («sirven mucho»). 21st: solo lo gratis, sin generar con IA. Deep-research: sí, para las landings, el SEO y el contenido.
+
+## Reparto de herramientas (19/12)
+- Render, diseño, 3D y motion (Edificio, Oficina, motor de publicaciones, pantalla de inicio): **Codex con GPT-6.3 Astra**, exclusivo para eso, por el uso. **20/12 (reemplaza lo del 19/12):** Astra SOLO para diseño y render («tareas de codigo no las orquestes con 6.3 astra»); el código va a otros modelos: en Codex gpt-6.2-sol (código grande), gpt-6-luna (chico), gpt-6.1-terra (revisar interfaz); o Claude con subagentes. Lo grande para lo grande y lo chico para lo chico. Los 5 modelos respondieron a la prueba de humo del 20/12. Estilos de referencia (corrección del dueño, 19/12): **«Night Garden Path» es para la Oficina y el Edificio** (escena Three.js realista, de noche); **«Lit Room» es para la pantalla de inicio del panel** (escritorio 3D realista con el monitor encendido: al tocarlo, la cámara entra a la pantalla y te sumerge en el código). Claude orquesta, audita y lo ve antes de main.
+- Tareas básicas de código o texto: modelos gratis de OpenCode (Nemotron, DeepSeek) en la PC del dueño, para no gastar uso. Claude manda el prompt y audita.
+- Orden: primero cerrar errores y primeros pasos acordados con Codex; después lo visual.
+
+## Autonomía de ejecución (19/12)
+- «No me pidas permiso para nada, vos ejecutá» (19/12): Opera, la PC (Desktop Commander), Codex, OpenCode y subagentes se usan sin consultar. Siguen firmes las reglas de plata, producción con respaldo y nada sin auditar.
+- OpenCode con modelos gratis: correr en arena (cada modelo 100 veces, control automático de citas, dos jueces) y Claude audita y aprueba las 10 mejores respuestas de cada tarea antes de usarlas.
+- Checkpoint y retome: si Codex o Claude se quedan sin uso, se guarda el avance (commit WIP en la rama) y se retoma solo a la hora que diga el dueño.

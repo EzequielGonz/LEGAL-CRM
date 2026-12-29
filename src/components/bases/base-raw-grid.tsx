@@ -52,10 +52,10 @@ export function BaseRawGrid({ rows }: { rows: BaseRawRow[] }) {
       <table className="w-full min-w-max text-sm">
         <thead className="sticky top-0 border-b border-slate-200 bg-slate-50 text-left text-xs uppercase text-slate-500">
           <tr>
-            <th className="whitespace-nowrap px-4 py-3">Fila</th>
-            <th className="whitespace-nowrap px-4 py-3">Estado</th>
+            <th scope="col" className="whitespace-nowrap px-4 py-3">Fila</th>
+            <th scope="col" className="whitespace-nowrap px-4 py-3">Estado</th>
             {columns.map((col) => (
-              <th key={col} className="whitespace-nowrap px-4 py-3">
+              <th scope="col" key={col} className="whitespace-nowrap px-4 py-3">
                 {col}
               </th>
             ))}

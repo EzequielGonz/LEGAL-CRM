@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { esSlugPerfil, type SlugPerfil } from "@/lib/marca";
+import type { MenuPersonal } from "@/lib/personalizacion/menu";
 import { CLAVE_MODO, leerModo } from "@/lib/tutorial/reglas";
 
 /**
@@ -62,6 +63,15 @@ export function useModoTutorial(): [boolean, (v: boolean) => void] {
 export function perfilDeLaPantalla(): SlugPerfil | null {
   const tema = document.querySelector(".marco-panel[data-tema]")?.getAttribute("data-tema");
   return esSlugPerfil(tema) ? tema : null;
+}
+
+/** Menú a medida del perfil de la pantalla (lo deja el marco en `data-menu`). Sin dato, null: el de fábrica. */
+export function menuDeLaPantalla(): MenuPersonal | null {
+  try {
+    return JSON.parse(document.querySelector(".marco-panel[data-menu]")?.getAttribute("data-menu") ?? "null");
+  } catch {
+    return null;
+  }
 }
 
 /**

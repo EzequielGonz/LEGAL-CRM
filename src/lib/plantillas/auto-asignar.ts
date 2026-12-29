@@ -9,6 +9,7 @@ import { createAssignment, lineAccessStatus, lineWabaId, syncLineTemplates } fro
 import { isSendable } from "@/lib/plantillas/catalogo";
 import { slugDeRubro } from "@/lib/rubros";
 import { asignacionPorNombre } from "./auto-reglas";
+import { exigir } from "@/lib/base/resultado";
 
 export async function autoAsignarLinea(lineId: string): Promise<{ asignadas: string[]; errores: string[] }> {
   const s = createAdminClient();
@@ -18,10 +19,14 @@ export async function autoAsignarLinea(lineId: string): Promise<{ asignadas: str
   const waba = lineWabaId((line as any).credential_key);
   if (!waba) return res;
   const perfil = slugDeRubro((line as any).rubro_id);
-  const [{ data: tpls }, { data: previas }] = await Promise.all([
+  const [rTpls, rPrevias] = await Promise.all([
     s.from("whatsapp_templates").select("id, name, status, missing_since, variables").eq("waba_id", waba),
     s.from("template_assignments").select("template_id, purpose").eq("line_id", lineId),
   ]);
+  // 19/12 (plan de errores, T4): sin las asignaciones previas se volverían a crear las que la responsable
+  // desactivó a mano. Si alguna lectura falla, lanza antes de asignar nada; quien llama registra el error.
+  const tpls = exigir(rTpls, "leer el catálogo de plantillas de la línea");
+  const previas = exigir(rPrevias, "leer las asignaciones previas de la línea");
   const existe = new Set(((previas ?? []) as any[]).map((a) => `${a.template_id}:${a.purpose}`));
   for (const t of (tpls ?? []) as any[]) {
     if (!isSendable(t.status) || t.missing_since) continue;

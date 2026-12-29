@@ -42,13 +42,13 @@ export function VapidKeyGenerator() {
   }
 
   return (
-    <div className="space-y-2 text-xs text-slate-600">
+    <div className="space-y-2 text-xs text-[var(--e-texto-2)]">
       {!keys ? (
-        <button type="button" onClick={generar} className="rounded-lg border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50">
+        <button type="button" onClick={generar} className="rounded-lg border border-[var(--e-control)] px-3 py-1.5 font-medium text-[var(--e-texto-2)] hover:bg-[var(--e-superficie-2)]">
           Generar claves para avisos web
         </button>
       ) : (
-        <div className="space-y-2 rounded-lg bg-slate-50 p-3">
+        <div className="space-y-2 rounded-lg bg-[var(--e-superficie-2)] p-3">
           <p>
             Cargá estas dos variables en Vercel (entorno Production, marcadas como sensibles) y volvé a publicar. No se guardan
             en el panel: si cerrás esta pantalla sin copiarlas, generá otras.
@@ -58,10 +58,10 @@ export function VapidKeyGenerator() {
             ["VAPID_PRIVATE_KEY", keys.priv],
           ].map(([name, value]) => (
             <div key={name}>
-              <p className="font-semibold text-slate-700">{name}</p>
+              <p className="font-semibold text-[var(--e-texto-2)]">{name}</p>
               <div className="flex items-center gap-2">
-                <code className="block flex-1 break-all rounded border border-slate-200 bg-white px-2 py-1 font-mono text-xs">{value}</code>
-                <button type="button" onClick={() => copy(name, value)} className="rounded border border-slate-300 px-2 py-1">
+                <code className="block flex-1 break-all rounded border border-[var(--e-borde)] bg-[var(--e-superficie)] px-2 py-1 font-mono text-xs">{value}</code>
+                <button type="button" onClick={() => copy(name, value)} className="rounded border border-[var(--e-control)] px-2 py-1">
                   {copied === name ? "Copiado ✓" : "Copiar"}
                 </button>
               </div>

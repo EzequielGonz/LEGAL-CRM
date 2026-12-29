@@ -1,3 +1,4 @@
+import { FallaDeBase } from "@/lib/base/resultado";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -52,7 +53,8 @@ export async function automaticosSinRespuesta(contactId: string, supabase: any =
   if (ultimo?.created_at) q = q.gt("created_at", ultimo.created_at);
   const { count, error: e2 } = await q;
   if (e2) return null;
-  return count ?? 0;
+  // Sin número no es cero: es una lectura que falló.
+  return typeof count === "number" ? count : null;
 }
 
 /** ¿Hay que frenar este envío automático por el tope? Revisión 15/11: si no se puede leer, se frena (se prefiere no escribir). */
@@ -61,4 +63,14 @@ export async function frenaPorTope(contactId: string, supabase?: any): Promise<b
   return n === null || topeAlcanzado(n);
 }
 
-export const TEXTO_TOPE = `Ya recibió ${TOPE_SIN_RESPUESTA} mensajes automáticos sin contestar: no se le escribe más hasta que responda.`;
+/**
+ * Igual, para quien después cierra algo con ese motivo (25/12, CAMP-11): si no se puede leer, lanza `FallaDeBase`
+ * en vez de decir «tope». Quien llama no envía y lo deja para volver a mirarlo.
+ */
+export async function frenaPorTopeVerificado(contactId: string, supabase?: any): Promise<boolean> {
+  const n = await automaticosSinRespuesta(contactId, supabase);
+  if (n === null) throw new FallaDeBase("contar los automáticos sin respuesta de la persona", { message: "no se pudo leer" });
+  return topeAlcanzado(n);
+}
+
+export const TEXTO_TOPE = `Ya se le mandaron ${TOPE_SIN_RESPUESTA} mensajes automáticos sin que conteste (cuentan también los que no llegaron): no se le escribe más hasta que responda.`;

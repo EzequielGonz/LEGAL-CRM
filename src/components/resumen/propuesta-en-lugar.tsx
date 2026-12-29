@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useId, useState } from "react";
 import { decisionConfirmar } from "@/lib/jarvis/seguridad";
 import type { ItemLista } from "@/lib/resumen/lista-reglas";
+import "./en-lugar.css";
+import { mensajeDeError } from "@/lib/errores-ui";
 
 type P = NonNullable<ItemLista["propuesta"]>;
 
@@ -52,7 +54,7 @@ export function PropuestaEnLugar({ p, alResolver }: { p: P; alResolver: (mensaje
       }
       alResolver(`En marcha: ${p.titulo}. Seguila en el asistente.`);
     } catch (e) {
-      setError((e as Error).message);
+      setError(mensajeDeError(e));
     } finally {
       setOcupado(false);
       setCodigo("");
@@ -80,7 +82,7 @@ export function PropuestaEnLugar({ p, alResolver }: { p: P; alResolver: (mensaje
       {decision.extra === "codigo" ? (
         <div className="rs-campo">
           <label htmlFor={idCodigo}>Código de acceso</label>
-          <input id={idCodigo} type="password" inputMode="numeric" autoComplete="off" aria-invalid={error ? true : undefined} aria-describedby={error ? idError : undefined} value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, "").slice(0, 8))} />
+          <input id={idCodigo} className="rs-input" type="password" inputMode="numeric" autoComplete="off" aria-invalid={error ? true : undefined} aria-describedby={error ? idError : undefined} value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, "").slice(0, 8))} />
         </div>
       ) : null}
       <div className="rs-fila-botones">

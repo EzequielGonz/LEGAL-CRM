@@ -22,6 +22,38 @@ create schema if not exists auth;
 create table if not exists auth.users (id uuid primary key);
 create or replace function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
 
+-- 24/12: Storage y el esquema «extensions» vienen de fábrica en Supabase y las
+-- migraciones 0500, 0506 y 0695 los usan. Acá alcanza con las tablas vacías: los
+-- archivos se simulan en memoria. pg_cron, pg_net y Vault NO se crean a propósito:
+-- sin ellos ninguna tarea programada queda dada de alta en la base de pruebas.
+create schema if not exists extensions;
+grant usage on schema extensions to anon, authenticated, service_role;
+-- Supabase busca también en «extensions» (la 0701 usa gin_trgm_ops sin esquema).
+do $$ begin
+  execute format('alter database %I set search_path = "$user", public, extensions', current_database());
+end $$;
+create schema if not exists storage;
+create table if not exists storage.buckets (
+  id text primary key,
+  name text not null,
+  owner uuid,
+  public boolean default false,
+  avif_autodetection boolean default false,
+  file_size_limit bigint,
+  allowed_mime_types text[],
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+create table if not exists storage.objects (
+  id uuid primary key default gen_random_uuid(),
+  bucket_id text references storage.buckets (id),
+  name text,
+  owner uuid,
+  metadata jsonb,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
 -- Esquema del respaldo interno que la migración 0100 da por existente
 -- (en producción se creó con el respaldo del 9/10/2026).
 create schema if not exists respaldo_etapa1;

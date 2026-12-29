@@ -8,6 +8,10 @@
  */
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logOpportunityEvent } from "@/lib/opportunities";
+import { exigir } from "@/lib/base/resultado";
+import { deudaConLaPersona, DIAS_NIVEL_3, incidenciasGraves, leerMensajesDeTusChats } from "@/lib/chats/prioritarios";
+import { enTandas } from "@/lib/cifras/paginar";
+import { RUBRO_IDS } from "@/lib/rubros";
 import { decidirCaida, type DatosCaida, type DecisionCaida } from "./caidos";
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -69,13 +73,60 @@ export async function aplicarCaida(supabase: Db, f: FilaCandidata, decision: Ext
   if (error) throw new Error(`No se pudo pasar a Caídos: ${error.message}`);
   if (!cambiada) return false;
   if (f.tarea_id) {
-    await (supabase.from("followup_tasks") as any)
-      .update({ status: "cancelada", status_reason: texto, resolved_at: ahora.toISOString(), resolved_by: actor, updated_at: ahora.toISOString() })
-      .eq("id", f.tarea_id)
-      .in("status", ["programada", "conflicto", "pendiente"]);
+    // 19/12 (plan de errores, T4): la caída no puede quedar hecha con el seguimiento todavía programado.
+    // Se reintenta la cancelación una vez; si sigue fallando, se devuelve la oportunidad a su estado (así vuelve a
+    // ser candidata en el próximo latido) y se lanza. Si ni eso se puede, queda el evento con la tarea sin cancelar.
+    const cancelar = () =>
+      (supabase.from("followup_tasks") as any)
+        .update({ status: "cancelada", status_reason: texto, resolved_at: ahora.toISOString(), resolved_by: actor, updated_at: ahora.toISOString() })
+        .eq("id", f.tarea_id)
+        .in("status", ["programada", "conflicto", "pendiente"]);
+    let cancelada = await cancelar();
+    if (cancelada.error) cancelada = await cancelar();
+    if (cancelada.error) {
+      console.error(`[caidos] oportunidad ${f.opportunity_id}: no se pudo cancelar la tarea ${f.tarea_id}: ${cancelada.error.message ?? "error de la base"}`);
+      const { error: errRevertir } = await (supabase.from("opportunities") as any)
+        .update({ followup_state: f.followup_state, updated_at: ahora.toISOString() })
+        .eq("id", f.opportunity_id)
+        .eq("followup_state", "caido");
+      if (errRevertir) {
+        console.error(`[caidos] oportunidad ${f.opportunity_id}: tampoco se pudo devolver al estado anterior: ${errRevertir.message ?? "error de la base"}`);
+        await logOpportunityEvent({ opportunityId: f.opportunity_id, actor, dimension: "seguimiento", from: f.followup_state, to: "caido", reason: texto, detail: { regla: decision.regla, tarea_sin_cancelar: f.tarea_id } });
+      }
+      exigir({ data: null, error: cancelada.error }, `cancelar la tarea de seguimiento de la oportunidad ${f.opportunity_id}`);
+    }
   }
   await logOpportunityEvent({ opportunityId: f.opportunity_id, actor, dimension: "seguimiento", from: f.followup_state, to: "caido", reason: texto, detail: { regla: decision.regla } });
   return true;
+}
+
+/**
+ * Las que no pueden caer (26/12), aunque lo último sea nuestro. Una: tiene abierta una crisis, una amenaza o una queja,
+ * la atienda quien la atienda. Otra: atendés vos y todavía se le debe algo (`deudaConLaPersona`): tu mensaje no salió,
+ * o salió solo el presupuesto y nadie contestó lo que preguntó. Son las que muestra Prioritarios y con su mismo plazo:
+ * después de 30 días vuelven a la regla de siempre. Si una tanda no se puede leer, tampoco cae en esta vuelta.
+ */
+async function lasQueNoCaen(candidatas: FilaCandidata[], ahora: Date): Promise<Set<string>> {
+  const desde30 = new Date(ahora.getTime() - DIAS_NIVEL_3 * 24 * 3_600_000).toISOString();
+  const partes = await Promise.all(
+    enTandas(candidatas, 100).map(async (tanda) => {
+      try {
+        const [mensajes, graves] = await Promise.all([
+          leerMensajesDeTusChats(tanda.flatMap((f) => f.conversation_id ?? []), desde30),
+          incidenciasGraves({ contactos: tanda.flatMap((f) => f.contact_id ?? []) }),
+        ]);
+        return tanda.filter((f) => {
+          if (graves.has(f.contact_id ?? "")) return true;
+          const suyos = mensajes.filter((m) => m.conversation_id === f.conversation_id);
+          return deudaConLaPersona(suyos, { abiertas: [], captado: false, juridico: f.rubro_id === RUBRO_IDS.juridico }) !== null;
+        });
+      } catch (err: any) {
+        console.error(`[caidos] no se pudo leer si se les debe una respuesta; ${tanda.length} no caen en esta vuelta:`, err?.message ?? err);
+        return tanda;
+      }
+    })
+  );
+  return new Set(partes.flat().map((f) => f.opportunity_id));
 }
 
 /** Clave de `system_settings`: desde cuándo corre el motor. La escribe la limpieza al terminar. */
@@ -97,9 +148,13 @@ export async function cerrarCaidos(opts: { ahora?: Date; maximo?: number } = {})
   const filas = await leerCandidatas(supabase, ahora, opts.maximo ?? 300);
   let caidas = 0;
   let sinEnviar = 0;
-  for (const f of filas) {
+  const porCaer = filas.flatMap((f) => {
     const d = decidirCaida(datosDeFila(f, ahora));
-    if (!d.caer) continue;
+    return d.caer ? [{ f, d }] : [];
+  });
+  const noCaen = await lasQueNoCaen(porCaer.map(({ f }) => f), ahora);
+  for (const { f, d } of porCaer) {
+    if (noCaen.has(f.opportunity_id)) continue;
     try {
       if (await aplicarCaida(supabase, f, d, ahora)) {
         caidas++;

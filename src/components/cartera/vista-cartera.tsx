@@ -1,3 +1,4 @@
+import { clasesBoton } from "@/components/premium/boton";
 import { lecturaEsperan } from "@/lib/cartera-esperan";
 import { perfilActivo } from "@/lib/perfil-activo";
 import { Suspense } from "react";
@@ -47,15 +48,15 @@ export function Ficha({ f, slug, aqui, accion, orden = 0, ahoraMs, esperando = f
         <div className="min-w-0 flex-1">
           {/* 13/11: toda la tarjeta abre a la persona (antes solo los botones de abajo). */}
           {principal ? (
-            <Link prefetch={false} href={principal} className="block truncate text-sm font-semibold text-slate-950 outline-none after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-slate-900">
+            <Link prefetch={false} href={principal} title={f.nombre} className="block truncate text-sm font-semibold text-slate-950 outline-none after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-slate-900">
               {f.nombre}
             </Link>
           ) : (
-            <p className="truncate text-sm font-semibold text-slate-950">{f.nombre}</p>
+            <p title={f.nombre} className="truncate text-sm font-semibold text-slate-950">{f.nombre}</p>
           )}
-          <p className="truncate text-[13px] tabular-nums text-slate-500">{f.telefono ? `+${f.telefono.replace(/^\+/, "")}` : "Sin teléfono"}</p>
+          <p title={f.telefono ? `+${f.telefono.replace(/^\+/, "")}` : "Sin teléfono"} className="truncate text-sm tabular-nums text-slate-500">{f.telefono ? `+${f.telefono.replace(/^\+/, "")}` : "Sin teléfono"}</p>
         </div>
-        {f.area === "penal" ? <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[13px] font-medium text-slate-600">Penal</span> : null}
+        {f.area === "penal" ? <span className="rounded-full bg-slate-100 px-2 py-0.5 text-sm font-medium text-slate-600">Penal</span> : null}
       </div>
       <div className="cc-ficha__espera">
         {espera ? <Pastilla estado={espera.nivel}>Espera {espera.texto}</Pastilla> : null}
@@ -68,16 +69,16 @@ export function Ficha({ f, slug, aqui, accion, orden = 0, ahoraMs, esperando = f
           </Pastilla>
         ) : null}
       </div>
-      {f.detalle ? <p className="mt-2 text-[13px] leading-snug text-slate-700 [overflow-wrap:anywhere]">{f.detalle}</p> : null}
-      {f.actividad ? <p className="mt-2 text-[13px] text-slate-500">Escribió {cuandoCorto(f.actividad)}</p> : null}
+      {f.detalle ? <p className="mt-2 text-sm leading-snug text-slate-700 [overflow-wrap:anywhere]">{f.detalle}</p> : null}
+      {f.actividad ? <p className="mt-2 text-sm text-slate-500">Escribió {cuandoCorto(f.actividad)}</p> : null}
       <div className="cc-ficha__pie">
         {ficha ? (
-          <Link prefetch={false} href={ficha} className={`pm-boton ${chatPrincipal ? "pm-boton--secundario" : "pm-boton--primario"}`}>
+          <Link prefetch={false} href={ficha} className={clasesBoton(chatPrincipal ? "fantasma" : "secundario", "sm")}>
             {accion === "derivar" ? "Derivar" : "Ficha"}
           </Link>
         ) : null}
         {chat ? (
-          <Link prefetch={false} href={chat} className={`pm-boton ${chatPrincipal ? "pm-boton--primario" : "pm-boton--secundario"}`}>
+          <Link prefetch={false} href={chat} className={clasesBoton(chatPrincipal ? "secundario" : "fantasma", "sm")}>
             Chat
           </Link>
         ) : null}
@@ -103,14 +104,15 @@ export async function PaginaCartera({ vista, searchParams }: { vista: VistaCarte
       {/* 13/11: el marco se pinta enseguida; la lista llega apenas está. */}
       <Suspense
         fallback={
-          <div role="status" aria-label="Cargando" className="mx-auto max-w-6xl space-y-6">
+          <div role="status" className="mx-auto max-w-6xl space-y-6">
+            <span className="sr-only">Cargando…</span>
             <h1 className="text-2xl font-semibold text-slate-950">{VISTAS_CARTERA[vista].titulo}</h1>
             <div className="flex flex-wrap gap-2">
               {[32, 40, 36, 28].map((w, i) => (
-                <span key={i} className="h-10 animate-pulse rounded-full bg-slate-200/70" style={{ width: `${w * 4}px` }} />
+                <span key={i} className="h-10 skeleton-shimmer rounded-full bg-slate-200/70" style={{ width: `${w * 4}px` }} />
               ))}
             </div>
-            <div className="h-96 animate-pulse rounded-2xl bg-slate-200/60" />
+            <div className="h-96 skeleton-shimmer rounded-2xl bg-slate-200/60" />
           </div>
         }
       >
@@ -122,6 +124,8 @@ export async function PaginaCartera({ vista, searchParams }: { vista: VistaCarte
 
 /** Tope de las cifras secundarias de la cabecera (11/12): la lista no espera más que esto por ellas. */
 const TOPE_CIFRAS_MS = 2_500;
+/** «Esperan respuesta» es la cifra que más importa: se la espera más. Si no llega, la pantalla dice que no se pudo contar. */
+const TOPE_ESPERAN_MS = 5_000;
 
 async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: VistaCartera; slug: SlugPerfil; rubroId: string; searchParams: { perfil?: string; grupo?: string } }) {
   const areas = AREAS_DE_PERFIL[slug];
@@ -134,11 +138,10 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
   const pedido = grupoPedido(vista, searchParams.grupo);
   const conteosP = contarVista(rubroId, areas, vista);
   const listaP = pedido ? listarGrupo(rubroId, areas, pedido) : conteosP.then((c) => listarGrupo(rubroId, areas, grupoElegido(vista, searchParams.grupo, c)));
-  // Marca la lista como atendida mientras se esperan los conteos (si falla, el error sale abajo, en el Promise.all).
-  listaP.catch(() => undefined);
   const [conteos, { fichas, error }, detenidos, incidencias, semana, historico, esperaInfo, porDerivar] = await Promise.all([
     conteosP,
-    listaP,
+    // 26/12: si la lista falla, la pantalla sale igual y lo dice en su lugar.
+    listaP.catch((e) => ({ fichas: [], error: String(e?.message ?? "la base no contestó") })),
     Promise.resolve(null as number | null),
     Promise.resolve(null as number | null),
     // 20/10: en Conversaciones, la semana más reciente y el historial completo.
@@ -147,9 +150,9 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
     vista === "conversaciones" || vista === "contactos" ? conTope(getProfileMetrics(rubroId), TOPE_CIFRAS_MS, null) : Promise.resolve(null),
     // 12/11: en Oportunidades, cuántos esperan una respuesta (se atienden desde Hoy).
     // 05/12 (cifras únicas): la misma lista que Hoy, Resumen y Perfiles («Esperan respuesta»).
-    vista === "conversaciones" ? leerQuienesEsperan(rubroId, areas).then((q) => ({ n: q.lista ? q.lista.length : null, masVieja: q.lista?.[0]?.desde ?? null })).catch(() => ({ n: null as number | null, masVieja: null as string | null })) : Promise.resolve({ n: 0 as number | null, masVieja: null as string | null }),
+    vista === "conversaciones" ? conTope(leerQuienesEsperan(rubroId, areas).then((q) => ({ n: (q.lista ? q.lista.length : null) as number | null, masVieja: (q.lista?.[0]?.desde ?? null) as string | null })), TOPE_ESPERAN_MS, { n: null, masVieja: null }) : Promise.resolve({ n: 0 as number | null, masVieja: null as string | null }),
     // 12/11: en Cartera, cuántos captados falta derivar (así la cartera vacía dice dónde está la gente).
-    vista === "contactos" ? contarIndicador(rubroId, indicadorPorClave("captado_sin_derivar")!).then((r) => r.count ?? 0).catch(() => 0) : Promise.resolve(0),
+    vista === "contactos" ? conTope(contarIndicador(rubroId, indicadorPorClave("captado_sin_derivar")!).then((r) => r.count ?? 0), TOPE_CIFRAS_MS, 0) : Promise.resolve(0),
   ]);
   const g = pedido ?? grupoElegido(vista, searchParams.grupo, conteos);
   const aqui = `${ruta}?perfil=${slug}&grupo=${g.clave}`;
@@ -187,7 +190,7 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
             <h2 id="etapas-embudo" className="text-base font-semibold text-slate-950">
               El recorrido de {cifra(historico.oportunidades)} personas
             </h2>
-            <p className="text-[13px] text-slate-600">De la base fría al cliente. Tocá una etapa para ver quiénes están ahí.</p>
+            <p className="text-sm text-slate-600">De la base fría al cliente. Tocá una etapa para ver quiénes están ahí.</p>
             <ol className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-slate-100 sm:grid-cols-3 lg:grid-cols-6">
               {(
                 [
@@ -201,11 +204,11 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
               ).map(([titulo, n, clave, nota], k) => (
                 <li key={clave} className="bg-white">
                   <Link prefetch={false} href={enlaceIndicador(slug, clave, aqui)} className="flex h-full flex-col p-4 hover:bg-slate-50">
-                    <span className="text-[13px] font-medium text-slate-600">
+                    <span className="text-sm font-medium text-slate-600">
                       {k + 1}. {titulo}
                     </span>
                     <span className={`mt-1 text-2xl font-semibold tabular-nums ${n ? "text-slate-950" : "text-slate-400"}`}>{cifra(n)}</span>
-                    <span className="mt-1 text-[13px] text-slate-500">{nota}</span>
+                    <span className="mt-1 text-sm text-slate-500">{nota}</span>
                   </Link>
                 </li>
               ))}
@@ -216,7 +219,9 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
         {vista === "conversaciones" ? (
           // Vuelta 6: bento de colores (cajas que entran creciendo) con las cifras reales de los chats.
           <BentoColor className="cc-bento-color" etiqueta="Chats en un vistazo">
-            <CeldaColor color="violeta" etiqueta="Esperando respuesta" area="vv-c-grande" orden={0} como="section">
+            {/* Sin «Responder ahora», la cifra sale de las listas de abajo (o no se pudo contar la cola de Hoy):
+                el enlace lleva a la lista que más gente tiene, no a una cola vacía. */}
+            <CeldaColor color="violeta" etiqueta="Esperando respuesta" area="vv-c-grande" orden={0} como="section" href={!lectura.responder && esperan > 0 ? `${ruta}?perfil=${slug}&grupo=${(conteos.piden ?? 0) > (conteos.escribieron ?? 0) ? "piden" : "escribieron"}` : undefined}>
               <div className="cc-ring">
                 <Anillo valor={esperan} meta={Math.max(totalActivos, esperan, 1)} rubro={slug} tamano="grande" unidad="personas esperando respuesta" nombre="Esperando respuesta" />
                 <div className="cc-ring__texto">
@@ -242,7 +247,7 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
               const n = conteos[clave];
               if (n === null || n === undefined) return null;
               return (
-                <CeldaColor key={clave} color={color} etiqueta={rotulo} area="vv-c-tres" orden={i + 1}>
+                <CeldaColor key={clave} color={color} etiqueta={rotulo} area="vv-c-tres" orden={i + 1} href={`${ruta}?perfil=${slug}&grupo=${clave}`}>
                   <span className="vv-num vv-num--m">
                     <Cifra valor={n} tamano="xl" />
                   </span>
@@ -273,7 +278,7 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
               })}
             </ul>
             {vacios.length > 0 ? (
-              <p className="mt-3 text-[13px] text-slate-600">
+              <p className="mt-3 text-sm text-slate-600">
                 Sin nadie por ahora:{" "}
                 {vacios.map((x, i) => (
                   <span key={x.clave}>
@@ -303,16 +308,16 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               {vista === "contactos" && porDerivar > 0 ? (
-                <Link prefetch={false} href={enlaceIndicador(slug, "captado_sin_derivar", `/contactos?perfil=${slug}`)} className="btn-gold-sm">
+                <Link prefetch={false} href={enlaceIndicador(slug, "captado_sin_derivar", `/contactos?perfil=${slug}`)} className={clasesBoton("primario", "sm")}>
                   Derivar a los {porDerivar} captados
                 </Link>
               ) : null}
               {vista === "contactos" ? (
-                <Link prefetch={false} href={`/prospectos-por-base?perfil=${slug}`} className="btn-suave-sm">
+                <Link prefetch={false} href={`/prospectos-por-base?perfil=${slug}`} className={clasesBoton("fantasma", "sm")}>
                   Ver los prospectos por base
                 </Link>
               ) : (
-                <Link prefetch={false} href={`/hoy?perfil=${slug}`} className="btn-suave-sm">
+                <Link prefetch={false} href={`/hoy?perfil=${slug}`} className={clasesBoton("fantasma", "sm")}>
                   Ir a Hoy
                 </Link>
               )}
@@ -331,13 +336,19 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
                 <p className="text-sm text-slate-600">{g.detalle}</p>
               </div>
               {(total ?? 0) > fichas.length ? (
-                <Link prefetch={false} href={completa} className="btn-suave">
+                <Link prefetch={false} href={completa} className={clasesBoton("secundario")}>
                   Ver los {total!.toLocaleString("es-AR")}
                 </Link>
               ) : null}
             </div>
             {error ? (
-              <p className="rounded-xl bg-red-50 p-4 text-sm text-red-800">No se pudo leer este grupo ({error}). No es «cero»: volvé a intentar.</p>
+              <div role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800">
+                <p>No se pudo leer este grupo. No es «cero»: probá de nuevo.</p>
+                <Link prefetch={false} href={aqui} className={`${clasesBoton("secundario")} mt-3`}>
+                  Reintentar
+                </Link>
+                <p className="solo-avanzado mt-2 text-xs">Detalle técnico: {error}</p>
+              </div>
             ) : fichas.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
                 <p className="text-base font-semibold text-slate-900">Nada en «{g.titulo}» por ahora</p>
@@ -358,7 +369,7 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
           <section aria-labelledby="conv-semana" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             {/* 12/11: las cifras van después del trabajo, no antes. */}
             <h2 id="conv-semana" className="text-base font-semibold text-slate-950">Esta semana</h2>
-            <p className="text-xs text-slate-500">Desde el lunes</p>
+            <p className="text-xs text-slate-500">Desde el lunes · son totales de la semana, sin lista aparte</p>
             <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
               {[
                 ["Personas que escribieron", semana?.semana.respuestas],
@@ -376,20 +387,30 @@ async function CuerpoCartera({ vista, slug, rubroId, searchParams }: { vista: Vi
               <summary className="font-medium text-slate-800">Historial completo</summary>
               <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {[
-                  ["Oportunidades", historico?.oportunidades],
-                  ["Contactados sin respuesta", historico?.contacto.contactado_sin_respuesta],
-                  ["Respondieron", historico?.contacto.respondio],
-                  ["En conversación", historico?.captacion.en_conversacion],
-                  ["Captados", historico?.captacion.captado],
-                  ["Derivados", historico?.derivacion.derivado],
-                  ["Perdidos", historico?.captacion.perdido],
-                  ["Detenidos", historico?.detenidos],
-                  ["Mensajes enviados", historico?.mensajes.enviados],
-                  ["Mensajes recibidos", historico?.mensajes.recibidos],
-                ].map(([l, n]) => (
+                  ["Oportunidades", historico?.oportunidades, "oportunidades"],
+                  ["Contactados sin respuesta", historico?.contacto.contactado_sin_respuesta, "contactado_sin_respuesta"],
+                  ["Respondieron", historico?.contacto.respondio, "respondio"],
+                  ["En conversación", historico?.captacion.en_conversacion, "en_conversacion"],
+                  ["Captados", historico?.captacion.captado, "captado"],
+                  ["Derivados", historico?.derivacion.derivado, "derivado"],
+                  ["Perdidos", historico?.captacion.perdido, "perdido"],
+                  // «Detenidos» se cuenta por contacto (tabla de detenciones) y la lista «detencion_reciente» por
+                  // oportunidad: darían otra cifra, así que no lleva enlace. Los mensajes tampoco tienen lista de personas.
+                  ["Detenidos", historico?.detenidos, null],
+                  ["Mensajes enviados", historico?.mensajes.enviados, null],
+                  ["Mensajes recibidos", historico?.mensajes.recibidos, null],
+                ].map(([l, n, clave]) => (
                   <div key={String(l)}>
                     <dt className="text-xs text-slate-600">{l as string}</dt>
-                    <dd className="text-lg font-semibold tabular-nums text-slate-950">{cifra(n as number | null | undefined)}</dd>
+                    <dd className="text-lg font-semibold tabular-nums text-slate-950">
+                      {clave ? (
+                        <Link prefetch={false} href={enlaceIndicador(slug, clave as string, aqui)} className="tactil inline-flex items-center underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
+                          {cifra(n as number | null | undefined)}
+                        </Link>
+                      ) : (
+                        cifra(n as number | null | undefined)
+                      )}
+                    </dd>
                   </div>
                 ))}
               </dl>

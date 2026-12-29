@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Icono } from "@/components/ui/icono-seccion";
+import { LogoutButton } from "@/components/acceso/logout-button";
+import { SelectorModo } from "@/components/ui/selector-modo";
 import { useDialogo } from "@/components/ui/use-dialogo";
 import type { SlugPerfil } from "@/lib/marca";
 import type { SeccionMenu } from "@/lib/menu";
@@ -10,16 +12,30 @@ import { abrirBuscador, verRecorrido } from "@/components/ayuda/eventos";
 import { InterruptorTutorial } from "@/components/ayuda/interruptor-tutorial";
 
 /**
+ * 24/12 (NAV-4): en la computadora, Cerebro y Claude están al pie del menú (igual que el modo oscuro y salir);
+ * en el celular ese menú no se ve, así que van acá. La Oficina no está en el menú: su tarjeta se ve en los dos.
+ * Son pantallas pesadas y fuera del perfil: no se precargan.
+ */
+const ACCESOS = [
+  { clave: "cerebro", href: "/cerebro", label: "Cerebro", icono: "cerebro", celular: true },
+  { clave: "claude", href: "/claude", label: "Claude", icono: "claude", celular: true },
+  { clave: "oficina", href: "/oficina", label: "Oficina", icono: "prospectos", celular: false },
+];
+
+/**
  * Panel «Más» (22/11, simplificación): todo lo que salió de la barra sigue a un toque.
  * En la computadora es una hoja de vidrio sutil al lado del menú; en el celular, una hoja desde abajo.
  * Cada tarjeta es una sección del perfil con sus vistas; nada de otro perfil aparece acá (los enlaces
  * salen de `secciones`, que ya es del perfil activo). Es un diálogo: Escape cierra, el foco queda adentro
  * y vuelve al botón «Más».
+ * 19/12: `soloCelular` son destinos de trabajo que en el celular no entran en la barra de abajo (Resultados).
+ * Se muestran primero y solo en pantallas chicas; en la computadora ya están en el menú.
  */
 export function HojaMas({
   abierto,
   alCerrar,
   secciones,
+  soloCelular = [],
   activaClave,
   slug,
   plegado = false,
@@ -27,6 +43,7 @@ export function HojaMas({
   abierto: boolean;
   alCerrar: () => void;
   secciones: SeccionMenu[];
+  soloCelular?: SeccionMenu[];
   activaClave: string | null;
   slug: SlugPerfil;
   plegado?: boolean;
@@ -51,11 +68,11 @@ export function HojaMas({
         </header>
         <div className="mas-cuerpo">
           <ul className="mas-grilla">
-            {secciones.map((s) => {
+            {[...soloCelular.map((s) => ({ ...s, celular: true })), ...ACCESOS.map((a) => ({ ...a, tabs: [] })), ...secciones.map((s) => ({ ...s, celular: false }))].map((s) => {
               const vistas = s.tabs.filter((t) => !t.oculto);
               return (
-                <li key={s.clave} className="mas-tarjeta" data-activa={activaClave === s.clave ? "1" : undefined}>
-                  <Link href={s.href} className="mas-tarjeta-cab" aria-current={activaClave === s.clave ? "page" : undefined}>
+                <li key={s.clave} className={s.celular ? "mas-tarjeta mas-tarjeta--celular" : "mas-tarjeta"} data-activa={activaClave === s.clave ? "1" : undefined}>
+                  <Link href={s.href} prefetch={s.tabs.length ? undefined : false} className="mas-tarjeta-cab" aria-current={activaClave === s.clave ? "page" : undefined}>
                     <span className="mas-icono" aria-hidden="true">
                       <Icono nombre={s.icono} className="h-[18px] w-[18px]" />
                     </span>
@@ -79,7 +96,7 @@ export function HojaMas({
               <EntradaBandeja slug={slug} />
             </li>
             {extras.map((e) => (
-              <li key={e.href}>
+              <li key={e.href} className={e.href === "/perfiles" ? "lg:hidden" : undefined}>
                 <Link href={e.href} className="mas-enlace">
                   {e.label}
                 </Link>
@@ -108,6 +125,12 @@ export function HojaMas({
                   window.setTimeout(verRecorrido, 0);
                 }}
               />
+            </li>
+            <li className="lg:hidden">
+              <SelectorModo className="mas-enlace" />
+            </li>
+            <li className="lg:hidden">
+              <LogoutButton className="mas-enlace" />
             </li>
           </ul>
         </div>

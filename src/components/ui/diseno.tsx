@@ -4,15 +4,16 @@ import type { EstadoLuz } from "@/lib/textos/pantalla";
 
 /**
  * Componentes base del sistema de diseño (22/11). Solo presentación: no leen
- * datos ni cambian nada. Los estilos están en `src/app/diseno.css` (clases
- * `.d-*`) y toman el color del perfil y el modo claro u oscuro solos.
+ * datos ni cambian nada. Los estilos están en la sección 07 de `src/app/panel-base.css`
+ * (antes `diseno.css`; clases `.d-*`) y toman el color del perfil y el modo claro u oscuro solos.
  *
  * - `Bento` y `Tarjeta`: la grilla de resumen y su tarjeta (con enlace, toda
  *   la tarjeta abre la lista que cuenta).
  * - `Estadistica`: rótulo, cifra grande (cuenta desde cero al aparecer, sin
  *   correr nada) y nota. Sin dato muestra «—», distinto de cero.
  * - `Luz` y `ChipEstado`: el punto de estado de /cerebro; `late` solo cuando
- *   algo está pasando ahora.
+ *   algo está pasando ahora. Desde el 19/12 la luz late solo en estado «ok»
+ *   (trabajo en curso); en aviso o error queda quieta.
  * - `Vacio`, `Esqueleto` y `Cargando`: estados vacíos y de carga.
  * - `Revelar`: los hijos entran de a uno.
  */
@@ -142,6 +143,8 @@ export function ChipEstado({ estado, texto, href, late = false, title }: { estad
       <span>{texto}</span>
     </>
   );
+  // 12/12 (PO-08): un chip sin texto no se pinta (sería un enlace mudo para el lector de pantalla).
+  if (!texto.trim()) return null;
   return href ? (
     <Link prefetch={false} href={href} className="d-chip chip-estado" data-estado={estado} title={title}>
       {cuerpo}
@@ -188,7 +191,7 @@ export function Cargando({ texto = "Cargando…" }: { texto?: string }) {
   );
 }
 
-/** Los hijos entran de a uno, una sola vez (solo opacidad y 10 px). */
+/** Los hijos entran de a uno, una sola vez (solo opacidad y 8 px). */
 export function Revelar({ children, className = "", como: Etiqueta = "div" }: { children: ReactNode; className?: string; como?: "div" | "ul" | "ol" | "section" }) {
   return <Etiqueta className={`d-revelar ${className}`}>{children}</Etiqueta>;
 }

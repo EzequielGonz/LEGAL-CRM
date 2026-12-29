@@ -116,7 +116,7 @@ export async function listarCaptados(rubroId: string, pagina = 1): Promise<{ fil
         evidencia: ev?.evidence ?? null,
         basis: ev?.basis ?? null,
         actor: ev?.actor ?? null,
-        llamada: estadoLlamada(elegirLlamada(llamadas.get(o.id) ?? []), o.post_derivation_state ?? null),
+        llamada: estadoLlamada(elegirLlamada(llamadas.get(o.id) ?? []), o.post_derivation_state ?? null, o.derivation_state === "derivado"),
         derivado: o.derivation_state === "derivado",
       };
     });
@@ -175,7 +175,7 @@ export async function listarRevision(rubroId: string): Promise<{ pendientes: Fil
     evidencia: e?.evidence ?? o.capture_reason ?? null,
     basis: e?.basis ?? null,
     actor: e?.actor ?? null,
-    llamada: estadoLlamada(elegirLlamada(llamadas.get(o.id) ?? []), o.post_derivation_state ?? null),
+    llamada: estadoLlamada(elegirLlamada(llamadas.get(o.id) ?? []), o.post_derivation_state ?? null, o.derivation_state === "derivado"),
     derivado: o.derivation_state === "derivado",
   }));
   return {
@@ -219,4 +219,67 @@ export async function listarInteresados(rubroId: string, pagina = 1): Promise<{ 
     desde: o.interest_at ?? null,
   }));
   return { filas, total: count ?? filas.length, migrada: true, error: null };
+}
+
+/**
+ * Cifra de cada pestaña de Captados (ola 2, 20/12). Una cifra que no se pudo leer queda en null: la pestaña
+ * se muestra sin número, nunca con un cero inventado. Todo filtra por rubro.
+ */
+export async function contarPestanas(rubroId: string): Promise<Record<"captados" | "revisar" | "interesados", number | null>> {
+  const s = createAdminClient();
+  const contar = async (consulta: any): Promise<number | null> => {
+    try {
+      const { count, error } = await consulta;
+      return error ? null : (count ?? 0);
+    } catch {
+      return null;
+    }
+  };
+  const [captados, interesados, revision] = await Promise.all([
+    // Mismo cruce con contacts que las listas (contacts!inner), para que la cifra y la lista coincidan.
+    contar((s.from("opportunities") as any).select("id, contacts!inner(id)", { count: "exact", head: true }).eq("rubro_id", rubroId).eq("capture_state", "captado")),
+    contar(
+      (s.from("opportunities") as any)
+        .select("id, contacts!inner(id)", { count: "exact", head: true })
+        .eq("rubro_id", rubroId)
+        .eq("interest_state", "interesado")
+        .neq("capture_state", "captado")
+        .neq("capture_state", "perdido")
+    ),
+    listarRevision(rubroId).then((r) => (r.error || !r.migrada ? null : r.pendientes.length)).catch(() => null),
+  ]);
+  return { captados, revisar: revision, interesados };
+}
+
+/** Quién cerró cada captación: el rol por oportunidad y si la base dejó leerlo. */
+export interface CierresDeCaptacion {
+  /** Falso si la base falló: la pantalla dice «No se pudo leer quién cerró», no «Sin identificar». */
+  leido: boolean;
+  actores: Map<string, string>;
+}
+
+/**
+ * Quién cerró cada captación (19/12): solo el rol del evento vigente (`ia`, `operador` o
+ * `sistema`), nunca el texto de la prueba. Del rubro pedido y nada más (rubros separados). Si la
+ * base falla, el error queda registrado y vuelve `leido: false`, para que la pantalla avise que no
+ * se pudo leer en vez de mostrar «Sin identificar» como si el CRM no tuviera el dato. `cliente` es
+ * para las pruebas; en el panel se usa la clave de servicio.
+ */
+export async function responsablesDeCaptacion(rubroId: string, ids: string[], cliente?: { from(tabla: string): unknown }): Promise<CierresDeCaptacion> {
+  const actores = new Map<string, string>();
+  if (!rubroId || !ids.length) return { leido: true, actores };
+  try {
+    const s: { from(tabla: string): unknown } = cliente ?? createAdminClient();
+    const consulta = () => (s.from("capture_events") as any).select("opportunity_id, actor").eq("rubro_id", rubroId).in("opportunity_id", ids);
+    let resultado = await consulta().is("revoked_at", null);
+    // Antes de la 0670 había un evento único por oportunidad y no existía la columna revoked_at.
+    if (resultado.error && faltaColumna(resultado.error) && /revoked_at/i.test(String(resultado.error.message ?? ""))) resultado = await consulta();
+    if (resultado.error) throw new Error(String(resultado.error.message ?? resultado.error));
+    for (const e of (resultado.data ?? []) as { opportunity_id: string; actor: string }[]) actores.set(e.opportunity_id, e.actor);
+    return { leido: true, actores };
+  } catch (e) {
+    // Solo el mensaje de la base: ni nombres ni frases de las personas.
+    console.error("[captacion] No se pudo leer quién cerró cada captación:", e instanceof Error ? e.message : e);
+    return { leido: false, actores: new Map() };
+  }
 }

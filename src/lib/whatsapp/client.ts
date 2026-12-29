@@ -1,6 +1,7 @@
 import type { Area } from "@/lib/supabase/database.types";
 import { envPrefixForArea } from "@/lib/rubros";
 import { WhatsAppSendError, WhatsAppUnconfirmedError } from "@/lib/envios/errores";
+import { exigirSalida } from "@/lib/entorno/salidas";
 
 // Los errores se definen en src/lib/envios/errores.ts (se clasifican ahí);
 // se reexportan para quien ya los importaba desde este archivo.
@@ -66,7 +67,10 @@ export function whatsappCredentials(area: Area, credentialKey?: string | null) {
  * incierto. Si responde bien pero no se puede leer la respuesta, lanza
  * WhatsAppUnconfirmedError.
  */
-async function postMessage(phoneNumberId: string, accessToken: string, payload: unknown, label: string): Promise<any> {
+async function postMessage(area: Area, credentialKey: string | null | undefined, payload: { to: string } & Record<string, unknown>, label: string): Promise<any> {
+  // 25/12: fuera de producción no sale. Va antes de leer las claves, así el motivo es este y no «faltan variables».
+  exigirSalida("whatsapp", payload.to);
+  const { phoneNumberId, accessToken } = whatsappCredentials(area, credentialKey);
   const res = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${phoneNumberId}/messages`, {
     method: "POST",
     headers: {
@@ -95,10 +99,9 @@ export async function sendWhatsAppText(
   body: string,
   opts: { credentialKey?: string | null } = {}
 ) {
-  const { phoneNumberId, accessToken } = whatsappCredentials(area, opts.credentialKey);
   return postMessage(
-    phoneNumberId,
-    accessToken,
+    area,
+    opts.credentialKey,
     { messaging_product: "whatsapp", to, type: "text", text: { body } },
     "WhatsApp send error"
   );
@@ -111,13 +114,12 @@ export async function sendWhatsAppMedia(
   media: { kind: "image" | "video" | "document"; link: string; caption?: string; filename?: string },
   opts: { credentialKey?: string | null } = {}
 ) {
-  const { phoneNumberId, accessToken } = whatsappCredentials(area, opts.credentialKey);
   const cuerpo: Record<string, unknown> = { link: media.link };
   if (media.caption) cuerpo.caption = media.caption.slice(0, 1000);
   if (media.kind === "document") cuerpo.filename = (media.filename ?? "archivo").slice(0, 200);
   return postMessage(
-    phoneNumberId,
-    accessToken,
+    area,
+    opts.credentialKey,
     { messaging_product: "whatsapp", to, type: media.kind, [media.kind]: cuerpo },
     "WhatsApp media send error"
   );
@@ -137,14 +139,13 @@ export async function sendWhatsAppTemplate(
   parameters: TemplateBodyParameter[] = [],
   opts: { credentialKey?: string | null; headerDocument?: { link: string; filename: string } | null } = {}
 ) {
-  const { phoneNumberId, accessToken } = whatsappCredentials(area, opts.credentialKey);
   // 04/12: plantillas con encabezado DOCUMENT (propuesta en PDF de Marketing).
   const header = opts.headerDocument
     ? [{ type: "header", parameters: [{ type: "document", document: { link: opts.headerDocument.link, filename: opts.headerDocument.filename } }] }]
     : [];
   const result = await postMessage(
-    phoneNumberId,
-    accessToken,
+    area,
+    opts.credentialKey,
     {
       messaging_product: "whatsapp",
       to,

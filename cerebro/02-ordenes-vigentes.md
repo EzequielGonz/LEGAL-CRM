@@ -386,3 +386,7 @@ El dueño, textual: «hacela totalmente exhaustiva y correla en una web, si tene
 - Límite que dio el dueño: no lanzar campañas. Límites que Claude mantiene por criterio propio (no los dijo el dueño en este mensaje, salen de órdenes anteriores): no pausar ni tocar campañas, no mandar mensajes a personas reales, no cambiar cómo responde el bot en vivo, no cambiar datos de prospectos, nada se borra, tope de Gemini.
 - Orden de trabajo: primero se cierra la auditoría; el plan aprobado (tandas A2–A8 y fases B–D) se integra y publica después, con los ajustes que la auditoría pida.
 - También pidió usar más agentes y los agentes personalizados cargados: la auditoría usa los de `agent-protocols` y `agentic-council`.
+
+## 19/12 · Marketing, primer mensaje
+
+Opción B (elegida 16/12, confirmada 19/12): apertura genérica aprobada, sin análisis; análisis y PDF recién cuando la persona acepta, dentro del chat. Reemplaza la orden 15 del 04/12 (ver `ORDENES.md`, regla 15).
