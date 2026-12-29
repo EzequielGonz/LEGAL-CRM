@@ -210,6 +210,10 @@ export async function guardarDecision(pedido: PedidoDecision, opciones: { codigo
   const detectado = memoria.corrige ? undefined : detectarDecisiones(await leerDatosDecisiones(opciones, ahora)).find((a) => a.perfil === pedido.perfil && a.clave === pedido.clave);
   let asunto: Parameters<typeof filaParaGuardar>[0] | null = null;
   if (detectado) {
+    // No confirmar con una tarjeta desactualizada un rechazo que todavía no se mostró.
+    if (detectado.ultimaFirmaMeta !== pedido.ultimaFirmaMeta) {
+      return { ok: false, status: 409, error: "Cambió el aviso de Meta. Revisá la información actualizada antes de confirmar." };
+    }
     asunto = { perfil: detectado.perfil, clave: detectado.clave, tipo: "requiere_dueno", titulo: detectado.titulo, detalle: detectado.detalle, firma: detectado.firma, origen: "panel" };
   } else if (fila && fila.tipo === "propuesta" && (memoria.corrige ? fila.estado !== "pendiente" : fila.estado === "pendiente")) {
     asunto = { perfil: fila.perfil, clave: fila.clave, tipo: "propuesta", titulo: fila.titulo, detalle: fila.detalle, firma: fila.firma, origen: fila.origen };

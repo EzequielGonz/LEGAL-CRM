@@ -38,6 +38,8 @@ export function esPerfilDecision(v: unknown): v is PerfilDecision {
 
 /** Un asunto que el panel detectó y depende del dueño. */
 export interface AsuntoDetectado {
+  /** Último rechazo fechado, solo cuando la clave aplicable está configurada. */
+  ultimaFirmaMeta?: string;
   perfil: PerfilDecision;
   /** Clave estable del asunto dentro del perfil (índice único de la tabla). */
   clave: string;
@@ -73,6 +75,7 @@ export interface FilaDecision {
 
 /** Lo que ve la columna: una tarjeta por asunto pendiente. */
 export interface TarjetaDecision {
+  ultimaFirmaMeta?: string;
   perfil: PerfilDecision;
   clave: string;
   tipo: TipoDecision;
@@ -149,18 +152,23 @@ export function detectarDecisiones(d: DatosDecisiones): AsuntoDetectado[] {
     const sinPerfil = perfil === "general";
     const nombre = sinPerfil ? "Sin perfil asignado" : NOMBRE_PERFIL[perfil];
     const faltaPropia = propia && !d.secretos?.marketingApp;
+    const ultimaFirmaMeta = d.secretos?.metaApp && !faltaPropia && f.ultima && Number.isFinite(Date.parse(f.ultima))
+      ? f.ultima : undefined;
     out.push({
       perfil: sinPerfil ? "juridico" : perfil,
       clave: sinPerfil ? "firma_meta_app_sin_perfil" : "firma_meta_app",
+      ultimaFirmaMeta,
       tipo: "requiere_dueno",
       gravedad: "frena",
       titulo: faltaPropia
         ? `${nombre}: falta la clave de su app de Meta`
         : `${nombre}: eventos de Meta con firma no válida`,
       detalle: `${cantidad(f.cantidad, "evento pendiente", "eventos pendientes")} por firma inválida. Puede incluir estados de entrega y avisos de cuenta. No equivale a clientes sin respuesta.`,
-      donde: propia
-        ? `Cargá la clave secreta de la app de Marketing en Vercel como ${variable}. No la pegues acá.`
-        : `Si la línea es de otra app de Meta, sumá su clave secreta en Vercel en ${variable} (separadas por coma). No la pegues acá.`,
+      donde: ultimaFirmaMeta
+        ? `Último rechazo el ${new Date(ultimaFirmaMeta).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })}. El panel tiene una clave configurada. Revisá los retenidos antes de cambiar ${variable}.`
+        : propia
+          ? `Cargá la clave secreta de la app de Marketing en Vercel como ${variable}. No la pegues acá.`
+          : `Si la línea es de otra app de Meta, sumá su clave secreta en Vercel en ${variable} (separadas por coma). No la pegues acá.`,
       href: `/incidencias?vista=retenidos&perfil=${sinPerfil ? "juridico" : perfil}`,
       si: "Ya lo revisé",
       no: "Lo veo después",
@@ -305,14 +313,21 @@ export function armarColumna(detectados: AsuntoDetectado[], filas: FilaDecision[
     vistas.add(k);
     const f = porClave.get(k);
     const base: TarjetaDecision = { perfil: a.perfil, clave: a.clave, tipo: a.tipo, gravedad: a.gravedad, titulo: a.titulo, detalle: a.detalle, donde: a.donde, href: a.href, si: a.si, no: a.no, sigue: false };
+    if (a.ultimaFirmaMeta) base.ultimaFirmaMeta = a.ultimaFirmaMeta;
     // 25/12: una decisión vencida ya no se usa; el asunto vuelve a preguntarse.
     const vencida = !!f?.vigente_hasta && !(Date.parse(f.vigente_hasta) > ahora.getTime());
     if (!f || f.estado === "pendiente" || vencida || (f.firma ?? "") !== a.firma) {
       out.push(base);
       continue;
     }
+    const decidido = f.decidido_at ? Date.parse(f.decidido_at) : NaN;
+    // Los retenidos se conservan. Un evento posterior sí vuelve a avisar, incluso el mismo día.
+    // Una clave ausente o una fecha incierta siguen la regla habitual de comprobación.
+    if (a.ultimaFirmaMeta && Number.isFinite(decidido) && decidido <= ahora.getTime()) {
+      if (Date.parse(a.ultimaFirmaMeta) > decidido) out.push(base);
+      continue;
+    }
     if (f.estado === "aprobada") {
-      const decidido = f.decidido_at ? Date.parse(f.decidido_at) : NaN;
       const pasoLaGracia = !Number.isFinite(decidido) || ahora.getTime() - decidido >= MINUTOS_GRACIA_REAPARECE * 60_000;
       if (pasoLaGracia) out.push({ ...base, sigue: true });
     }
@@ -344,6 +359,7 @@ export function armarColumna(detectados: AsuntoDetectado[], filas: FilaDecision[
 export type Decision = "aprobada" | "rechazada";
 
 export interface PedidoDecision {
+  ultimaFirmaMeta?: string;
   perfil: PerfilDecision;
   clave: string;
   decision: Decision;
@@ -364,7 +380,11 @@ export function validarPedidoDecision(body: unknown): { ok: true; pedido: Pedido
     if (!esPerfilDecision(o.vista) || o.vista === "general") return { ok: false, error: "Perfil desconocido." };
     if (o.perfil !== "general" && o.perfil !== o.vista) return { ok: false, error: "Ese asunto es de otro perfil." };
   }
-  return { ok: true, pedido: { perfil: o.perfil, clave: o.clave, decision: o.decision } };
+  const pedido: PedidoDecision = { perfil: o.perfil, clave: o.clave, decision: o.decision };
+  if (o.clave === "firma_meta_app" || o.clave === "firma_meta_app_sin_perfil") {
+    if (typeof o.ultimaFirmaMeta === "string" && o.ultimaFirmaMeta.length <= 64) pedido.ultimaFirmaMeta = o.ultimaFirmaMeta;
+  }
+  return { ok: true, pedido };
 }
 
 /** Fila a guardar (upsert por perfil y clave). Recorta los textos al largo que acepta la tabla. Pura. */

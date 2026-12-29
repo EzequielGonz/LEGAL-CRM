@@ -51,10 +51,11 @@ export function ListaDecisiones({ tarjetas, decididas = [], vista }: { tarjetas:
       const res = await fetch("/api/decisiones", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ perfil: t.perfil, clave: t.clave, decision, vista }),
+        body: JSON.stringify({ perfil: t.perfil, clave: t.clave, decision, vista, ultimaFirmaMeta: t.ultimaFirmaMeta }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (res.status === 409 && (t.clave === "firma_meta_app" || t.clave === "firma_meta_app_sin_perfil")) router.refresh();
         setErrores((e) => ({ ...e, [k]: typeof data.error === "string" ? data.error : "No se pudo guardar. Probá de nuevo." }));
         return;
       }
