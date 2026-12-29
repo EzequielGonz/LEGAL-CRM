@@ -1,6 +1,6 @@
-# Codex · aviso de Meta
+# Codex · aviso de Meta publicado
 
-- Rama codex/meta-firma-2912, carpeta meta-firma-2912 en la unidad secundaria. Base estable bcf0fa74.
-- Tomo la regla de avisos en src/lib/decisiones/reglas.ts y su prueba tests/unitarias/decision-firma-meta.test.ts. Si corresponde, cubro la confirmación del mismo aviso en servidor.ts y lista-decisiones.tsx.
-- El dueño autorizó a Codex a publicar solo esta corrección después de los controles y con respaldo. La revisión 124 queda aparte.
-- Sin cambios en credenciales, verificación de firmas, datos, envíos, campañas ni diseño. Sin compras. El cupo restante no es visible.
+- Publicado en main y verificado en producción, revisión 125, commit 2a9cdd3b. Versión de retorno bcf0fa74 con copia comprobada en la unidad secundaria.
+- La rama codex/meta-firma-2912 y la carpeta homónima quedan para referencia. Libero los archivos de decisiones y la prueba del aviso.
+- Sin cambios de claves, verificación de firmas, datos, envíos, campañas o diseño. Sin compras. El cupo restante no es visible.
+- La revisión 124 sigue separada, pendiente de revisión visual. Antes de integrarla, incorporar el nuevo main y repetir los controles. No publicar sin autorización.
