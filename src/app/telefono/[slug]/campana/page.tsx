@@ -17,7 +17,9 @@ export default async function TelefonoCampanaPage(props: { params: Promise<{ slu
   const profile = phoneProfile(params.slug);
   if (!profile) notFound();
   const supabase = createClient();
-  const areas = profile.areas.map((a) => a.value);
+  // Campañas: se leen todas (también las viejas de Penal). Canales: solo los que se pueden elegir hoy.
+  const areas = profile.areasLectura;
+  const areasElegibles = profile.areas.map((a) => a.value);
   const [{ data: rubro }, { data: campaigns }, { data: channels }, { data: lines }] = await Promise.all([
     supabase.from("rubros").select("name").eq("id", profile.rubroId).maybeSingle(),
     supabase
@@ -27,7 +29,7 @@ export default async function TelefonoCampanaPage(props: { params: Promise<{ slu
       .is("archived_at", null)
       .order("created_at", { ascending: false })
       .limit(30),
-    supabase.from("channels").select("id, label, area").in("area", areas).eq("type", "whatsapp"),
+    supabase.from("channels").select("id, label, area").in("area", areasElegibles).eq("type", "whatsapp"),
     supabase
       .from("profile_lines")
       .select("id, label, phone_display")
@@ -43,6 +45,7 @@ export default async function TelefonoCampanaPage(props: { params: Promise<{ slu
       <PhoneHeader eyebrow={rubro?.name ?? params.slug} title="Cargar base y preparar campaña" subtitle="Cargar no envía nada. Solo el último paso, que se confirma aparte, empieza los envíos." backHref="/telefono" />
       <main className="mx-auto max-w-md px-4 py-5">
         <PhoneCampaignFlow
+          perfil={profile.slug}
           areas={profile.areas}
           basesPath={profile.basesPath}
           campaigns={(campaigns ?? []).map((c: any) => ({

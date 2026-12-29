@@ -4,17 +4,24 @@ import { resolveRowFields, type ColumnMapping } from "./mapping";
 import { checkRow } from "./validate";
 import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
 import type { Area } from "@/lib/supabase/database.types";
+import { fechaHoraAR } from "@/lib/fecha-ar";
+import { contar, exigir, type ErrorBase } from "@/lib/base/resultado";
+import { hacerEnTandas } from "@/lib/base/tandas";
 
 const UNIQUE_VIOLATION = "23505";
 
-// Cuántas filas se procesan por consulta a la base en cada lote. No es un
-// límite de cuántas filas soporta el importador (eso lo controla
-// `rows.length > 5000` en la API) — es solo el tamaño de cada "paquete" de
-// inserts/selects para no mandar una sola consulta gigante.
+// Cuántas filas se leen por consulta en cada lote. No es un límite de cuántas
+// soporta el importador (eso lo controla `rows.length > 5000` en la API). Lo
+// que se guarda va en tandas que se achican solas (base/tandas.ts).
 const CHUNK_SIZE = 500;
 // Las listas de identificadores viajan en la dirección de la consulta: con
 // lotes más chicos no se supera el largo máximo de la URL.
 const ID_CHUNK = 150;
+
+/** Lo que puede trabajar una carga antes de cortarse sola. Las rutas tienen 5 minutos: queda margen para dejarla marcada. */
+const PLAZO_CARGA_MS = 240_000;
+/** Pasado esto, una carga sin terminar ya no corre en ningún lado: el servidor la cortó sin que llegara a avisar. Igual que `VENCE_PASO_MS`. */
+const CARGA_PERDIDA_MS = 330_000;
 
 /**
  * Muchas planillas de bases vienen con el nombre en MAYÚSCULA SOSTENIDA
@@ -28,12 +35,6 @@ function toTitleCase(name: string): string {
     .split(" ")
     .map((word) => (word ? word[0].toUpperCase() + word.slice(1) : word))
     .join(" ");
-}
-
-function chunkArray<T>(items: T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
-  return out;
 }
 
 export interface ImportBaseInput {
@@ -85,8 +86,24 @@ export interface ImportBaseSummary {
 
 export class RepeatedImportError extends Error {
   constructor(public previous: { id: string; name: string; created_at: string }) {
-    super(`Este archivo ya se importó en la base «${previous.name}» el ${new Date(previous.created_at).toLocaleString("es-AR")}.`);
+    super(`Este archivo ya se importó en la base «${previous.name}» el ${fechaHoraAR(previous.created_at)}.`);
     this.name = "RepeatedImportError";
+  }
+}
+
+/** El mismo archivo se está cargando en este momento (doble clic, u otra pestaña). */
+export class ImportacionEnCurso extends Error {
+  constructor(nombre?: string) {
+    super(`Este archivo se está cargando ahora${nombre ? ` en la base «${nombre}»` : ""}. Esperá unos minutos y miralo en la lista de bases.`);
+    this.name = "ImportacionEnCurso";
+  }
+}
+
+/** La carga empezó y se cortó. Lo guardado queda, y se puede volver a hacer con el mismo archivo. */
+export class ImportacionCortada extends Error {
+  constructor(readonly causa: unknown) {
+    super("La carga no terminó. Volvé a cargar el mismo archivo: los contactos que ya entraron no se duplican. La base que quedó a medias no se usa para campañas; podés archivarla.");
+    this.name = "ImportacionCortada";
   }
 }
 
@@ -170,17 +187,9 @@ export async function importBase(input: ImportBaseInput): Promise<ImportBaseSumm
 
   // Protección contra doble ejecución: el mismo contenido no se importa dos
   // veces salvo que se confirme (y una base archivada no cuenta).
+  const hasta = Date.now() + PLAZO_CARGA_MS;
   const fingerprint = rowsFingerprint(input.rows);
-  if (!input.allowRepeat) {
-    const { data: previous } = await supabase
-      .from("imported_bases")
-      .select("id, name, created_at")
-      .eq("area", input.area)
-      .eq("file_fingerprint", fingerprint)
-      .is("archived_at", null)
-      .maybeSingle();
-    if (previous) throw new RepeatedImportError(previous as any);
-  }
+  if (!input.allowRepeat) await exigirArchivoNuevo(supabase, input.area, fingerprint);
 
   const { data: base, error: baseError } = await supabase
     .from("imported_bases")
@@ -203,50 +212,79 @@ export async function importBase(input: ImportBaseInput): Promise<ImportBaseSumm
     if ((baseError as any)?.code === UNIQUE_VIOLATION) {
       // Dos pedidos iguales al mismo tiempo (doble clic o reintento por
       // conexión): el segundo se rechaza y se informa la base del primero.
-      const { data: previous } = await supabase
-        .from("imported_bases")
-        .select("id, name, created_at")
-        .eq("area", input.area)
-        .eq("file_fingerprint", fingerprint)
-        .is("archived_at", null)
-        .maybeSingle();
-      if (previous) throw new RepeatedImportError(previous as any);
-      throw new Error("Este archivo se está importando o ya se importó recién. Revisá la lista de bases antes de volver a intentar.");
+      await exigirArchivoNuevo(supabase, input.area, fingerprint);
+      throw new ImportacionEnCurso();
     }
     throw new Error(`No se pudo registrar la base: ${baseError?.message}`);
   }
   try {
-    return await processImportRows(supabase, base as { id: string }, input);
+    return await processImportRows(supabase, base as { id: string }, input, hasta);
   } catch (err: any) {
-    // Importación interrumpida (corte de tiempo, error de la base): queda
-    // registrada como incompleta, con lo que alcanzó a guardarse, y se libera
-    // la huella para poder reintentar. Nada se borra.
-    const { count } = await supabase
-      .from("imported_base_rows")
-      .select("id", { count: "exact", head: true })
-      .eq("base_id", base.id);
+    console.error(`[bases] se cortó la carga de la base ${base.id}:`, err?.message ?? err);
+    await marcarCortada(supabase, base.id, input.rows.length, String(err?.message ?? err));
+    throw new ImportacionCortada(err);
+  }
+}
+
+/**
+ * Importación interrumpida (corte de tiempo, error de la base): queda
+ * registrada como incompleta, con lo que alcanzó a guardarse, y se libera
+ * la huella para poder reintentar. Nada se borra.
+ */
+async function marcarCortada(supabase: ReturnType<typeof createAdminClient>, baseId: string, total: number, motivo: string): Promise<void> {
+  const { count } = await supabase.from("imported_base_rows").select("id", { count: "exact", head: true }).eq("base_id", baseId);
+  const { error } = await supabase
+    .from("imported_bases")
+    .update({ file_fingerprint: null, import_summary: { incompleta: true, error: motivo, filas_guardadas: count ?? 0, total } })
+    .eq("id", baseId);
+  // Si tampoco se pudo marcar, `exigirArchivoNuevo` la destraba más tarde.
+  if (error) console.error(`[bases] no se pudo marcar como incompleta la base ${baseId}:`, error.message);
+}
+
+/**
+ * Corta si este mismo archivo ya se cargó o se está cargando. Una carga que el servidor mató sin avisar (26/12) dejaba el
+ * archivo tomado para siempre y al reintentar decía «ya se importó»: si pasó el tiempo máximo y le faltan filas, se la deja
+ * marcada como incompleta y se sigue.
+ */
+async function exigirArchivoNuevo(supabase: ReturnType<typeof createAdminClient>, area: Area, fingerprint: string): Promise<void> {
+  const previa = exigir(
     await supabase
       .from("imported_bases")
-      .update({
-        file_fingerprint: null,
-        import_summary: {
-          incompleta: true,
-          error: String(err?.message ?? err),
-          filas_guardadas: count ?? 0,
-          total: input.rows.length,
-        },
-      })
-      .eq("id", base.id);
-    throw err;
+      .select("id, name, created_at, total_rows, import_summary")
+      .eq("area", area)
+      .eq("file_fingerprint", fingerprint)
+      .is("archived_at", null)
+      .maybeSingle(),
+    "mirar si el archivo ya se cargó"
+  );
+  if (!previa) return;
+  if (!previa.import_summary) {
+    const guardadas = contar(await supabase.from("imported_base_rows").select("id", { count: "exact", head: true }).eq("base_id", previa.id), "contar las filas de la base anterior");
+    if (guardadas < previa.total_rows) {
+      if (Date.now() - Date.parse(previa.created_at) < CARGA_PERDIDA_MS) throw new ImportacionEnCurso(previa.name);
+      await marcarCortada(supabase, previa.id, previa.total_rows, "el servidor la cortó antes de terminar");
+      return;
+    }
   }
+  throw new RepeatedImportError({ id: previa.id, name: previa.name, created_at: previa.created_at });
 }
 
 async function processImportRows(
   supabase: ReturnType<typeof createAdminClient>,
   base: { id: string },
-  input: ImportBaseInput
+  input: ImportBaseInput,
+  hasta: number
 ): Promise<ImportBaseSummary> {
   const rubroId = AREA_TO_RUBRO_ID[input.area];
+
+  // Cada paso va en tandas que se achican si la base está lenta, con un plazo para toda la carga. Una lectura que falla
+  // también la corta (26/12): seguir sin ella informaba «nadie fue contactado» o «nadie está detenido», que era falso.
+  const enTandas = async <T>(lista: readonly T[], queFallo: string, hacer: (tanda: T[]) => PromiseLike<ErrorBase>, op: { maximo?: number; repetir?: number } = {}) => {
+    const error = await hacerEnTandas(lista, hacer, { hasta, ...op });
+    if (error) throw new Error(`${queFallo}: ${error.message}`);
+  };
+  const leerEnTandas = <T>(lista: readonly T[], maximo: number, que: string, leer: (tanda: T[]) => PromiseLike<ErrorBase>) =>
+    enTandas(lista, `No se pudo leer ${que}`, leer, { maximo, repetir: 2 });
 
   // --- Paso 1: parsear y normalizar todas las filas en memoria (sin
   // pegarle todavía a la base de datos).
@@ -306,8 +344,8 @@ async function processImportRows(
   // misma área).
   const contactIdByPhone = new Map<string, string>();
 
-  for (const phones of chunkArray(uniquePhones, CHUNK_SIZE)) {
-    const { data: identities } = await supabase
+  await leerEnTandas(uniquePhones, CHUNK_SIZE, "quiénes ya estaban cargados", async (phones) => {
+    const { data: identities, error } = await supabase
       .from("contact_identities")
       .select("contact_id, external_user_id")
       .eq("area", input.area)
@@ -316,11 +354,12 @@ async function processImportRows(
     for (const row of identities ?? []) {
       contactIdByPhone.set(row.external_user_id, row.contact_id);
     }
-  }
+    return error;
+  });
 
   const phonesWithoutIdentity = uniquePhones.filter((p) => !contactIdByPhone.has(p));
-  for (const phones of chunkArray(phonesWithoutIdentity, CHUNK_SIZE)) {
-    const { data: contactsByPhone } = await supabase
+  await leerEnTandas(phonesWithoutIdentity, CHUNK_SIZE, "quiénes ya estaban cargados", async (phones) => {
+    const { data: contactsByPhone, error } = await supabase
       .from("contacts")
       .select("id, phone")
       .eq("area", input.area)
@@ -328,7 +367,8 @@ async function processImportRows(
     for (const c of contactsByPhone ?? []) {
       if (c.phone) contactIdByPhone.set(c.phone, c.id);
     }
-  }
+    return error;
+  });
 
   // --- Paso 2.5: para los que ya existían, "contactado anteriormente" con
   // el criterio de la sección 5.1 (su oportunidad figura contactada o con
@@ -339,8 +379,8 @@ async function processImportRows(
   const prevStateByContact = new Map<string, string>();
   const nameByContact = new Map<string, string | null>();
   const fromBase = new Set<string>();
-  for (const ids of chunkArray(existingIds, ID_CHUNK)) {
-    const [{ data: opps }, { data: cts }, { data: otherRows }] = await Promise.all([
+  await leerEnTandas(existingIds, ID_CHUNK, "si ya los habían contactado", async (ids) => {
+    const [{ data: opps, error: e1 }, { data: cts, error: e2 }, { data: otherRows, error: e3 }] = await Promise.all([
       supabase.from("opportunities").select("contact_id, contact_state").in("contact_id", ids),
       supabase.from("contacts").select("id, full_name, imported_base_id").in("id", ids),
       supabase.from("imported_base_rows").select("contact_id").in("contact_id", ids).neq("base_id", base.id).limit(1000),
@@ -358,10 +398,11 @@ async function processImportRows(
       if (c.imported_base_id && c.imported_base_id !== base.id) fromBase.add(c.id);
     }
     for (const r of otherRows ?? []) if (r.contact_id) fromBase.add(r.contact_id);
-  }
+    return e1 ?? e2 ?? e3;
+  });
   const lastOutbound = new Map<string, { at: string; campaign_id: string | null; campaign_name: string | null; line_label: string | null }>();
-  for (const ids of chunkArray(existingIds, 1000)) {
-    const { data } = await supabase.rpc("contacts_last_outbound", { p_ids: ids });
+  await leerEnTandas(existingIds, 1000, "el último mensaje que se les mandó", async (ids) => {
+    const { data, error } = await supabase.rpc("contacts_last_outbound", { p_ids: ids });
     for (const r of (data ?? []) as any[]) {
       lastOutbound.set(r.contact_id, {
         at: r.last_at,
@@ -370,18 +411,20 @@ async function processImportRows(
         line_label: r.line_label ?? null,
       });
     }
-  }
+    return error;
+  });
   const detainedByPhone = new Map<string, string>();
-  for (const phones of chunkArray(uniquePhones, CHUNK_SIZE)) {
-    const { data } = await supabase.rpc("detained_phones", { p_rubro: rubroId, p_phones: phones });
+  await leerEnTandas(uniquePhones, CHUNK_SIZE, "quiénes pidieron que no les escriban", async (phones) => {
+    const { data, error } = await supabase.rpc("detained_phones", { p_rubro: rubroId, p_phones: phones });
     for (const d of (data ?? []) as any[]) detainedByPhone.set(d.phone_normalized, d.motive);
-  }
+    return error;
+  });
 
   // --- Paso 3: crear en lote los contactos que todavía no existían.
   const newPhones = uniquePhones.filter((p) => !contactIdByPhone.has(p));
   const newPhoneSet = new Set(newPhones);
 
-  for (const phones of chunkArray(newPhones, CHUNK_SIZE)) {
+  await enTandas(newPhones, "No se pudieron crear los contactos", async (phones) => {
     const rowsToInsert = phones.map((phone) => {
       const row = parsedRows[firstIndexByPhone.get(phone)!];
       const qualification_data: Record<string, unknown> = {};
@@ -414,14 +457,13 @@ async function processImportRows(
       // Carrera rara: alguien escribió por WhatsApp con ese mismo teléfono
       // justo mientras se importaba la base. Buscamos quién ganó la carrera
       // e insertamos solo los que de verdad siguen faltando.
-      if (insertError.code !== UNIQUE_VIOLATION) {
-        throw new Error(`No se pudieron crear los contactos: ${insertError.message}`);
-      }
-      const { data: nowExisting } = await supabase
+      if (insertError.code !== UNIQUE_VIOLATION) return insertError;
+      const { data: nowExisting, error: alMirar } = await supabase
         .from("contacts")
         .select("id, phone")
         .eq("area", input.area)
         .in("phone", phones);
+      if (alMirar) return alMirar;
       const wonRace = new Set((nowExisting ?? []).map((c) => c.phone));
       const stillMissing = rowsToInsert.filter((r) => !wonRace.has(r.phone));
 
@@ -431,9 +473,7 @@ async function processImportRows(
           .from("contacts")
           .insert(stillMissing)
           .select("id, phone");
-        if (retryError) {
-          throw new Error(`No se pudieron crear los contactos: ${retryError.message}`);
-        }
+        if (retryError) return retryError;
         inserted = [...inserted, ...(retryInserted ?? [])];
       }
     }
@@ -441,7 +481,8 @@ async function processImportRows(
     for (const c of inserted ?? []) {
       if (c.phone) contactIdByPhone.set(c.phone, c.id);
     }
-  }
+    return null;
+  });
 
   const creados = newPhones.length;
   const duplicados = parsedRows.length - creados;
@@ -449,7 +490,7 @@ async function processImportRows(
   // --- Paso 4: asociar la identidad de WhatsApp a todos los contactos
   // (nuevos y existentes). Si ya existía esa identidad, el `upsert` con
   // `ignoreDuplicates` simplemente no hace nada.
-  for (const phones of chunkArray(uniquePhones, CHUNK_SIZE)) {
+  await enTandas(uniquePhones, "No se pudieron asociar las identidades", async (phones) => {
     const identityRows = phones.map((phone) => ({
       contact_id: contactIdByPhone.get(phone)!,
       area: input.area,
@@ -462,10 +503,8 @@ async function processImportRows(
         onConflict: "area,channel_type,external_user_id",
         ignoreDuplicates: true,
       });
-    if (error) {
-      throw new Error(`No se pudieron asociar las identidades: ${error.message}`);
-    }
-  }
+    return error;
+  });
 
   // --- Paso 5: guardar el registro auditable de cada fila
   // (`imported_base_rows`), en lote.
@@ -522,12 +561,11 @@ async function processImportRows(
     };
   });
 
-  for (const rows of chunkArray([...invalidRowInserts, ...validRowInserts], CHUNK_SIZE)) {
-    const { error } = await supabase.from("imported_base_rows").insert(rows);
-    if (error) {
-      throw new Error(`No se pudo guardar el detalle de la importación: ${error.message}`);
-    }
-  }
+  await enTandas(
+    [...invalidRowInserts, ...validRowInserts] as Record<string, unknown>[],
+    "No se pudo guardar el detalle de la importación",
+    async (rows) => (await supabase.from("imported_base_rows").insert(rows as any)).error
+  );
 
   const duplicadosEnArchivo = parsedRows.filter((r) => !r.isFirstForPhone).length;
   const summary: ImportBaseSummary = {
@@ -546,15 +584,14 @@ async function processImportRows(
     contactos_existentes: contactosExistentes,
   };
 
-  await supabase
-    .from("imported_bases")
-    .update({
-      created_rows: creados,
-      duplicate_rows: duplicados,
-      invalid_rows: invalidos,
-      import_summary: summary,
-    })
-    .eq("id", base.id);
+  // Sin este resumen la base parece a medio cargar y no se ofrece para campañas: se insiste una vez.
+  const cerrar = () =>
+    supabase
+      .from("imported_bases")
+      .update({ created_rows: creados, duplicate_rows: duplicados, invalid_rows: invalidos, import_summary: summary })
+      .eq("id", base.id);
+  const primero = await cerrar();
+  if (primero.error) exigir(await cerrar(), "guardar el resumen de la base");
 
   return summary;
 }

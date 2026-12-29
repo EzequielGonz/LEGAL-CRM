@@ -9,6 +9,7 @@ import { FRENO_RESPUESTA, limiteDiarioEfectivo, MINIMO_TEXTOS_CAMPANA, motivoDeF
 import { descifrar } from "@/lib/wasender/cifrado";
 import { estaEnWhatsApp } from "@/lib/wasender/cliente";
 import { cupoDelDia, MEMORIA_TEXTOS, type EnvioReciente } from "@/lib/wasender/ritmo-humano";
+import { contar, contarSiExiste, DETALLE_SIN_LEER, esFallaDeBase, exigir } from "@/lib/base/resultado";
 
 /**
  * Campañas por Wasender (10/11, bloque 3). La campaña es la misma de siempre:
@@ -29,6 +30,7 @@ export function proveedorDe(campana: { proveedor?: string | null }): Proveedor {
 
 export interface LineaCampana extends LineaParaEnviar {
   rubro_id: string;
+  area?: string;
   limite_diario: number | null;
   /** Desde cuándo se cuenta el calentamiento de la línea (12/11). */
   calentamiento_desde?: string | null;
@@ -125,9 +127,8 @@ export function elegirPlantillaDeInicio<T extends { nombre: string }>(rotacion: 
 }
 
 /**
- * Traduce un error de Wasender a las mismas categorías que usa el motor con
- * Meta, así la campaña reacciona igual: problema de la línea → pendiente y
- * pausa; falla temporal → vuelve a la cola; sin confirmación → a revisión.
+ * Comparte la clasificación de Meta. Solo se reintenta automáticamente una
+ * falla temporal con rechazo confirmado. Un corte incierto pasa a revisión.
  */
 export function clasificarFallaWasender(err: unknown): SendFailure {
   const detail = String((err as any)?.message ?? err ?? "Error desconocido").slice(0, 1000);
@@ -148,16 +149,19 @@ export function clasificarFallaWasender(err: unknown): SendFailure {
   return { kind: "incierto", code: null, httpStatus: null, certainNotSent: false, detail };
 }
 
-/** Texto corto para el panel, con las palabras de Wasender (no de Meta). */
+/**
+ * Texto corto para el panel, con las palabras de Wasender (no de Meta). Dice qué pasó, no qué pasa después:
+ * eso lo agrega quien decide el destino (campaña, seguimiento o segundo intento), para que no se contradigan.
+ */
 export function notaFallaWasender(f: SendFailure): string {
   const http = f.httpStatus ? ` (HTTP ${f.httpStatus})` : "";
   switch (f.kind) {
     case "contacto":
       return `Wasender no pudo entregarle a este destinatario${http}: ${f.detail}`;
     case "cuenta":
-      return `La línea de Wasender no puede enviar${http}: ${f.detail} El envío quedó pendiente.`;
+      return `La línea de Wasender no puede enviar${http}: ${f.detail}`;
     case "transitorio":
-      return `Wasender pidió esperar antes de seguir${http}. El envío quedó pendiente.`;
+      return `Wasender pidió esperar antes de seguir${http}.`;
     case "incierto":
       return `No se sabe si Wasender aceptó el mensaje${http}: queda para revisión y no se reenvía solo.`;
     default:
@@ -175,7 +179,7 @@ export interface PreparacionWasender {
   perfil: { brand_name?: string | null; agent_presentation_name?: string | null } | null;
 }
 
-const COLUMNAS_LINEA = "id, rubro_id, nombre, habilitada, estado, api_key_cifrada, archivada_at, limite_diario, calentamiento_desde";
+const COLUMNAS_LINEA = "id, rubro_id, area, nombre, habilitada, estado, api_key_cifrada, archivada_at, limite_diario, calentamiento_desde";
 const COLUMNAS_PLANTILLA = "id, rubro_id, nombre, cuerpo, variantes, activa, archivada_at";
 /** 13/11: marca que usan los selectores para «rotar entre las plantillas de inicio». */
 export const ROTAR_INICIO = "rotar";
@@ -313,8 +317,9 @@ export async function detalleWasender(
 
 const ENVIADOS = ["enviado", "entregado", "leido", "respondio"];
 
+/** 19/12: si la lectura falla, lanza (FallaDeBase); antes devolvía [] y el cupo y el freno contaban 0. */
 async function campanasDeLinea(lineaId: string, supabase: Db): Promise<string[]> {
-  const { data } = await (supabase.from("campaigns") as any).select("id").eq("wasender_line_id", lineaId);
+  const data = exigir(await (supabase.from("campaigns") as any).select("id").eq("wasender_line_id", lineaId), "leer las campañas de la línea de Wasender");
   return ((data ?? []) as any[]).map((c) => c.id as string);
 }
 
@@ -329,27 +334,40 @@ export async function cupoDeLinea(
   supabase: Db = createAdminClient(),
   /** 14/11: parte del límite que se usa hoy según el plan del día (1 = todo). */
   factorDelDia = 1
-): Promise<{ limite: number; dia: number; porCalentamiento: boolean; enviadosHoy: number; agotado: boolean; detalle: string; delDia: number }> {
+): Promise<{ limite: number; dia: number; porCalentamiento: boolean; enviadosHoy: number; agotado: boolean; detalle: string; delDia: number; sinLeer?: true }> {
   const efectivo = limiteDiarioEfectivo({ limiteDiario: linea.limite_diario, calentamientoDesde: linea.calentamiento_desde ?? null }, ahora);
   const delDia = factorDelDia < 1 ? cupoDelDia(efectivo.limite, factorDelDia) : efectivo.limite;
-  const ids = await campanasDeLinea(linea.id, supabase);
   let enviadosHoy = 0;
-  if (ids.length) {
-    const { count } = await supabase
-      .from("campaign_contacts")
-      .select("id", { count: "exact", head: true })
-      .in("campaign_id", ids)
-      .in("status", ENVIADOS)
-      .gte("sent_at", inicioDelDia.toISOString());
-    enviadosHoy = count ?? 0;
+  // 19/12: si no se puede leer lo que salió hoy, la línea queda agotada por hoy (nunca se toma una falla como 0).
+  try {
+    const ids = await campanasDeLinea(linea.id, supabase);
+    if (ids.length) {
+      enviadosHoy = contar(
+        await supabase
+          .from("campaign_contacts")
+          .select("id", { count: "exact", head: true })
+          .in("campaign_id", ids)
+          // 25/12: quien pidió la baja después de recibirlo también gastó cupo.
+          .in("status", [...ENVIADOS, "opt_out"])
+          .gte("sent_at", inicioDelDia.toISOString()),
+        "contar los envíos de hoy de la línea de Wasender"
+      );
+    }
+    // Los segundos intentos de hoy gastan el mismo cupo (sin la migración 0605 la tabla no existe: cuenta 0;
+    // cualquier otra falla agota el cupo).
+    enviadosHoy += contarSiExiste(
+      await (supabase.from("wasender_segundos_intentos" as any) as any)
+        .select("id", { count: "exact", head: true })
+        .eq("linea_id", linea.id)
+        // 25/12: con `sent_at` salió, aunque después quedara «a revisar».
+        .gte("sent_at", inicioDelDia.toISOString()),
+      "contar los segundos intentos de hoy de la línea"
+    );
+  } catch (err) {
+    if (!esFallaDeBase(err)) throw err;
+    console.error(`[wasender] Cupo de la línea ${linea.id} sin leer: ${err.message}`);
+    return { ...efectivo, delDia, enviadosHoy: delDia, agotado: true, sinLeer: true, detalle: `Línea «${linea.nombre}»: ${DETALLE_SIN_LEER}.` };
   }
-  // Los segundos intentos de hoy gastan el mismo cupo (sin la migración 0605 la tabla no existe: cuenta 0).
-  const { count: segundos } = await (supabase.from("wasender_segundos_intentos" as any) as any)
-    .select("id", { count: "exact", head: true })
-    .eq("linea_id", linea.id)
-    .eq("status", "enviado")
-    .gte("sent_at", inicioDelDia.toISOString());
-  enviadosHoy += segundos ?? 0;
   const detalle = efectivo.porCalentamiento
     ? `La línea «${linea.nombre}» está en el día ${efectivo.dia} de calentamiento: hasta ${efectivo.limite} envíos por día. Mañana sigue sola.`
     : `La línea «${linea.nombre}» llegó a su límite de ${efectivo.limite} envíos por hoy.`;
@@ -382,25 +400,37 @@ export async function enviosRecientesDeLinea(lineaId: string, supabase: Db = cre
 export const VENTANA_FRENO = { cantidad: 20, esperaMin: 15, horas: 12 };
 
 /**
- * Freno automático (12/11): mira los últimos envíos de la línea que ya tuvieron
- * tiempo de entregarse. Devuelve el motivo para pausar, o null si puede seguir.
- * La ventana es de 12 horas: si se reanuda antes, la misma tanda vuelve a
- * frenar. Es a propósito: la línea necesita ese descanso.
+ * El seguimiento consulta estas métricas antes de un segundo intento.
+ * No intervienen en el estado ni en el envío de una campaña activa.
  */
 export async function frenoDeLinea(lineaId: string, ahora: Date, supabase: Db = createAdminClient(), opts: { sinFrenoPorRespuesta?: boolean } = {}): Promise<string | null> {
+  // 19/12: si alguna lectura falla, la línea frena por las dudas (antes una falla se leía como «sin envíos» y no frenaba).
+  try {
+    return await frenoDeLineaLeido(lineaId, ahora, supabase, opts);
+  } catch (err) {
+    if (!esFallaDeBase(err)) throw err;
+    console.error(`[wasender] Freno de la línea ${lineaId} sin leer: ${err.message}`);
+    return `No se pudo comprobar la entrega ni las respuestas de la línea: ${DETALLE_SIN_LEER}.`;
+  }
+}
+
+async function frenoDeLineaLeido(lineaId: string, ahora: Date, supabase: Db, opts: { sinFrenoPorRespuesta?: boolean }): Promise<string | null> {
   const ids = await campanasDeLinea(lineaId, supabase);
   if (!ids.length) return null;
   const hasta = new Date(ahora.getTime() - VENTANA_FRENO.esperaMin * 60_000);
   const inicio = new Date(ahora.getTime() - VENTANA_FRENO.horas * 3_600_000);
-  const { data } = await supabase
-    .from("campaign_contacts")
-    .select("status")
-    .in("campaign_id", ids)
-    .in("status", [...ENVIADOS, "fallo"])
-    .gte("sent_at", inicio.toISOString())
-    .lte("sent_at", hasta.toISOString())
-    .order("sent_at", { ascending: false })
-    .limit(VENTANA_FRENO.cantidad);
+  const data = exigir(
+    await supabase
+      .from("campaign_contacts")
+      .select("status")
+      .in("campaign_id", ids)
+      .in("status", [...ENVIADOS, "fallo"])
+      .gte("sent_at", inicio.toISOString())
+      .lte("sent_at", hasta.toISOString())
+      .order("sent_at", { ascending: false })
+      .limit(VENTANA_FRENO.cantidad),
+    "leer los últimos envíos de la línea para el freno"
+  );
   const filas = (data ?? []) as { status: string }[];
   const porEntrega = motivoDeFreno({
     enviados: filas.length,
@@ -413,11 +443,13 @@ export async function frenoDeLinea(lineaId: string, ahora: Date, supabase: Db = 
   // y cuenta como respuesta cualquiera que haya contestado aunque después cambie de estado.
   const desde = new Date(ahora.getTime() - FRENO_RESPUESTA.dias * 86_400_000).toISOString();
   const maduros = new Date(ahora.getTime() - 86_400_000).toISOString();
-  const [{ count: enviados }, { count: respondieron }] = await Promise.all([
+  const [rEnviados, rRespondieron] = await Promise.all([
     supabase.from("campaign_contacts").select("id", { count: "exact", head: true }).in("campaign_id", ids).in("status", ENVIADOS).gte("sent_at", desde).lte("sent_at", maduros),
     (supabase.from("campaign_contacts") as any).select("id", { count: "exact", head: true }).in("campaign_id", ids).not("responded_at", "is", null).gte("sent_at", desde).lte("sent_at", maduros),
   ]);
-  return motivoDeFrenoPorRespuesta({ enviados: enviados ?? 0, respondieron: respondieron ?? 0 });
+  const enviados = contar(rEnviados, "contar los envíos de la semana para el freno por respuesta");
+  const respondieron = contar(rRespondieron, "contar las respuestas de la semana para el freno por respuesta");
+  return motivoDeFrenoPorRespuesta({ enviados, respondieron });
 }
 
 /** Consulta si el número tiene WhatsApp con la clave de la línea. null = no se pudo saber. */

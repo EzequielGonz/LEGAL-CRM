@@ -32,3 +32,10 @@ test("4: si nada cambió, se devuelve la misma lista (no vuelve a dibujar)", () 
   assert.equal(same.list, enPantalla);
   assert.equal(mergePoll(enPantalla, [], []), enPantalla);
 });
+
+test("26/12: lo nuestro que llega después con una hora anterior va en su lugar, no al final", () => {
+  const de = (id: string, hora: string) => ({ id, created_at: `2026-12-26T10:00:${hora}Z` });
+  const hilo = [de("a", "00.000"), de("de-ella", "05.000")];
+  assert.deepEqual(mergePoll(hilo, [de("documento", "03.000"), de("de-ella", "05.000")], []).map((m) => m.id), ["a", "documento", "de-ella"]);
+  assert.deepEqual(mergePoll(hilo, [de("nuevo", "09.000")], []).map((m) => m.id), ["a", "de-ella", "nuevo"]);
+});

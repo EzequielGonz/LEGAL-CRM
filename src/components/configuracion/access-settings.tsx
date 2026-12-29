@@ -1,6 +1,8 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useState } from "react";
+import { fechaHoraAR } from "@/lib/fecha-ar";
 
 const EVENT_LABEL: Record<string, string> = {
   ingreso: "Ingreso",
@@ -35,7 +37,7 @@ function PinInput(props: { value: string; onChange: (v: string) => void; placeho
       value={props.value}
       onChange={(e) => props.onChange(e.target.value.replace(/\D/g, "").slice(0, 8))}
       placeholder={props.placeholder}
-      className="w-36 rounded-lg border border-slate-300 px-3 py-2 text-center font-mono text-sm tracking-widest outline-none focus-gold"
+      className="w-36 rounded-lg border border-[var(--e-control)] px-3 py-2 text-center font-mono text-sm tracking-widest focus-gold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
     />
   );
 }
@@ -98,19 +100,19 @@ export function AccessSettings({
 
   return (
     <div className="space-y-5">
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-[var(--e-texto-3)]">
         PIN general de 8 números (el anterior de 6 sigue sirviendo hasta que lo cambies). La sesión de cada dispositivo vence a los 7 días sin uso y, aunque se use, a los 30 días del ingreso.
         Después de 5 intentos desde un mismo dispositivo o red, ese origen espera 15 minutos; si hay 30 intentos fallidos en total, el ingreso se pausa 15 minutos para todos (no afecta a las sesiones abiertas).
         {pinUpdatedAt && (
           <>
-            {" "}Último cambio: {new Date(pinUpdatedAt).toLocaleString("es-AR")}
+            {" "}Último cambio: {fechaHoraAR(pinUpdatedAt)}
             {pinSource === "inicial" ? " (PIN inicial)" : pinSource === "recuperacion" ? " (recuperación)" : " (desde el panel)"}.
           </>
         )}
       </p>
 
       <div>
-        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Cambiar el PIN</h3>
+        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--e-texto-3)]">Cambiar el PIN</h3>
         <div className="flex flex-wrap items-center gap-2">
           <PinInput value={actual} onChange={setActual} placeholder="PIN actual" />
           <PinInput value={nuevo} onChange={setNuevo} placeholder="PIN nuevo" />
@@ -119,45 +121,45 @@ export function AccessSettings({
             type="button"
             onClick={cambiar}
             disabled={busy || (actual.length !== 6 && actual.length !== 8) || nuevo.length !== 8 || confirmacion.length !== 8}
-            className="btn-gold"
+            aria-busy={busy} className={clasesBoton("secundario")}
           >
             {busy ? "Guardando..." : "Cambiar PIN"}
           </button>
         </div>
-        <p role="status" className={`mt-2 text-sm ${msg?.ok ? "text-green-700" : "font-medium text-red-700"}`}>{msg?.text ?? ""}</p>
-        <p className="mt-2 text-xs text-slate-400">
+        <p role="status" className={`mt-2 text-sm ${msg?.ok ? "text-green-700" : "font-medium text-[var(--e-error)]"}`}>{msg?.text ?? ""}</p>
+        <p className="mt-2 text-xs text-[var(--e-texto-3)]">
           Si se olvida el PIN: cargar un valor nuevo en la variable privada ACCESS_PIN_RESET del servidor (se aplica una sola vez).
         </p>
       </div>
 
       <div>
-        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Cerrar sesión en los demás dispositivos</h3>
+        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--e-texto-3)]">Cerrar sesión en los demás dispositivos</h3>
         <div className="flex flex-wrap items-center gap-2">
           <PinInput value={pinOtras} onChange={setPinOtras} placeholder="PIN" />
           <button
             type="button"
             onClick={cerrarOtras}
             disabled={pinOtras.length !== 6 && pinOtras.length !== 8}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className={clasesBoton("peligro")}
           >
             Cerrar en los demás
           </button>
         </div>
-        <p role="status" className={`mt-2 text-sm ${msgOtras?.ok ? "text-green-700" : "font-medium text-red-700"}`}>{msgOtras?.text ?? ""}</p>
+        <p role="status" className={`mt-2 text-sm ${msgOtras?.ok ? "text-green-700" : "font-medium text-[var(--e-error)]"}`}>{msgOtras?.text ?? ""}</p>
       </div>
 
       <div>
-        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Últimos accesos</h3>
+        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--e-texto-3)]">Últimos accesos</h3>
         {events.length === 0 ? (
-          <p className="text-xs text-slate-400">Todavía no hay registros.</p>
+          <p className="text-xs text-[var(--e-texto-3)]">Todavía no hay registros.</p>
         ) : (
-          <ul className="divide-y divide-slate-100 text-xs">
+          <ul className="divide-y divide-[var(--e-borde)] text-xs">
             {[...events].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime()).map((e) => (
               <li key={e.id} className="flex justify-between gap-3 py-1.5">
-                <span className="text-slate-700">{EVENT_LABEL[e.kind] ?? e.kind}</span>
-                <span className="text-slate-400">
+                <span className="text-[var(--e-texto-2)]">{EVENT_LABEL[e.kind] ?? e.kind}</span>
+                <span className="text-[var(--e-texto-3)]">
                   {e.device ? `${e.device} · ` : ""}
-                  {new Date(e.at).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                  {fechaHoraAR(e.at, { hourCycle: "h23", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
                 </span>
               </li>
             ))}

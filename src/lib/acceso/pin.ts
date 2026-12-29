@@ -400,10 +400,14 @@ export async function bumpSessionVersion(current: number): Promise<number> {
   return data.session_version;
 }
 
-/** Solo rutas internas del panel (evita redirecciones a sitios externos). */
+/**
+ * Solo rutas internas del panel (evita redirecciones a sitios externos). El navegador lee «\» como «/»
+ * y saltea tabuladores y saltos de línea: ahí y en «//» se esconde otro sitio. Lo que va en ?… o #… no se toca.
+ */
 export function safeNextPath(next: unknown): string {
   if (typeof next !== "string") return "/inicio";
-  if (!next.startsWith("/") || next.startsWith("//") || next.startsWith("/api") || next.startsWith("/login")) {
+  if (/\p{Cc}/u.test(next) || /^[^?#]*(\\|\/\/)/.test(next)) return "/inicio";
+  if (!next.startsWith("/") || next.startsWith("/api") || next.startsWith("/login")) {
     return "/inicio";
   }
   return next;

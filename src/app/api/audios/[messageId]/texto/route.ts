@@ -4,6 +4,7 @@ import { isUuid } from "@/lib/adjuntos/respuesta";
 import { ESTADO_AUDIO_TEXTO } from "@/lib/audios/reglas";
 import { transcribirMensaje } from "@/lib/audios/transcribir";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { rechazoPorFila } from "@/lib/separacion-personas";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -17,6 +18,8 @@ export async function POST(request: Request, props: { params: Promise<{ messageI
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   if (!isUuid(params.messageId)) return NextResponse.json({ error: "Identificador inválido." }, { status: 400 });
+  const ajeno = await rechazoPorFila(request, "messages", params.messageId);
+  if (ajeno) return ajeno;
   try {
     const r = await transcribirMensaje(params.messageId);
     if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.httpStatus });

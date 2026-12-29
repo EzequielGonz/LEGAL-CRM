@@ -1,4 +1,5 @@
 import { createCipheriv, createECDH, createHmac, createPrivateKey, randomBytes, sign } from "node:crypto";
+import { frenarSalida } from "@/lib/entorno/salidas";
 
 /**
  * Avisos web (Web Push) sin dependencias externas (bloque 1.9):
@@ -128,6 +129,8 @@ export async function sendWebPush(
   cfg: VapidConfig,
   opts: { ttlSeconds?: number; urgency?: "normal" | "high" } = {}
 ): Promise<PushResult> {
+  const freno = frenarSalida("push", sub.endpoint);
+  if (freno) return { ok: false, status: 0, gone: false, error: freno.mensaje };
   let endpoint: URL;
   try {
     endpoint = new URL(sub.endpoint);

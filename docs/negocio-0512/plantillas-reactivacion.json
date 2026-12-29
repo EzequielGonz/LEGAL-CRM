@@ -1,0 +1,81 @@
+{
+  "_nota": "Reactivación de fríos 05/12. Subir en el panel: Redes › Plantillas › «Cargar plantillas desde un archivo». El panel lee solo la lista «plantillas» (VITA, Compara Tu Obra Social y Automotores Kocos). Las de Kocos Marketing van aparte en «marketing_con_pdf_whatsapp_manager» porque llevan encabezado de documento (el PDF) y el cargador por archivo no crea encabezados: se cargan a mano en WhatsApp Manager o después del cambio de código. Todas en categoría MARKETING, variables {{1}} = nombre del contacto (en Marketing, nombre del negocio) y {{2}} = presentación del perfil. Los ejemplos son inventados, no son datos de prospectos. Detalle y paso a paso en reactivacion-frios.md.",
+  "plantillas": [
+    {
+      "perfil": "juridico",
+      "nombre": "jur_base_fria_rt",
+      "categoria": "marketing",
+      "proposito": "campana",
+      "cuerpo": "Hola {{1}}, soy {{2}}, del Estudio Jurídico VITA. Hace unas semanas hablamos de tu caso y la charla quedó por la mitad. Si todavía lo tenés pendiente, un abogado del estudio te puede llamar para revisarlo, sin costo. ¿Querés que te llame?",
+      "botones": "Sí, que me llamen|Ya lo resolví|No me escriban más",
+      "ejemplos": "Martín|Nancy"
+    },
+    {
+      "perfil": "juridico",
+      "nombre": "jur_base_fria_rl",
+      "categoria": "marketing",
+      "proposito": "campana",
+      "cuerpo": "Hola {{1}}, soy {{2}}, del Estudio Jurídico VITA. Hace unas semanas te escribimos por accidentes de trabajo con ART. Si tuviste uno y te quedó alguna duda con el alta o con lo que te pagaron, un abogado puede revisarlo sin costo. ¿Te pasó algo así?",
+      "botones": "Sí, me pasó|No es mi caso|No me escriban más",
+      "ejemplos": "Martín|Nancy"
+    },
+    {
+      "perfil": "coberturas_medicas",
+      "nombre": "cob_base_fria_rt",
+      "categoria": "marketing",
+      "proposito": "campana",
+      "cuerpo": "Hola {{1}}, soy {{2}}, de Compara Tu Obra Social. Hace unas semanas hablamos sobre tu cobertura médica y quedó sin terminar. Si querés, un asesor te llama y te muestra opciones según tu zona y tu grupo familiar, sin compromiso. ¿Te llamamos?",
+      "botones": "Sí, que me llamen|Ahora no|No me escriban más",
+      "ejemplos": "Martín|Nancy"
+    },
+    {
+      "perfil": "coberturas_medicas",
+      "nombre": "cob_base_fria_rl",
+      "categoria": "marketing",
+      "proposito": "campana",
+      "cuerpo": "Hola {{1}}, soy {{2}}, de Compara Tu Obra Social. Te escribimos hace unas semanas. Comparamos prepagas y obras sociales para que elijas con información, sin compromiso. ¿Hoy tenés cobertura médica o estás sin?",
+      "botones": "Tengo cobertura|Estoy sin cobertura|No me escriban más",
+      "ejemplos": "Martín|Nancy"
+    },
+    {
+      "perfil": "agencia_0km",
+      "nombre": "autos_base_fria_rt",
+      "categoria": "marketing",
+      "proposito": "campana",
+      "cuerpo": "Hola {{1}}, soy {{2}}, de Automotores Kocos. Hace unas semanas hablamos de tu próximo 0 km y la charla quedó en el aire. Si seguís buscando, un asesor te llama y te cuenta qué opciones hay para el modelo que te interesa. ¿Te llamamos?",
+      "botones": "Sí, que me llamen|Ya compré|No me escriban más",
+      "ejemplos": "Martín|Nancy"
+    },
+    {
+      "perfil": "agencia_0km",
+      "nombre": "autos_base_fria_rl",
+      "categoria": "marketing",
+      "proposito": "campana",
+      "cuerpo": "Hola {{1}}, soy {{2}}, de Automotores Kocos. Te escribimos hace unas semanas por un 0 km. ¿Estás pensando en cambiar el auto en los próximos meses? Si me contás qué modelo te interesa, un asesor te cuenta las opciones.",
+      "botones": "Sí, estoy buscando|Por ahora no|No me escriban más",
+      "ejemplos": "Martín|Nancy"
+    }
+  ],
+  "marketing_con_pdf_whatsapp_manager": [
+    {
+      "perfil": "marketing",
+      "nombre": "mkt_base_fria_pdfrt",
+      "categoria": "marketing",
+      "proposito": "campana",
+      "encabezado": "DOCUMENT",
+      "cuerpo": "Hola, ¿cómo andan en {{1}}? Soy {{2}}, de Kocos Marketing. Hace unas semanas hablamos y quedó pendiente. Miré la ficha de Google del negocio y te armé una propuesta con mejoras concretas: te la dejo en este PDF. Si te sirve, coordinamos una llamada de 15 minutos para verla juntos. ¿Qué día te queda bien?",
+      "botones": "Coordinemos|Ahora no|No me escriban más",
+      "ejemplos": "Panadería del Centro|Leonardo"
+    },
+    {
+      "perfil": "marketing",
+      "nombre": "mkt_base_fria_pdfrl",
+      "categoria": "marketing",
+      "proposito": "campana",
+      "encabezado": "DOCUMENT",
+      "cuerpo": "Hola, ¿cómo andan en {{1}}? Soy {{2}}, de Kocos Marketing. Te escribimos hace unas semanas. Estuve mirando la ficha de Google del negocio y te preparé una propuesta con mejoras concretas para que te lleguen más consultas: va en este PDF. ¿Le das una mirada y me contás qué te parece?",
+      "botones": "Me interesa|Ahora no|No me escriban más",
+      "ejemplos": "Panadería del Centro|Leonardo"
+    }
+  ]
+}

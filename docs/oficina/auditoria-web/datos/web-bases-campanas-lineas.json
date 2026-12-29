@@ -1,0 +1,488 @@
+{
+ "zona": "bases-campanas-lineas",
+ "auditoria": {
+  "zona": "bases-campanas-lineas",
+  "cobertura": "ABIERTO (producción, solo lectura, navegador real con nav.js; 28/11 hora de Argentina):\n- Listas de campañas y de bases en los 4 rubros (/campanas, /bases y /panel/{coberturas_medicas,agencia_0km,marketing}/{campanas,bases}): vista simple, «Ver las otras», «Más opciones», filtros ?metodo=meta y ?metodo=wasender, ?archivadas=1, formulario «Preparar una campaña» y formulario «Cargar una base» (abiertos y cerrados sin enviar). En Jurídico, además, «Personalizar» el ritmo y el panel «Preparar con IA» (sin escribirle).\n- Detalle de campañas: Jurídico (pausada por calidad, pausada por error 131048, borrador, Wasender pausada), Coberturas (pausada a mano, pausada por error de pago 131042, finalizada), Autos (pausada), Marketing (pausada). En una de Jurídico: «Ver todas las cifras», «Ver ritmo y configuración completa», «Ver seguimiento en vivo» y los 6 filtros de destinatarios.\n- Detalle de bases: Coberturas (1), Autos (2; en una, los 9 filtros), Marketing (1). /panel/marketing/extraer (solo mirar).\n- /meta/lineas, /wasender y /wasender/plantillas con los 4 rubros activos. /redes y /redes/{perfiles,plantillas,publicidad,whatsapp,accesos} en Jurídico (solo anotado).\n- 1440 y 1024 de ancho, teléfono (390) y tema claro (por el botón del panel) en Jurídico. Prueba con zona horaria de Argentina en el detalle de campaña.\n\nNO CUBIERTO:\n- Todo lo que escribe: lanzar, reanudar, pausar, archivar, guardar, «Pasar a entrenamiento», «Volver a comprobar con Meta», activar/desactivar líneas, conectar QR, crear/copiar plantillas, subir un archivo, mandarle un mensaje a la IA.\n- «Descargar archivo original» de una base (bajaría datos de personas).\n- El cartel «Campaña con fallas»: no había ninguna campaña enviando, así que no apareció en pantalla; solo leí su regla en src/lib/definiciones/campanas.ts:41-44.\n- /telefono/<perfil>/campana: next.config.mjs:59-60 la redirige a /perfiles; la pantalla no es alcanzable.\n- Tema claro, 1024 y /redes solo en Jurídico. No abrí todos los detalles (11 campañas en Jurídico, 52 bases en Marketing): tomé una muestra por estado.\n\nInforme: /tmp/claude-0/-home-user/8c59649c-cc60-5c57-bbe5-216901928a02/scratchpad/aud-web/bases-campanas-lineas/informe.md\nHerramientas: Playwright con nav.js, skill kocos-crm-contexto, lectura del código para ubicar cada hallazgo. No usé otros agentes ni conectores.",
+  "hallazgos": [
+   {
+    "titulo": "El rubro activo se cambia solo a Jurídico y /wasender muestra las líneas de Jurídico desde otro rubro",
+    "gravedad": "alto",
+    "ruta": "/meta/lineas, /wasender, /wasender/plantillas (y toda pantalla común sin ?perfil=)",
+    "rubro": "Coberturas, Autos, Marketing",
+    "que_pasa": "Con Coberturas (y después Autos) como rubro activo abrí una pantalla común y luego /wasender sin ?perfil=. Esperaba ver las líneas del rubro activo. Coberturas: entré a /meta/lineas y salió bien, pero al terminar de cargar la cookie perfil_activo ya valía «juridico»; /wasender y /wasender/plantillas mostraron «Wasender · Estudio Jurídico VITA» con su línea, su número, sus plantillas y sus botones. Autos: la cookie cambió en la respuesta a la precarga de /configuracion?_rsc (el enlace «Cambiar el código» del aviso de arriba), con Set-Cookie perfil_activo=juridico. El middleware trata esa precarga como una visita a una pantalla de Jurídico. Desde /panel/<rubro>/... la misma precarga redirige bien (307). Los enlaces del menú llevan ?perfil= y no fallan; falla cualquier enlace, marcador o aviso que no lo lleve.",
+    "certeza": "reproducido",
+    "archivo": "src/middleware.ts:52-68",
+    "arreglo": "No escribir la cookie del perfil en precargas (cabeceras RSC/prefetch) ni para /configuracion; y que el enlace «Cambiar el código» apunte a la configuración del rubro activo."
+   },
+   {
+    "titulo": "«Agendados» (lista) y «Cierres» (detalle) cuentan cosas distintas y no son de la campaña",
+    "gravedad": "alto",
+    "ruta": "/campanas, /campanas/[id], /panel/*/campanas",
+    "rubro": "los 4",
+    "que_pasa": "Comparé la tarjeta de cada campaña con su detalle. Esperaba el mismo número y que fuera resultado de esa campaña. Jurídico: un borrador con 0 envíos muestra «Agendados 1» en la lista y «Cierres 1 de 0 que respondieron» adentro. Coberturas: una finalizada con 72 respuestas muestra «Agendados 0» en la lista y «Cierres 2» adentro. En Coberturas, Autos y Marketing «Agendados» da 0 en todas las campañas. La lista cuenta contactos cuyo estado general es agendado o ganado; el detalle cuenta oportunidades captadas; ninguno mira si el resultado vino de esa campaña.",
+    "certeza": "reproducido",
+    "archivo": "src/lib/campaigns.ts:1140-1160 · src/components/campanas/campanas-list-view.tsx:106 · supabase/migrations/0116_etapa1_envios_seguros.sql:397",
+    "arreglo": "Una sola cifra con un solo nombre en lista y detalle, tomada de campaign_metrics, y contar solo captaciones posteriores al envío de esa campaña."
+   },
+   {
+    "titulo": "El motivo de pausa queda viejo y contradice lo que hoy frena la campaña",
+    "gravedad": "alto",
+    "ruta": "/panel/agencia_0km/campanas/[id], /panel/marketing/campanas/[id]",
+    "rubro": "Autos, Marketing",
+    "que_pasa": "Abrí la campaña pausada de cada rubro. Esperaba un solo motivo, el vigente. Autos: dice dos veces «Pausada automáticamente: Meta califica la línea con calidad baja. Retomala cuando la calidad mejore» y debajo «Falta antes de lanzar: la línea no está lista en Meta: Token inválido o vencido… generar uno nuevo y cargarlo en Vercel»; el aviso de arriba también habla del token. Marketing: «pausada a mano con la nota…» y debajo «la línea está desactivada» más token inválido, sin ningún aviso arriba. Quien lee el motivo cree que alcanza con esperar.",
+    "certeza": "reproducido",
+    "archivo": "src/components/campanas/campaign-detail-view.tsx:153-156 · src/components/campanas/campaign-controls.tsx:185-200",
+    "arreglo": "Mostrar primero lo que hoy impide reanudar y dejar el motivo original como historia («se pausó el día X por…»); sacar «token» y «Vercel» de la vista simple."
+   },
+   {
+    "titulo": "Motivo de pausa con jerga cuando viene de un error de Meta",
+    "gravedad": "medio",
+    "ruta": "/campanas, /campanas/[id], /panel/coberturas_medicas/campanas",
+    "rubro": "Jurídico, Coberturas",
+    "que_pasa": "Leí el motivo de pausa en tarjetas y detalles. Esperaba una frase que diga qué pasó y qué hacer. Jurídico: «Error 131048 · Límite por spam. Pausar campañas, revisar la calidad de la base y de la plantilla, y esperar a que suba la calidad de la línea en WhatsApp Manager». Coberturas: «Error 131042 · Problema de pago de la cuenta de WhatsApp Business. Entrar a Meta Business Suite → Configuración del negocio → Pagos…». Empieza por el código, usa infinitivos, le dice «Pausar campañas» a una campaña ya pausada, no dice cuándo se pausó y mezcla «WhatsApp Manager» con «Administrador de WhatsApp». Las pausas por calidad y a mano se entienden bien.",
+    "certeza": "reproducido",
+    "archivo": "src/lib/envios/explicacion.ts:70 · src/lib/textos/pantalla.ts:35-42",
+    "arreglo": "Armar la frase así: «Meta frenó la línea CIVIL porque muchas personas bloquearon o denunciaron los mensajes. Se pausó sola el 24/11. Revisá la base y la plantilla y esperá a que suba la calidad» con el código al final, chico."
+   },
+   {
+    "titulo": "Campaña pausada con textos de borrador y el motivo repetido",
+    "gravedad": "medio",
+    "ruta": "/campanas/[id], /panel/*/campanas/[id]",
+    "rubro": "los 4",
+    "que_pasa": "Abrí campañas pausadas en los 4 rubros. Esperaba textos de pausa. Todas dicen «Pausada — no envía nada hasta que la lances y lo confirmes» y «Falta antes de lanzar», aunque el botón es «Reanudar envíos…». «Motivo de la pausa» aparece dos veces en la misma pantalla, arriba y debajo de los botones.",
+    "certeza": "reproducido",
+    "archivo": "src/components/campanas/campaign-detail-view.tsx:151 · src/components/campanas/campaign-controls.tsx:185-193",
+    "arreglo": "«hasta que la reanudes», «Falta antes de reanudar», y dejar el motivo una sola vez."
+   },
+   {
+    "titulo": "La lista «Listo» marca con tilde una línea que no puede enviar",
+    "gravedad": "medio",
+    "ruta": "/campanas/[id]",
+    "rubro": "Jurídico, Autos, Marketing",
+    "que_pasa": "Miré la lista corta de arriba del detalle. Esperaba que el tilde signifique que eso está en condiciones. Muestra «✓ Listo: Línea que envía» con la línea frenada por calidad baja (Jurídico), con el token rechazado (Autos), desactivada (Marketing) y archivada (campaña de Wasender de Jurídico, que además ofrece en el selector una línea «desconectada, apagada»). El tilde solo mira que haya una línea elegida.",
+    "certeza": "reproducido",
+    "archivo": "src/components/campanas/campaign-detail-view.tsx:163-169",
+    "arreglo": "Usar el mismo control que arma «Falta antes de lanzar» para pintar tilde o cruz."
+   },
+   {
+    "titulo": "Error de React al abrir el detalle de campaña con la hora de Argentina (fechas de bases corridas un día)",
+    "gravedad": "medio",
+    "ruta": "/campanas/[id] (selector «Usar una base ya cargada»)",
+    "rubro": "Jurídico (el componente es común)",
+    "que_pasa": "Abrí tres detalles con el navegador en hora de Argentina. Esperaba cero errores. Saltó «Minified React error #418» (el texto del servidor no coincide con el del navegador) tres veces. Con hora UTC no hubo error, pero el selector mostró cuatro bases con un día de más respecto de la lista de Bases (25/11 contra 24/11, 20/11 contra 19/11, 15/9 contra 14/9); con hora de Argentina el selector se corrige al cargar. La fecha se arma sin fijar zona horaria.",
+    "certeza": "reproducido",
+    "archivo": "src/components/campanas/csv-uploader.tsx:39",
+    "arreglo": "Formatear con timeZone «America/Argentina/Buenos_Aires», igual que el resto del panel."
+   },
+   {
+    "titulo": "«Ver ritmo y configuración completa» no muestra el ritmo",
+    "gravedad": "medio",
+    "ruta": "/campanas/[id]",
+    "rubro": "los 4",
+    "que_pasa": "Hice clic en el enlace. Esperaba ver segundos entre mensajes, tamaño de lote y pausa. Lleva a un bloque con método, línea, días, plantilla, máximo por día y rol; el ritmo no está. El ritmo real (lote 4/10, 50–200 s) solo aparece dentro de «Ver seguimiento en vivo», y ahí se muestra aunque la campaña no esté en curso.",
+    "certeza": "reproducido",
+    "archivo": "src/components/campanas/campaign-detail-view.tsx:171-175",
+    "arreglo": "Mostrar el ritmo en ese bloque o renombrar el enlace a «Ver configuración»."
+   },
+   {
+    "titulo": "«Enviados» significa tres cosas según la pantalla",
+    "gravedad": "medio",
+    "ruta": "/campanas, /campanas/[id], seguimiento en vivo",
+    "rubro": "los 4",
+    "que_pasa": "Comparé la misma campaña en tres lugares. Esperaba un nombre por número. Lista: «Enviados 116 de 205». Detalle: «Con envío 116». Seguimiento en vivo: «Enviados 93» (los que no respondieron) y arriba «116 / 205». Las cifras cierran entre sí, pero el mismo nombre da dos números.",
+    "certeza": "reproducido",
+    "archivo": "src/components/campanas/campaign-live-modal.tsx · src/components/campanas/campanas-list-view.tsx",
+    "arreglo": "«Con envío» en todos lados y «Sin respuesta» para los 93."
+   },
+   {
+    "titulo": "Borrador, Preparada y «Dejar lista» para el mismo estado",
+    "gravedad": "medio",
+    "ruta": "/campanas",
+    "rubro": "Jurídico",
+    "que_pasa": "Miré la tarjeta de una campaña sin plantilla elegida. Esperaba un solo nombre de estado. La pastilla dice «Borrador», el texto «Preparada: no envía nada hasta que la lances», el resumen «1 preparada» y el botón «Dejar lista». Con «Más opciones» se ve «Plantilla sin elegir»: no está preparada.",
+    "certeza": "reproducido",
+    "archivo": "src/components/campanas/campanas-list-view.tsx:43,126",
+    "arreglo": "«Borrador: le falta la plantilla» y botón «Completar»."
+   },
+   {
+    "titulo": "La lista de campañas repite la misma información tres veces",
+    "gravedad": "medio",
+    "ruta": "/campanas, /panel/*/campanas",
+    "rubro": "los 4",
+    "que_pasa": "Miré la pantalla a 1440. Esperaba cada dato una vez. Hay un aro grande con la respuesta de la primera campaña y debajo la misma campaña en su tarjeta con el mismo porcentaje; los chips «0 enviando · 1 preparada · 4 pausadas» y debajo el bloque «Ahora» con lo mismo; y cada tarjeta trae dos aros (116 y 20 %) con los mismos números escritos al lado. En Coberturas el aro grande destaca «0 %» de una campaña con 2 envíos.",
+    "certeza": "reproducido",
+    "archivo": "src/components/campanas/campanas-list-view.tsx",
+    "arreglo": "Sacar el aro grande o el bloque «Ahora», y dejar un aro por tarjeta."
+   },
+   {
+    "titulo": "El aviso de calidad nombra una sola campaña y su enlace no lleva a revisar nada",
+    "gravedad": "medio",
+    "ruta": "aviso superior en /campanas, /bases, /meta/lineas",
+    "rubro": "Jurídico",
+    "que_pasa": "Leí el aviso rojo y seguí su enlace. Esperaba las campañas afectadas y un lugar donde ver la calidad. Dice «pausadas: [una campaña]» pero en la lista hay dos pausadas por calidad baja de la misma línea. El enlace «Revisar la calidad en el Administrador de WhatsApp y las plantillas →» lleva a /campanas, la misma pantalla donde se ve.",
+    "certeza": "reproducido",
+    "archivo": "src/lib/salud/reglas.ts:215-222 · src/lib/salud/index.ts:125",
+    "arreglo": "Listar todas las pausadas por ese motivo y apuntar el enlace a /redes/accesos (Administrador de WhatsApp) o a /meta/lineas."
+   },
+   {
+    "titulo": "/meta/lineas habla en jerga técnica y esconde la calidad baja",
+    "gravedad": "medio",
+    "ruta": "/meta/lineas",
+    "rubro": "los 4",
+    "que_pasa": "Abrí la pantalla en los 4 rubros. Esperaba ver de un vistazo qué línea anda y cuál no. A la vista, sin abrir «Más opciones»: «variables cargadas», «faltan variables en la configuración privada», «Prefijo de credenciales», «PREFIJO_PHONE_NUMBER_ID y PREFIJO_ACCESS_TOKEN». En Jurídico, «calidad baja» va en gris chico al lado de una pastilla verde «Meta: Conectada», y arriba hay un cartel verde «El perfil tiene lo necesario para contactar» mientras el aviso rojo dice que un problema frena la operación. La línea Penal, sin datos, muestra tildadas «Agente» y «Campañas». En Marketing figuran dos líneas con el mismo nombre.",
+    "certeza": "reproducido",
+    "archivo": "src/app/meta/lineas/page.tsx · src/components/perfiles/profile-settings-section.tsx",
+    "arreglo": "Pastilla roja «Calidad baja: no envía campañas», sacar el cartel verde cuando hay un bloqueo y pasar prefijos y variables a «Más opciones»."
+   },
+   {
+    "titulo": "La «calidad» de una base no se entiende",
+    "gravedad": "medio",
+    "ruta": "/bases (Más opciones), /bases/[id], /panel/*/bases/[id]",
+    "rubro": "los 4",
+    "que_pasa": "Abrí «Más opciones» en la lista y tres detalles. Esperaba saber si la base sirve. Dice «desconocido 82,6 %», «Denominador: contactos de la base que respondieron», «teléfonos normalizados con baja confianza», y en la misma pantalla «4 con teléfono detenido» y «17 detenidos». Los porcentajes son sobre los que respondieron, pero en la lista se leen como si fueran de toda la base. El detalle tiene 10 filtros en fila.",
+    "certeza": "reproducido",
+    "archivo": "src/components/bases/base-quality-panel.tsx:33-39 · src/components/bases/base-detail-view.tsx",
+    "arreglo": "Una frase: «De 65 que respondieron, 4 eran números equivocados», «sin clasificar» en vez de «desconocido», y distinguir «detenidos al cargar» de «detenidos después»."
+   },
+   {
+    "titulo": "Botones que tocan los cuatro rubros desde un solo rubro",
+    "gravedad": "medio",
+    "ruta": "/wasender/plantillas, /redes/plantillas",
+    "rubro": "los 4",
+    "que_pasa": "Vi los botones sin tocarlos. Esperaba que cada rubro solo ofrezca lo suyo. En /wasender/plantillas está «Copiar las plantillas de Meta (los cuatro perfiles)». En /redes/plantillas, «Descargar todas» y una carga por archivo donde «cada plantilla va sola a la línea de su perfil». No comprobé qué hacen porque escriben o bajan datos.",
+    "certeza": "sin comprobar: requiere acción",
+    "archivo": "",
+    "arreglo": "Limitar cada acción al rubro activo o mover la versión de los cuatro al panel central."
+   },
+   {
+    "titulo": "Plurales mal en contadores",
+    "gravedad": "bajo",
+    "ruta": "/campanas, /bases, /bases/[id]",
+    "rubro": "los 4",
+    "que_pasa": "Miré contadores con valor 1. Esperaba singular. Salen «Ver las otras 1 campañas», «1 filas», «1 contactos nuevos», «1 requieren corrección», «1 contactos», «coincide con las 1 filas del archivo» y «respondieron 0 de 0 contactados».",
+    "certeza": "reproducido",
+    "archivo": "src/components/campanas/campanas-list-view.tsx:321 · src/components/bases/bases-list-view.tsx:83",
+    "arreglo": "Usar la función de plural que ya existe en el proyecto."
+   },
+   {
+    "titulo": "Números con y sin punto de miles según la pantalla",
+    "gravedad": "bajo",
+    "ruta": "/bases, formulario de campaña, detalle",
+    "rubro": "los 4",
+    "que_pasa": "Comparé la misma base en tres lugares. Esperaba el mismo formato. Lista: «1.439 filas». «Más opciones» y selector de base: «1439 filas». Detalle de campaña: «Destinatarios: 1248» y al lado «de 1.248».",
+    "certeza": "reproducido",
+    "archivo": "src/components/campanas/csv-uploader.tsx:40 · src/components/campanas/campaign-detail-view.tsx:167",
+    "arreglo": "toLocaleString(\"es-AR\") en todos."
+   },
+   {
+    "titulo": "«Aprobada (APPROVED)» en inglés y con doble paréntesis",
+    "gravedad": "bajo",
+    "ruta": "/campanas/[id]",
+    "rubro": "los 4",
+    "que_pasa": "Leí el estado de la plantilla en el detalle. Esperaba «Aprobada». Dice «Plantilla: nombre (Aprobada (APPROVED))», dos veces por pantalla.",
+    "certeza": "reproducido",
+    "archivo": "src/lib/plantillas/catalogo.ts:174",
+    "arreglo": "Dejar solo «Aprobada» en la vista simple."
+   },
+   {
+    "titulo": "Campaña finalizada con botones de lanzar y de entrenamiento",
+    "gravedad": "bajo",
+    "ruta": "/panel/coberturas_medicas/campanas/[id]",
+    "rubro": "Coberturas",
+    "que_pasa": "Abrí una campaña finalizada. Esperaba que no ofrezca lanzar. Muestra «Lanzar campaña…» apagado sin explicar por qué y «Pasar a entrenamiento (20 por día)» activo.",
+    "certeza": "visto una vez",
+    "archivo": "src/components/campanas/campaign-controls.tsx:150-157",
+    "arreglo": "Ocultar ambos cuando está finalizada."
+   },
+   {
+    "titulo": "Se puede elegir la plantilla de muestra en inglés para una campaña",
+    "gravedad": "bajo",
+    "ruta": "/panel/agencia_0km/campanas (Preparar una campaña)",
+    "rubro": "Autos",
+    "que_pasa": "Abrí el selector de plantilla. Esperaba solo plantillas del rubro. Ofrece «hello_world (en_US)», la plantilla de muestra de Meta, junto a las dos de Autos.",
+    "certeza": "visto una vez",
+    "archivo": "",
+    "arreglo": "Excluir hello_world del catálogo para campañas."
+   },
+   {
+    "titulo": "Textos equivocados en bases extraídas de Marketing",
+    "gravedad": "bajo",
+    "ruta": "/panel/marketing/bases/[id], /panel/marketing/extraer",
+    "rubro": "Marketing",
+    "que_pasa": "Abrí una base extraída el 26/11 y la pantalla de extraer. La base dice «Base importada antes del diagnóstico por fila (…sin dato)» aunque es nueva, y su título dice 26/11 mientras la línea de abajo dice 27/11. «Extraer negocios» tiene un título «Antes de «Ejecutar base»» pero el botón se llama «Generar base», y nombra al proveedor (Outscraper).",
+    "certeza": "visto una vez",
+    "archivo": "src/components/bases/base-detail-view.tsx:227 · src/components/marketing/extraer-negocios.tsx:222",
+    "arreglo": "Texto propio para bases extraídas y unificar el nombre del botón."
+   },
+   {
+    "titulo": "Lista de bases de Marketing larga y sin buscador",
+    "gravedad": "bajo",
+    "ruta": "/panel/marketing/bases",
+    "rubro": "Marketing",
+    "que_pasa": "Abrí la lista. Hay 52 bases en una sola columna, muchas de 11 filas con nombres casi iguales, sin buscador ni agrupación. El título de cada una repite la fecha que ya está en el renglón de abajo. En Jurídico hay tres bases con el mismo nombre y los mismos números, sin nada que las distinga.",
+    "certeza": "reproducido",
+    "archivo": "src/components/bases/bases-list-view.tsx",
+    "arreglo": "Buscador y agrupar por extracción; no repetir la fecha."
+   },
+   {
+    "titulo": "Fila de configuración del detalle desalineada",
+    "gravedad": "bajo",
+    "ruta": "/campanas/[id]",
+    "rubro": "los 4",
+    "que_pasa": "Miré el bloque de configuración a 1440 y 1024, en oscuro y claro. «Método de envío», «Línea que envía» y «Días de ejecución» quedan a tres alturas distintas, y «Máximo de mensajes por día» con «Guardar» flotan sueltos al lado de la vista previa de la plantilla.",
+    "certeza": "reproducido",
+    "archivo": "src/components/campanas/campaign-detail-view.tsx",
+    "arreglo": "Grilla con etiquetas alineadas arriba."
+   },
+   {
+    "titulo": "Detalles visuales menores",
+    "gravedad": "bajo",
+    "ruta": "/bases, /campanas, /bases/[id]",
+    "rubro": "Jurídico, Autos",
+    "que_pasa": "La burbuja de Jarvis tapa la etiqueta del área en la fila que queda abajo a la derecha de la lista de bases. La fila «Ver las otras… / Ocultar» tiene dos flechas. El detalle de una base muestra para siempre el cartel verde «Base guardada. No se envió ningún mensaje», como si recién se hubiera cargado. Falta un punto en «Sin selección = de lunes a sábado Los domingos no se envía».",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Margen inferior a la lista, una sola flecha y mostrar el cartel solo tras cargar."
+   },
+   {
+    "titulo": "La primera carga deja la red ocupada unos 10 segundos por el parte de Jarvis",
+    "gravedad": "bajo",
+    "ruta": "/campanas, /bases, /meta/lineas, /wasender",
+    "rubro": "los 4",
+    "que_pasa": "Medí tiempos. Las pantallas de la zona responden en 0,3–0,9 s y quedan listas en 1–1,6 s. La primera vez, el pedido /api/jarvis/parte tardó 9,9 s; no traba la pantalla. Dos precargas (/resultados?perfil=juridico y /perfiles) dieron 503 una sola vez.",
+    "certeza": "visto una vez",
+    "archivo": "",
+    "arreglo": "Revisar el tiempo de /api/jarvis/parte; el 503 no se repitió."
+   },
+   {
+    "titulo": "La pantalla de campaña para teléfono no es alcanzable",
+    "gravedad": "bajo",
+    "ruta": "/telefono/juridico/campana",
+    "rubro": "Jurídico",
+    "que_pasa": "La abrí en escritorio y en teléfono. Las dos veces terminé en /perfiles. La redirección está puesta a propósito en la configuración, pero la pantalla y sus componentes siguen en el código.",
+    "certeza": "reproducido",
+    "archivo": "next.config.mjs:59-60",
+    "arreglo": "Decidir si se archiva el código de /telefono o se vuelve a habilitar."
+   },
+   {
+    "titulo": "/redes: jerga de servidor a la vista y formulario repetido (solo anotado)",
+    "gravedad": "bajo",
+    "ruta": "/redes, /redes/perfiles, /redes/plantillas, /redes/whatsapp",
+    "rubro": "Jurídico",
+    "que_pasa": "Abrí /redes y sus 5 subrutas sin tocar nada; cargan sin errores. A la vista aparecen «METRICOOL_USER_TOKEN… variables privadas de Vercel», «blogId», «FACEBOOK_CIVIL_PAGE_ID», «Token: cargado». El formulario del perfil de WhatsApp está entero en /redes/perfiles y otra vez en /redes/whatsapp.",
+    "certeza": "visto una vez",
+    "archivo": "",
+    "arreglo": "Lo trabaja la otra sesión: pasar nombres de variables a «Más opciones» y dejar el formulario en un solo lugar."
+   }
+  ],
+  "propuesta": "Orden sugerido: (1) arreglar el middleware para que una precarga no cambie el rubro activo; (2) una sola cifra de captados por campaña, con el mismo nombre en lista y detalle; (3) en el detalle de una campaña pausada, un único bloque «Por qué no envía hoy» que muestre el bloqueo vigente en palabras simples, con el motivo original como historia y el código de Meta al final; (4) limpiar la lista de campañas: sin aro grande repetido, un aro por tarjeta, estados con un solo nombre."
+ },
+ "verificacion": {
+  "zona": "bases-campanas-lineas",
+  "veredictos": [
+   {
+    "titulo": "El rubro activo se cambia solo a Jurídico y /wasender muestra las líneas de Jurídico desde otro rubro",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "archivo": "src/middleware.ts:54-68 · src/lib/perfil-ruta.ts:56-61 · src/components/acceso/aviso-codigo-anterior.tsx:28 · src/lib/perfil-activo.ts:13-18",
+    "motivo": "No pude refutarlo. El middleware no distingue precargas: cualquier GET a una ruta raíz de Jurídico escribe perfil_activo=juridico (perfilDeRuta devuelve «juridico» para /configuracion). Solo redirige al rubro si el Referer dice el perfil; desde una pantalla común abierta sin ?perfil= el origen es null y no redirige. El enlace «Cambiar el código» apunta a /configuracion#acceso sin perfil y es un Link con precarga. /wasender, /wasender/plantillas y /meta/lineas resuelven el rubro con esa cookie. Matiz: si la pantalla común se abrió con ?perfil=, el Referer lo lleva y la precarga redirige bien; el fallo exige estar en una URL común sin el parámetro. El aviso solo aparece mientras el código de ingreso es el anterior, pero cualquier otro enlace a una ruta raíz produce lo mismo."
+   },
+   {
+    "titulo": "«Agendados» (lista) y «Cierres» (detalle) cuentan cosas distintas y no son de la campaña",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "archivo": "src/lib/campaigns.ts:1133-1160 · src/components/campanas/campanas-list-view.tsx:105-106 · supabase/migrations/0116_etapa1_envios_seguros.sql (campaign_metrics, CTE «o» y línea 397)",
+    "motivo": "La lista usa byContactStatus([agendado, cerrado_ganado]) sobre el estado general del contacto. El detalle usa campaign_metrics.cierres = oportunidades con capture_state='captado' de cualquier oportunidad del contacto (el CTE «o» solo prefiere la de la campaña, no la exige, y no mira si es posterior al envío). Un borrador con 0 envíos puede mostrar cierres. Las cifras concretas de producción no las verifiqué; la causa en código es exacta."
+   },
+   {
+    "titulo": "El motivo de pausa queda viejo y contradice lo que hoy frena la campaña",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/campanas/campaign-detail-view.tsx:154-156 · src/components/campanas/campaign-controls.tsx:185-200 · src/lib/envios/explicacion.ts:78",
+    "motivo": "Se muestra pause_reason guardado tal cual (dos veces) y aparte la lista «Falta antes de lanzar» de /preparacion, sin orden ni relación entre ambos. «Generar un token nuevo y cargarlo en Vercel» existe literal en explicacion.ts:78. Bajo a medio: el bloqueo vigente sí aparece en la misma pantalla y el botón Reanudar queda apagado (blocked), así que nadie puede reanudar por error; es confusión de lectura, no riesgo operativo. El caso de Marketing «sin aviso arriba» depende de datos de producción que no comprobé."
+   },
+   {
+    "titulo": "Motivo de pausa con jerga cuando viene de un error de Meta",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/lib/envios/explicacion.ts:21-25,70,135-139 · src/lib/textos/pantalla.ts:35-42",
+    "motivo": "Los textos citados son literales: 131048 «Pausar campañas, revisar la calidad… WhatsApp Manager» y 131042 «Meta Business Suite → Configuración del negocio → Pagos». lineaError antepone «Error N · » y motivoPausaLegible deja pasar sin tocar cualquier motivo largo. La mezcla «WhatsApp Manager» / «Administrador de WhatsApp» existe (reglas.ts:217 usa la segunda)."
+   },
+   {
+    "titulo": "Campaña pausada con textos de borrador y el motivo repetido",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/campanas/campaign-detail-view.tsx:151,154-156 · src/components/campanas/campaign-controls.tsx:185-187,193",
+    "motivo": "Línea 151 usa la misma frase «hasta que la lances y lo confirmes» para borrador y pausada; «Falta antes de lanzar» es fijo. El motivo se pinta en la vista (155) y otra vez en los controles (186); ninguna de las dos lleva clase solo-simple/solo-avanzado, así que no hay regla que oculte una. La captura juridico-graves2711-config lo muestra dos veces."
+   },
+   {
+    "titulo": "La lista «Listo» marca con tilde una línea que no puede enviar",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/campanas/campaign-detail-view.tsx:163-169",
+    "motivo": "<Marca ok={!!line} />: solo mira que exista una línea; no consulta calidad, token, activa ni archivada. Igual para plantilla (!!template, sin mirar el estado). Solo se ve en vista simple (ul.solo-simple)."
+   },
+   {
+    "titulo": "Error de React al abrir el detalle de campaña con la hora de Argentina (fechas de bases corridas un día)",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/campanas/csv-uploader.tsx:1,39",
+    "motivo": "Componente «use client» que se renderiza en servidor (UTC) y se hidrata en el navegador: new Date(b.fecha).toLocaleDateString(\"es-AR\") sin timeZone. Toda base creada entre las 21:00 y las 23:59 de Argentina da un día distinto en cada lado y produce el error 418. La lista de bases sí fija la zona (bases-list-view.tsx:87). React se recupera re-renderizando en cliente, por eso medio y no alto."
+   },
+   {
+    "titulo": "«Ver ritmo y configuración completa» no muestra el ritmo",
+    "veredicto": "falso",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/nivel/nivel.tsx:116-137 · src/components/campanas/campaign-detail-view.tsx:176-187,236",
+    "motivo": "El enlace es un EnlaceAvanzado: al hacer clic llama cambiar(\"avanzado\"), y eso despliega el párrafo solo-avanzado de la cabecera con «50-200s entre mensajes (variable) · lotes de 10 · pausa de 5min entre lotes · máx. 160/día». La propia captura del auditor (juridico-graves2711-config) lo muestra debajo del motivo de pausa. Es falso que el ritmo «solo aparece en Seguimiento en vivo». Lo que queda, menor: el foco salta a #campana-config, que no contiene el ritmo (queda más arriba, fuera de vista) y ahí no se puede editar."
+   },
+   {
+    "titulo": "«Enviados» significa tres cosas según la pantalla",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/campanas/campaign-live-modal.tsx:371-374 · src/components/campanas/campanas-list-view.tsx:72,94 · src/components/campanas/campaign-metrics-panel.tsx",
+    "motivo": "El modal en vivo suma enviado+entregado+leido (sin los que respondieron) y lo llama «Enviados»; la lista llama «Enviados» al total con envío; el detalle dice «Con envío». Son dos significados, no tres (lista y detalle dan el mismo número con dos nombres). Bajo: las cifras cierran y el modal es una vista secundaria."
+   },
+   {
+    "titulo": "Borrador, Preparada y «Dejar lista» para el mismo estado",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/campanas/campanas-list-view.tsx:43,75,126,227",
+    "motivo": "Pastilla con la etiqueta del estado (Borrador), QUE_HACE.borrador = «Preparada: no envía nada hasta que la lances», chip «N preparada» y botón «Dejar lista» para status borrador, sin mirar si tiene plantilla. Es de redacción; bajo."
+   },
+   {
+    "titulo": "La lista de campañas repite la misma información tres veces",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/campanas/campanas-list-view.tsx:90-108,212-235,237-255",
+    "motivo": "Anillo grande con la campaña principal (217-222) más su tarjeta; chips de estado (226-228) más ResumenSeccion con «enviando ahora» (240-246); dos anillos chicos y las mismas cifras en el dl (90-107). Es criterio de diseño, no un defecto funcional: bajo. La decisión de los anillos es del rediseño del 22/11 (comentario en línea 68): antes de sacarlos conviene revisar la orden que los pidió."
+   },
+   {
+    "titulo": "El aviso de calidad nombra una sola campaña y su enlace no lleva a revisar nada",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/lib/salud/reglas.ts:212-221 · src/lib/whatsapp/calidad-servidor.ts:76-85",
+    "motivo": "El enlace: href = rutaDePerfil(slug, \"campanas\") con el texto «Revisar la calidad en el Administrador de WhatsApp y las plantillas»; confirmado. La lista de pausadas no sale de la base: es lo que el latido fue acumulando al pausar él mismo (pausarCampanasDeLinea); una campaña pausada por otro camino con el mismo motivo no entra. Que en producción haya dos no lo verifiqué, pero el código lo permite. La referencia a index.ts:125 es correcta (líneas 122-126)."
+   },
+   {
+    "titulo": "/meta/lineas habla en jerga técnica y esconde la calidad baja",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/perfiles/profile-settings.tsx:129,174-176,254",
+    "motivo": "«variables cargadas» / «faltan variables en la configuración privada» están fuera de solo-avanzado (solo el prefijo entre paréntesis está plegado, línea 175). El cartel verde (129) depende solo de «missing» del perfil, no de la calidad ni del acceso de la línea. El archivo real es profile-settings.tsx, no profile-settings-section.tsx. No comprobé si el formulario de «Prefijo de credenciales» (254) queda dentro de un contenedor plegado por la página, ni las dos líneas con el mismo nombre de Marketing ni los tildes de Penal (datos de producción)."
+   },
+   {
+    "titulo": "La «calidad» de una base no se entiende",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/bases/base-quality-panel.tsx:28-40",
+    "motivo": "Textos literales: «Denominador: contactos de la base que respondieron… lo no clasificado queda como desconocido», porcentajes sobre q.respondieron. Bajo: en la lista solo aparece con «Más opciones» y cada cifra dice «de N que respondieron»; es redacción. Los «4 con teléfono detenido» frente a «17 detenidos» no los rastreé en código."
+   },
+   {
+    "titulo": "Botones que tocan los cuatro rubros desde un solo rubro",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/wasender/plantillas-wasender.tsx:73,143 · src/app/api/wasender/plantillas/route.ts:23-31 · src/components/redes/plantillas-archivo.tsx:90 · src/app/redes/plantillas/page.tsx:20",
+    "motivo": "El auditor lo dejó sin comprobar; el código lo confirma sin tocar nada: accion «copiar_meta» llama copiarDesdeMetaTodos() y responde «Copiadas N plantillas de Meta en los cuatro perfiles», ignorando el perfil desde el que se pulsa. /redes/plantillas dice «cada plantilla va sola a la línea de su perfil» y ofrece «Descargar todas». No mezcla datos entre rubros a la vista, pero escribe en los cuatro desde uno."
+   },
+   {
+    "titulo": "Plurales mal en contadores",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/campanas/campanas-list-view.tsx:321 · src/components/bases/bases-list-view.tsx:82-85 · src/components/bases/base-detail-view.tsx:225",
+    "motivo": "Cadenas fijas en plural con el número interpolado. La función cantidad() existe y se usa en el mismo archivo (línea 227)."
+   },
+   {
+    "titulo": "Números con y sin punto de miles según la pantalla",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/campanas/csv-uploader.tsx:40 · src/components/campanas/campaign-detail-view.tsx:167 · src/components/bases/bases-list-view.tsx:82,90",
+    "motivo": "b.filas y metrics.prospectos se pintan crudos; la lista simple usa toLocaleString(\"es-AR\") y su versión avanzada (línea 90) no."
+   },
+   {
+    "titulo": "«Aprobada (APPROVED)» en inglés y con doble paréntesis",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/plantillas/catalogo.ts:174-178 · src/components/campanas/campaign-detail-view.tsx:165,179",
+    "motivo": "statusLabel devuelve `${etiqueta} (${S})` y el llamador lo envuelve en otro paréntesis. Visible en la captura del detalle."
+   },
+   {
+    "titulo": "Campaña finalizada con botones de lanzar y de entrenamiento",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/campanas/campaign-controls.tsx:148-155,188 · src/components/campanas/campaign-detail-view.tsx:188-192",
+    "motivo": "Para finalizada el botón queda «Lanzar campaña…» deshabilitado y el bloque de explicación se excluye (status !== \"finalizada\"). EntrenamientoCampana no recibe el estado de la campaña, así que su botón se muestra igual."
+   },
+   {
+    "titulo": "Se puede elegir la plantilla de muestra en inglés para una campaña",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/wasender/plantillas-servidor.ts:124 · src/lib/plantillas/index.ts",
+    "motivo": "La única exclusión de hello_world en todo src está en la copia hacia Wasender; el catálogo de Meta que alimenta el selector de campañas no la filtra. No abrí la captura para verla en el selector; el veredicto se apoya en la ausencia del filtro."
+   },
+   {
+    "titulo": "Textos equivocados en bases extraídas de Marketing",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/bases/base-detail-view.tsx:206-229 · src/components/marketing/extraer-negocios.tsx:26-27,153,200,222 · src/app/panel/marketing/extraer/page.tsx:26",
+    "motivo": "Mitad cierta, mitad falsa. Cierto: «Base importada antes del diagnóstico por fila» sale siempre que la base no tiene resumen de importación (rama else de summary), y las extraídas no lo tienen; «Outscraper» está a la vista (page.tsx:26). Falso: el botón «Ejecutar base» sí existe (línea 200, con PIN); aparece en la tarjeta que sale después de «Generar base», por eso el título «Antes de «Ejecutar base»» es correcto. El auditor no lo vio porque no generó nada. El desfase 26/11 contra 27/11 no lo comprobé (probable zona horaria en el nombre)."
+   },
+   {
+    "titulo": "Lista de bases de Marketing larga y sin buscador",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/bases/bases-list-view.tsx",
+    "motivo": "El componente no tiene campo de búsqueda ni agrupación (ninguna coincidencia de «Buscar» ni type=search). Las 52 bases y los nombres repetidos son datos de producción que no verifiqué."
+   },
+   {
+    "titulo": "Fila de configuración del detalle desalineada",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/campanas/campaign-setup.tsx · captura bases-campanas-lineas-juridico-graves2711-config.png",
+    "motivo": "La captura lo muestra: «Línea que envía» y «Días de ejecución» quedan más abajo que «Método de envío» (que arrastra su texto de ayuda), y «Máximo de mensajes por día» + «Guardar» flotan al lado de la vista previa. El archivo es campaign-setup.tsx (lo monta campaign-detail-view.tsx:236-237)."
+   },
+   {
+    "titulo": "Detalles visuales menores",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/campanas/campaign-setup.tsx:180 · src/components/bases/import-flow.tsx:451-462 · src/components/bases/base-detail-view.tsx:206-208",
+    "motivo": "Punto faltante: literal «Sin selección = de lunes a sábado» + « Los domingos…». Cartel fijo: el detalle reutiliza ImportSummaryCard, que siempre escribe «Base guardada… No se envió ningún mensaje». La burbuja de Jarvis tapando la última fila y la doble flecha se ven en la captura del detalle (sobre «Ficha» y en «Ocultar las cifras»); en la lista de bases no lo comprobé."
+   },
+   {
+    "titulo": "La primera carga deja la red ocupada unos 10 segundos por el parte de Jarvis",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "motivo": "Medición única en producción, sin archivo ni captura que la respalde; no se puede confirmar ni refutar leyendo código. Los dos 503 coinciden con la respuesta «sesión no comprobable» del middleware (src/middleware.ts:81-93, base sin responder), que es un comportamiento previsto y recuperable, no un fallo de las pantallas."
+   },
+   {
+    "titulo": "La pantalla de campaña para teléfono no es alcanzable",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "next.config.mjs:59-60 · src/app/telefono/",
+    "motivo": "Las dos redirecciones existen y src/app/telefono/ ([slug], layout, page) sigue en el repo. Es deuda de código, no un defecto visible; cualquier decisión debe ser archivar, no borrar."
+   },
+   {
+    "titulo": "/redes: jerga de servidor a la vista y formulario repetido (solo anotado)",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/redes/conexion-redes.tsx:66",
+    "motivo": "«cargar METRICOOL_USER_TOKEN y METRICOOL_USER_ID en las variables privadas de Vercel» es literal. FACEBOOK_CIVIL_PAGE_ID, «Token: cargado» y el formulario duplicado en /redes/perfiles y /redes/whatsapp no los rastreé; quedan a cargo de la otra sesión."
+   }
+  ],
+  "faltantes": [
+   "El cartel «Campaña con fallas» nunca se vio en pantalla: solo se leyó la regla (src/lib/definiciones/campanas.ts:36-45). Falta comprobar dónde se pinta, si el texto «N no salieron» se entiende y si el caso «Campaña frenada · la línea de Wasender no puede enviar» aparece con una campaña en curso.",
+   "El importador solo se abrió: no se revisaron los mensajes de validación del flujo (import-flow.tsx: máximo de filas, importación incompleta, hoja y columnas) ni el paso de confirmación, que se pueden leer en código sin subir nada.",
+   "La pausa general de envíos (campaign-controls.tsx:190, «Configuración → Pausa general») no se evaluó: cómo se ve una campaña cuando la frena la pausa general y si ese motivo se entiende sin jerga.",
+   "Pausas de Wasender: el motivo cuando la línea de QR se desconecta (src/lib/wasender/salud.ts:43, «N campaña(s) quedaron en pausa») y cómo se lee en el detalle de la campaña; el auditor solo anotó una campaña de Wasender pausada con la línea archivada.",
+   "El alcance real del cambio de cookie del hallazgo 1 en las APIs: perfilActivoApi (src/lib/perfil-activo.ts:21-25) también lee la cookie, así que una acción lanzada desde una pantalla común podría escribir en Jurídico. Hay que listar qué rutas de la API de la zona usan el perfil recordado.",
+   "El detalle de campaña en vista simple con la lista «Línea / Plantilla / Destinatarios» y el tilde de plantilla: Marca ok={!!template} tampoco mira si la plantilla está aprobada, pausada o desaparecida (missing_since).",
+   "El bloque «Por qué fallaron los envíos» del detalle (agrupado por error de Meta): tiene la misma jerga de explicacion.ts («Avisar al programador», «whatsapp_business_messaging», «cargarlo en Vercel») y no se auditó como texto.",
+   "El estado «finalizada con destinatarios sin enviar» (campaign-detail-view.tsx:157-161) y qué puede hacer la persona con esos pendientes.",
+   "Campañas y bases archivadas: se abrió ?archivadas=1 pero no hay hallazgos ni confirmación de que desarchivar y los textos de «archivar con motivo» cumplan la regla de no borrar.",
+   "Tema claro, 1024 y teléfono solo en Jurídico: faltan los otros tres rubros, sobre todo el detalle de campaña y /meta/lineas a 390.",
+   "Accesibilidad de la zona: foco visible en filtros y selectores, orden de tabulación del diálogo de confirmación (role=alertdialog sin trampa de foco en campaign-controls.tsx:166-183) y contraste de los textos text-slate-400 del panel de calidad de bases.",
+   "Otros usos de fecha sin zona horaria en componentes cliente de la zona (mismo defecto que csv-uploader.tsx:39): conviene un grep de toLocaleDateString/toLocaleString sin timeZone en src/components/campanas, bases y wasender.",
+   "/wasender y /wasender/plantillas en sí: no hay hallazgos propios de esas pantallas (estado de la línea, QR, rotación, textos), solo el efecto del cambio de rubro."
+  ]
+ }
+}

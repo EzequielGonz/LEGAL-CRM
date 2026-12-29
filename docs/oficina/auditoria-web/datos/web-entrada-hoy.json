@@ -1,0 +1,369 @@
+{
+ "zona": "entrada-hoy",
+ "auditoria": {
+  "zona": "entrada-hoy",
+  "cobertura": "Producción, 28/11/2026, navegador real a 1440x900 y 1024x800, modo oscuro y claro, solo lectura. Informe: /tmp/claude-0/-home-user/8c59649c-cc60-5c57-bbe5-216901928a02/scratchpad/aud-web/entrada-hoy/informe.md\n\nABIERTO:\n- /login sin sesión (oscuro y claro, sin probar códigos).\n- /inicio (redirige a /perfiles).\n- /perfiles: las 4 tarjetas, chips, accesos de arriba, lápiz y tres puntos de la primera tarjeta (abiertos y cerrados con Escape), 1024.\n- /hoy en Jurídico, Coberturas, Autos y Marketing: saludo, tarjeta «Para decidir hoy», atajos, cajas de la semana, filas de «Para decidir», franja de estado, «Ver más», las dos colas con todo=1 (contador contra filas), anclas. Clics reales solo en Jurídico: «Ver N cosas», «Responder», «Derivar», «Ver más», los 3 botones de Jarvis, modo claro/oscuro (ida, recarga y vuelta) y plegar el menú.\n- /resumen: cifras de arriba, «Para hacer hoy», «Resolver acá» abierto y cerrado en 7 filas, anillos por perfil, 1024.\n- /resultados en los 4 rubros: 11 combinaciones de período y vista por rubro (44 cargas), lista contra total, paginado y estados vacíos.\n- Menú superior, pie del menú y panel «Más» de los 4 rubros: cada destino abierto uno por uno (166 cargas), mirando marca del marco, título, 4xx/5xx y errores de JS y consola. Ninguno falló.\n- Listas de indicadores que alimentan los contadores (esperan a una persona, oportunidades reales, posible captación, captados sin derivar, te escribieron) en los 4 rubros.\n- Cruces: aviso «Cambiar el código» desde Coberturas; rutas históricas de Jurídico con el perfil Marketing activo; ?perfil inválido; 404.\n- «Cerrar sesión»: existe en el pie del menú y en /perfiles (no se tocó).\n\nSIN CUBRIR:\n- Todo lo que escribe: ingresar un código, cerrar sesión, guardar en el lápiz, «Ocultar por hoy», «Anotar», «Sí, confirmar», «Tomar el chat», «Descartar», «Cerrar descartes».\n- Modo teléfono.\n- Estado «Todo al día» de Hoy y bloque «Qué está haciendo el bot» con campaña enviando: ningún rubro estaba así.\n- Clics reales de Hoy en Coberturas, Autos y Marketing (ahí solo lectura de la pantalla y de sus enlaces).\n- Capturas largas del detalle de Hoy: el desplazamiento del script no funcionó; se miró con todo=1.\n\nHerramientas: Playwright con el ayudante nav.js, lectura del código en /home/user/crm-main, skill kocos-crm-contexto. No usé otras skills ni agentes.",
+  "hallazgos": [
+   {
+    "titulo": "«Esperan respuesta» da un número distinto según la pantalla",
+    "gravedad": "alto",
+    "rubro": "los 4 (peor en Jurídico)",
+    "ruta": "/perfiles, /resumen, /hoy, Jarvis",
+    "que_pasa": "Comparé el mismo pendiente en cada pantalla y esperaba el mismo número. Jurídico: Perfiles «14 piden una persona», Resumen «Esperan respuesta 14», Jarvis «Responder a 14 personas», pero Hoy dice «2 personas te esperan» y la cola «Atención humana» trae 2. La lista «Esperan a una persona» tiene 14 filas, «Te escribieron» 4 y «Oportunidades reales» 0. Coberturas 2 contra 1, Autos 4 contra 1, Marketing 5 contra 3. Desde Hoy no hay forma de llegar a los que faltan.",
+    "certeza": "reproducido",
+    "archivo": "src/lib/perfiles-stats.ts:93 (ESPERAN_A_UNA_PERSONA) contra src/components/inicio/tablero-hoy.tsx:119-121 y src/lib/hoy/colas.ts:72-79",
+    "arreglo": "Una sola definición para Perfiles, Resumen, Jarvis y Hoy; o dos nombres distintos, cada uno con enlace a su lista."
+   },
+   {
+    "titulo": "En Resumen, «Responder a N personas» abre una lista con menos personas",
+    "gravedad": "alto",
+    "rubro": "los 4",
+    "ruta": "/resumen",
+    "que_pasa": "Toqué «Resolver acá» en cada fila de «Para hacer hoy» y esperé 6 s. Esperaba tantas personas como dice la fila. «Responder a 14 personas» (Jurídico) abre 4; «Responder a 4» (Autos) abre 0, sin texto de vacío; «Responder a 5» (Marketing) abre 0; «Responder a 2» (Coberturas) abre 1. «Derivar a 24 captados» muestra 8 por el tope de la lista; las demás de derivar coinciden.",
+    "certeza": "reproducido",
+    "archivo": "src/lib/resumen/servidor.ts:42 (cifra desde p.accion.humano) contra src/lib/resumen/lista.ts:25-27 (lista desde colasDeHoy)",
+    "arreglo": "Sacar cifra y lista de la misma consulta; mostrar «8 de 24» y un texto cuando la lista viene vacía."
+   },
+   {
+    "titulo": "El aviso «Cambiar el código» saca del rubro y deja el panel en Jurídico",
+    "gravedad": "alto",
+    "rubro": "Coberturas, Autos, Marketing",
+    "ruta": "aviso de arriba en todas las pantallas → /configuracion#acceso",
+    "que_pasa": "En Hoy de Coberturas hice clic en «Cambiar el código». Esperaba el cambio de código sin salir del rubro. Abre Ajustes de Estudio Jurídico VITA y el perfil activo queda en Jurídico: después, /hoy sin parámetro muestra Jurídico. Lo mismo al abrir desde Marketing cualquier ruta histórica de Jurídico (/campanas, /agenda, /agentes, /inbox, /bases). Además el grupo «Acceso, PIN y sesiones» queda cerrado y el aviso se sigue mostrando ahí.",
+    "certeza": "reproducido",
+    "archivo": "src/components/acceso/aviso-codigo-anterior.tsx:28",
+    "arreglo": "Llevar a una pantalla general de acceso, o a los Ajustes del perfil activo, con la sección abierta."
+   },
+   {
+    "titulo": "El estado de Marketing se contradice entre Resumen, Hoy y Salud",
+    "gravedad": "alto",
+    "rubro": "Marketing",
+    "ruta": "/resumen, /hoy?perfil=marketing, /salud?perfil=marketing",
+    "que_pasa": "Miré el estado en las tres pantallas y esperaba lo mismo. Resumen: «0 Alertas de Salud». Hoy: franja roja «3 líneas con problema. Sin línea de WhatsApp». Salud: «Un problema frena el trabajo», por una línea por QR desconectada. El «3» de Hoy suma cosas que no son líneas (motivos de paro y campañas pausadas).",
+    "certeza": "reproducido",
+    "archivo": "src/components/inicio/tablero-hoy.tsx:376 (motivosParo dentro de `lineas`); src/lib/hoy/resumen-hoy.ts:112-113; src/lib/resumen/servidor.ts:38",
+    "arreglo": "Que la franja de Hoy y la cifra de Resumen usen la misma lectura que Salud; no contar motivos de paro como líneas."
+   },
+   {
+    "titulo": "«Comparar agentes» del menú Más no existe",
+    "gravedad": "alto",
+    "rubro": "los 4",
+    "ruta": "Más → Comparar agentes (/comparacion-agentes?perfil=…)",
+    "que_pasa": "Abrí la entrada en los 4 rubros y esperaba la comparación. Redirige a Bot IA sin aviso. La página está cerrada desde el 21/10 según el código, y la orden del 27/11 pide que funcione dentro de Bot IA.",
+    "certeza": "reproducido",
+    "archivo": "src/app/comparacion-agentes/page.tsx:3-7; src/components/menu-mas.tsx:37",
+    "arreglo": "Sacar la entrada de Más hasta que la comparación exista dentro de Bot IA."
+   },
+   {
+    "titulo": "Hoy: decoración arriba, cifras repetidas y el trabajo escondido",
+    "gravedad": "medio",
+    "rubro": "los 4",
+    "ruta": "/hoy",
+    "que_pasa": "Abrí Hoy a 1440x900 y esperaba la pantalla compacta que pidió el dueño el 27/11. La primera vista es saludo, círculos y «Tu semana, en cajitas» con las cajas pastel que rechazó. En Jurídico el 24 aparece 4 veces, y 72 y 514 tres. «Hablar con Jarvis» está 3 veces. Las dos colas quedan detrás de «Ver más: listas, líneas y campañas», a unos 2.000 px.",
+    "certeza": "reproducido",
+    "archivo": "src/components/inicio/hoy-bento.tsx:86-175",
+    "arreglo": "Subir «Para decidir» y las dos colas; dejar una sola vez cada cifra; sacar las cajas pastel y dos de los tres botones de Jarvis."
+   },
+   {
+    "titulo": "«Ver las 24 personas» de Captados lleva a la otra lista",
+    "gravedad": "medio",
+    "rubro": "Jurídico (cualquiera con más de 12 captados)",
+    "ruta": "/hoy → Ver más → Captados para derivar",
+    "que_pasa": "Abrí «Ver más» en Jurídico: Captados muestra 12 de 24 y el enlace «Ver las 24 personas». Esperaba quedar en esa lista. El enlace apunta a #hoy-cola, que es «Atención humana».",
+    "certeza": "reproducido",
+    "archivo": "src/components/inicio/tablero-hoy.tsx:287",
+    "arreglo": "Cambiar el ancla a #hoy-captados."
+   },
+   {
+    "titulo": "La esfera de Jarvis tapa texto de la caja «Captados»",
+    "gravedad": "medio",
+    "rubro": "los 4",
+    "ruta": "/hoy",
+    "que_pasa": "A 1440x900, la esfera flotante de abajo a la derecha queda encima de «de 72 que escribieron» (Jurídico) y «de 0 que escribieron» (Marketing). Esperaba que no pisara contenido.",
+    "certeza": "reproducido",
+    "arreglo": "Dejar margen inferior en el contenido o sacar la esfera de Hoy, que ya tiene dos botones de Jarvis."
+   },
+   {
+    "titulo": "Los chips de pendientes de Perfiles no se pueden tocar",
+    "gravedad": "medio",
+    "rubro": "los 4",
+    "ruta": "/perfiles",
+    "que_pasa": "Revisé los chips «24 captados sin derivar», «14 piden una persona», «39 personas escribieron en 24 h» y «Campaña pausada». Esperaba que cada uno abriera su lista. Son texto sin enlace. Además conviven «24 captados sin derivar» y «Captados (26 en total)» sin explicar la diferencia (Marketing: 2 y 7).",
+    "certeza": "reproducido",
+    "archivo": "src/components/perfiles/selector-pc.tsx:102-106 y 171",
+    "arreglo": "Enlazar cada chip a su lista del perfil; aclarar «26 captados, 24 sin derivar»."
+   },
+   {
+    "titulo": "«Más» conserva lo que la orden del 27/11 mandó sacar o mover",
+    "gravedad": "medio",
+    "rubro": "los 4",
+    "ruta": "menú → Más",
+    "que_pasa": "Abrí «Más» en los 4 rubros. Sigue «Asistente general» (debía salir del menú y quedar solo Jarvis); «Biblioteca de agentes» y «Comparar agentes» siguen sueltos, fuera de Bot IA. Las tarjetas «Bot IA» y «Ajustes» son cajas grandes vacías. «Cambiar de perfil» está acá y en el pie del menú. «Bandeja para Claude · 1 abierta» dice lo mismo en los 4 rubros.",
+    "certeza": "reproducido",
+    "archivo": "src/components/menu-mas.tsx:35-37",
+    "arreglo": "Archivar «Asistente general», mover Biblioteca dentro de Bot IA, achicar las tarjetas sin pestañas y revisar si el contador de la Bandeja es por rubro."
+   },
+   {
+    "titulo": "Resultados: «0 de 1» cuando no hubo contactados",
+    "gravedad": "medio",
+    "rubro": "Marketing y Autos (semana sin envíos)",
+    "ruta": "/resultados?perfil=marketing",
+    "que_pasa": "Abrí la semana de Marketing, con 0 contactados. Esperaba «0 de 0» o «—». Los anillos dicen «Respondieron 0 de 1», «Oportunidades 0 de 1» y «Captados 0 de 1». Además las cuatro tarjetas llevan el chip «Primer mensaje», que no dice nada.",
+    "certeza": "reproducido",
+    "archivo": "src/components/resultados/embudo-periodo.tsx:64 y 78",
+    "arreglo": "Usar el 1 solo para dibujar; mostrar la base real en el texto y sacar el chip cuando no hay paso."
+   },
+   {
+    "titulo": "Hoy: «Escribieron 4 de 0 contactados»",
+    "gravedad": "medio",
+    "rubro": "Coberturas",
+    "ruta": "/hoy?perfil=coberturas_medicas",
+    "que_pasa": "La caja «Escribieron» dice «4 de 0 contactados». Son personas que escribieron sin haber recibido un primer mensaje esta semana; leído así parece un error.",
+    "certeza": "reproducido",
+    "archivo": "src/components/inicio/hoy-bento.tsx:136",
+    "arreglo": "Si contactados es 0 o menor que escribieron, no mostrar «de N contactados»."
+   },
+   {
+    "titulo": "El parte de Jarvis tarda más de 9 segundos al entrar a cada perfil",
+    "gravedad": "medio",
+    "rubro": "los 4",
+    "ruta": "cualquier pantalla con el marco del perfil (/api/jarvis/parte, pedido de la propia página)",
+    "que_pasa": "Medí el pedido que hace la página al entrar a cada perfil: 9,7 s en Jurídico, 9,2 en Coberturas, 9,4 en Autos y 9,3 en Marketing. La pantalla no se bloquea (Hoy pinta en 1,4 a 1,6 s), pero el número de la esfera llega tarde.",
+    "certeza": "reproducido",
+    "arreglo": "Guardar el parte unos minutos o separar el conteo del texto."
+   },
+   {
+    "titulo": "«Atención humana» incluye a quien solo mandó una reacción o un gracias",
+    "gravedad": "medio",
+    "rubro": "Jurídico",
+    "ruta": "/hoy?perfil=juridico&todo=1#hoy-cola",
+    "que_pasa": "Miré las 2 filas de «Atención humana». Una es de un prospecto cuyo último mensaje es solo una reacción; entre los captados marcados «Te escribió» hay un agradecimiento. Esperaba solo gente que necesita respuesta.",
+    "certeza": "visto una vez",
+    "archivo": "src/lib/hoy/colas.ts:41-53; src/lib/hoy/descartes.ts",
+    "arreglo": "No contar reacciones ni cierres de cortesía como mensajes sin contestar."
+   },
+   {
+    "titulo": "A 1024 las filas de las colas de Hoy quedan apretadas",
+    "gravedad": "medio",
+    "rubro": "Jurídico (visto ahí)",
+    "ruta": "/hoy?perfil=juridico&todo=1 a 1024x800",
+    "que_pasa": "Con las dos colas lado a lado a 1024, los nombres se cortan a pocas letras y el detalle baja en una columna angosta de 4 o 5 renglones. No hay desborde horizontal.",
+    "certeza": "visto una vez",
+    "archivo": "src/components/inicio/tablero-hoy.tsx:37-64",
+    "arreglo": "Apilar las dos colas por debajo de 1200 px o pasar los botones abajo del texto."
+   },
+   {
+    "titulo": "Login: sigue la lámpara y dice «PIN»",
+    "gravedad": "medio",
+    "rubro": "general",
+    "ruta": "/login",
+    "que_pasa": "Abrí /login sin sesión. Sigue la lámpara con «Tirá del cordón para apagar»; la orden del 27/11 pide una entrada con efecto 3D. El campo dice «PIN» y el aviso del panel dice «código de ingreso … de 8 números». El modo claro del sistema no cambia nada en el login. Sin errores.",
+    "certeza": "reproducido",
+    "archivo": "src/app/login/page.tsx",
+    "arreglo": "Un solo nombre («código de ingreso») y la entrada nueva cuando toque el plan."
+   },
+   {
+    "titulo": "Entrar directo a la lista de Hoy no baja hasta ella",
+    "gravedad": "bajo",
+    "rubro": "Jurídico",
+    "ruta": "/hoy?perfil=juridico&todo=1#hoy-cola (carga directa)",
+    "que_pasa": "Cargué la dirección con ancla y la lista quedó a 1.991 px, fuera de la vista. Desde el botón «Responder» de Hoy sí baja bien. Afecta a los enlaces de Resumen y a recargar.",
+    "certeza": "visto una vez",
+    "archivo": "src/app/hoy/page.tsx:47-49 (los datos llegan después del ancla)",
+    "arreglo": "Desplazar al ancla cuando termina de llegar el contenido."
+   },
+   {
+    "titulo": "Un ?perfil inválido muestra Jurídico sin avisar",
+    "gravedad": "bajo",
+    "rubro": "general",
+    "ruta": "/hoy?perfil=noexiste, /resultados?perfil=x",
+    "que_pasa": "Abrí las dos direcciones esperando un «no encontramos esta página». Responden 200 y muestran el perfil que quedó activo (Jurídico).",
+    "certeza": "reproducido",
+    "archivo": "src/lib/perfil-activo.ts",
+    "arreglo": "Devolver 404 o volver a /perfiles."
+   },
+   {
+    "titulo": "«Derivar» abre la ficha, y los captados de Jurídico abren otra pantalla que los demás",
+    "gravedad": "bajo",
+    "rubro": "los 4",
+    "ruta": "/hoy (Captados para derivar), /perfiles",
+    "que_pasa": "En Hoy, el botón «Derivar» de cada fila es un enlace a la ficha: no deriva. En Perfiles, los captados de Jurídico abren /prospectos/ID y los de los otros tres /ficha/ID.",
+    "certeza": "reproducido",
+    "archivo": "src/components/inicio/tablero-hoy.tsx:57; src/components/perfiles/selector-pc.tsx:79",
+    "arreglo": "Llamarlo «Abrir ficha para derivar» o derivar ahí mismo; usar /ficha en los cuatro."
+   },
+   {
+    "titulo": "Textos sueltos que confunden",
+    "gravedad": "bajo",
+    "rubro": "varios",
+    "ruta": "/resumen, /hoy, /perfiles",
+    "que_pasa": "Resumen dice «Mensajes enviados 514» y Hoy «Contactados 514» para el mismo dato. La nota de una pausa a mano se muestra tal cual («ad» en Coberturas, «domingo» en Marketing). La última base de Marketing lleva la fecha dos veces y la de Autos se llama «vita». /bandeja y /biblioteca-agentes no tienen título propio en la pestaña ni ítem activo en el menú.",
+    "certeza": "reproducido",
+    "arreglo": "Unificar el nombre del dato y no mostrar notas internas en Hoy."
+   }
+  ],
+  "propuesta": ""
+ },
+ "verificacion": {
+  "zona": "entrada-hoy",
+  "veredictos": [
+   {
+    "titulo": "«Esperan respuesta» da un número distinto según la pantalla",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "archivo": "src/lib/perfiles-stats.ts:86 y :93; src/components/inicio/tablero-hoy.tsx:127 y :211-223; src/lib/hoy/colas.ts:75",
+    "motivo": "El código lo prueba. Perfiles, Resumen y Jarvis cuentan ESPERAN_A_UNA_PERSONA (pidió una persona, sin tope de fecha: src/lib/definiciones/cifras.ts:41-45; Jarvis en src/lib/jarvis/servidor.ts:111). Hoy cuenta otra cosa: «te escribieron» de los últimos 7 días (src/lib/indicadores.ts:73) menos descartes y menos chats con bot en los 10 minutos de gracia, más «oportunidades reales» y «posibles captaciones», y saca a los captados, que van a la otra lista (tablero-hoy.tsx:221-223). Son dos conjuntos distintos con rótulos parecidos; cifras.ts:9-10 dice que la definición es única y Hoy no la usa. Dos correcciones al auditor: las líneas citadas de tablero-hoy (119-121) no son esas, y parte de «los que faltan» sí está en Hoy, dentro de «Captados para derivar»."
+   },
+   {
+    "titulo": "En Resumen, «Responder a N personas» abre una lista con menos personas",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "archivo": "src/lib/resumen/servidor.ts:41; src/lib/resumen/lista.ts:25-27; src/components/resumen/lista-en-lugar.tsx:71 y :81",
+    "motivo": "La cifra sale de p.accion.humano (pidieron una persona) y la lista de colasDeHoy().esperan (te escribieron, 7 días, sin descartes): no pueden coincidir. Además la lista de Resumen no suma «oportunidades reales» ni «posibles», así que hay tres números distintos entre Resumen-cifra, Resumen-lista y Hoy. Dos puntos del auditor son falsos: el texto de vacío existe («Todo resuelto acá. No queda nadie en esta lista», línea 71, y se ve en la captura entrada-hoy-resumen-abierto.png debajo de «Responder a 4 personas»), y «Se muestran 8 de 24» también existe (línea 81). El script del auditor leía el primer <p>, que es el aviso oculto. El vacío agrava el problema: la fila dice «Responder a 4» y la lista contesta «Todo resuelto»."
+   },
+   {
+    "titulo": "El aviso «Cambiar el código» saca del rubro y deja el panel en Jurídico",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "medio",
+    "archivo": "src/middleware.ts:54-63; src/lib/perfil-ruta.ts:71-78 y :81-90; src/components/ui/enfocar-ancla.tsx:21-22 y :48; scratchpad entrada-hoy/cuentas.js:19",
+    "motivo": "La reproducción es un artefacto de la prueba. El script puso la cookie y entró a /hoy SIN ?perfil= (cuentas.js:19), así que el Referer no decía el perfil. El middleware redirige /configuracion a /panel/<perfil>/configuracion cuando la página de origen dice su perfil, y los enlaces del menú siempre llevan ?perfil= (se ve en el propio registro: «Hoy=>/hoy?perfil=…»). En el camino normal, entonces, no saca del rubro. Lo de «abrir desde Marketing rutas históricas» se hizo con dirección directa, y el middleware lo respeta a propósito (comentario en :55). Queda real, y sin probar, desde pantallas cuya dirección no dice el perfil (/ficha/ID, /conversacion/ID, /hoy sin parámetro al que lleva el 404): ahí sí cae en Jurídico y cambia la cookie (:66-68). El grupo cerrado sí tiene sustento y vale para los 4 rubros: EnfocarAncla abre el <details> padre, pero corre una sola vez a los 80 ms y si #acceso todavía no llegó no hace nada. Hay que repetir la prueba desde /hoy?perfil=coberturas_medicas y desde una ficha."
+   },
+   {
+    "titulo": "El estado de Marketing se contradice entre Resumen, Hoy y Salud",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "archivo": "src/app/salud/page.tsx:27 y src/components/salud/salud-vista.tsx:26; src/lib/resumen/servidor.ts:31 y :38; src/components/salud/barra-salud.tsx:20; src/components/inicio/tablero-hoy.tsx:152-153 y :376; src/lib/hoy/resumen-hoy.ts:107-112",
+    "motivo": "Confirmado, con la causa corregida. Salud junta leerSalud() + leerSaludWasender(); Resumen y la franja de Hoy usan solo leerSalud(), sin las líneas por QR. Por eso Resumen da 0 alertas con una línea QR caída. El «3» de Hoy no suma campañas pausadas (son amarillas y no entran en lineasRojas). Suma tres rojos por la misma línea: el chip «Sin línea de WhatsApp» (aparece aunque el perfil tenga línea por QR, porque solo mira profile_lines de Meta), el chip de Wasender desconectada y el motivo de paro de esa misma Wasender. No es solo Marketing: en la captura entrada-hoy-hoy-juridico.png Jurídico dice «4 líneas con problema» con el mismo doble conteo (chip de línea + motivo de paro por calidad baja)."
+   },
+   {
+    "titulo": "«Comparar agentes» del menú Más no existe",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/app/comparacion-agentes/page.tsx:3-7; src/components/menu-mas.tsx:37; cerebro/02-ordenes-vigentes.md:315",
+    "motivo": "La página redirige siempre a Bot IA y la entrada sigue en Más. La orden del 27/11 pide Biblioteca y Comparar dentro de «Bot IA» y funcionando. Bajo la gravedad: no rompe nada, no da error ni pierde datos; es una entrada muerta y un pendiente conocido del plan del 27/11, no una falla nueva."
+   },
+   {
+    "titulo": "Hoy: decoración arriba, cifras repetidas y el trabajo escondido",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/inicio/hoy-bento.tsx:79-167 (título «en cajitas» en :122, cajas de color :123-166), :93 y :189; cerebro/02-ordenes-vigentes.md:319 y :338",
+    "motivo": "El código y la captura coinciden. «Contactados» sale tres veces (:144, :154, :160). Los captados sin derivar salen en la caja grande, la frase del saludo, la fila de «Para decidir» y el contador de la lista. Jarvis está en el encabezado, en el cartel (:93) y en la esfera. Las dos listas quedan dentro de «Ver más» (:189). Contradice las órdenes del 27/11 («compacto, sin cifras repetidas») y el rechazo a las cajas pastel."
+   },
+   {
+    "titulo": "«Ver las 24 personas» de Captados lleva a la otra lista",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/inicio/tablero-hoy.tsx:276 (el auditor citó :287); src/app/diseno.css:148 y :156",
+    "motivo": "El ancla es #hoy-cola en vez de #hoy-captados (:276; la de :262 está bien). Bajo la gravedad: desde 1024 px las dos listas van lado a lado en la misma fila (d-b-4 = media grilla), así que el ancla equivocada deja Captados a la vista igual. Molesta de verdad por debajo de 1024 (tableta y teléfono), donde se apilan y se cae en la lista que no es."
+   },
+   {
+    "titulo": "La esfera de Jarvis tapa texto de la caja «Captados»",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "captura entrada-hoy-hoy-juridico.png; src/components/perfiles/marco-perfil.tsx:77",
+    "motivo": "Se ve en la captura: la esfera fija pisa «de 72 que escribieron». Bajo la gravedad: es un botón flotante fijo y el contenido se desplaza, así que el texto se lee moviendo la página; lo tapa solo en esa posición del scroll. Vale como retoque (reservar margen derecho o inferior), no como falla."
+   },
+   {
+    "titulo": "Los chips de pendientes de Perfiles no se pueden tocar",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/perfiles/perfil-selector.tsx:30-33; src/components/perfiles/selector-pc.tsx:102-106 y :171; src/lib/perfiles-stats.ts:91-93",
+    "motivo": "Chip es un <span> sin enlace. «(26 en total)» es metrics.captacion.captado y «24 sin derivar» es derivacion.no_derivado: dos cifras correctas sin explicación al lado. Es una mejora de uso, no un error: nada falla ni engaña."
+   },
+   {
+    "titulo": "«Más» conserva lo que la orden del 27/11 mandó sacar o mover",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/menu-mas.tsx:35-38, :63 y :96; src/components/perfiles/marco-perfil.tsx:76; cerebro/02-ordenes-vigentes.md:313 y :315",
+    "motivo": "«Asistente general», «Biblioteca de agentes» y «Comparar agentes» siguen en la lista de extras; «Cambiar de perfil» está ahí (:38) y en el pie del menú. Las tarjetas sin vistas quedan solo con cabecera (:63). El contador de la Bandeja se pide sin perfil (:96), por eso es igual en los 4; falta decidir si eso es un error, porque la Bandeja para Claude puede ser general a propósito. Son pendientes de la orden del 27/11."
+   },
+   {
+    "titulo": "Resultados: «0 de 1» cuando no hubo contactados",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/resultados/embudo-periodo.tsx:64, :76 y :78; :32-36",
+    "motivo": "meta = Math.max(1, base) se usa para dibujar y también como texto («de 1») porque mostrarMeta queda en true. Con base 0, tasa() devuelve null y las cuatro cajas caen en el texto por defecto «Primer mensaje» (:78), que solo corresponde a la primera. Muestra un número que no existe."
+   },
+   {
+    "titulo": "Hoy: «Escribieron 4 de 0 contactados»",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/inicio/hoy-bento.tsx:144 (el auditor citó :136); mismo patrón en :148",
+    "motivo": "El texto «de N contactados» se arma sin condición. Es un caso de borde de redacción (gente que escribió sin envío esa semana), no un dato mal calculado."
+   },
+   {
+    "titulo": "El parte de Jarvis tarda más de 9 segundos al entrar a cada perfil",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/lib/jarvis/servidor.ts:173-175, :180-183 y :189; src/components/jarvis/jarvis.tsx:111-124",
+    "motivo": "El tiempo medido (9,2 a 9,7 s en 4 de 4) coincide con el tope de 9.000 ms de la carrera contra Gemini (:182). Lo más probable es que la redacción con IA esté venciendo siempre y se termine mostrando el texto por reglas después de esperar los 9 s. No lo pude comprobar en producción. El arreglo propuesto («guardar unos minutos») ya existe a medias: hay memoria en el servidor (:174) y en el navegador (jarvis.tsx:111), pero la del servidor solo se guarda cuando Gemini contesta (:189), así que un vencimiento se repite en cada entrada. El auditor midió con navegador limpio; con la memoria del navegador el uso diario lo sufre menos. Hay que mirar los registros de «[jarvis] No se pudo redactar el parte»."
+   },
+   {
+    "titulo": "«Atención humana» incluye a quien solo mandó una reacción o un gracias",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/hoy/colas.ts:41-53, :94 y :125-128; src/lib/hoy/descartes.ts:6-7 y :26-32",
+    "motivo": "Se ve en la captura entrada-hoy-1024-hoy-listas.png (una fila cuyo texto es solo una reacción; captados con «Te escribió» por un agradecimiento). El código no filtra por tipo de mensaje: toma el último entrante, sea lo que sea, y las reglas de descarte no incluyen reacciones ni cortesías. Es una decisión conservadora escrita a propósito («ante la duda, NO es descarte» y «un captado nunca se descarta por una frase»). Es una mejora de precisión, no una falla. La regla nueva tiene que cuidar que un «gracias» de alguien que sí espera algo no desaparezca."
+   },
+   {
+    "titulo": "A 1024 las filas de las colas de Hoy quedan apretadas",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/inicio/tablero-hoy.tsx:36-51; src/app/diseno.css:151-156",
+    "motivo": "Se ve en la captura a 1024: nombres cortados a pocas letras y el detalle en 4 o 5 renglones. A 1024 el menú lateral ocupa 256 px y las dos listas se reparten el resto por mitades (d-b-4 = 6 de 12 columnas). No hay desborde ni se pierde función; es estético y en un solo ancho."
+   },
+   {
+    "titulo": "Login: sigue la lámpara y dice «PIN»",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/app/login/page.tsx:28-33; src/components/acceso/pin-login-form.tsx:74 y :85; src/components/acceso/aviso-codigo-anterior.tsx:25; cerebro/02-ordenes-vigentes.md:320",
+    "motivo": "La lámpara y la palabra «PIN» están en el código; el aviso y la orden dicen «código de ingreso». Bajo la gravedad: la entrada 3D es un pendiente del plan del 27/11 y lo del nombre es redacción. Que el modo claro del sistema no cambie el login no es defecto: el oscuro es el modo por defecto por orden del 13/11."
+   },
+   {
+    "titulo": "Entrar directo a la lista de Hoy no baja hasta ella",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/ui/enfocar-ancla.tsx:21-22 y :48; src/app/hoy/page.tsx:47-49; src/lib/resumen/filas.ts:51-52",
+    "motivo": "El mecanismo está en el código: EnfocarAncla corre una sola vez a los 80 ms de montar; si el ancla todavía no existe «no hace nada» y no reintenta. Las listas de Hoy llegan dentro de un Suspense, 1,4 a 1,6 s después. Subo la gravedad: esos mismos enlaces con ancla son los de las cifras de Resumen y los de «Abrir pantalla completa» (filas.ts:51-52), o sea el camino principal para llegar a las listas, que quedan a unos 2.000 px. El auditor lo vio una sola vez con carga directa; falta repetirlo navegando desde Resumen."
+   },
+   {
+    "titulo": "Un ?perfil inválido muestra Jurídico sin avisar",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/perfil-activo.ts:14-18",
+    "motivo": "Un valor que no es un perfil se trata igual que la falta del parámetro: se usa el último perfil recordado en la cookie (no siempre Jurídico) y, si no hay, se va a /perfiles. Es el comportamiento buscado para enlaces que pierden el parámetro (comentario :2-6). Solo se llega escribiendo la dirección a mano."
+   },
+   {
+    "titulo": "«Derivar» abre la ficha, y los captados de Jurídico abren otra pantalla que los demás",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/inicio/tablero-hoy.tsx:33 y :59 (el auditor citó :57); src/components/perfiles/selector-pc.tsx:79",
+    "motivo": "«Derivar» es un enlace a /ficha/ID (:59). En Perfiles, Jurídico usa /prospectos/ID y el resto /ficha/ID (:79), mientras que Hoy usa /ficha/ID para los cuatro (:33): hay dos fichas distintas para Jurídico según por dónde se entre. La orden del 27/11 pide «botones que hagan algo», así que el nombre del botón se arregla junto con ese punto."
+   },
+   {
+    "titulo": "Textos sueltos que confunden",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/textos/pantalla.ts:35-41; src/lib/definiciones/parado.ts:32-39; src/lib/definiciones/campanas.ts:34-35; src/components/menu-perfil.tsx:117; src/components/perfiles/encabezado-panel.tsx:35; src/app/bandeja/page.tsx:10",
+    "motivo": "Es un paquete mezclado, punto por punto. (a) «La nota de pausa se muestra tal cual»: falso en el código. «ad» sale como «pausada a mano con la nota «ad»» y «domingo» tiene texto propio en los motivos de paro. Lo que sí hay son dos traductores distintos para el mismo motivo (pantalla.ts y parado.ts) que dicen cosas diferentes de «domingo». (b) «Mensajes enviados 514» y «Contactados 514» como el mismo dato: sin probar. Uno cuenta mensajes y el otro personas con primer mensaje; pueden coincidir por casualidad. (c) Los nombres de bases («vita», fecha doble) son datos cargados, no código. (d) Título de pestaña: /bandeja sí declara título (page.tsx:10), pero el menú pisa document.title desde el cliente y sin sección activa queda el genérico. Es creíble; falta verlo."
+   }
+  ],
+  "faltantes": [
+   "Repetir la prueba del aviso «Cambiar el código» bien hecha: desde /hoy?perfil=coberturas_medicas (con el parámetro, como llega el menú) y desde pantallas cuya dirección no dice el perfil (/ficha/ID y /conversacion/ID de Coberturas, Autos y Marketing). Mirar si el ancla #acceso sobrevive a la redirección del middleware y si el grupo se abre.",
+   "Salud por QR fuera de Resumen y de la franja de Hoy: comprobar en los 4 rubros que una línea Wasender caída aparece en «Alertas de Salud» de Resumen y en la barra de salud (servidor.ts:31, lista.ts:88 y barra-salud.tsx:20 leen solo leerSalud, sin leerSaludWasender).",
+   "«N líneas con problema» en Jurídico, Coberturas y Autos: la captura de Jurídico ya muestra «4 líneas con problema». Contar cuántas líneas reales hay contra el número de la franja (doble conteo de chip + motivo de paro, tablero-hoy.tsx:376).",
+   "Enlaces con ancla navegando (no con carga directa): Resumen → «Esperan respuesta» / «Captados sin derivar» / «Abrir pantalla completa» → /hoy?…&todo=1#hoy-cola y #hoy-captados. Ver si baja a la lista en los 4 rubros.",
+   "Las otras tres cifras de Resumen contra su lista (citas de hoy, propuestas, alertas): el auditor solo comparó «Responder» y «Derivar». La lista de citas calcula el total con el mismo tope de 8 (lista.ts:63 y :65), así que con más de 8 citas diría 8 sin «de N».",
+   "Topes silenciosos de las colas de Hoy con volumen: 150 candidatos, 1.500 mensajes y corte a 60 filas (colas.ts:79, :94 y :101). El contador de «Atención humana» puede quedar por debajo de lo real sin avisar; no se probó porque hoy hay pocos.",
+   "Una fila de «Atención humana» parece ser un saludo automático de una cuenta de empresa (no una persona esperando). Revisar si las respuestas automáticas entrantes cuentan como «te escribieron».",
+   "El número de la esfera de Jarvis (globo «3») contra «Para decidir hoy» y contra los pendientes del parte: no se comparó.",
+   "Título de pestaña de /hoy: el registro de la prueba muestra «… · Resumen» estando en Hoy (lo pone el menú desde el cliente, menu-perfil.tsx:117). Revisar en los 4 rubros.",
+   "Modo claro fuera de Hoy de Jurídico: /perfiles, /resumen, /resultados, panel «Más» y franja de estado en claro, en los 4 rubros (acá fue el falso positivo anterior: mirar las reglas CSS que pisan a otras antes de reportar contraste o foco).",
+   "Clics reales de Hoy en Coberturas, Autos y Marketing (solo se leyó la pantalla), el estado «Todo al día» y el bloque «Qué está haciendo el bot» con campaña enviando.",
+   "Teléfono y tableta (<1024): barra inferior, hoja «Más» desde abajo, las dos colas apiladas (ahí pega el ancla equivocada de «Ver las N personas») y la esfera de Jarvis sobre la barra.",
+   "Teclado en «Más», lápiz y tres puntos: solo se probó Escape; falta foco atrapado, vuelta del foco al botón y orden de tabulación.",
+   "Todo lo que escribe quedó sin probar por diseño: ingreso con código, cerrar sesión, guardar en el lápiz, «Ocultar por hoy», «Tomar el chat», «Descartar», «Derivar» en Resumen y «Cerrar descartes». Hace falta una pasada con datos de prueba, porque la Preview comparte base con producción.",
+   "Nota de cierre: revisión hecha solo con lectura de código (Read/Grep/Bash) y de capturas, el cerebro (00-arranque y 02-ordenes-vigentes) y los scripts y registros del auditor. No se navegó producción ni se editó nada; no se usaron otras skills, plugins ni agentes."
+  ]
+ }
+}

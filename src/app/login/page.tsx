@@ -1,6 +1,8 @@
-import { ensurePinState } from "@/lib/acceso/pin";
-import { PinLoginForm } from "@/components/acceso/pin-login-form";
-import { LamparaIngreso } from "@/components/acceso/lampara-ingreso";
+import { cookies } from "next/headers";
+import { ensurePinState, safeNextPath } from "@/lib/acceso/pin";
+import { SESSION_COOKIE, validateSession } from "@/lib/acceso/session";
+import { IngresoPin } from "@/components/acceso/ingreso-pin";
+import { SCRIPT_ENTRADA } from "@/lib/entrada";
 
 export const metadata = { title: "Ingreso" };
 
@@ -11,10 +13,13 @@ export const dynamic = "force-dynamic";
  * personales ni recuperación por correo: el PIN se cambia desde
  * Configuración (pidiendo el actual) y se recupera desde la configuración
  * privada del servidor (ACCESS_PIN_RESET).
+ *
+ * El PIN se pide una sola vez: con la sesión abierta (por ejemplo, al recargar) se ofrecen directo los
+ * dos destinos, Panel y Empresa autónoma. Si la sesión no se puede comprobar, se pide el PIN.
  */
 export default async function LoginPage(
   props: {
-    searchParams: Promise<{ next?: string }>;
+    searchParams: Promise<{ next?: string | string[] }>;
   }
 ) {
   const searchParams = await props.searchParams;
@@ -25,10 +30,14 @@ export default async function LoginPage(
     console.error("[login] No se pudo leer el estado del PIN:", err);
   }
 
-  // Escena «lámpara» (16/10): solo visual; el ingreso sigue siendo con el PIN.
+  const cookie = (await cookies()).get(SESSION_COOKIE)?.value;
+  const yaIngreso = !!cookie && (await validateSession(cookie).catch(() => null))?.status === "valida";
+  const next = typeof searchParams?.next === "string" ? searchParams.next : null;
+
   return (
-    <LamparaIngreso>
-      <PinLoginForm configured={configured} next={searchParams?.next ?? null} />
-    </LamparaIngreso>
+    <>
+      <script dangerouslySetInnerHTML={{ __html: SCRIPT_ENTRADA }} />
+      <IngresoPin configured={configured} next={yaIngreso ? safeNextPath(next) : next} yaIngreso={yaIngreso} />
+    </>
   );
 }

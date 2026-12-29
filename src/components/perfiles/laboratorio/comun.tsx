@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { fechaHoraAR } from "@/lib/fecha-ar";
 
 /**
  * Laboratorio del bot (15/11): tipos, estilos y ayudas compartidas por las
@@ -154,7 +155,7 @@ export async function pedir<T = any>(consulta: string | Record<string, unknown>)
 
 export function fecha(iso: string | null | undefined): string {
   if (!iso) return "—";
-  return new Date(iso).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return fechaHoraAR(iso, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
 export function perfilesDe(sel: Seleccion): Rubro[] {

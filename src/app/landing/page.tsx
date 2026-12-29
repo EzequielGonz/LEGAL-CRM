@@ -4,21 +4,29 @@ import { useState } from "react";
 import clsx from "clsx";
 
 export default function LandingPage() {
+  // 05/12: es el TEMA de la consulta. Jurídico tiene una sola línea (Civil): si elige «Penal», el servidor
+  // la guarda en Civil con «Tipo: Consulta penal» (ver normalizarLead).
   const [area, setArea] = useState<"civil" | "penal">("civil");
   const [form, setForm] = useState({ full_name: "", phone: "", email: "", consulta: "" });
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [motivo, setMotivo] = useState("");
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setStatus("sending");
+    setMotivo("");
 
     try {
       const res = await fetch("/api/landing", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, area }),
+        body: JSON.stringify({ ...form, area, puede_corregir: true }),
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) {
+        // Un dato para corregir (por ejemplo, el teléfono) se dice tal cual; lo demás, con el texto de siempre.
+        if (res.status === 400) setMotivo(String((await res.json().catch(() => null))?.error ?? ""));
+        throw new Error();
+      }
       setStatus("sent");
     } catch {
       setStatus("error");
@@ -63,10 +71,11 @@ export default function LandingPage() {
           onSubmit={handleSubmit}
           className="w-full max-w-md flex-1 rounded-2xl bg-white p-6 text-slate-900 shadow-xl md:p-8"
         >
-          <div className="mb-4 flex rounded-lg bg-slate-100 p-1 text-sm font-medium">
+          <div role="group" aria-label="Tipo de consulta" className="mb-4 flex rounded-lg bg-slate-100 p-1 text-sm font-medium">
             <button
               type="button"
               onClick={() => setArea("civil")}
+              aria-pressed={area === "civil"}
               className={clsx(
                 "flex-1 rounded-md py-2 transition",
                 area === "civil" ? "bg-white shadow text-civil" : "text-slate-500"
@@ -77,6 +86,7 @@ export default function LandingPage() {
             <button
               type="button"
               onClick={() => setArea("penal")}
+              aria-pressed={area === "penal"}
               className={clsx(
                 "flex-1 rounded-md py-2 transition",
                 area === "penal" ? "bg-white shadow text-penal" : "text-slate-500"
@@ -94,7 +104,7 @@ export default function LandingPage() {
               placeholder="Nombre y apellido"
               value={form.full_name}
               onChange={(e) => setForm((f) => ({ ...f, full_name: e.target.value }))}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-slate-500"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-slate-500 focus-visible:ring-2 focus-visible:ring-slate-500 focus-visible:ring-offset-2"
             />
             <input
               required
@@ -104,7 +114,7 @@ export default function LandingPage() {
               placeholder="WhatsApp (ej: 5491122223333)"
               value={form.phone}
               onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-slate-500"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-slate-500 focus-visible:ring-2 focus-visible:ring-slate-500 focus-visible:ring-offset-2"
             />
             <input
               type="email"
@@ -113,7 +123,7 @@ export default function LandingPage() {
               placeholder="Email (opcional)"
               value={form.email}
               onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-slate-500"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-slate-500 focus-visible:ring-2 focus-visible:ring-slate-500 focus-visible:ring-offset-2"
             />
             <textarea
               required
@@ -122,7 +132,7 @@ export default function LandingPage() {
               rows={4}
               value={form.consulta}
               onChange={(e) => setForm((f) => ({ ...f, consulta: e.target.value }))}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-slate-500"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-slate-500 focus-visible:ring-2 focus-visible:ring-slate-500 focus-visible:ring-offset-2"
             />
           </div>
 
@@ -139,7 +149,7 @@ export default function LandingPage() {
 
           {status === "error" && (
             <p role="alert" className="mt-3 text-center text-sm text-red-700">
-              Hubo un problema al enviar tu consulta. Probá de nuevo en unos minutos.
+              {motivo || "Hubo un problema al enviar tu consulta. Probá de nuevo en unos minutos."}
             </p>
           )}
 

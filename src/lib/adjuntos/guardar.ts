@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { whatsappCredentials } from "@/lib/whatsapp/client";
+import { BUCKET_PRESUPUESTOS, BUCKET_SALIENTES, enlaceFirmado } from "@/lib/adjuntos/salientes";
+import { enlaceDeArchivoPendiente } from "@/lib/wasender/archivo";
 import type { Area } from "@/lib/supabase/database.types";
 import {
   ATTACHMENTS_BUCKET,
@@ -253,7 +255,7 @@ export async function saveAttachment(
 
   const { data: row } = await supabase
     .from("message_attachments")
-    .select("id, status, last_error, conversation_id, area, channel_type, kind, provider_media_id, source_url, mime_type, file_name, provider_sha256, line_id, received_at")
+    .select("id, status, last_error, message_id, conversation_id, area, channel_type, kind, provider_media_id, source_url, mime_type, file_name, provider_sha256, line_id, received_at")
     .eq("id", attachmentId)
     .maybeSingle();
   if (!row) return { attachmentId, status: "no_existe", detail: "No existe ese adjunto." };
@@ -284,7 +286,11 @@ export async function saveAttachment(
     let mime: string | null = r.mime_type;
     let providerSha: string | null = r.provider_sha256;
 
-    if (r.channel_type === "whatsapp") {
+    // Sin identificador de Meta: puede haber llegado por QR (25/12: se baja de nuevo por esa línea).
+    const enlaceQr = r.channel_type === "whatsapp" && !r.provider_media_id ? await enlaceDeArchivoPendiente(supabase, r.message_id) : null;
+    if (enlaceQr) {
+      url = enlaceQr;
+    } else if (r.channel_type === "whatsapp") {
       if (!r.provider_media_id) throw new SaveStop("error", "Falta el identificador del archivo en Meta.");
       let credentialKey: string | null = null;
       if (r.line_id) {
@@ -411,7 +417,7 @@ export async function saveInboundAttachments(ids: string[], d: AttachmentDeps = 
 export type OpenResult = { ok: true; url: string } | { ok: false; httpStatus: number; message: string };
 
 const NOT_SAVED_MESSAGE: Record<string, { httpStatus: number; message: string }> = {
-  vencido: { httpStatus: 410, message: "Meta ya no permite descargar este archivo (pasaron más de 7 días) y no llegó a guardarse." },
+  vencido: { httpStatus: 410, message: "Este archivo ya no se puede descargar (hay 7 días para hacerlo) y no llegó a guardarse. Pedile a la persona que lo mande de nuevo." },
   demasiado_grande: { httpStatus: 413, message: "El archivo supera el tope de 50 MB y no se guardó." },
   ocupado: { httpStatus: 409, message: "Se está guardando en este momento. Probá de nuevo en unos segundos." },
   no_existe: { httpStatus: 404, message: "No existe ese adjunto." },
@@ -457,6 +463,22 @@ export async function openAttachment(attachmentId: string, d: AttachmentDeps = {
     return { ok: true, url: await store.signedUrl(row.storage_path, SIGNED_URL_SECONDS, download) };
   } catch (err: any) {
     return { ok: false, httpStatus: 502, message: String(err?.message ?? err) };
+  }
+}
+
+/** Depósitos donde quedan los archivos que manda el equipo desde el panel. */
+const BUCKETS_SALIENTES = [BUCKET_SALIENTES, BUCKET_PRESUPUESTOS];
+
+/** Lo que mandó el equipo desde el panel: el archivo ya está en su depósito, no hay nada que bajar (25/12). Null si no es eso. */
+export async function abrirSaliente(messageId: string): Promise<OpenResult | null> {
+  const { data: msg, error } = await createAdminClient().from("messages").select("direction, metadata").eq("id", messageId).maybeSingle();
+  if (error) return { ok: false, httpStatus: 503, message: "No se pudo leer el mensaje. Probá de nuevo en un momento." };
+  const md = (msg as any)?.metadata ?? {};
+  if ((msg as any)?.direction !== "saliente" || typeof md.saliente_path !== "string" || !BUCKETS_SALIENTES.includes(md.saliente_bucket)) return null;
+  try {
+    return { ok: true, url: await enlaceFirmado(md.saliente_path, md.saliente_bucket) };
+  } catch (err) {
+    return { ok: false, httpStatus: 404, message: (err as Error).message };
   }
 }
 

@@ -40,10 +40,11 @@ test("descartes automáticos: solo los que esperaron lo suficiente, nunca un cap
   const ahora = new Date("2026-11-13T15:00:00Z");
   const hace = (h: number) => new Date(ahora.getTime() - h * 3_600_000).toISOString();
   const filas = [
-    { id: "a", desde: hace(ESPERA_DESCARTE_HORAS + 1), oportunidadId: "o1", captado: false },
-    { id: "b", desde: hace(1), oportunidadId: "o2", captado: false },
-    { id: "c", desde: hace(30), oportunidadId: "o3", captado: true },
-    { id: "d", desde: hace(30), oportunidadId: null, captado: false },
+    // 11/12 (QA B1): solo se cierran los que el bot dejó en silencio a propósito; ver qa-1112-b1-b4-b6.test.ts.
+    { id: "a", desde: hace(ESPERA_DESCARTE_HORAS + 1), oportunidadId: "o1", captado: false, respuesta: "silencio_del_bot" as const },
+    { id: "b", desde: hace(1), oportunidadId: "o2", captado: false, respuesta: "silencio_del_bot" as const },
+    { id: "c", desde: hace(30), oportunidadId: "o3", captado: true, respuesta: "silencio_del_bot" as const },
+    { id: "d", desde: hace(30), oportunidadId: null, captado: false, respuesta: "silencio_del_bot" as const },
   ];
   assert.deepEqual(descartesVencidos(filas, ahora).map((f) => f.id), ["a"]);
 });

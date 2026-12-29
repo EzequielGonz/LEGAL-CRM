@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { ultimosMensajes } from "@/lib/chat-mensajes";
+import { entroPor } from "@/lib/inbox/entro-por";
 import { ConversationThread } from "@/components/inbox/conversation-thread";
 import { ANALYSIS_LABEL, OutreachBadge, PriorityBadge } from "@/components/marketing/lead-badges";
 
@@ -48,7 +49,7 @@ export default async function LeadPage(props: { params: Promise<{ id: string }> 
 
   const { data: conversation } = await supabase
     .from("conversations")
-    .select("id, ai_enabled")
+    .select("id, ai_enabled, channels(type)")
     .eq("contact_id", contact.id)
     .order("last_message_at", { ascending: false, nullsFirst: false })
     .limit(1)
@@ -60,6 +61,8 @@ export default async function LeadPage(props: { params: Promise<{ id: string }> 
   const cuenta = async (q: any): Promise<number> => (await q).count ?? 0;
   const primero = async (direccion: "entrante" | "saliente") =>
     ((await supabase.from("messages").select("created_at").eq("conversation_id", conversation!.id).eq("direction", direccion).order("created_at", { ascending: true }).limit(1).maybeSingle()).data as { created_at: string } | null) ?? undefined;
+  // 25/12: igual que en Chats, para que la ventana de 24 h cerrada se vea desde que abre.
+  const via = conversation ? await entroPor(conversation.id) : null;
   const [messages, totalDelProspecto, totalNuestros, firstIn, firstOut] = conversation
     ? await Promise.all([
         ultimosMensajes(supabase, conversation.id),
@@ -167,6 +170,8 @@ export default async function LeadPage(props: { params: Promise<{ id: string }> 
                 <ConversationThread
                   conversationId={conversation.id}
                   aiEnabled={conversation.ai_enabled}
+                  entroPor={via}
+                  canal={(conversation.channels as { type?: string } | null)?.type ?? null}
                   contact={{
                     id: contact.id,
                     full_name: contact.full_name,

@@ -12,6 +12,7 @@
  * se está verificando. Nunca devuelve ni registra el token, el código ni el PIN;
  * los textos son propios, no se copian mensajes de Meta.
  */
+import { frenarSalida } from "@/lib/entorno/salidas";
 import { META_GRAPH_VERSION } from "@/lib/plantillas/meta";
 
 export type AccionNumero = "pedir_codigo" | "verificar" | "registrar";
@@ -204,6 +205,9 @@ export async function ejecutarPasoNumero(clave: string, pedido: PedidoNumero, op
   }
 
   const env = opciones.env ?? process.env;
+  // 25/12: pedir el código, confirmarlo o registrar el número cambia la línea real: fuera de producción no sale.
+  const freno = frenarSalida("whatsapp", pedido.numeroId, env);
+  if (freno) return { ok: false, mensaje: freno.mensaje };
   const { token } = acceso(clave, env);
   const lista = await listarNumerosDeCuenta(clave, opciones);
   if (!lista.ok) return { ok: false, mensaje: lista.mensaje, http: lista.http };

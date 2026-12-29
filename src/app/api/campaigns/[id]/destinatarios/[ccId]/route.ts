@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,10 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
   const body = await request.json().catch(() => ({}));
   const accion = body?.accion === "reintentar" || body?.accion === "descartar" ? body.accion : null;
   if (!accion) return NextResponse.json({ error: "Acción desconocida" }, { status: 400 });
+  if (accion === "reintentar") {
+    const freno = respuestaDiferidoFrenado("reintentar el envío");
+    if (freno) return freno;
+  }
   const supabase = createAdminClient();
   const { data: row } = await supabase
     .from("campaign_contacts")

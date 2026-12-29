@@ -1,0 +1,166 @@
+From c108370a362355a66bb468eb39beef88bc380d6c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 09:03:26 +0000
+Subject: [PATCH] =?UTF-8?q?Citas:=20la=20llamada=20no=20cae=20en=20un=20d?=
+ =?UTF-8?q?=C3=ADa=20cerrado=20del=20calendario?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Las campañas respetaban los días cerrados y el día de la llamada no los miraba: a quien
+contestaba «el viernes» se le confirmaba una llamada para el 1 de enero. Ahora el día por
+defecto pasa al hábil siguiente y a quien elige un día cerrado se le pide otro. Desde el
+panel, el equipo puede seguir poniendo el día que quiera.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01FuLgnkFV6CJSicrYwarvGz
+---
+ src/lib/citas/llamada-reglas.ts               |  9 ++++++-
+ src/lib/citas/llamada.ts                      | 11 +++++++-
+ .../captacion-y-atencion.int.test.ts          | 27 +++++++++++++++++++
+ tests/unitarias/dia-al-aceptar-2612.test.ts   | 11 +++++++-
+ 4 files changed, 55 insertions(+), 3 deletions(-)
+
+diff --git a/src/lib/citas/llamada-reglas.ts b/src/lib/citas/llamada-reglas.ts
+index 1d31e65c..c9005899 100644
+--- a/src/lib/citas/llamada-reglas.ts
++++ b/src/lib/citas/llamada-reglas.ts
+@@ -68,7 +68,7 @@ function sumarDias(fecha: string, n: number): string {
+  * Instante de la llamada. Con día: la próxima vez que cae ese día (hoy vale si
+  * faltan al menos 3 horas). Sin día: el próximo día hábil. Sin franja: mañana.
+  */
+-export function instanteLlamada(now: Date, dia: DiaHabil | null, franja: Franja | null): Date {
++export function instanteLlamada(now: Date, dia: DiaHabil | null, franja: Franja | null, abierto: (t: Date) => boolean = () => true): Date {
+   const f = franja ?? "manana";
+   const hoy = partesAR(now).fecha;
+   for (let i = 0; i <= 14; i++) {
+@@ -78,6 +78,7 @@ export function instanteLlamada(now: Date, dia: DiaHabil | null, franja: Franja
+     if (dia !== null && dow !== dia) continue;
+     const t = instanteAR(fecha, HORA_FRANJA[f]);
+     if (t.getTime() - now.getTime() < MARGEN_MIN_HORAS * 3600 * 1000) continue;
++    if (!abierto(t)) continue;
+     return t;
+   }
+   // No debería pasar: siempre hay un día hábil en 14 días.
+@@ -415,6 +416,12 @@ export function textoConfirmacion(area: Area, inicio: Date): string {
+   return `¡Listo! Te llama ${quienLlama(area)} ${cuandoTexto(inicio)}. Si en algún momento necesitás cambiar el día, escribinos por acá.`;
+ }
+ 
++/** Eligió un día cerrado del calendario (26/12: a quien decía «el viernes» se le confirmaba una llamada en Año Nuevo). */
++export function textoDiaCerrado(inicio: Date): string {
++  const cuando = cuandoTexto(inicio).split(" ").slice(0, 3).join(" ");
++  return `${cuando.charAt(0).toUpperCase()}${cuando.slice(1)} no hacemos llamados. ¿Qué otro día te queda bien, de lunes a viernes? ¿A la mañana o a la tarde?`;
++}
++
+ export function textoPedirDia(): string {
+   return "Sin problema. ¿Qué día te queda mejor, de lunes a viernes? ¿A la mañana o a la tarde?";
+ }
+diff --git a/src/lib/citas/llamada.ts b/src/lib/citas/llamada.ts
+index 21cfd59e..707373c0 100644
+--- a/src/lib/citas/llamada.ts
++++ b/src/lib/citas/llamada.ts
+@@ -42,6 +42,7 @@ import {
+   soloAcusaRecibo,
+   quienLlama,
+   textoConfirmacion,
++  textoDiaCerrado,
+   textoPedirDia,
+   textoPreguntaDia,
+   textoRecordatorioDiaAntes,
+@@ -110,7 +111,9 @@ export async function crearLlamadaDeCaptado(input: { opportunityId: string; acep
+     return ya;
+   }
+   const { dia, franja } = await diaQueDijo(s, (opp as any).conversation_id, input.aceptoEn, now);
+-  const inicio = instanteLlamada(now, dia, franja);
++  // 26/12: tampoco cae en un día cerrado del calendario (feriados): pasa al hábil siguiente.
++  const { calendar } = await loadContactCalendar(now);
++  const inicio = instanteLlamada(now, dia, franja, (t) => isContactAllowed(t, calendar));
+   const { data: cita, error } = await (s.from("appointments") as any)
+     .insert({
+       contact_id: (opp as any).contact_id,
+@@ -295,6 +298,12 @@ export async function atenderRespuestaLlamada(input: { conversationId: string; b
+   const area = cita.area as Area;
+   try {
+     if (p.dia || p.franja) {
++      const actual = new Date(cita.starts_at);
++      const elegido = instanteLlamada(now, p.dia ?? diaDe(actual), p.franja ?? franjaDe(actual));
++      if (!isContactAllowed(elegido, (await loadContactCalendar(now)).calendar)) {
++        await sendOutboundMessage({ conversationId: input.conversationId, senderType: "agente_ia", body: textoDiaCerrado(elegido), origin: "recordatorio_cita" });
++        return true;
++      }
+       const r = await cambiarLlamada({ citaId: cita.id, dia: p.dia, franja: p.franja, actor: "ia", motivo: "La persona eligió el día del llamado por WhatsApp", now });
+       if (!r) return false;
+       await sendOutboundMessage({ conversationId: input.conversationId, senderType: "agente_ia", body: textoConfirmacion(area, r.inicio), origin: "recordatorio_cita" });
+diff --git a/tests/integracion/captacion-y-atencion.int.test.ts b/tests/integracion/captacion-y-atencion.int.test.ts
+index da623efa..ff6f695c 100644
+--- a/tests/integracion/captacion-y-atencion.int.test.ts
++++ b/tests/integracion/captacion-y-atencion.int.test.ts
+@@ -9,6 +9,7 @@ import { handleInboundMessage } from "@/lib/inbound";
+ import { usarModeloAgente, type ModeloAgente } from "@/lib/ai-agent/agent";
+ import { registrarCaptacion, solicitarAtencion } from "@/lib/captacion";
+ import { ensureOpportunity } from "@/lib/opportunities";
++import { isContactAllowed } from "@/lib/contacto/reglas";
+ import { AutomaticSendBlockedError, sendOutboundMessage } from "@/lib/messaging";
+ import { crearCitaIa, ejecutarCitaTareasVencidas, registrarInicioEnviado } from "@/lib/citas";
+ import { POST as accionOportunidad } from "@/app/api/oportunidades/[id]/route";
+@@ -271,6 +272,32 @@ test("26/12: si antes de la confirmación escribe otra cosa, no se le confirma e
+   }
+ });
+ 
++test("26/12: si elige un día cerrado del calendario no se le confirma: se le pide otro", async () => {
++  await fijarPausa(SIN_PAUSA);
++  const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
++  const { phone, conv, opp } = await chat();
++  await entrante(phone, "Sí, que me llamen");
++  await registrarCaptacion({ opportunityId: opp, actor: "ia", aceptacion: true, evidencia: "Aceptó la llamada", datos: { tema_legal: "despido" }, zona: "Rosario" });
++  const inicio = () => sql(`select starts_at::text || '|' || llamada_estado from public.appointments where opportunity_id = '${opp}' and kind = 'llamada'`);
++  const antes = inicio();
++  const elegido = [3, 4, 5].map((n) => new Date(Date.now() - 3 * 3600_000 + n * 86_400_000)).find((f) => f.getUTCDay() >= 1 && f.getUTCDay() <= 5)!;
++  const dia = elegido.toISOString().slice(0, 10);
++  sql(`insert into public.contact_calendar_exceptions (day, closed, note, created_by) values ('${dia}', true, 'feriado de prueba', 'prueba')`);
++  try {
++    const previos = (await salientes(conv)).length;
++    await entrante(phone, `el ${DIAS[elegido.getUTCDay()]} a la tarde`);
++    assert.equal(inicio(), antes, "la llamada no se mueve al feriado");
++    // Fuera de la franja de envíos no sale nada y lo ve una persona, como cualquier respuesta sobre la llamada.
++    const nuevo = (await salientes(conv)).slice(previos)[0]?.body;
++    if (isContactAllowed(new Date())) assert.match(nuevo ?? "", /no hacemos llamados\. ¿Qué otro día te queda bien/);
++    else assert.equal(nuevo, undefined);
++  } finally {
++    sql(`update public.contact_calendar_exceptions set archived_at = now(), archived_by = 'prueba', archive_reason = 'fin de la prueba' where day = '${dia}' and archived_at is null`);
++  }
++  await entrante(phone, `el ${DIAS[elegido.getUTCDay()]} a la tarde`);
++  assert.match(inicio(), /\|confirmado$/, "con el día abierto se confirma como siempre");
++});
++
+ test("A14: número equivocado → una sola disculpa breve y recién después queda detenido (archivo secundario); la empresa ya no le escribe y, si vuelve a escribir, se lo atiende sin insistir", async () => {
+   await fijarPausa(SIN_PAUSA);
+   fijar24h(true);
+diff --git a/tests/unitarias/dia-al-aceptar-2612.test.ts b/tests/unitarias/dia-al-aceptar-2612.test.ts
+index 395f6d8d..a48572b8 100644
+--- a/tests/unitarias/dia-al-aceptar-2612.test.ts
++++ b/tests/unitarias/dia-al-aceptar-2612.test.ts
+@@ -1,6 +1,6 @@
+ import test from "node:test";
+ import assert from "node:assert/strict";
+-import { diaAcordado, nombraDiaYHora, preferenciaAlAceptar, repiteLaLlamada, soloAcusaRecibo } from "@/lib/citas/llamada-reglas";
++import { diaAcordado, instanteLlamada, nombraDiaYHora, preferenciaAlAceptar, repiteLaLlamada, soloAcusaRecibo, textoDiaCerrado } from "@/lib/citas/llamada-reglas";
+ 
+ // Sábado 26/12/2026, 11:00 de Argentina.
+ const SAB = new Date("2026-12-26T14:00:00Z");
+@@ -108,3 +108,12 @@ test("día y hora: lo reconoce para que lo coordine una persona, sin confundir u
+   for (const t of ["Jueves a las 17hs", "el martes a las 9", "lunes 10:30 hs", "Miércoles tipo las 4", "viernes después de las 18", "jueves 17:30", "mañana a las 10"]) assert.equal(nombraDiaYHora(t), true, t);
+   for (const t of ["Jueves a la tarde", "el lunes me despidieron", "a las 17", "el martes 3", "trabajo 8 horas", "El lunes entro a las 9", "el lunes me operan a las 8", "el lunes a las 9 no puedo"]) assert.equal(nombraDiaYHora(t), false, t);
+ });
++
++test("feriado: el día por defecto saltea los cerrados y a quien lo elige se le pide otro", () => {
++  // Jueves 31/12/2026 a las 11: el próximo hábil sería el viernes 1/1, cerrado.
++  const jue31 = new Date("2026-12-31T14:00:00Z");
++  const abierto = (t: Date) => new Date(t.getTime() - 3 * 3600_000).toISOString().slice(0, 10) !== "2027-01-01";
++  assert.equal(instanteLlamada(jue31, null, null).toISOString(), "2027-01-01T13:00:00.000Z", "control: sin calendario caía en Año Nuevo");
++  assert.equal(instanteLlamada(jue31, null, null, abierto).toISOString(), "2027-01-04T13:00:00.000Z");
++  assert.equal(textoDiaCerrado(new Date("2027-01-01T13:00:00Z")), "El viernes 1 no hacemos llamados. ¿Qué otro día te queda bien, de lunes a viernes? ¿A la mañana o a la tarde?");
++});
+-- 
+2.43.0
+

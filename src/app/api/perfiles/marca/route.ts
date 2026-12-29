@@ -1,7 +1,7 @@
 import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
-import { esSlugPerfil, normalizarColores } from "@/lib/marca";
+import { esSlugPerfil } from "@/lib/marca";
 import { RUBRO_IDS } from "@/lib/rubros";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { respuestaErrorInterno } from "@/lib/error-publico";
@@ -33,17 +33,13 @@ export async function POST(request: Request) {
   const color = texto("color", 7);
   if (color && !/^#[0-9a-f]{6}$/i.test(color)) return NextResponse.json({ error: "El color tiene que tener el formato #RRGGBB.", campo: "color" }, { status: 400 });
 
-  const { data: previo } = await s.from("brand_briefs").select("colores, logo_panel").eq("rubro_id", rubroId).maybeSingle();
-  const cambios: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  const cambios: Record<string, unknown> = {};
   if (nombre !== null) {
     if (nombre.length < 2) return NextResponse.json({ error: "El nombre es muy corto.", campo: "nombre" }, { status: 400 });
     cambios.nombre_publico = nombre;
   }
   if (color !== null) {
-    const colores = normalizarColores((previo as any)?.colores);
-    if (color) colores.panel = color.toUpperCase();
-    else delete colores.panel;
-    cambios.colores = colores;
+    cambios.color = color.toUpperCase();
   }
   const logo = form.get("logo");
   if (logo && typeof logo !== "string" && logo.size > 0) {
@@ -57,9 +53,8 @@ export async function POST(request: Request) {
   } else if (form.get("quitar_logo") === "1") {
     cambios.logo_panel = null;
   }
-  const { error } = await s.from("brand_briefs").update(cambios).eq("rubro_id", rubroId);
+  const { data: logoGuardado, error } = await s.rpc("editar_marca_panel", { p_rubro: rubroId, p_cambios: cambios, p_interno: interno || null });
   if (error) return respuestaErrorInterno(error, "perfiles/marca");
-  if (interno) await s.from("rubros").update({ name: interno, settings_updated_at: new Date().toISOString() }).eq("id", rubroId);
   revalidateTag("marca-perfil");
-  return NextResponse.json({ ok: true, logo: (cambios.logo_panel as string | null | undefined) ?? (previo as any)?.logo_panel ?? null });
+  return NextResponse.json({ ok: true, logo: logoGuardado });
 }

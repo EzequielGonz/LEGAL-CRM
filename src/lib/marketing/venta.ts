@@ -62,7 +62,11 @@ export function cantidadParaZona(input: { maxTotal: number; encontrados: number;
   return Math.min(MAX_POR_CONSULTA, Math.max(1, Math.ceil(resta / input.zonasRestantes)));
 }
 
-/** Nombre de base sugerido (editable): «Pizzerías · Córdoba y Rosario · 16/10/2026». */
+/**
+ * Nombre de base sugerido (editable): «Pizzerías · Córdoba y Rosario · 16/10/2026».
+ * La fecha es el día de Argentina (UTC−3, sin horario de verano), no el del
+ * servidor ni el del navegador (27/11, auditoría).
+ */
 export function nombreBaseSugerido(tipo: string, zonas: string[], fecha = new Date()): string {
   const t = tipo.trim().replace(/\s+/g, " ");
   const tipoCap = t ? t.charAt(0).toUpperCase() + t.slice(1) : "Negocios";
@@ -73,13 +77,87 @@ export function nombreBaseSugerido(tipo: string, zonas: string[], fecha = new Da
       : zs.length <= 2
         ? zs.join(" y ")
         : `${zs[0]} y ${zs.length - 1} zonas más`;
-  const d = `${String(fecha.getDate()).padStart(2, "0")}/${String(fecha.getMonth() + 1).padStart(2, "0")}/${fecha.getFullYear()}`;
+  const ar = new Date(fecha.getTime() - 3 * 3_600_000);
+  const d = `${String(ar.getUTCDate()).padStart(2, "0")}/${String(ar.getUTCMonth() + 1).padStart(2, "0")}/${ar.getUTCFullYear()}`;
   return `${tipoCap} · ${zona} · ${d}`.slice(0, 120);
 }
 
 export interface LimitesOutscraper {
   por_extraccion: number;
   por_dia: number;
+}
+
+/**
+ * Negocios ya reservados hoy contra el tope diario (27/11, auditoría): las
+ * terminadas, con error o canceladas cuentan lo que de verdad trajeron
+ * (`encontrados`, que ya se pagó a Outscraper); las que siguen en curso
+ * reservan su tope pedido.
+ */
+export function reservadosHoy(filas: { estado: string; cantidad_max: number | null; encontrados: number | null; progreso?: Partial<ProgresoExtraccion> | null }[]): number {
+  return filas.reduce((a, r) => {
+    const cerrada = r.estado === "listo" || r.estado === "error" || r.estado === "cancelado";
+    if (!cerrada) return a + (Number(r.cantidad_max) || 0);
+    // 25/12: más lo que se pudo cobrar sin quedar contado (búsquedas que no terminaron).
+    return a + (Number(r.encontrados) || 0) + (Number(r.progreso?.sin_confirmar) || 0) + (Number(r.progreso?.sin_terminar?.cantidad) || 0);
+  }, 0);
+}
+
+/** Errores en los que Outscraper no llegó a buscar: no cobró nada. */
+const SIN_COBRO = /^(Error de Outscraper|Falta la variable)/;
+
+/**
+ * 25/12: negocios del barrido y de la búsqueda simple (`marketing_scrape_jobs`) contra el mismo tope del día. Lo que
+ * está en cola o corriendo reserva lo pedido; lo terminado cuenta lo que trajo; un error después de haber pedido la
+ * búsqueda cuenta entero, porque se pudo cobrar.
+ */
+export function reservadosBarrido(filas: { status: string; cantidad: number | null; result?: { total?: unknown; buscando_desde?: unknown } | null; error?: string | null }[]): number {
+  return filas.reduce((a, f) => {
+    if (f.status === "cancelada") return a;
+    const pedido = Number(f.cantidad) || 0;
+    if (f.status === "pendiente" || f.status === "ejecutando") return a + pedido;
+    if (typeof f.result?.total === "number") return a + f.result.total;
+    return a + (f.status === "error" && f.result?.buscando_desde && !SIN_COBRO.test(f.error ?? "") ? pedido : 0);
+  }, 0);
+}
+
+/** Texto único cuando un pedido no entra en el tope del día. */
+export function textoTopeDiario(limites: LimitesOutscraper, usados: number): string {
+  return `Hoy quedan ${Math.max(0, limites.por_dia - usados)} negocios disponibles del tope diario (${limites.por_dia}).`;
+}
+
+/** Avance de una extracción, como se guarda en `marketing_extracciones.progreso`. */
+export interface ProgresoExtraccion {
+  hechas: string[];
+  pendientes: string[];
+  consultas: number;
+  /** Zona que se está buscando en Outscraper (19/12): se marca antes de pagar y se borra al guardar. */
+  en_curso?: string | null;
+  /** 25/12: búsqueda ya pedida (y quizás cobrada) que Outscraper no entregó a tiempo: se retoma con su dirección, sin pagar otra. */
+  sin_terminar?: { zona: string; pedido: string | null; resultado: string; cantidad: number; desde: string } | null;
+  /** 25/12: negocios que se pudieron cobrar sin que los hayamos contado en `encontrados`. Cuentan para los topes. */
+  sin_confirmar?: number;
+}
+
+/**
+ * Cierra la zona que quedó «en curso» (19/12, plan de errores de Supabase): si la búsqueda se cortó o no se
+ * pudo guardar después de pagar, esa zona pasa a hechas «(sin confirmar)» y sale de pendientes, así nadie la
+ * vuelve a buscar ni a pagar. Sin zona en curso, devuelve el mismo avance (sin la marca).
+ */
+export function cerrarZonaSinConfirmar(progreso: Partial<ProgresoExtraccion> | null | undefined): ProgresoExtraccion {
+  const hechas = Array.isArray(progreso?.hechas) ? progreso!.hechas : [];
+  const pendientes = Array.isArray(progreso?.pendientes) ? progreso!.pendientes : [];
+  const consultas = Number(progreso?.consultas) || 0;
+  const sinConfirmar = Number(progreso?.sin_confirmar) || 0;
+  const cobrado = sinConfirmar > 0 ? { sin_confirmar: sinConfirmar } : {};
+  const zona = progreso?.en_curso;
+  if (!zona) return { hechas, pendientes, consultas, ...cobrado, ...(progreso?.sin_terminar ? { sin_terminar: progreso.sin_terminar } : {}) };
+  const i = pendientes.indexOf(zona);
+  return {
+    hechas: [...hechas, `${zona} (sin confirmar)`],
+    pendientes: i >= 0 ? [...pendientes.slice(0, i), ...pendientes.slice(i + 1)] : pendientes,
+    consultas: consultas + 1,
+    ...cobrado,
+  };
 }
 
 /** Valida un pedido de extracción contra los topes de gasto. */
@@ -89,7 +167,7 @@ export function validarExtraccion(input: { tipo: string; zonas: string[]; cantid
   if (input.nombre.trim().length < 3) errores.push("Indicá un nombre de base.");
   if (!Number.isInteger(input.cantidad) || input.cantidad < 1) errores.push("La cantidad tiene que ser un número entero mayor a cero.");
   if (input.cantidad > limites.por_extraccion) errores.push(`El tope por extracción es ${limites.por_extraccion} negocios.`);
-  if (usadosHoy + input.cantidad > limites.por_dia) errores.push(`Hoy quedan ${Math.max(0, limites.por_dia - usadosHoy)} negocios disponibles del tope diario (${limites.por_dia}).`);
+  if (usadosHoy + input.cantidad > limites.por_dia) errores.push(textoTopeDiario(limites, usadosHoy));
   if (zonasDeExtraccion(input.zonas).length > 60) errores.push("Elegí como máximo 60 zonas.");
   return errores;
 }
@@ -206,18 +284,44 @@ export function guiaVenta(input: {
   if (input.etapa === "propuesta") {
     l.push("Ya le presentaste la propuesta. Resolvé dudas y objeciones con honestidad. Cuando muestre interés, preguntale si quiere que le preparemos un presupuesto.");
   }
-  if (input.etapa === "presupuesto_pedido") {
+  // 25/12: la etapa del lead no retrocede; lo que se dice del presupuesto depende del estado del último.
+  const estado = input.etapa === "presupuesto_pedido" || input.etapa === "presupuesto_enviado" ? input.presupuesto?.estado : undefined;
+  if (estado === "pedido" || estado === "listo" || (input.etapa === "presupuesto_pedido" && !estado)) {
     l.push("Ya pidió presupuesto y está en preparación (menos de 24 h). Si escribe, decile que ya lo están preparando y que se lo mandás apenas esté. No des precios ni armes el presupuesto vos.");
   }
-  if (input.etapa === "presupuesto_enviado" && input.presupuesto) {
+  if (estado === "enviado" && input.presupuesto) {
     const p = input.presupuesto;
     l.push(
       `Ya recibió el presupuesto${p.monto != null && p.moneda ? ` (total ${p.moneda} ${p.monto.toLocaleString("es-AR")})` : ""}${p.alcance ? `; alcance: ${p.alcance}` : ""}${p.plazo ? `; plazo de entrega: ${p.plazo}` : ""}. Tu objetivo es cerrarlo: respondé dudas, recordá el valor y preguntá si lo aprobamos. Si lo aprueba, usá presupuesto_aprobado. No cambies montos ni condiciones: si pide cambios, usá escalar_a_humano.`
     );
   }
+  // Rechazado, anulado o sin respuesta: ya no se le dice que hay uno para cerrar. No se suma ninguna indicación nueva: los
+  // textos del bot los decide el dueño (orden 32).
   l.push(
     "Cierre: cuando haya interés, preguntá SIEMPRE si quiere que le preparemos un presupuesto. Si dice que sí, usá pedir_presupuesto y decile que va a estar listo en menos de 24 horas. Nunca armes ni estimes el presupuesto vos.",
+    "El presupuesto deja a la persona como «Interesado», no captado. Para captar, proponé una llamada o una reunión corta con el equipo; si la pide o la acepta, usá captar con su frase textual en cita_textual.",
     "Registrá lo que vayas sabiendo con registrar_venta (necesidad, servicios conversados, precios mencionados, objeciones, plazo deseado y etapa)."
   );
   return l;
+}
+
+/**
+ * 25/12 · Cifras de seguimiento de un grupo de contactos, desde los envíos reales del circuito general. «Respondieron»
+ * son personas que escribieron después de su primer seguimiento, así que nunca pasa de las personas seguidas.
+ */
+export function resumenSeguimientos(
+  envios: { contact_id: string; sent_at: string | null }[],
+  personas: { contact_id: string; last_inbound_at: string | null }[]
+): { enviados: number; personas: number; respondieron: number } {
+  const primero = new Map<string, number>();
+  const delGrupo = new Set(personas.map((p) => p.contact_id));
+  let enviados = 0;
+  for (const e of envios) {
+    if (!e.sent_at || !delGrupo.has(e.contact_id)) continue;
+    enviados++;
+    const t = Date.parse(e.sent_at);
+    primero.set(e.contact_id, Math.min(t, primero.get(e.contact_id) ?? t));
+  }
+  const respondieron = personas.filter((p) => p.last_inbound_at && Date.parse(p.last_inbound_at) > (primero.get(p.contact_id) ?? Infinity)).length;
+  return { enviados, personas: primero.size, respondieron };
 }

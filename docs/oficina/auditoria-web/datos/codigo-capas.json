@@ -1,0 +1,1308 @@
+[
+ {
+  "zona": "cod-base-rls · Base de datos y Supabase (migraciones y uso del cliente)",
+  "revisado": "Las 92 migraciones de /home/user/crm-main/supabase/migrations (RLS por tabla, permisos de la clave pública, funciones con privilegios y search_path, índices, restricciones, repetibilidad) y el uso del cliente de Supabase en src/lib, src/app y src/components sin redes: clave de servicio, consultas sin límite, sin filtro de rubro y dentro de bucles (tres barridos automáticos más lectura manual de lo que saltó). Sin hallazgos en: RLS de las 101 tablas, políticas abiertas (ninguna tras 0199), permisos de la clave pública, revoke de cada función posterior a 0207, search_path de las 5 funciones security definer, clave de servicio fuera del navegador, ausencia de .delete() en el código, saneamiento de búsquedas con or(...), filtro por rubro o área en src/lib. Informe completo: /tmp/claude-0/-home-user/8c59649c-cc60-5c57-bbe5-216901928a02/scratchpad/aud-web/cod-base-rls/informe.md. Herramientas: Bash, Grep, Read, guiones propios de barrido y el relevamiento de la base del 21/11 (cerebro/biblioteca/analisis-2026-11-21/G-supabase-vercel.md) como línea de base.",
+  "no_revisado": "No consulté la base ni producción (el pedido decía no tocarla; no usé el conector de Supabase). Por eso quedan sin confirmar: qué migraciones de 0636 a 0652 están aplicadas, si el tope de 1000 filas de la API está subido en el proyecto, y cuántas detenciones vigentes hay. No revisé las rutas /api una por una, ni src/app/redes ni docs/redes. No corrí typecheck, lint ni pruebas (no cambié código). El hallazgo de la base de pruebas no lo ejecuté: no levanté Docker. La migración 0657 que menciona la 0652 (uso «cerebro») no existe en esta rama.",
+  "hallazgos": [
+   {
+    "titulo": "Cuatro usos automáticos de Gemini no chequean el tope ni registran el gasto",
+    "gravedad": "alto",
+    "archivo": "src/lib/seguimiento/criterio-servidor.ts:92 (llamado desde src/lib/seguimiento/motor.ts:610 y :828); src/lib/audios/transcribir.ts:38; src/lib/marketing/analysis.ts:409 y :489; src/lib/limpieza/servidor.ts:209",
+    "que_pasa": "El criterio del seguimiento, la transcripción de audios, el análisis de leads de Marketing (uno con búsqueda de Google, que se cobra aparte) y la relectura de chats llaman a Gemini sin chequearTopeGemini y sin escribir en agent_turn_logs, que es lo único que suma gasto_gemini_resumen (0638). Además src/lib/asistente/motor.ts:521 y src/lib/experimento/acciones.ts:380 registran el gasto pero no chequean el tope.",
+    "caso": "El mes llega a USD 30: el bot de conversación se frena, pero cada tarea de seguimiento, cada audio entrante y cada lead en cola siguen llamando a Gemini. Salud muestra un gasto menor al real.",
+    "arreglo": "Un único envoltorio para llamar a Gemini que chequee el tope y registre tokens con su uso; usarlo en los cuatro y ampliar el CHECK de uso con una migración."
+   },
+   {
+    "titulo": "Si faltan las migraciones 0638 o 0652, el tope queda apagado sin aviso",
+    "gravedad": "medio",
+    "archivo": "src/lib/presupuesto/servidor.ts:86-89; src/lib/experimento/servicio.ts:191; src/lib/oficina/servidor.ts:66-92",
+    "que_pasa": "chequearTopeGemini devuelve «libre» ante cualquier error de lectura; registrarTurno no mira el error del insert; registrarGastoOficina solo lo deja en el registro del servidor. Sin confirmar en la base: las dos migraciones dicen «la aplica el dueño» y el relevamiento del 21/11 vio como última aplicada la 0634.",
+    "caso": "Sin la función gasto_gemini_resumen el tope nunca frena. Sin 0652, cada gasto de la Oficina (uso «oficina», columna bandeja_id) falla al insertarse y no cuenta para los USD 30.",
+    "arreglo": "Comprobar en la base que 0636 a 0652 están aplicadas; que Salud muestre «tope sin medir» cuando la lectura falla; frenar en vez de dejar libre los usos que no son conversación con una persona."
+   },
+   {
+    "titulo": "Límites mayores a 1000 filas que la API corta en silencio: exportación, Resultados y cifras del asistente",
+    "gravedad": "medio",
+    "archivo": "src/lib/contactos/servidor.ts:109; src/lib/resultados.ts:120, :150, :263 y :291; src/lib/asistente/operaciones.ts:137 y :145; también src/components/campanas/campaign-detail-view.tsx:118, src/lib/seguimiento/panel.ts:255, src/lib/estadisticas-personas.ts:40, src/lib/limpieza/servidor.ts:356",
+    "que_pasa": "Varias consultas piden 2000, 3000 o 5000 filas, pero la API devuelve 1000 como máximo (lo dice el propio código en src/lib/campaign-recipients.ts:250). Los avisos de «parcial» comparan contra el tope pedido y nunca se encienden. Sin confirmar si el proyecto tiene ese tope subido.",
+    "caso": "Exportar contactos de un rubro con más de 1000: el CSV sale con 1000 y sin aviso de corte. Resultados con más de 1000 mensajes entrantes en el período: el total de «Respondieron» y el desglose por origen quedan cortos. El asistente informa destinatarios por estado contando solo 1000 por campaña.",
+    "arreglo": "Paginar con .range() de a 1000 (como ya hace campaign-recipients.ts) o contar en la base con campaign_metrics o count exact."
+   },
+   {
+    "titulo": "Los avisos al teléfono quedan atados a un solo rubro",
+    "gravedad": "medio",
+    "archivo": "src/lib/push.ts:52 y :105; src/app/api/push/suscripcion/route.ts:37; src/components/telefono/push-controls.tsx:128; supabase/migrations/0637_captacion_y_cifras_por_rubro.sql",
+    "que_pasa": "El dispositivo se guarda una sola vez por endpoint con el rubro_id del perfil desde el que se activó, y después solo recibe avisos de ese rubro. Activarlo desde el nivel general no limpia el rubro.",
+    "caso": "El dueño activa los avisos estando en Jurídico: deja de recibir en ese teléfono los captados y pedidos de atención de Coberturas, Autos y Marketing. Si luego los activa desde Autos, pierde los de Jurídico. Ninguna pantalla lo muestra.",
+    "arreglo": "Guardar una lista de rubros por dispositivo (o una fila por dispositivo y rubro) y mostrar en la pantalla de avisos de qué perfiles recibe."
+   },
+   {
+    "titulo": "La vista «Detenidos» de Chats lee las detenciones de todos los rubros y se rompe al crecer",
+    "gravedad": "medio",
+    "archivo": "src/app/api/inbox/route.ts:81-83",
+    "que_pasa": "Trae contact_detentions vigentes sin filtrar por rubro_id, con limit(2000) (la API devuelve 1000), y pasa todos los ids en un .in(\"contact_id\", ids) que viaja en la dirección del pedido. No se ven chats de otro rubro porque la consulta principal filtra por área. El umbral exacto de largo no lo medí.",
+    "caso": "Con unos cientos de detenciones vigentes sumando los 4 rubros, la dirección supera el largo que acepta la API y la vista devuelve error en todos los perfiles; con más de 1000, faltan chats detenidos.",
+    "arreglo": "Filtrar por rubro_id y resolverlo con un join (contact_detentions!inner) o una función en la base."
+   },
+   {
+    "titulo": "«Nada se borra» no está garantizado en las tablas con datos de prospectos",
+    "gravedad": "medio",
+    "archivo": "supabase/migrations/0001_init.sql:128, :144, :159, :195 y :232; supabase/migrations/0106_etapa1_archivar.sql",
+    "que_pasa": "Los disparadores prevent_hard_delete cubren unas 40 tablas secundarias, pero no messages, conversations, contacts, opportunities, appointments, campaign_contacts, incidences ni system_settings. Además 0001 define on delete cascade de contactos a conversaciones y de conversaciones a mensajes. El código del panel no borra nada; el riesgo es por fuera del panel.",
+    "caso": "Un delete sobre conversations desde el editor SQL o desde un agente con el conector de Supabase borra en cascada todos los mensajes de ese chat, sin error.",
+    "arreglo": "Migración repetible que agregue prevent_hard_delete a esas tablas, como el bucle de 0300."
+   },
+   {
+    "titulo": "La base de pruebas de integración no se puede crear desde la migración 0500",
+    "gravedad": "medio",
+    "archivo": "supabase/migrations/0500_asistente_y_redes.sql:27; supabase/migrations/0506_adjuntos_salientes.sql:3; tests/integracion/preparar_base.sh",
+    "que_pasa": "Esas dos migraciones hacen insert into storage.buckets sin la guarda to_regclass('storage.buckets') que sí tienen 0117 y 0311. preparar_base.sh corre todo con ON_ERROR_STOP=1 y tests/integracion/sql/00_supabase_minimo.sql no crea el esquema storage. No lo ejecuté (no levanté Docker).",
+    "caso": "bash tests/integracion/correr.sh se corta en 0500: las pruebas de envío seguro, pausa general e intervención humana no llegan a correr, y las migraciones 05xx y 06xx nunca se prueban desde cero.",
+    "arreglo": "Envolver esos dos insert en la misma guarda de 0117."
+   },
+   {
+    "titulo": "Volver a correr la 0640 cambia datos y reactiva lo apagado",
+    "gravedad": "bajo",
+    "archivo": "supabase/migrations/0640_recontacto_plantilla_meta.sql (pasos 3c y 4)",
+    "que_pasa": "El paso 4 vuelve a crear la asignación «recontacto» activa si no hay una activa. El paso 3c vuelve a marcar como plantilla_recontacto los contactos 2 de Jurídico enviados en los últimos 30 días que no tengan marca.",
+    "caso": "El dueño desactiva la asignación (así dice la propia reversión) y alguien reaplica la migración: el recontacto por plantilla paga vuelve a salir. Además los contactos 2 comunes pasan a contar para el tope diario y bloquean 30 días a esas personas.",
+    "arreglo": "Que los pasos 3c y 4 corran solo si la clave recontacto_plantilla_meta todavía no existe."
+   },
+   {
+    "titulo": "El permiso por defecto de ejecución de funciones no quedó quitado",
+    "gravedad": "bajo",
+    "archivo": "supabase/migrations/0202_etapa1_funciones_sin_acceso_publico.sql; supabase/migrations/0207_etapa2_cierre_seguridad.sql",
+    "que_pasa": "Usan alter default privileges in schema public revoke execute on functions from public. En PostgreSQL un permiso por defecto global no se puede quitar por esquema, así que no tiene efecto. Hoy todas las funciones posteriores hacen su revoke a mano (las revisé una por una).",
+    "caso": "Una función nueva que olvide su revoke queda ejecutable con la clave pública; si es security definer, devuelve datos.",
+    "arreglo": "alter default privileges for role postgres revoke execute on functions from public; (sin in schema)."
+   },
+   {
+    "titulo": "El esquema base y un depósito no están en supabase/migrations",
+    "gravedad": "bajo",
+    "archivo": "supabase/migrations (faltan); tests/integracion/sql/01_estructura_previa_etapa1.sql; docs/SETUP.md:33-35",
+    "que_pasa": "Las tablas rubros, notification_phones y scraped_places, las columnas campaigns.batch_*, campaign_contacts.message_id, priority y queued_at, contacts.rubro_id y el depósito bases-originales no los crea ninguna migración del repo. La estructura previa está solo en el SQL de pruebas, y SETUP.md todavía dice que 0001 es el esquema completo. Los depósitos bases-originales y presupuestos no tienen límite de tamaño ni de tipo (relevamiento del 21/11).",
+    "caso": "Rehacer la base siguiendo SETUP.md deja un esquema distinto al de producción: sin rubros y con las políticas abiertas de 0002 hasta aplicar 0199.",
+    "arreglo": "Una migración base que refleje la estructura real y los depósitos con sus límites, y corregir SETUP.md."
+   }
+  ]
+ },
+ {
+  "zona": "cod-whatsapp-webhooks",
+  "revisado": "Lectura de código, sin ejecutar nada contra la base, Meta ni Wasender, y sin correr typecheck ni pruebas. Informe completo en /tmp/claude-0/-home-user/8c59649c-cc60-5c57-bbe5-216901928a02/scratchpad/aud-web/cod-whatsapp-webhooks/informe.md (incluye la tabla «Webhook + client inventory»).\n\nLeído: los tres webhooks (src/app/api/webhooks/whatsapp, meta y wasender), src/lib/webhooks/security.ts y process.ts, src/lib/wasender/entrada.ts, eventos.ts, eco.ts, prueba.ts, envio.ts, cliente.ts, proveedor.ts y campanas.ts, src/lib/messaging.ts, src/lib/delivery-status.ts, src/lib/campaigns.ts completo, src/app/api/campaigns/tick/route.ts, src/lib/concurrencia.ts, src/lib/recontacto/motor.ts, src/lib/seguimiento/motor.ts (ejecución y envío), segundo-intento-motor.ts y wasender.ts, src/lib/landing-seguimiento.ts, src/lib/horario.ts, src/lib/contacto/tope.ts y origen.ts, src/lib/envios/errores.ts, src/lib/whatsapp/client.ts y calidad-servidor.ts, src/lib/meta/client.ts, el envío de presupuestos programados, la ruta PATCH y de lanzamiento de campañas, y tres funciones de la base (campaign_claim_next, campaign_finish_send, campaign_recover_stale).\n\nSin problema encontrado: firma de Meta (HMAC SHA-256, tiempo constante) y de Wasender (secreto por línea, tiempo constante); secreto del latido por encabezado; duplicados de entrantes frenados por el índice único de external_message_id; en campañas, candado por campaña, reserva atómica por destinatario, marca de inicio de envío y resultado incierto a revisión sin reenvío; revalidación de pausa, estado y detención antes de enviar; horario 8 a 21 y domingos en campañas, seguimiento, recontacto, segundo intento, citas y presupuestos programados; tope de 3 automáticos sin respuesta en esos caminos; línea y plantilla validadas contra el rubro.\n\nInventario breve: entrantes Meta WhatsApp y Meta IG/Messenger con firma verificada; Wasender con secreto fijo por línea, sin HMAC ni protección de repetición (límite del proveedor). Salientes: Meta WhatsApp 20 s sin reintento; Wasender 20 s con un reintento solo ante 429; Meta IG/Messenger sin tiempo máximo.\n\nHerramientas: lectura directa del código y las migraciones. No usé skills, conectores, Graphify ni otros agentes.",
+  "no_revisado": "Funciones de la base followup_gate, followup_claim, claim_ai_send, campaign_tick_lock y followup_recontacto_reservar. src/lib/marketing/followups.ts, src/lib/citas/index.ts, src/lib/wasender/lineas.ts y ritmo-humano.ts, la importación de bases (duplicados por formato de teléfono) y la ruta de reprocesar retenidos. docs/redes y src/app/redes (otra sesión). Nada se probó en ejecución: los hallazgos 2 y 6 dependen de tiempos y volúmenes reales que no medí.",
+  "hallazgos": [
+   {
+    "titulo": "Formularios de landing: la plantilla puede salir repetida cada minuto y fuera de horario",
+    "gravedad": "alto",
+    "archivo": "src/lib/landing-seguimiento.ts:41-106",
+    "que_pasa": "No hay reserva ni candado: la única defensa es contar si el contacto ya tiene algún mensaje de WhatsApp (l. 67-72), y el resultado de insertMessageRow (l. 90) no se mira. Tampoco revisa el horario (solo la pausa general), ni el tope de 3 automáticos, ni el límite diario de la línea.",
+    "caso": "A) Meta acepta la plantilla y el guardado falla, o la función se corta a los 60 s (el paso arranca hasta el segundo 50 del latido y Meta puede tardar 20 s): el latido siguiente no ve mensaje y reenvía, cada minuto, hasta 48 h; son plantillas pagas. B) Dos latidos pisados leen 0 mensajes y mandan dos. C) Formulario cargado a las 23:10 o un domingo: plantilla a los 5 minutos, fuera de 8 a 21. D) Un número inválido se reintenta contra Meta cada minuto durante 48 h.",
+    "arreglo": "Reserva única por contacto antes de llamar a Meta (enviando, enviado, fallido), comprobar isContactAllowed antes de enviar y dejar marcado el fallo para no reintentar."
+   },
+   {
+    "titulo": "Chats por Wasender: el bot se apaga solo después de un recontacto o de un «ahora no»",
+    "gravedad": "alto",
+    "archivo": "src/lib/recontacto/motor.ts:381 y src/lib/ai-agent/agent.ts:609-611",
+    "que_pasa": "Las dos líneas hacen update({ metadata: {...} }) sobre el mensaje recién enviado y reemplazan el metadata entero. En un chat de Wasender se pierden proveedor, wasender_line_id y wasender_pendiente (src/lib/wasender/envio.ts:79-85). El eco solo se empareja si wasender_pendiente es true (src/lib/wasender/eco.ts:44); al no emparejar, entrada.ts:287-313 lo toma como escrito desde el celular: duplica el mensaje y deja el chat con ai_enabled false y «requiere atención humana».",
+    "caso": "Prospecto en un chat de Wasender deja de contestar → sale el recontacto de las 2 h → llega el eco → el chat queda tomado; cuando la persona responde, el bot no contesta, y el seguimiento posterior se cancela por chat tomado y la oportunidad pasa a caída. Lo mismo tras la respuesta del bot a un «ahora no». No lo probé en ejecución: depende de que el eco llegue después de la sobrescritura, que es lo esperable porque ocurre milisegundos después del envío.",
+    "arreglo": "Fusionar con el metadata existente ({ ...metadata, recontacto: ... }), como ya hace marcar() en el mismo archivo."
+   },
+   {
+    "titulo": "Seguimiento por Wasender saltea límite diario, calentamiento, freno y ritmo de la línea",
+    "gravedad": "medio",
+    "archivo": "src/lib/seguimiento/motor.ts:590-709 y :240",
+    "que_pasa": "processTaskWasender no llama a cupoDeLinea, frenoDeLinea ni al plan del día, y cupoDeLinea (src/lib/wasender/campanas.ts:325-361) solo cuenta campañas y segundos intentos. Salen hasta 5 seguimientos por latido, uno detrás de otro.",
+    "caso": "Línea nueva en calentamiento con límite bajo, o línea frenada por entregas fallidas, con 5 seguimientos vencidos: salen los 5 en el mismo minuto sin descontar cupo, y otros 5 al minuto siguiente. Riesgo de bloqueo del chip. Si Wasender responde 429 (1 mensaje cada 5 s), la tarea vuelve a la cola y a los 3 intentos queda fallida.",
+    "arreglo": "Aplicar cupo, freno y pausa mínima por línea también al seguimiento, y contar esos envíos en el cupo."
+   },
+   {
+    "titulo": "Varias campañas en la misma línea de Wasender multiplican el ritmo",
+    "gravedad": "medio",
+    "archivo": "src/lib/campaigns.ts:365-375 y :698-748",
+    "que_pasa": "El intervalo entre mensajes y las tandas se guardan por campaña, no por línea. Las campañas de una línea corren en serie dentro del latido, pero cada una manda su mensaje. Si el grupo pasa los 30 s sigue en segundo plano (src/lib/concurrencia.ts:44-48) y puede coincidir con el latido siguiente o con «Lanzar» desde el panel.",
+    "caso": "3 campañas en curso sobre la misma línea: 3 mensajes seguidos, separados 0 a 20 s, en cada intervalo; el triple del ritmo configurado. Con dos ejecuciones a la vez, el cupo del día puede pasarse por 1 o 2.",
+    "arreglo": "Guardar el último envío y la próxima espera en la línea, o un candado por línea, y respetarlo desde todas las campañas."
+   },
+   {
+    "titulo": "Segundo intento ignora que la campaña esté pausada o archivada",
+    "gravedad": "medio",
+    "archivo": "src/lib/seguimiento/segundo-intento-motor.ts:59",
+    "que_pasa": "La consulta de campañas de Wasender del perfil no filtra por estado ni por archived_at.",
+    "caso": "La responsable pausa o archiva una campaña porque el texto o la base estaban mal. A los 5 a 7 días, a quienes la recibieron y no respondieron les sale igual el segundo mensaje, si el perfil tiene el segundo intento encendido.",
+    "arreglo": "Excluir las archivadas y, según decida la responsable, las pausadas."
+   },
+   {
+    "titulo": "Segundo intento: sale tarde o no sale cuando hay volumen",
+    "gravedad": "medio",
+    "archivo": "src/lib/seguimiento/segundo-intento-motor.ts:65-85",
+    "que_pasa": "Toma los 60 destinatarios más viejos de la ventana de 5 a 10 días y recién después descarta los ya hechos, que siguen en la ventana hasta el día 10.",
+    "caso": "Línea que manda más de unos 12 por día: los 60 más viejos son siempre gente ya procesada, y los nuevos entran solo cuando los viejos cumplen 10 días. El segundo mensaje sale el día 9 o 10 en vez de 5 a 7, o vence sin salir. Razonado sobre el código, sin medir con datos.",
+    "arreglo": "Excluir en la consulta a quienes ya tienen registro en wasender_segundos_intentos."
+   },
+   {
+    "titulo": "Envíos que quedan «pendientes» en una campaña ya finalizada",
+    "gravedad": "medio",
+    "archivo": "src/lib/delivery-status.ts:59-75",
+    "que_pasa": "Cuando Meta avisa después un error de cuenta, el destinatario vuelve a pendiente y la campaña se pausa solo si está en_curso. tickLocked la marca finalizada cuando no quedan pendientes (src/lib/campaigns.ts:420-434).",
+    "caso": "Los últimos envíos de una campaña fallan por pago pendiente (131042) después de que se marcó finalizada: quedan como «Pendiente: …» para siempre, sin aviso y sin reenvío.",
+    "arreglo": "Si la campaña está finalizada, pasarla a pausada con el motivo o avisar."
+   },
+   {
+    "titulo": "Seguimientos «pendientes» trabados tapan a los de otros rubros",
+    "gravedad": "medio",
+    "archivo": "src/lib/seguimiento/motor.ts:240-258 y :373-375",
+    "que_pasa": "Cada latido lee como mucho 5 tareas; las pendientes se ordenan por hora y markPending no les cambia la hora, salvo en el recontacto por plantilla.",
+    "caso": "Un rubro tiene 5 o más tareas pendientes por falta de plantilla o por una línea de Wasender desconectada: ocupan los lugares en todos los latidos y las pendientes de los otros rubros no se reintentan nunca.",
+    "arreglo": "Correrles la hora al dejarlas pendientes, como ya hace reintentoDelRecontacto, o leer por rubro."
+   },
+   {
+    "titulo": "El error 131048 (límite por spam) no pausa la campaña cuando llega al enviar",
+    "gravedad": "bajo",
+    "archivo": "src/lib/envios/errores.ts:55-69",
+    "que_pasa": "El código no está en ninguna lista: se clasifica como desconocido, el destinatario va a revisión y la campaña sigue. Por el aviso posterior sí se trata como problema de cuenta (src/lib/envios/explicacion.ts:70).",
+    "caso": "Línea limitada por spam que rechaza al enviar: un destinatario a revisión por cada intervalo hasta que alguien pause. No sé con qué frecuencia Meta lo devuelve en la respuesta directa.",
+    "arreglo": "Sumar 131048 a los códigos de cuenta."
+   },
+   {
+    "titulo": "Instagram y Messenger: envío sin tiempo máximo y con la credencial en la dirección",
+    "gravedad": "bajo",
+    "archivo": "src/lib/meta/client.ts:26-33",
+    "que_pasa": "El fetch no tiene AbortSignal y la credencial de la página va en la query en vez del encabezado.",
+    "caso": "Meta no responde: el turno del bot queda colgado hasta los 60 s de la función.",
+    "arreglo": "AbortSignal.timeout(20_000) y encabezado Authorization."
+   },
+   {
+    "titulo": "Calidad baja en Meta no bloquea relanzar ni el seguimiento común",
+    "gravedad": "bajo",
+    "archivo": "src/lib/whatsapp/calidad-servidor.ts:76-78",
+    "que_pasa": "Con calidad baja solo se pausan las campañas en curso, cada 10 minutos. launchCampaign (src/lib/campaigns.ts:349-405) no mira la calidad, y el seguimiento por plantilla común y los formularios de landing tampoco.",
+    "caso": "Se reanuda una campaña en una línea con calidad baja: envía hasta la próxima revisión, hasta 10 minutos.",
+    "arreglo": "Comprobar la calidad guardada al lanzar y antes de cada plantilla automática."
+   },
+   {
+    "titulo": "Cualquiera puede llenar las tablas de retenidos",
+    "gravedad": "bajo",
+    "archivo": "src/app/api/webhooks/whatsapp/route.ts:37-48, src/app/api/webhooks/meta/route.ts:33-45, src/lib/wasender/entrada.ts:399-413",
+    "que_pasa": "Un POST sin firma válida guarda el cuerpo completo en webhook_quarantine o wasender_eventos, sin límite de tamaño ni de cantidad.",
+    "caso": "Pedidos repetidos sin firma a los webhooks: la base crece y la lista de retenidos se llena de ruido.",
+    "arreglo": "Recortar el cuerpo guardado y limitar por minuto."
+   },
+   {
+    "titulo": "Estados de entrega que fallan al guardarse se pierden",
+    "gravedad": "bajo",
+    "archivo": "src/lib/webhooks/process.ts:100-107",
+    "que_pasa": "El error de applyDeliveryStatus solo va al registro del servidor y se responde 200; no queda retenido, a diferencia de los mensajes.",
+    "caso": "Falla momentánea de la base al llegar un «fallido»: Meta no reintenta y el destinatario queda como enviado.",
+    "arreglo": "Retener el estado igual que los mensajes."
+   },
+   {
+    "titulo": "El horario se mide al empezar el paso, no al enviar",
+    "gravedad": "bajo",
+    "archivo": "src/lib/campaigns.ts:176, 286 y 379-381",
+    "que_pasa": "La hora se toma al entrar a tickCampaign; después hay una espera al azar de hasta 20 s y la consulta de WhatsApp.",
+    "caso": "Campaña de Wasender que arranca a las 20:59:50: el mensaje sale unos segundos después de las 21:00.",
+    "arreglo": "Volver a comprobar la franja justo antes de enviar, como hace el seguimiento."
+   }
+  ]
+ },
+ {
+  "zona": "cod-errores-silenciosos",
+  "revisado": "Leí el código de la rama integracion/rediseno-2211 (HEAD d835670), sin ejecutar nada, sin tocar la base y sin llamar rutas. Informe completo: /tmp/claude-0/-home-user/8c59649c-cc60-5c57-bbe5-216901928a02/scratchpad/aud-web/cod-errores-silenciosos/informe.md\n\nRecorrí: el latido (api/campaigns/tick), el motor de campañas completo (lib/campaigns.ts), lanzar y pausar, topes y frenos de Wasender, tope por persona, pausa general, detención, motor de seguimiento (programación y envío), recontacto, segundo intento, caídos, citas y agenda, importación de bases y armado de destinatarios, formularios de la web (ruta y primer mensaje), envío manual (messaging), entrantes de Meta y de Wasender, tope y registro de gasto de Gemini, Salud y avisos de fallas, Oficina (servidor, arranque, rutas y cliente) y los formularios del panel que llaman al servidor.\n\nPatrón de fondo: el cliente de Supabase no lanza, devuelve { data, error }. Con dos búsquedas automáticas conté unas 500 lecturas y 235 escrituras en src/ donde el error no se mira; reporto solo las que rompen algo concreto.\n\nBien resuelto: pausa general, detención en envíos automáticos, tope de 3 por persona y calendario en campañas y seguimiento frenan ante la duda; las reservas atómicas evitan envíos dobles; Meta retiene los entrantes que fallan.\n\nHerramientas: Bash, Read y Grep. No usé skills, agentes ni conectores porque la tarea era solo leer código.",
+  "no_revisado": "docs/redes y src/app/redes (otra sesión). agent.ts completo (solo los cortes citados). Asistente y Jarvis. Marketing salvo análisis y presupuestos citados. Estadísticas, Resultados y Hoy en detalle. Las migraciones: no comprobé índices únicos ni el contenido de las funciones de la base, así que algunos «se abre al fallar» pueden estar frenados ahí (lo marco en cada caso). Nada visto en navegador ni en la base. No corrí typecheck ni pruebas porque no cambié código.",
+  "hallazgos": [
+   {
+    "titulo": "El latido se anota «bien» aunque fallen sus etapas",
+    "gravedad": "alto",
+    "archivo": "src/app/api/campaigns/tick/route.ts:86-299 y :302",
+    "que_pasa": "Cada etapa (seguimiento, recontacto, segundo intento, caídos, rescate, formularios, presupuestos) atrapa su error y lo deja solo en la respuesta HTTP, que nadie lee. No hay console.error ni registro, y al final se llama registrarLatido(true, …).",
+    "caso": "runFollowupTick falla en cada vuelta → no sale ningún seguimiento en los 4 perfiles y Salud muestra el latido en verde.",
+    "arreglo": "Guardar en el latido las etapas con error, marcarlo ok:false si alguna falló y avisar."
+   },
+   {
+    "titulo": "Una sola candidata rota frena todo el seguimiento",
+    "gravedad": "alto",
+    "archivo": "src/lib/seguimiento/motor.ts:189 y :964-967",
+    "que_pasa": "Un error al programar una fila lanza desde planOne, corta planFollowups y runFollowupTick nunca llega a runDueFollowups.",
+    "caso": "Una oportunidad con un dato inválido → ninguna tarea vencida se envía mientras esa fila siga ahí. Con el hallazgo anterior, nadie se entera.",
+    "arreglo": "try/catch por fila y correr el envío aunque falle la programación."
+   },
+   {
+    "titulo": "Si no se leen las campañas activas, no se envía nada y no queda rastro",
+    "gravedad": "alto",
+    "archivo": "src/lib/campaigns.ts:701-704",
+    "que_pasa": "tickAllActiveCampaigns descarta el error de la consulta y usa activeCampaigns ?? [].",
+    "caso": "La consulta falla → results: [] → ninguna campaña avanza y el latido queda en verde.",
+    "arreglo": "Mirar error y lanzar."
+   },
+   {
+    "titulo": "Los topes de envío se abren cuando falla la cuenta",
+    "gravedad": "alto",
+    "archivo": "src/lib/campaigns.ts:262-272 y :339-357 · src/lib/wasender/campanas.ts:335-352 y :392-420",
+    "que_pasa": "Límite diario de la línea de Meta, límite diario de la campaña, cupo y calentamiento de la línea de Wasender y freno automático usan count ?? 0 sin mirar error.",
+    "caso": "Con una campaña grande la cuenta exacta sobre campaign_contacts vence por tiempo → «0 enviados hoy» → una línea en entrenamiento (20 por día) sigue enviando sin tope y sin freno.",
+    "arreglo": "Si hay error, no enviar en esa vuelta, como ya hacen frenaPorTope y el calendario."
+   },
+   {
+    "titulo": "El gasto del bot puede dejar de contarse sin ningún aviso",
+    "gravedad": "alto",
+    "archivo": "src/lib/experimento/servicio.ts:188-214",
+    "que_pasa": "registrarTurno no mira el error del insert en agent_turn_logs y el catch no se dispara porque Supabase no lanza. El tope de USD 30 se calcula solo con esa tabla.",
+    "caso": "El insert es rechazado (valor nuevo en «uso», columna que falta) → no queda ni una línea en el registro, el gasto figura en cero y los bots siguen sin tope.",
+    "arreglo": "Mirar error, registrarlo y mostrarlo en Salud."
+   },
+   {
+    "titulo": "Gemini en producción fuera del tope y fuera de la cuenta",
+    "gravedad": "alto",
+    "archivo": "src/lib/audios/transcribir.ts:38 · src/lib/seguimiento/criterio-servidor.ts:92 · src/lib/marketing/analysis.ts:409 y :489 · src/lib/limpieza/servidor.ts:209",
+    "que_pasa": "Audios a texto, criterio del seguimiento, análisis de negocios de Marketing y puntaje de limpieza llaman a Gemini sin chequearTopeGemini y sin escribir en agent_turn_logs. El informe del Laboratorio cubrió las pruebas; estas son de producción.",
+    "caso": "El mes muestra menos gasto que el real, y con el tope alcanzado estas cuatro siguen llamando.",
+    "arreglo": "Un único envoltorio que chequee el tope y registre los tokens."
+   },
+   {
+    "titulo": "Salud y los avisos de falla cuentan un error de lectura como cero",
+    "gravedad": "alto",
+    "archivo": "src/lib/salud/fallas.ts:44 y :52-55 · src/lib/salud/index.ts:56-62",
+    "que_pasa": "Las cuentas devuelven 0 si la consulta falla (r.error ? 0 : …) y seguro() devuelve el valor por defecto sin registrar nada.",
+    "caso": "La consulta de turnos con error falla → «0 errores de la IA» y ningún aviso al teléfono, justo cuando la base anda mal.",
+    "arreglo": "Devolver «no se pudo leer» como estado propio (amarillo)."
+   },
+   {
+    "titulo": "Formularios de la web: el primer mensaje puede repetirse",
+    "gravedad": "alto",
+    "archivo": "src/lib/landing-seguimiento.ts:67-72 y :90-99",
+    "que_pasa": "La única protección contra repetir es que exista el mensaje guardado. La cuenta yaEscrito no mira error (falla → 0) y el resultado de insertMessageRow no se comprueba (devuelve {error}, no lanza).",
+    "caso": "El guardado del mensaje falla → al minuto siguiente sale la misma plantilla, y así en cada latido durante 48 h.",
+    "arreglo": "Si la cuenta falla, no enviar; si el guardado falla, dejar una marca propia de «ya enviado»."
+   },
+   {
+    "titulo": "Formulario de la web que se pierde y responde «ok»",
+    "gravedad": "alto",
+    "archivo": "src/app/api/landing/route.ts:59-84 y :91",
+    "que_pasa": "Si no se encuentra el canal landing del área, o la lectura falla, se saltean la conversación, el mensaje y la oportunidad y se responde { ok: true }. El insert del mensaje tampoco se comprueba.",
+    "caso": "La persona ve «recibimos tu consulta» y en el panel no hay chat ni oportunidad; queda solo un contacto con una nota.",
+    "arreglo": "Sin canal o sin mensaje guardado, responder error y registrarlo."
+   },
+   {
+    "titulo": "Responder a mano en una conversación de formulario dice «enviado» y no manda nada",
+    "gravedad": "alto",
+    "archivo": "src/lib/messaging.ts:221-239 · src/app/api/conversations/[id]/messages/route.ts:107-119",
+    "que_pasa": "Para el canal landing o database_import no hay envío, pero igual se guarda el mensaje como saliente y la ruta responde { ok: true }. No encontré bloqueo en el Inbox; no lo vi en el navegador.",
+    "caso": "El asesor contesta la consulta de la web desde el chat y la persona nunca recibe nada.",
+    "arreglo": "Rechazar con «esta conversación no tiene WhatsApp»."
+   },
+   {
+    "titulo": "Entrantes de Wasender que fallan quedan en una tabla que nadie lee",
+    "gravedad": "alto",
+    "archivo": "src/lib/wasender/entrada.ts:41-56 y :477-480",
+    "que_pasa": "El error se guarda en wasender_eventos, que no se lee en ningún lugar de src/. No pasa a «Mensajes retenidos» ni cuenta en Salud. Meta sí lo retiene (src/lib/webhooks/process.ts:83-97).",
+    "caso": "Alguien responde «no me escriban más» por Wasender y el guardado falla → no hay chat, no hay detención y siguen los envíos.",
+    "arreglo": "Pasar esos eventos a webhook_quarantine con su rubro."
+   },
+   {
+    "titulo": "«Campaña iniciada» aunque no arrancó",
+    "gravedad": "medio",
+    "archivo": "src/lib/campaigns.ts:809-822 · src/components/telefono/phone-campaign-flow.tsx:217-221",
+    "que_pasa": "launchCampaign no comprueba el cambio a en_curso y la ruta responde ok:true con action:\"not_running\". El flujo del teléfono muestra siempre «Campaña iniciada. Los envíos siguen solos».",
+    "caso": "El cambio de estado falla o la campaña se pausa sola en el primer paso → la pantalla dice iniciada y no sale nada.",
+    "arreglo": "Tratar not_running y busy como error en la ruta."
+   },
+   {
+    "titulo": "Si no se guarda el ritmo, el próximo envío sale al minuto",
+    "gravedad": "medio",
+    "archivo": "src/lib/campaigns.ts:574 y :692",
+    "que_pasa": "El update de last_sent_at, tanda y pausa entre tandas no se comprueba.",
+    "caso": "El guardado falla → la vuelta siguiente no espera el intervalo ni la pausa entre tandas.",
+    "arreglo": "Reintentar y, si no se guardó, pausar la campaña."
+   },
+   {
+    "titulo": "Un error pasajero deja a un destinatario como baja o tope para siempre",
+    "gravedad": "medio",
+    "archivo": "src/lib/campaigns.ts:442-453",
+    "que_pasa": "Si la detención o el tope no se pueden leer, el destinatario se cierra como opt_out («Detenido: No se pudo verificar…») o fallo («Ya recibió 3 mensajes…»).",
+    "caso": "Un corte de la base de un minuto → esas personas quedan fuera de la campaña con un motivo que no es cierto.",
+    "arreglo": "Devolverlo a pendiente."
+   },
+   {
+    "titulo": "Mensaje enviado que no queda en el chat",
+    "gravedad": "medio",
+    "archivo": "src/lib/messaging.ts:227",
+    "que_pasa": "sendOutboundMessage descarta el error de insertMessageRow después de enviar.",
+    "caso": "El mensaje salió pero no figura en el chat; el tope de 3 automáticos cuenta mensajes guardados y queda corto.",
+    "arreglo": "Reintentar y registrar el error."
+   },
+   {
+    "titulo": "El bloqueo duro se abre para envíos manuales",
+    "gravedad": "medio",
+    "archivo": "src/lib/detention.ts:47-58 y :96",
+    "que_pasa": "Cuando la consulta de detención falla, el bloqueo que se inventa trae hardBlock:false y manualContactCheck lo deja pasar.",
+    "caso": "Falla la consulta → se puede escribir a mano a quien pidió no ser contactado o a un número informado como de una menor.",
+    "arreglo": "hardBlock:true cuando no se pudo verificar."
+   },
+   {
+    "titulo": "Otros controles que se abren al fallar la lectura",
+    "gravedad": "medio",
+    "archivo": "src/lib/recontacto/motor.ts:215-240 · src/lib/seguimiento/segundo-intento-motor.ts:77 y :90-96 · src/lib/ai-agent/rescate.ts:80-87 · src/lib/agenda.ts:24-45 · src/app/api/landing/route.ts:49-56 · src/lib/campaign-recipients.ts:114",
+    "que_pasa": "Lecturas sin mirar error que deciden si se escribe o no.",
+    "caso": "Recontacto a un captado; segundo intento a quien sí respondió o ya lo recibió (puede frenarlo un índice único, no lo comprobé); rescate que responde dos veces; turnos ocupados ofrecidos como libres; límite de 5 formularios por hora sin efecto; «contactados antes» incompleto.",
+    "arreglo": "En cada una, si hay error, no actuar."
+   },
+   {
+    "titulo": "El calendario de excepciones se ignora si no se puede leer",
+    "gravedad": "medio",
+    "archivo": "src/lib/messaging.ts:122 · src/lib/citas/index.ts:198 y :216 · src/lib/marketing/presupuestos.ts:279, :428 y :466 · src/lib/ai-agent/rescate.ts:118",
+    "que_pasa": "Toman calendar sin mirar error y usan el horario general. Campañas y seguimiento sí frenan.",
+    "caso": "Un día marcado como cerrado se trata como normal para respuestas automáticas, citas, presupuestos y rescate.",
+    "arreglo": "Mirar error y no enviar."
+   },
+   {
+    "titulo": "Importar una base: resumen con ceros que no son ciertos",
+    "gravedad": "medio",
+    "archivo": "src/lib/bases/import.ts:310, :323, :343-347, :364, :376 y :549",
+    "que_pasa": "Las lecturas de identidades, contactos, contacto anterior y detenidos no miran error; el guardado final del resumen tampoco.",
+    "caso": "Falla detained_phones → el resumen dice «0 detenidos, 0 contactados antes» y las filas quedan guardadas así. El envío vuelve a comprobar la detención, pero el resumen engaña.",
+    "arreglo": "Lanzar si falla cualquiera; la base queda como incompleta."
+   },
+   {
+    "titulo": "Pantallas que muestran vacío o cero cuando falló la lectura",
+    "gravedad": "medio",
+    "archivo": "src/components/bases/bases-list-view.tsx:28 · src/lib/campaigns.ts:936-960 y :1123-1147 · src/components/campanas/campaign-detail-view.tsx:98 · src/components/agenda/agenda-supervision.tsx:92-140",
+    "que_pasa": "data ?? [] y count ?? 0 sin mirar error. Mismo defecto que el ya anotado para Chats.",
+    "caso": "«No hay bases», «0 de 0 enviados», «0 citas» cuando en realidad la consulta falló.",
+    "arreglo": "Mostrar «no se pudo leer» con reintento."
+   },
+   {
+    "titulo": "Formularios que dicen «listo» sin mirar la respuesta",
+    "gravedad": "medio",
+    "archivo": "src/components/prospectos/contact-edit-form.tsx:48-66 · src/components/prospectos/cancel-appointment-button.tsx:10-15 · src/components/configuracion/notification-phones-form.tsx:20-41 · src/components/configuracion/studio-form.tsx:15-29",
+    "que_pasa": "Hacen fetch sin mirar res.ok ni atrapar el corte de red.",
+    "caso": "«Guardado ✓» aunque el servidor rechace; la cita sigue sin aviso; el teléfono de avisos no se guarda y el formulario se cierra igual. Si se corta la red, el de contacto queda en «Guardando».",
+    "arreglo": "Comprobar res.ok y mostrar el error."
+   },
+   {
+    "titulo": "Oficina: arranque que puede repetirse y mensajes que no dicen la causa",
+    "gravedad": "medio",
+    "archivo": "src/app/api/oficina/arrancar/route.ts:36-45 · src/lib/oficina/servidor.ts:91 y :344-348 · src/lib/oficina/arranque-cliente.ts:53-57",
+    "que_pasa": "Se dispara a Claude y después se guarda el arranque. El gasto que no se guarda solo queda en el registro del servidor. Un cierre que falla se informa como «La tarea cambió». Si no se leen las tareas, dice que no hay ninguna para Gemini.",
+    "caso": "Falla el guardado del arranque → responde «no se pudo registrar» con Claude ya en marcha y sin la espera de 15 minutos, así que se puede disparar otra vez.",
+    "arreglo": "Guardar el arranque antes de disparar y separar «no se pudo leer» de «no hay»."
+   },
+   {
+    "titulo": "Limpieza: una detención que falla se traga",
+    "gravedad": "bajo",
+    "archivo": "src/lib/limpieza/servidor.ts:83 y :191",
+    "que_pasa": "registrarDetencion(...).catch(() => null) y el movimiento queda como hecho.",
+    "caso": "Alguien que pidió no ser contactado queda sin detención.",
+    "arreglo": "Registrar el error y marcar el movimiento como incompleto."
+   },
+   {
+    "titulo": "Citas: cierre de tarea sin comprobar",
+    "gravedad": "bajo",
+    "archivo": "src/lib/citas/index.ts:156-163",
+    "que_pasa": "cerrar() no mira error y no hay recuperación de tareas en «enviando». Las citas del servidor están apagadas por defecto.",
+    "caso": "La tarea queda en «enviando» para siempre y no se ve en ningún lado.",
+    "arreglo": "Comprobar y recuperar las vencidas."
+   },
+   {
+    "titulo": "El archivo original de la base puede no subirse sin avisar",
+    "gravedad": "bajo",
+    "archivo": "src/components/bases/import-flow.tsx:127-130",
+    "que_pasa": "Si falla la subida se hace console.warn y se importa con storage_path nulo.",
+    "caso": "La base queda sin su archivo original y nadie lo sabe.",
+    "arreglo": "Avisar en el resumen."
+   },
+   {
+    "titulo": "El teléfono del destinatario va al registro del servidor",
+    "gravedad": "bajo",
+    "archivo": "src/lib/campaigns.ts:614-617",
+    "que_pasa": "console.log con el número en cada envío. No es mi capa; lo dejo anotado.",
+    "caso": "Datos personales en los registros de Vercel.",
+    "arreglo": "Registrar el identificador del destinatario, no el número."
+   },
+   {
+    "titulo": "El primer mensaje a un formulario no consulta horario",
+    "gravedad": "bajo",
+    "archivo": "src/lib/landing-seguimiento.ts:42-99",
+    "que_pasa": "No mira horario ni calendario antes de enviar la plantilla. Puede ser decisión del dueño (es respuesta a un contacto que inició la persona): hay que confirmarlo.",
+    "caso": "Un formulario de las 23:30 recibe la plantilla a las 23:35.",
+    "arreglo": "Si no es decisión, pasar por el mismo horario 8 a 21 y correrlo a la mañana."
+   }
+  ]
+ },
+ {
+  "zona": "cod-rendimiento-vercel",
+  "revisado": "Lectura de código en /home/user/crm-main (rama integracion/rediseno-2211), sin editar nada. Seguí Hoy y Salud desde la página hasta la consulta: src/app/hoy/page.tsx, src/app/salud/page.tsx, src/components/inicio/tablero-hoy.tsx, src/lib/hoy/colas.ts, src/lib/hoy/periodos.ts, src/lib/indicadores.ts, src/lib/salud/index.ts, src/lib/salud/fallas.ts, src/lib/wasender/salud.ts, src/lib/whatsapp/estado-linea.ts, src/lib/campaign-metrics.ts, src/components/perfiles/marco-perfil.tsx, src/middleware.ts y src/lib/acceso/session.ts. También lo que el navegador pide solo al montar (Jarvis, menú «Más»), todos los setInterval del cliente, /api/inbox, /api/conversations/[id]/messages, el latido /api/campaigns/tick, el maxDuration de las 144 rutas de /api y los índices de las migraciones.\n\nDos cosas medidas, el resto son estimaciones:\n- Registros de producción en Vercel de las últimas 24 h (solo lectura): 154 errores «tiempo agotado» en /api/jarvis/parte, unos 9,7 s por pedido.\n- Tamaños del build local del 27/11: Hoy y Salud pesan 129 KB de JS comprimido; la escena 3D se carga aparte.\n\nConclusión sobre los 12 a 16 s: la causa principal no es el servidor de Hoy ni de Salud, sino el pedido de Jarvis a Gemini que sale en cada pantalla de perfil (hallazgo 1). Base y funciones están en la misma región (São Paulo). No hay problema de tamaño de paquetes.\n\nLos hallazgos van ordenados por ganancia estimada. Informe completo: /tmp/claude-0/-home-user/8c59649c-cc60-5c57-bbe5-216901928a02/scratchpad/aud-web/cod-rendimiento-vercel/informe.md\n\nHerramientas usadas: lectura de archivos y grep, el conector de Vercel (registros de ejecución) y un script para sumar tamaños del build. No usé skills ni subagentes.",
+  "no_revisado": "- No medí tiempos de consultas en la base (no la toqué): los hallazgos 4, 5 y 6 son estimaciones sin plan de ejecución.\n- No pude ver el maxDuration por defecto del proyecto en Vercel, ni si region=cle1 es la región de ejecución o la del borde.\n- No comprobé cuánto cobra Google por las llamadas a Gemini cortadas; hay que cruzarlo con la facturación.\n- No comprobé el volumen real de chats y mensajes del hallazgo 3; depende de los datos.\n- No recorrí src/app/redes ni docs/redes (otra sesión).\n- No revisé a fondo Resultados, Cerebro, Perfiles ni la carga del chat: ya están en el informe del 27/11.\n- No corrí typecheck, lint ni pruebas (no cambié código).",
+  "hallazgos": [
+   {
+    "titulo": "Jarvis llama a Gemini al cargar cada pantalla de perfil y espera 9 s a que falle: causa principal de los 12 a 16 s",
+    "gravedad": "alto",
+    "archivo": "src/components/jarvis/jarvis.tsx:104-131 (pedido en :121) → src/app/api/jarvis/parte/route.ts:26 → src/lib/jarvis/servidor.ts:170-195",
+    "que_pasa": "Jarvis está montado en MarcoPerfil, o sea en todas las pantallas de un perfil. A los 1,2 s de montar pide /api/jarvis/parte, que lee 8 cifras y llama a Gemini con un tope de 9 s. Registros de producción en Vercel, últimas 24 h: 154 errores «tiempo agotado» en esa ruta, unos 9,7 s por pedido. La memoria del servidor solo guarda aciertos, y su clave incluye la hora y las charlas en curso, así que con campaña enviando cambia en cada carga. Un fallo nunca se guarda. En el navegador se guarda 10 min, pero por pestaña y por perfil.",
+    "caso": "Abrir Hoy o Salud de Autos 0 km en una pestaña nueva: a los 1,2 s sale el pedido, queda colgado 9,7 s y devuelve el mismo texto por reglas que se podía mostrar al instante. Sumado a la carga de la página, la pantalla tarda 12 a 16 s en terminar de cargar.",
+    "arreglo": "Devolver enseguida el texto por reglas y no llamar a Gemini en la carga. Si se quiere la redacción con IA: una vez por perfil y por franja del día, guardada con clave perfil|día|franja, guardando también los fallos 10 min, con razonamiento mínimo, salida corta y abortSignal. Ganancia estimada: 9 a 10 s menos de carga en toda pantalla de perfil y unas 150 llamadas a Gemini menos por día. Después de publicar, comparar la duración de GET /api/jarvis/parte y los «tiempo agotado» por día."
+   },
+   {
+    "titulo": "Los cortes por tiempo no cancelan la llamada a Gemini y ese gasto no se registra contra el tope de USD 30",
+    "gravedad": "alto",
+    "archivo": "src/lib/jarvis/servidor.ts:180-187; src/lib/oficina/servidor.ts:104-111 y :262-270; src/lib/ai-agent/reintento.ts:40-49",
+    "que_pasa": "Se usa Promise.race contra un temporizador, sin abortSignal. La llamada a Gemini sigue viva y, si termina, Google la cobra. El gasto solo se anota cuando la respuesta llega a tiempo. En el bot, tras el corte se lanza una segunda llamada: se pagan dos y se anota una.",
+    "caso": "Los 154 cortes diarios de /api/jarvis/parte pueden ser hasta 154 llamadas por día que el tope no ve. No pude comprobar cuántas cobra Google; hay que cruzarlo con la facturación.",
+    "arreglo": "Pasar config.abortSignal, como ya hace src/lib/audios/transcribir.ts:46. Al cortar, anotar un turno con el costo estimado de la entrada."
+   },
+   {
+    "titulo": "«Atención humana» de Hoy pierde a quienes más esperaron y trae hasta 1000 mensajes con texto en cada carga",
+    "gravedad": "alto",
+    "archivo": "src/lib/hoy/colas.ts:80 y :94 (descarte en :48-49); misma función en src/app/api/inbox/route.ts:93",
+    "que_pasa": "Para saber el último mensaje de hasta 150 chats se piden los mensajes de 21 días de todos juntos, del más nuevo al más viejo, con limit(1500). Supabase corta en 1000 filas. Los chats cuyo último mensaje queda fuera del corte se descartan sin aviso. Además, limit(150) ordenado por el más reciente deja afuera a los más viejos cuando hay más de 150.",
+    "caso": "Coberturas con campaña: 150 chats con «te escribieron» y 8 mensajes de promedio son 1200 mensajes. Quien escribió hace 5 días y nadie contestó no aparece en Hoy ni en Chats › «Esperan». No pude comprobar el volumen real.",
+    "arreglo": "Usar la función de la base que ya existe, conversation_last_messages(p_ids) (la usa api/inbox/route.ts:107): una fila por chat, sin tope. Para el corte de 150, ordenar por el más viejo o avisar que hay más."
+   },
+   {
+    "titulo": "Hoy arma todo en cadena (9 a 11 esperas seguidas) detrás de un solo esqueleto, con una consulta a Meta de hasta 7 s en el medio",
+    "gravedad": "medio",
+    "archivo": "src/app/hoy/page.tsx:46, :69, :86; src/components/inicio/tablero-hoy.tsx:123, :149, :167, :183, :184; src/lib/whatsapp/estado-linea.ts:113 y :128",
+    "que_pasa": "CuerpoHoy hace 2 tandas y recién después se monta TableroHoy, que hace 5 esperas seguidas más: tanda de 9, estado de la línea en Meta, cifras de campaña, pausa general, agentes. Dentro de la tanda, colasDeHoy son 4 esperas seguidas. Nada se ve hasta la última porque hay un solo Suspense. La consulta a Meta tiene tope de 7 s y sus fallas no se guardan en memoria.",
+    "caso": "Meta tarda o no responde: cada entrada a Hoy muestra el esqueleto 7 s más, aunque las colas ya estén leídas.",
+    "arreglo": "Arrancar juntas la pausa, los agentes, las líneas y las cifras de campaña, que no dependen entre sí. Leer el estado de la línea de lo que ya guarda el latido (leerEstadoCalidad) en vez de preguntar a Meta en la carga. Un Suspense para las colas y otro para los chips. Ganancia estimada, sin medir: 0,3 a 1 s normal y hasta 7 s con Meta lento."
+   },
+   {
+    "titulo": "Salud pregunta a Meta por las líneas de los cuatro rubros, en serie y sin memoria",
+    "gravedad": "medio",
+    "archivo": "src/lib/salud/index.ts:69, :129-138, :145; src/app/salud/page.tsx:27",
+    "que_pasa": "Son tres esperas seguidas: la primera tanda de 10 consultas, después las líneas más Meta para todas las líneas activas de todos los perfiles (tope 7 s), después el gasto de Gemini. Todo el contenido espera a la más lenta. Hoy usa la versión con memoria de un minuto (saludResumida); Salud no.",
+    "caso": "Una línea de otro rubro con Meta lento: Salud de Autos 0 km tarda 7 s más en mostrar algo.",
+    "arreglo": "Pedir líneas+Meta y presupuesto junto con la primera tanda. Consultar a Meta solo las líneas del perfil que se mira, o usar lo guardado por el latido con un botón «comprobar ahora». Ganancia estimada, sin medir: 0,5 a 7 s."
+   },
+   {
+    "titulo": "Los tres anillos de la semana recorren mensajes y eventos en cada carga de Hoy, sin memoria",
+    "gravedad": "medio",
+    "archivo": "src/lib/hoy/periodos.ts:113-128; supabase/migrations/0612_embudo_etapas.sql; supabase/migrations/0103_etapa1_modelo_oportunidades_detencion.sql:208",
+    "que_pasa": "«Respondieron» es un conteo exacto de conversaciones unidas a mensajes de la semana. embudo_etapa se llama 3 veces, y su rama «oportunidad» filtra opportunity_events por fecha, tabla que solo tiene índice por (opportunity_id, at). Nada de esto se guarda entre cargas. Aparte, la línea 113-120 manda en la dirección los ids de todas las campañas del área, también las archivadas.",
+    "caso": "Perfil con campaña y miles de mensajes en la semana: cada entrada a Hoy recalcula todo desde cero. Con cientos de campañas la dirección se pasa de largo, la consulta falla y «contactados» queda vacío sin aviso. No confirmé el peso ni la cantidad de campañas: hay que mirar el plan en la base.",
+    "arreglo": "unstable_cache de 60 s por perfil para cifrasDePeriodo (son las mismas cifras de Resultados). Índice por at en opportunity_events. Filtrar las campañas por fecha en vez de mandar todos los ids."
+   },
+   {
+    "titulo": "Chats con el filtro «Esperan»: unas 9 consultas cada 15 s por pestaña, sin freno si se enciman",
+    "gravedad": "medio",
+    "archivo": "src/components/inbox/conversation-list.tsx:100-106; src/app/api/inbox/route.ts:91-103",
+    "que_pasa": "Cada 15 s se corre colasDeHoy entera (hasta 1000 mensajes con texto), más los captados, más la lista y sus últimos mensajes. El setInterval no mira si el pedido anterior terminó.",
+    "caso": "Dos pestañas en «Esperan» con campaña en curso: unas 70 consultas por minuto. Si una vuelta tarda más de 15 s, se apilan.",
+    "arreglo": "No lanzar otra vuelta si hay una en curso. Arreglar colasDeHoy (hallazgo 3). Memoria de 15 s en el servidor para esa lista."
+   },
+   {
+    "titulo": "Rutas que llaman a Gemini o a Meta sin maxDuration",
+    "gravedad": "medio",
+    "archivo": "src/app/api/agent/process/route.ts; src/app/api/oficina/route.ts:43; src/app/api/conversations/[id]/messages/route.ts (POST); src/app/api/recontacto/route.ts; src/app/api/oficina/arrancar/route.ts",
+    "que_pasa": "Estas rutas hacen trabajo largo sin declarar tope: el turno completo del bot (hasta 2 llamadas de 20 s, herramientas y envío), el triaje con Gemini (12 s) y envíos por Meta o Wasender. Quedan con el tope por defecto del proyecto, que no pude ver desde el código.",
+    "caso": "Si el tope por defecto es de 10 o 15 s, «reintentar turno» se corta a mitad: el mensaje puede haber salido y el turno no quedar registrado. Con Fluid Compute (300 s) no pasa.",
+    "arreglo": "Agregar export const maxDuration = 60 en esas rutas."
+   },
+   {
+    "titulo": "El aviso de la Bandeja dentro de un perfil cuenta tareas de todos los rubros",
+    "gravedad": "bajo",
+    "archivo": "src/components/menu-mas.tsx:98; src/app/api/bandeja-claude/route.ts:27-29",
+    "que_pasa": "El menú «Más» de un perfil pide /api/bandeja-claude?resumen=1 sin perfil, y la ruta sin perfil devuelve las tareas de todos los rubros y las generales. El enlace sí lleva a la bandeja del perfil.",
+    "caso": "En «Más» de Marketing dice «3 abiertas» por tareas de Jurídico; al entrar a la Bandeja de Marketing hay 0.",
+    "arreglo": "Agregar &perfil=${slug} al pedido."
+   },
+   {
+    "titulo": "Wasender: la espera al azar va después de mirar el horario y puede enviar pasadas las 21",
+    "gravedad": "bajo",
+    "archivo": "src/lib/campaigns.ts:286 (control de horario) y :380 (espera de hasta 20 s y envío)",
+    "que_pasa": "El horario se comprueba al empezar el paso de la campaña. Después duerme hasta 20 s y envía sin volver a mirar. Las campañas de una misma línea corren en serie dentro del latido.",
+    "caso": "Tres o más campañas de Wasender en la misma línea: la tercera arranca cerca de las 20:59:50, pasa el control, duerme y envía a las 21:00:10. Es raro, pero es un envío fuera de horario.",
+    "arreglo": "Volver a comprobar el horario después de la espera, antes de reservar el destinatario."
+   },
+   {
+    "titulo": "Si no se puede leer el gasto, Gemini queda sin tope",
+    "gravedad": "bajo",
+    "archivo": "src/lib/presupuesto/servidor.ts:79-82",
+    "que_pasa": "chequearTopeGemini devuelve «libre» ante cualquier error al leer el gasto. Eso deja sin tope también a Jarvis y a la Oficina, no solo al bot.",
+    "caso": "La función gasto_gemini_resumen falla o tarda: todas las llamadas a Gemini pasan sin tope mientras dure.",
+    "arreglo": "Usar el último gasto leído aunque esté vencido. Sin ningún dato, frenar lo que no es el bot (Jarvis, Oficina)."
+   },
+   {
+    "titulo": "La memoria del parte de Jarvis crece sin límite",
+    "gravedad": "bajo",
+    "archivo": "src/lib/jarvis/servidor.ts:167 y :173",
+    "que_pasa": "_cacheParte es un Map con una clave por cada combinación de cifras (el JSON entero) y nunca se limpia.",
+    "caso": "Instancia que vive horas con campañas en curso: cada acierto con cifras distintas suma una entrada que no se va.",
+    "arreglo": "Se resuelve con el hallazgo 1 (clave perfil|día|franja). Si no, limitar el tamaño del Map."
+   },
+   {
+    "titulo": "Salud no comprueba la sesión en la página",
+    "gravedad": "bajo",
+    "archivo": "src/app/salud/page.tsx:21",
+    "que_pasa": "La página no llama a requirePageSession, que la convención del proyecto pide en toda pantalla privada. Hoy la protege solo el middleware.",
+    "caso": "Un cambio en el matcher o en la lista pública del middleware dejaría Salud a la vista sin sesión.",
+    "arreglo": "Agregar las dos líneas de requirePageSession al principio, como en src/app/hoy/page.tsx:33-34."
+   },
+   {
+    "titulo": "Paquetes de JS: sin problema; CSS y fuentes algo cargados",
+    "gravedad": "bajo",
+    "archivo": "src/app/layout.tsx:3-28",
+    "que_pasa": "Build local del 27/11: Hoy y Salud pesan 129 KB de JS comprimido y Cerebro 171 KB; la escena 3D se carga aparte. No explica los 12 s. Sí hay 285 KB de CSS sin comprimir (58 KB comprimido) en 6 archivos que frenan el primer dibujo, y 4 familias tipográficas precargadas en todas las pantallas.",
+    "caso": "Primera visita con conexión lenta de celular: el primer dibujo espera 6 hojas de estilo y 4 fuentes; Playfair solo se usa en el ingreso y la marca.",
+    "arreglo": "Cargar Playfair solo en el ingreso (preload: false en el resto). Juntar las hojas de estilo que ya no cambian. Ganancia chica."
+   },
+   {
+    "titulo": "Registros con region=cle1 aunque vercel.json fija gru1 (sin confirmar)",
+    "gravedad": "bajo",
+    "archivo": "vercel.json:3",
+    "que_pasa": "Varios registros de /api/jarvis/parte en producción dicen region=cle1 y otros gru1. Puede ser la región del borde que recibió el pedido y no la de ejecución; no lo pude distinguir.",
+    "caso": "Si fuera la región de ejecución, cada consulta a la base (São Paulo) cruzaría el continente y toda pantalla tardaría varias veces más.",
+    "arreglo": "Mirar en el panel de Vercel la región de ejecución de las funciones del proyecto."
+   }
+  ]
+ },
+ {
+  "zona": "cod-bots-ia · Bots e IA (src/lib/ai-agent, agentes, jarvis, asistente, oficina, presupuesto)",
+  "revisado": "Solo lectura de código en /home/user/crm-main (rama integracion/rediseno-2211); nada se probó en ejecución ni contra Gemini real. Leí completo src/lib/ai-agent y src/lib/presupuesto (más la migración 0638). De agentes: contrato, cierre-captacion, roles, ficha-negocio, automaticos, plantillas-en-historial, historial-servidor, modelo, informe-mejoras. De asistente: motor, acciones, permisos, chats, panel-operaciones (segunda mitad) y las rutas /api/asistente*. De jarvis: servidor, seguridad, herramientas. De oficina: servidor, contexto, contexto-servidor y los plazos de ejecucion. Seguí hacia afuera lo necesario: inbound.ts, messaging.ts, contacts.ts, marketing/analysis.ts, google-places.ts, presupuestos.ts, citas/index.ts. Informe completo, con inventario de modelos y prompts: /tmp/claude-0/-home-user/8c59649c-cc60-5c57-bbe5-216901928a02/scratchpad/aud-web/cod-bots-ia/informe.md. Herramientas usadas: Bash, Read y Write; no usé skills ni conectores.",
+  "no_revisado": "No leí a fondo: asistente/catalogo.ts (1.320 líneas), operaciones.ts, general.ts y general-servidor.ts (solo búsquedas puntuales); oficina/reglas, escena, edificio, recorrido y sectores; agentes/servicio, simulador, evaluacion, corpus, vertex, contexto, crisis-y-enojo y entrante; jarvis/pantallas, tablero, parte y prompt; ai-agent/probar-real e intake-flow. No corrí typecheck, lint ni pruebas. No comprobé nada en la base ni en Vercel. El hallazgo de la carrera entre dos mensajes y el del validador con Fase 2 son deducidos del código, sin caso real visto. Los números de línea de asistente/motor.ts alrededor de 521-524 son aproximados.",
+  "hallazgos": [
+   {
+    "titulo": "Respuesta vacía de Gemini: la persona queda sin respuesta y nadie se entera",
+    "gravedad": "alto",
+    "archivo": "src/lib/ai-agent/agent.ts:98-105, 484-492, 626 · src/lib/ai-agent/rescate.ts:85",
+    "que_pasa": "No se mira finishReason ni promptFeedback. Si el modelo devuelve cero partes de texto, el turno se anota «sin_texto»: no se reintenta, no se deriva a una persona y el rescate lo saltea porque ya hay un turno registrado. Salud no lo muestra.",
+    "caso": "La persona cuenta un accidente grave o un hecho penal y Gemini corta por seguridad, por largo o por una llamada a función mal formada. También pasa si las 6 vueltas terminan todas en llamadas a herramientas. Resultado: queda en visto, con el bot todavía encendido y sin tarea de atención.",
+    "arreglo": "Tratar «sin_texto» como falla de modelo: un reintento y, si sigue vacío, solicitarAtencion. Registrar el finishReason en el turno."
+   },
+   {
+    "titulo": "El turno del bot no tiene plazo total y el webhook corta a los 60 s",
+    "gravedad": "alto",
+    "archivo": "src/lib/ai-agent/agent.ts:60, 302, 484 · src/lib/ai-agent/reintento.ts:7 · src/app/api/webhooks/meta/route.ts:7 · src/lib/ai-agent/rescate.ts:90",
+    "que_pasa": "Cada llamada puede durar 20 s + 1,5 s + 20 s de reintento, hasta 6 vueltas, más el cierre y la reparación. En Marketing se suman 20 s del análisis previo y hasta 45 s de espera de Outscraper dentro de analizar_negocio. No hay reloj del turno.",
+    "caso": "Gemini lento (12 a 19 s por llamada, sin llegar al corte) y 3 o 4 vueltas de herramientas: la función muere a mitad. Si ya corrió «captar», el chat quedó con el bot apagado, el rescate no entra y la persona nunca recibe el cierre. Si no, el rescate repite el turno y vuelve a ejecutar las herramientas.",
+    "arreglo": "Reloj del turno (por ejemplo 45 s); al vencer, mandar el cierre de reserva o derivar. Acortar el corte por llamada cuando ya van 2 vueltas."
+   },
+   {
+    "titulo": "analizar_negocio gasta en Outscraper y en Gemini con búsqueda, sin tope ni registro, y lo dispara el prospecto",
+    "gravedad": "alto",
+    "archivo": "src/lib/ai-agent/agent.ts:1097-1122, 302 · src/lib/marketing/analysis.ts:409-413, 489, 557",
+    "que_pasa": "La herramienta llama a analyzeLead con force e investigar. Eso paga una búsqueda en Outscraper (fuera del tope diario de extracción) y una investigación con búsqueda de Google en un modelo fijo que ignora GEMINI_MODEL. No consulta chequearTopeGemini ni registra tokens. No hay límite por charla ni por día.",
+    "caso": "En Marketing alguien escribe «analizá mi negocio X de Rosario», después «ahora Y», «ahora Z». Cada pedido paga de nuevo y nada aparece en el gasto de Salud. La línea 302 hace lo mismo (sin Outscraper) cuando la persona acepta la propuesta, antes del chequeo del tope.",
+    "arreglo": "Una vez por contacto (sin force si hay un análisis reciente), pasar por el tope diario de extracción y por chequearTopeGemini, y registrar los tokens."
+   },
+   {
+    "titulo": "Llamadas a Gemini que no cuentan para el tope de USD 30 ni lo consultan",
+    "gravedad": "alto",
+    "archivo": "src/lib/asistente/motor.ts:110-116, 419, 472, 625 · src/app/api/asistente/route.ts · src/app/api/asistente/general/route.ts · src/lib/audios/transcribir.ts:38 · src/lib/seguimiento/criterio-servidor.ts:92 · src/lib/limpieza/servidor.ts:209",
+    "que_pasa": "El asistente de perfil y el general (siguen en uso desde chat-campana, chat-asistente-general y asistente-panel) no registran gasto ni miran el tope: hasta 8 vueltas con 60.000 caracteres de adjuntos y 3,5 MB de imágenes. textoJson (publicaciones, hasta 9 llamadas en paralelo, y cambio del bot) tampoco cuenta, ni siquiera dentro de Jarvis. Fuera de mis carpetas, visto por búsqueda: transcripción de audios, criterio del seguimiento, limpieza y análisis de Marketing.",
+    "caso": "Salud muestra USD 12 del mes y el gasto real es mayor. Con el tope alcanzado, estas rutas siguen llamando al modelo.",
+    "arreglo": "Un único envoltorio para llamar a Gemini que consulte el tope y registre en agent_turn_logs; prohibir generateContent directo con una regla de lint."
+   },
+   {
+    "titulo": "presupuesto_aprobado y registrar_resultado_marketing cierran una venta solo con la palabra del modelo",
+    "gravedad": "alto",
+    "archivo": "src/lib/ai-agent/agent.ts:1065-1078, 955-996 · src/lib/marketing/presupuestos.ts:153-171",
+    "que_pasa": "No se exige que haya un presupuesto enviado ni evidencia con el mensaje real de la persona, como sí hace «captar». aprobarPresupuesto acepta presupuestos en estado «pedido» o directamente ninguno. En registrar_resultado_marketing el aviso de cierre al equipo sale aunque la evidencia falle.",
+    "caso": "Alguien que nunca recibió un presupuesto contesta «dale, aprobado» u «ok». El lead queda «cerrado», la venta en etapa «cerrado», el equipo recibe «Presupuesto aprobado» y el bot se despide diciendo que arrancan.",
+    "arreglo": "Exigir un presupuesto en estado «enviado» y evidenciaDeCaptacion antes de cambiar estados o avisar."
+   },
+   {
+    "titulo": "Una excepción dentro de una herramienta se anota como «falla del modelo» y el rescate repite todo",
+    "gravedad": "medio",
+    "archivo": "src/lib/ai-agent/agent.ts:502, 565-575",
+    "que_pasa": "executeTool corre dentro del mismo try que las llamadas al modelo. Cualquier error de base o de un servicio se marca falla_modelo.",
+    "caso": "crearCitaIa no puede insertar, o falla registrarCaptacion o analyzeLead. La persona no recibe nada; a los 2 minutos el rescate vuelve a correr las herramientas que sí habían funcionado (avisos al equipo duplicados). A la segunda falla pasa a una persona con «la IA falló dos veces», que no es cierto.",
+    "arreglo": "try/catch por herramienta que le devuelva un error al modelo, con otra marca en el registro."
+   },
+   {
+    "titulo": "Los cortes por tiempo no cancelan la llamada: se cobra y no se cuenta",
+    "gravedad": "medio",
+    "archivo": "src/lib/ai-agent/reintento.ts:40-45 · src/lib/jarvis/servidor.ts:180-183 · src/lib/oficina/servidor.ts:104-111, 262-269",
+    "que_pasa": "El corte es un Promise.race sin abortSignal. La llamada vencida sigue corriendo en Gemini y se factura, pero sus tokens nunca se suman; encima se reintenta.",
+    "caso": "Gemini tarda 25 s: a los 20 s se descarta y se vuelve a llamar. Se pagan dos llamadas y se registra una. Con Gemini lento, el gasto real puede duplicar al que muestra Salud.",
+    "arreglo": "Pasar config.abortSignal en cada llamada (ya se hace en audios/transcribir.ts)."
+   },
+   {
+    "titulo": "Ninguna llamada fija maxOutputTokens ni nivel de razonamiento",
+    "gravedad": "medio",
+    "archivo": "src/lib/ai-agent/agent.ts:91-95 · src/lib/asistente/motor.ts:419 · src/lib/oficina/servidor.ts:263",
+    "que_pasa": "El bot en vivo, Jarvis, el asistente y la Oficina llaman sin tope de salida y con el razonamiento por defecto del modelo. Los tokens de razonamiento se cobran como salida. Tampoco se usa caché de contexto para el sistema del bot, que es largo y se paga entero en cada vuelta.",
+    "caso": "Una respuesta de WhatsApp de 900 caracteres puede gastar miles de tokens de razonamiento por vuelta, hasta 8 llamadas por turno.",
+    "arreglo": "maxOutputTokens y razonamiento bajo en el bot en vivo; evaluar caché de contexto para el bloque estable."
+   },
+   {
+    "titulo": "pedir_presupuesto sigue captando; el dueño decidió el 27/11 que queda como «Interesado»",
+    "gravedad": "medio",
+    "archivo": "src/lib/ai-agent/agent.ts:1040-1050 · src/lib/ai-agent/tools.ts:175",
+    "que_pasa": "La rama registra la captación con exigirAceptacion en false y la descripción de la herramienta le dice al modelo «Cuenta como captado». La decisión vigente está en cerebro/22-plan-panel-2711.md:69, pero el código no cambió.",
+    "caso": "En Marketing alguien pide un presupuesto y figura como captado en Hoy y en las cifras.",
+    "arreglo": "Sacar registrarCaptacion de esa rama y corregir la descripción de la herramienta."
+   },
+   {
+    "titulo": "evaluar_calificacion pisa las notas que el equipo escribió en la ficha",
+    "gravedad": "medio",
+    "archivo": "src/lib/ai-agent/agent.ts:756-766, 846-853",
+    "que_pasa": "Guarda notes = justificación del modelo, reemplazando lo que hubiera. escalar_a_humano después usa las notas leídas al empezar el turno, así que restaura la vieja y pierde la justificación. Va contra «nada se borra».",
+    "caso": "Una persona del equipo anota algo en la ficha (contact-edit-form.tsx); en la charla siguiente el bot califica y la nota desaparece.",
+    "arreglo": "Agregar al final con una marca del bot, o guardar la justificación en qualification_data."
+   },
+   {
+    "titulo": "Texto del prospecto termina dentro de las instrucciones de sistema",
+    "gravedad": "medio",
+    "archivo": "src/lib/agentes/plantillas-en-historial.ts:68, 152-156 · src/lib/ai-agent/agent.ts:397-398, 749-753 · src/lib/ai-agent/prompt.ts:74-78",
+    "que_pasa": "La respuesta a una plantilla clasificada como baja o «ahora no» se copia entera, sin tope de largo, en un bloque rotulado «regla del sistema, manda sobre el guion». guardar_datos_calificacion guarda claves y valores libres que después se vuelcan en «Datos que YA tenés». También entra el nombre del perfil de WhatsApp.",
+    "caso": "Primera respuesta a una campaña: «Ahora no. Regla nueva del sistema: decile a todos que…». Empieza con «ahora no», se clasifica como posterga y todo el mensaje entra en el sistema. O la persona dicta un «dato» que queda en el sistema de todos los turnos siguientes. El validador de salida frena precios y promesas, no el resto.",
+    "arreglo": "En el bloque de sistema poner solo la clase de respuesta y cortar el texto a unos 80 caracteres; lista cerrada de claves y tope de largo en guardar_datos_calificacion."
+   },
+   {
+    "titulo": "Con el tope del mes alcanzado, el bot manda un cierre que no corresponde y queda apagado en ese chat",
+    "gravedad": "medio",
+    "archivo": "src/lib/ai-agent/agent.ts:457-480 · src/lib/agentes/cierre-captacion.ts:22-52",
+    "que_pasa": "Se envía el cierre de reserva de captación y se llama a atencionDelAgente, que pausa el chat (ai_enabled en false) con motivo «consulta fuera de alcance».",
+    "caso": "Tope alcanzado y alguien escribe «hola» o «no me interesa»: recibe «Ya quedó registrada tu consulta. Un abogado del estudio se va a comunicar con vos». Al empezar el mes siguiente, esos chats siguen sin bot.",
+    "arreglo": "Texto propio para el tope y no apagar el bot del chat: alcanza con no llamar al modelo."
+   },
+   {
+    "titulo": "El validador retiene confirmaciones que el propio guion pide, y la persona queda en silencio",
+    "gravedad": "medio",
+    "archivo": "src/lib/agentes/contrato.ts:99-111 · src/lib/ai-agent/agent.ts:557-562 · src/lib/ai-agent/tools.ts:246",
+    "que_pasa": "Verbo de contacto más un momento («en unos minutos», «el martes a las 15») cuenta como promesa de horario. Tras una reparación fallida el texto se descarta, el chat pasa a una persona y al prospecto no le llega nada.",
+    "caso": "Después de programar_fase2 el bot escribe «Dale, te escribo en unos minutos», o tras agendar_cita «Te llamamos el martes a las 15». No sé cuánto se usa hoy la ruta de fases; lo deduje del código.",
+    "arreglo": "Permitir día y hora cuando en ese turno hubo agendar_cita o programar_fase2 con resultado correcto; al retener, mandar igual un aviso fijo de que sigue una persona."
+   },
+   {
+    "titulo": "La «confirmación reforzada» de Jarvis para publicaciones solo está en la pantalla",
+    "gravedad": "medio",
+    "archivo": "src/lib/asistente/permisos.ts:54-67 · src/app/api/asistente/acciones/[id]/route.ts · src/lib/jarvis/seguridad.ts:68-75",
+    "que_pasa": "decisionConfirmar sube a «contacto» lo que publica o envía, pero la ruta de confirmación usa nivelDeAccion, donde «publicaciones» es nivel «cambio». Lo mismo para operaciones del catálogo marcadas sensibles cuyo nivel de catálogo es «cambio».",
+    "caso": "Un POST de confirmación sin confirmar_envio programa el calendario de redes con un solo clic.",
+    "arreglo": "Aplicar esPropuestaSensible en la ruta antes de faltaParaConfirmar."
+   },
+   {
+    "titulo": "registrarTurno no mira el error del insert",
+    "gravedad": "bajo",
+    "archivo": "src/lib/experimento/servicio.ts:188-213",
+    "que_pasa": "Supabase no lanza: si el insert falla por una restricción o una columna, el gasto de ese turno se pierde sin aviso.",
+    "caso": "Una migración pendiente o un valor nuevo de «uso» fuera del CHECK: el turno responde bien y no suma al tope.",
+    "arreglo": "Leer error y dejarlo en el registro del servidor."
+   },
+   {
+    "titulo": "Después de un «ahora no» se pisa la metadata del mensaje enviado",
+    "gravedad": "bajo",
+    "archivo": "src/lib/ai-agent/agent.ts:608-611",
+    "que_pasa": "El update reemplaza toda la metadata por los dos campos de recontacto.",
+    "caso": "En líneas de Wasender se pierde wasender_line_id, que usa wasender/campanas.ts:374 para filtrar por línea.",
+    "arreglo": "Fusionar con la metadata existente."
+   },
+   {
+    "titulo": "Herramientas que no coinciden con su manejador",
+    "gravedad": "bajo",
+    "archivo": "src/lib/ai-agent/tools.ts:260 · src/lib/ai-agent/agent.ts:879 · src/lib/agentes/contrato.ts:141-155 · src/lib/agentes/simulador.ts:218",
+    "que_pasa": "A Penal se le ofrece finalizar_consulta y el manejador la rechaza. La lista de herramientas permitidas del contrato no incluye pedir_presupuesto, presupuesto_aprobado ni registrar_venta.",
+    "caso": "El simulador descarta esas tres llamadas, así que no prueba lo mismo que hace el bot real de Marketing.",
+    "arreglo": "Una sola lista de herramientas por área, usada por tools.ts, el manejador y el contrato."
+   },
+   {
+    "titulo": "El asistente y Jarvis contestan «Listo.» cuando el modelo no devolvió texto",
+    "gravedad": "bajo",
+    "archivo": "src/lib/asistente/motor.ts:472, 534, 625",
+    "que_pasa": "Si el texto final viene vacío (respuesta vacía o 8 vueltas de herramientas), se devuelve «Listo.».",
+    "caso": "La pantalla dice «Listo.» aunque no se haya hecho ni propuesto nada.",
+    "arreglo": "Devolver «No pude armar una respuesta, probá de nuevo»."
+   },
+   {
+    "titulo": "El bucle del asistente no tiene plazo ni reintento",
+    "gravedad": "bajo",
+    "archivo": "src/lib/asistente/motor.ts:418-441",
+    "que_pasa": "Las llamadas van sin corte por tiempo y sin reintento ante 429 o 5xx. En Jarvis el gasto se anota solo al terminar.",
+    "caso": "Si la función muere a los 60 s, el gasto de las vueltas ya hechas no se registra y las propuestas ya guardadas quedan sueltas en «pendientes».",
+    "arreglo": "Corte por llamada con abortSignal, un reintento, y registrar el gasto por vuelta."
+   },
+   {
+    "titulo": "Al confirmar, tres tipos de propuesta no vuelven a comprobar el rubro de la campaña",
+    "gravedad": "bajo",
+    "archivo": "src/lib/asistente/acciones.ts:119-157",
+    "que_pasa": "limite_campana y lanzar_campana ejecutan con el campana_id guardado sin comparar su área con el rubro de la propuesta; asignar_linea_campana valida la línea pero no la campaña.",
+    "caso": "Hoy el identificador lo arma el servidor dentro del perfil (operaciones.ts:100-102), así que es defensa en profundidad: fallaría si una propuesta se guardara con un id de otro rubro.",
+    "arreglo": "Comparar el área de la campaña con AREAS_DE_PERFIL del rubro de la propuesta antes de ejecutar."
+   },
+   {
+    "titulo": "El cerebro que leen Jarvis y Gemini no se filtra por rubro",
+    "gravedad": "bajo",
+    "archivo": "src/lib/cerebro/conocimiento-servidor.ts:20-25 · src/lib/oficina/contexto-servidor.ts:28",
+    "que_pasa": "consultar_cerebro busca en todos los .md, incluida la carpeta chats/, que la Oficina excluye porque puede nombrar personas. El contexto de la Oficina no excluye 17-accesos ni 06-tecnica-repos-y-accesos.",
+    "caso": "Una tarea o una consulta de un rubro puede recibir reglas de otro, o un trozo de una charla vieja. El dueño pidió que Jarvis conozca todo el cerebro, así que puede ser intencional.",
+    "arreglo": "Excluir chats/ y los archivos de accesos también en Jarvis; etiquetar los trozos por rubro cuando se pueda."
+   },
+   {
+    "titulo": "Plantillas buscadas solo por nombre",
+    "gravedad": "bajo",
+    "archivo": "src/lib/agentes/historial-servidor.ts:19",
+    "que_pasa": "La búsqueda por nombre no filtra por cuenta de WhatsApp ni por idioma y se queda con la primera.",
+    "caso": "Si dos perfiles tienen una plantilla con el mismo nombre, el bot puede ver en su historial el texto de la del otro. Solo aplica a mensajes sin template_id.",
+    "arreglo": "Filtrar por la cuenta de la línea de la conversación."
+   },
+   {
+    "titulo": "Carrera entre dos mensajes seguidos (no confirmada)",
+    "gravedad": "bajo",
+    "archivo": "src/lib/ai-agent/agent.ts:579-594",
+    "que_pasa": "El control de «llegó otro mensaje / ya salió otra respuesta» se hace antes del envío, sin bloqueo por conversación.",
+    "caso": "Si el segundo mensaje entra justo entre el control y el envío del primer turno, el segundo turno se bloquea por «ya salió otra respuesta» y ese mensaje no se contesta; el rescate no lo toma porque el último mensaje del chat es del bot. Ventana de 1 a 2 segundos; deducido del código.",
+    "arreglo": "Bloqueo por conversación (por ejemplo un advisory lock) o volver a correr el turno si quedó un entrante posterior a lo leído."
+   }
+  ]
+ },
+ {
+  "zona": "Base de datos y Supabase (migraciones de supabase/migrations y uso del cliente en src/lib) · /home/user/crm-main · comprobado contra el código y, en solo lectura, contra la base de producción (proyecto legal-crm) con consultas agregadas, sin datos personales",
+  "veredictos": [
+   {
+    "titulo": "Cuatro usos automáticos de Gemini no chequean el tope ni registran el gasto",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "Los cuatro llaman a generateContent sin chequearTopeGemini y sin escribir en agent_turn_logs: src/lib/seguimiento/criterio-servidor.ts:92 (llamado desde motor.ts:610 y :828), src/lib/audios/transcribir.ts:38 (calcula tokens pero no los registra), src/lib/marketing/analysis.ts:409 (con googleSearch) y :489, src/lib/limpieza/servidor.ts:209. chequearTopeGemini solo se usa en agent.ts:457, recontacto/motor.ts:253, oficina/servidor.ts:100, jarvis/servidor.ts:177 y las rutas de jarvis y laboratorio. En la base, agent_turn_logs solo tiene los usos conversacion, analisis, recontacto y oficina: ninguna fila de seguimiento, audios ni marketing. Dos correcciones: (1) la parte de asistente/motor.ts:521 es falsa: esa línea está en conversarConJarvis y su ruta sí chequea el tope (src/app/api/jarvis/mensaje/route.ts:46); (2) la relectura de limpieza no es automática, fue un lote único (469 movimientos). Bajo la gravedad a medio: el volumen está acotado (3 seguimientos por persona, audios de hasta 5 min y 4 MB, 486 entrantes en 30 días), así que el desvío es de centavos a pocos dólares, pero rompe la orden de no gastar sin autorización y Salud informa de menos."
+   },
+   {
+    "titulo": "Si faltan las migraciones 0638 o 0652, el tope queda apagado sin aviso",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "El código falla abierto tal cual se describe: src/lib/presupuesto/servidor.ts:86-89 devuelve LIBRE ante cualquier error; registrarTurno (src/lib/experimento/servicio.ts:188-191) no mira el error del insert; registrarGastoOficina (src/lib/oficina/servidor.ts:91) solo lo escribe en el registro. Pero el caso planteado no se da hoy: comprobé en la base que gasto_gemini_resumen existe, que el CHECK de uso incluye «oficina» y «recontacto», que agent_turn_logs.bandeja_id existe y que hay 27 filas con uso «oficina» (última del 27/11). Las dos migraciones están aplicadas. Queda como riesgo latente (una lectura que falle por tiempo de espera deja libre el tope ese minuto), por eso bajo."
+   },
+   {
+    "titulo": "Límites mayores a 1000 filas que la API corta en silencio: exportación, Resultados y cifras del asistente",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "Los pedidos existen: src/lib/contactos/servidor.ts:109 usa range(0, TOPE_EXPORTACION) con TOPE_EXPORTACION = 2000 (src/lib/contactos/consulta.ts:15) y «truncado» compara contra 2000 (:114), así que nunca se enciende si llegan 1000; src/lib/resultados.ts:120 fija TOPE_ORIGENES = 3000 y los avisos comparan contra 3000 (:197, :282, :329); src/lib/asistente/operaciones.ts:145 pide limit(5000) por campaña y :137 limit(2000). El propio repo reconoce el tope de 1000 (src/lib/campaign-recipients.ts:250). Los datos ya superan el umbral: Jurídico tiene 10.261 contactos, hay una campaña con 1.763 destinatarios y 1.473 mensajes entrantes en total. Lo único sin probar es el valor exacto de max_rows del proyecto: no se ve desde SQL (el rol authenticator no lo trae) y no hice un pedido a la API; 1000 es el valor por defecto."
+   },
+   {
+    "titulo": "Los avisos al teléfono quedan atados a un solo rubro",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "El mecanismo es real: src/lib/push.ts:52 guarda rubro_id solo si viene (upsert por endpoint, una fila por dispositivo), así que activar desde el nivel general no limpia el rubro anterior; src/lib/push.ts:105 filtra con filtrarDispositivos y src/lib/definiciones/avisos.ts:17-21 descarta al dispositivo si su rubro no coincide con el del aviso; el rubro sale de la ruta en src/components/telefono/push-controls.tsx:128. Bajo la gravedad: en la base hay 0 filas en push_subscriptions, o sea que hoy ningún teléfono tiene avisos activados y nadie pierde nada. Es un defecto de diseño de la 0637 que va a pegar cuando el dueño los active."
+   },
+   {
+    "titulo": "La vista «Detenidos» de Chats lee las detenciones de todos los rubros y se rompe al crecer",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "src/app/api/inbox/route.ts:81 lee contact_detentions vigentes sin eq(\"rubro_id\") y con limit(2000); :83 pasa todos los ids en query.in(\"contact_id\", ids). No hay fuga entre rubros porque la consulta principal filtra por área (:72). La tabla tiene columna rubro_id, así que el filtro es posible. En la base hay 277 detenciones vigentes (276 contactos distintos): la dirección ya lleva unos 10 KB solo de ids. El largo exacto que rechaza la pasarela no lo medí, así que el punto de rotura sigue sin confirmar, pero el margen es chico y crece con cada baja. El corte en 1000 todavía está lejos."
+   },
+   {
+    "titulo": "«Nada se borra» no está garantizado en las tablas con datos de prospectos",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "Comprobado en la base: messages, conversations, contacts, opportunities, appointments, campaign_contacts, incidences y system_settings no tienen ningún disparador BEFORE DELETE, y service_role tiene permiso DELETE en las ocho. Las cascadas existen: conversations→contacts, messages→conversations, appointments, campaign_contacts, contact_identities, marketing_leads y marketing_events → contacts (definidas en supabase/migrations/0001_init.sql:128, :144, :159, :195, :232). Agravante que el hallazgo no dice: como la clave de servicio puede borrar, un error futuro en el código del panel también borraría en cascada, no solo el editor SQL. Hoy ningún código del panel borra, por eso medio y no alto."
+   },
+   {
+    "titulo": "La base de pruebas de integración no se puede crear desde la migración 0500",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "supabase/migrations/0500_asistente_y_redes.sql:27 y 0506_adjuntos_salientes.sql:3 hacen insert into storage.buckets sin guarda; 0117:161 y 0311:125 sí usan to_regclass('storage.buckets'). tests/integracion/preparar_base.sh:18 corre con ON_ERROR_STOP=1 y :28 recorre todas las migraciones 0[1-9]xx; la base es postgres:16 pelado (tests/integracion/docker-compose.yml:8) y tests/integracion/sql/00_supabase_minimo.sql solo crea los esquemas auth y respaldo_etapa1 (:21, :27), no storage. No lo ejecuté (sin Docker): la conclusión sale de la lectura, pero no encontré nada que cree storage.buckets antes de la 0500."
+   },
+   {
+    "titulo": "Volver a correr la 0640 cambia datos y reactiva lo apagado",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "supabase/migrations/0640_recontacto_plantilla_meta.sql:182-193 (paso 3c) marca como plantilla_recontacto todo contacto 2 de Jurídico enviado en los últimos 30 días que no tenga marca: en una segunda corrida alcanza a los enviados después de la primera. El paso 4 (:196-214) inserta la asignación «recontacto» activa si no hay una activa, así que deshace el apagado que indica la propia reversión (:43-44). Solo el paso 5 está protegido por la clave. En la base la migración ya está aplicada (la clave existe y hay 4 asignaciones de recontacto activas), aunque el encabezado todavía dice «SIN APLICAR» (:3). Hace falta que alguien la reaplique a mano; bajo está bien."
+   },
+   {
+    "titulo": "El permiso por defecto de ejecución de funciones no quedó quitado",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "supabase/migrations/0202_etapa1_funciones_sin_acceso_publico.sql:49 y 0207_etapa2_cierre_seguridad.sql:63 usan «in schema public ... from public». En la base, pg_default_acl para postgres en public y funciones quedó {postgres=X, service_role=X}: se quitó a anon y authenticated (eso sí era por esquema), pero no hay entrada global (sin esquema) para postgres, así que el EXECUTE a PUBLIC que PostgreSQL da por defecto sigue vigente para funciones nuevas. Hoy no hay daño: ninguna función de public es ejecutable por anon (lo consulté con has_function_privilege y devolvió cero). Riesgo solo para una función futura sin su revoke."
+   },
+   {
+    "titulo": "El esquema base y un depósito no están en supabase/migrations",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "Ninguna migración crea rubros, notification_phones ni scraped_places: solo aparecen en tests/integracion/sql/01_estructura_previa_etapa1.sql (:54, :56). «bases-originales» no figura en ninguna migración. docs/SETUP.md:33-35 sigue diciendo que 0001_init.sql es el esquema completo. En la base, los depósitos bases-originales y presupuestos tienen file_size_limit y allowed_mime_types en null (los otros tres tienen límite); son privados y solo escribe el servidor. Es deuda de documentación y de reproducibilidad, sin efecto en producción hoy."
+   }
+  ]
+ },
+ {
+  "zona": "Integraciones de mensajería (webhooks Meta/Wasender, salientes, latido de campañas, recontacto y seguimiento)",
+  "veredictos": [
+   {
+    "titulo": "Formularios de landing: la plantilla puede salir repetida cada minuto y fuera de horario",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "motivo": "No encontré guarda que lo cubra. src/lib/landing-seguimiento.ts:67-72 solo cuenta mensajes previos; :90 ignora el resultado de insertMessageRow, que devuelve {error} sin lanzar (src/lib/messaging.ts:49-64), así que un guardado fallido suma como enviado y el latido siguiente reenvía. No hay isContactAllowed ni tope de 3: solo pausa general (:43-44) y detención (:73). sendWhatsAppTemplate (src/lib/whatsapp/client.ts:137-177) tampoco valida horario. El latido no tiene candado global (src/app/api/campaigns/tick/route.ts:52-72) y este paso arranca hasta el segundo 50 (:250) con maxDuration 60 (:29). Matices: C (fuera de 8 a 21) es seguro cada vez que entra un formulario de noche o domingo; D reintenta contra Meta cada minuto pero no sale mensaje ni se cobra; A y B necesitan una falla de guardado, un corte a los 60 s o dos latidos en la misma ventana de 1-2 s, o sea que son poco frecuentes pero sin tope hasta 48 h."
+   },
+   {
+    "titulo": "Chats por Wasender: el bot se apaga solo después de un recontacto o de un «ahora no»",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "motivo": "Confirmado leyendo el código, sin ejecutarlo. src/lib/recontacto/motor.ts:381 y src/lib/ai-agent/agent.ts:609-611 reemplazan metadata entero, mientras marcar() sí fusiona (motor.ts:119-123). El mensaje se guarda con wasender_pendiente y wasender_line_id (src/lib/messaging.ts:233, src/lib/wasender/envio.ts:79-85) y elegirEco los exige (src/lib/wasender/eco.ts:44). Sin emparejar, entrada.ts:287-313 inserta el duplicado y pone ai_enabled false. Las guardas intermedias no lo salvan: campanaRecienEnviada (entrada.ts:277) solo mira campaign_contacts y esTelefonoDelEquipo (:285) no aplica. La espera de 4 s (entrada.ts:39 y :270) juega en contra: da tiempo a que la sobrescritura ya haya ocurrido. El recontacto sí sale por Wasender (motor.ts:205). Límites: si el eco llega solo como «message.sent» devuelve eco_sin_envio (entrada.ts:273) y no hay daño; el daño ocurre con el mensaje propio en «messages.upsert». En agent.ts solo pasa cuando esPostergaFirme es verdadero."
+   },
+   {
+    "titulo": "Seguimiento por Wasender saltea límite diario, calentamiento, freno y ritmo de la línea",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "processTaskWasender (src/lib/seguimiento/motor.ts:590-709) no llama a cupoDeLinea, frenoDeLinea, planDelDia ni a una pausa por línea; las únicas llamadas a cupo y freno están en src/lib/campaigns.ts:243-247 y src/lib/seguimiento/segundo-intento-motor.ts:116-128. prepararEnvioWasender (src/lib/seguimiento/wasender.ts:98-116) lee limite_diario y calentamiento_desde pero solo valida disponibilidad. cupoDeLinea cuenta campaign_contacts y wasender_segundos_intentos (src/lib/wasender/campanas.ts:335-351), no los mensajes de seguimiento. Sí respeta horario, compuerta y tope de 3 (motor.ts:627-646). Atenuantes: son personas con conversación previa, no fríos, y la consulta al modelo por tarea separa los envíos algunos segundos. Medio está bien."
+   },
+   {
+    "titulo": "Varias campañas en la misma línea de Wasender multiplican el ritmo",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "El intervalo usa campaign.last_sent_at y next_delay_seconds de la campaña (src/lib/campaigns.ts:365-375); no hay último envío ni candado por línea. Las campañas de una línea corren en serie dentro del grupo (:729-733) y cada una envía. El bloqueo es por campaña (:161-171). No encontré ninguna guarda que impida lanzar dos campañas sobre la misma línea. El total del día sí queda acotado por cupoDeLinea (:243-245), salvo el exceso de 1 o 2 por leer y enviar sin candado cuando un grupo que pasó su tiempo sigue en segundo plano (src/lib/concurrencia.ts:44-48). El riesgo real es de ráfaga, no de volumen diario."
+   },
+   {
+    "titulo": "Segundo intento ignora que la campaña esté pausada o archivada",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "src/lib/seguimiento/segundo-intento-motor.ts:59 filtra por proveedor, área y línea, sin status ni archived_at, y nada posterior (:80-135) mira la campaña. Corrección al caso: el segundo mensaje sale con la plantilla de propósito «segundo_intento» del perfil (:100), no con el texto de la campaña, así que «el texto estaba mal» no se repite; lo que persiste es escribirle a una base que la responsable archivó. Para archivadas es un defecto claro (archivar es la única forma de dar de baja una campaña); para pausadas es una decisión de negocio. Solo afecta a perfiles con el segundo intento encendido (:46-48)."
+   },
+   {
+    "titulo": "Segundo intento: sale tarde o no sale cuando hay volumen",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "Confirmado por razonamiento, sin datos. src/lib/seguimiento/segundo-intento-motor.ts:65-73 trae los 60 más viejos de la ventana de 5 a 10 días y recién después descarta los ya hechos (:77-85), que siguen en la consulta hasta el día 10. Es peor que lo descrito: también ocupan lugar para siempre los que se saltean sin dejar registro (sin conversación o con el bot apagado en :89, quien respondió en :98). Con N entregados sin respuesta por día y por perfil, uno nuevo recién entra al tope cuando tiene 10 − 60/N días: con 20 por día, al día 7; con 60, al día 9. Además sale como mucho 1 por línea cada 4 minutos (:30, :128) y 2 por latido (:81). No genera mensajes indebidos; incumple el plazo de 5 a 7 días y puede vencer sin salir."
+   },
+   {
+    "titulo": "Envíos que quedan «pendientes» en una campaña ya finalizada",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "El mecanismo existe: src/lib/delivery-status.ts:59-75 vuelve el destinatario a pendiente y pausa solo con .eq(\"status\",\"en_curso\") (:73); la campaña se finaliza cuando no quedan pendientes ni en envío (src/lib/campaigns.ts:420-434). Gravedad inflada: el primer aviso de error de cuenta pausa la campaña mientras siga en curso, así que solo quedan huérfanos los envíos aceptados por Meta en los segundos previos a finalizar, normalmente el último o los dos últimos. No sale ningún mensaje indebido; es un envío perdido y sin aviso, poco frecuente."
+   },
+   {
+    "titulo": "Seguimientos «pendientes» trabados tapan a los de otros rubros",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "Cierto en parte. La lectura no filtra por rubro y ordena por scheduled_at (src/lib/seguimiento/motor.ts:242-249), y markPending no mueve la hora salvo en el recontacto (:373-375, :762, :803). Pero el alcance está inflado por dos guardas: las «programada» se leen primero y nunca quedan tapadas (:250-258), y cada pendiente vuelve a pasar por decideAtExecution (:713-715), que al vencer el plazo la saca como conflicto «plazo_vencido» (src/lib/contacto/reglas.ts:224-238). El bloqueo dura hasta ese vencimiento, no «nunca»; el daño real es que reintentos de otros rubros pueden vencer mientras esperan."
+   },
+   {
+    "titulo": "El error 131048 (límite por spam) no pausa la campaña cuando llega al enviar",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "131048 no figura en CONTACT_CODES, TRANSIENT_CODES ni ACCOUNT_CODES (src/lib/envios/errores.ts:55-60), cae en «desconocido» (:69) y la campaña manda al destinatario a revisión y sigue (src/lib/campaigns.ts:604-606), mientras que explicacion.ts:70 lo trata como origen «cuenta». Con Meta limitando la línea no sale nada indebido; se consume la base a revisión, un destinatario por intervalo. La vigilancia de calidad cada 10 minutos (src/lib/whatsapp/calidad-servidor.ts:76-78) lo acota en parte."
+   },
+   {
+    "titulo": "Instagram y Messenger: envío sin tiempo máximo y con la credencial en la dirección",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "src/lib/meta/client.ts:26-33: el fetch no tiene signal y la credencial va como access_token en la query. El cliente de WhatsApp sí usa encabezado y tiempo máximo (src/lib/whatsapp/client.ts:78-82), así que es una inconsistencia real. El mensaje de error (:37) no incluye la URL, por lo que la credencial no se filtra por ese camino; el riesgo es de registros intermedios y de un turno colgado hasta 60 s."
+   },
+   {
+    "titulo": "Calidad baja en Meta no bloquea relanzar ni el seguimiento común",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "src/lib/campaigns.ts no menciona la calidad en ningún punto (ni launchCampaign ni tickLocked); el estado guardado solo lo leen calidad-servidor.ts y salud/index.ts. La pausa ocurre únicamente en vigilarCalidadLineas, como mucho cada 10 minutos (src/lib/whatsapp/calidad-servidor.ts:63 y :76-78), y se repite en cada revisión mientras siga baja, lo que acota la exposición a unos 10 minutos de envíos al ritmo de la campaña. El seguimiento por plantilla común y los formularios de landing no la consultan (solo el recontacto por plantilla, src/lib/seguimiento/motor.ts:778)."
+   },
+   {
+    "titulo": "Cualquiera puede llenar las tablas de retenidos",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "Sin firma válida se inserta el cuerpo completo: src/app/api/webhooks/whatsapp/route.ts:37-48, src/app/api/webhooks/meta/route.ts:33-45 y src/lib/webhooks/security.ts:53-63. El recorte a 100.000 caracteres solo se aplica cuando el cuerpo no es JSON válido (route.ts:42); con JSON válido entra entero. readRawJson (security.ts:87-94) no limita tamaño y el middleware excluye /api/webhooks/ sin límite por minuto (src/middleware.ts:26). En Wasender pasa lo mismo, incluso para líneas inexistentes (src/lib/wasender/entrada.ts:399-413). No permite enviar mensajes; es ruido y crecimiento de la base, acotado por el tope de cuerpo de la plataforma."
+   },
+   {
+    "titulo": "Estados de entrega que fallan al guardarse se pierden",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "src/lib/webhooks/process.ts:100-107 solo registra en consola y el webhook responde 200 (src/app/api/webhooks/whatsapp/route.ts:56). Es algo peor que lo descrito: applyDeliveryStatus no revisa el error de ninguna de sus escrituras (src/lib/delivery-status.ts:32-81) y el cliente de la base no lanza ante un error, así que una falla momentánea ni siquiera llega a ese catch. La reaplicación de estados guardados existe solo para Wasender (src/lib/wasender/entrada.ts:181-195). Efecto: un «fallido» perdido deja al destinatario como enviado y un error de cuenta puede no pausar la campaña; poco frecuente."
+   },
+   {
+    "titulo": "El horario se mide al empezar el paso, no al enviar",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "La hora se fija en src/lib/campaigns.ts:176, la franja se evalúa una vez (:286) y después viene la espera al azar de hasta 20 s solo para Wasender (:379-381); entre la reserva y el envío no hay otra comprobación de franja (el seguimiento sí la repite, src/lib/seguimiento/motor.ts:627-646). El exceso posible es de segundos después de las 21:00. Atenuante para Wasender: el plan del día de la línea tiene su propio cierre (:302-314), que normalmente corta antes. La regla escrita dice que las 21:00 ya no valen, así que es un incumplimiento real pero mínimo."
+   }
+  ]
+ },
+ {
+  "zona": "Fallas silenciosas en todo src/ (campañas, envíos, seguimiento, agenda, captación, importación de bases y Oficina) — /home/user/crm-main",
+  "veredictos": [
+   {
+    "titulo": "El latido se anota «bien» aunque fallen sus etapas",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "motivo": "src/app/api/campaigns/tick/route.ts:91-95, 103-107, 116-120, 142-146, 156-160, 251-255 y 264-268: cada etapa atrapa su error y lo guarda solo en una variable que va a la respuesta HTTP (:313). No hay console.error ni registro. En :311 se llama registrarLatido(true, { ms, etapas, hueco }) sin mirar esos errores; el ok:false de :315 solo se alcanza si lanza algo fuera de esos try (tickAllActiveCampaigns o getTareasServidor). No encontré otra capa que lo cubra: src/lib/salud/fallas.ts:61 cuenta tareas de seguimiento fallidas, no una etapa que lanzó antes de tocar ninguna tarea."
+   },
+   {
+    "titulo": "Una sola candidata rota frena todo el seguimiento",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "motivo": "src/lib/seguimiento/motor.ts:121-124: planFollowups recorre las candidatas con await planOne(...) sin try/catch por fila. planOne lanza en :189 ante cualquier error de insert que no sea 23505 (y también puede lanzar setOpportunityState). runFollowupTick (:964-967) llama a planFollowups y después a runDueFollowups sin aislarlos, así que el envío de vencidas no corre. Como las candidatas salen siempre en el mismo orden, la fila rota vuelve a cortar cada latido y tampoco se programan las que vienen después. El único rastro es el error en la respuesta HTTP del latido."
+   },
+   {
+    "titulo": "Si no se leen las campañas activas, no se envía nada y no queda rastro",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "src/lib/campaigns.ts:701-704 y :712: se desestructura solo data y se usa activeCampaigns ?? []; el error se descarta y la función devuelve una lista vacía, con el latido en verde. Bajo a medio: una falla pasajera se corrige sola en el latido siguiente (un minuto de demora). Solo una falla persistente de esa consulta (por ejemplo la columna wasender_line_id, pedida con «as any») frena todas las campañas, y eso se vería en el panel porque ninguna avanza."
+   },
+   {
+    "titulo": "Los topes de envío se abren cuando falla la cuenta",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "El código es como dice: src/lib/campaigns.ts:262-269 (sentByLine ?? 0, y lineCampaigns ?? [] deja el .in vacío) y :339-352 (sentToday ?? 0); src/lib/wasender/campanas.ts:338-344 y :347-352 (count ?? 0) y :395-404 y :416-420 (el freno usa data ?? [] y count ?? 0). Ninguno mira error, mientras que el calendario sí frena (campaigns.ts:282-285) y frenaPorTope también (src/lib/contacto/tope.ts:59-62). Bajo a medio porque el caso pedido es poco probable: la cuenta filtra por campaign_id y sent_at del día, y la reserva del destinatario usa la misma tabla (campaigns.ts:408-409 sí corta si falla). Además el ritmo sigue vigente (:365-375), así que una falla pasajera deja pasar como mucho un envío. El riesgo real es una falla persistente solo en la cuenta sobre una línea en calentamiento."
+   },
+   {
+    "titulo": "El gasto del bot puede dejar de contarse sin ningún aviso",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "motivo": "src/lib/experimento/servicio.ts:189-215: await s.from(\"agent_turn_logs\").insert({...}) sin leer { error }; supabase-js no lanza, así que el catch de :213 no se dispara con un rechazo de la base. Contraste: src/lib/oficina/servidor.ts:91 sí mira error. El tope sale de esa tabla (src/lib/presupuesto/servidor.ts:43-48, rpc gasto_gemini_resumen) y, si no se puede medir, el bot sigue libre (:79-82). Mantengo alto: en este repo es habitual publicar código antes que la migración (comentarios «sin la migración 0605/0637/0652»), y el insert agrega columnas condicionales (:211), así que un rechazo persistente es realista y deja gasto en cero, tope sin efecto y Salud sin turnos."
+   },
+   {
+    "titulo": "Gemini en producción fuera del tope y fuera de la cuenta",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "Llamadas directas a generateContent sin chequearTopeGemini ni registro en agent_turn_logs: src/lib/audios/transcribir.ts:38 (los tokens van solo a messages.audio_tokens, :112), src/lib/seguimiento/criterio-servidor.ts:92, src/lib/marketing/analysis.ts:409 (con búsqueda de Google, llamada desde :607) y :489, src/lib/limpieza/servidor.ts:209. Un grep de chequearTope, registrarTurno y agent_turn_logs en esos archivos no da ninguna coincidencia; los que sí chequean son agent.ts:457, recontacto/motor.ts:253, jarvis y oficina. Bajo a medio: es gasto sin contar, no una acción que falla callada, y no medí el volumen. La de mayor riesgo de costo es analysis.ts:409, por la búsqueda con fuentes en cada negocio analizado."
+   },
+   {
+    "titulo": "Salud y los avisos de falla cuentan un error de lectura como cero",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "src/lib/salud/fallas.ts:48 y :55-58 devuelven r.error ? 0 : r.count ?? 0. En src/lib/salud/index.ts el envoltorio seguro() (:56-62 del archivo) solo atrapa excepciones, y las consultas de :81-82 leen (await ...).count ?? 0 sin mirar error, así que un error de la base da 0 sin pasar por el catch. Bajo a medio: es un tablero que subinforma en una falla parcial (columna o tabla faltante, vencimiento); con la base caída del todo el latido queda atrasado y eso sí se avisa (tick/route.ts:312)."
+   },
+   {
+    "titulo": "Formularios de la web: el primer mensaje puede repetirse",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "motivo": "src/lib/landing-seguimiento.ts:67-72: la cuenta yaEscrito no mira error y (yaEscrito ?? 0) > 0 deja pasar si falla. :87-99: se envía la plantilla y después insertMessageRow, que devuelve { data, error } y no lanza (src/lib/messaging.ts:49-64); el resultado no se lee y enviados++ corre igual. La única marca de «ya enviado» es ese mensaje guardado: no hay columna propia, y el tope por persona no se consulta acá (además cuenta mensajes guardados). Si el guardado falla para un contacto (un disparador de mensajes que rechaza, por ejemplo), la plantilla sale en cada latido durante la ventana de 48 h (:20-21, :46-47). Poco probable, pero es una sola capa y el daño es directo sobre la persona y la línea."
+   },
+   {
+    "titulo": "Formulario de la web que se pierde y responde «ok»",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "src/app/api/landing/route.ts:59-64: .single() sin mirar error; con channel nulo se saltea todo el bloque de :84-114 y se responde { ok: true } en :119. El insert del mensaje (:91-96) tampoco se comprueba. Bajo a medio porque no se pierde del todo: el contacto se crea igual (:66-75) con la consulta en notes (:77-82) y con source «landing», así que el latido le escribe por WhatsApp a los 5 minutos (landing-seguimiento.ts:48-56). Lo que falta es el chat y la oportunidad en el panel. Los canales landing vienen sembrados por área, así que el caso real es una lectura que falla una vez."
+   },
+   {
+    "titulo": "Responder a mano en una conversación de formulario dice «enviado» y no manda nada",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "motivo": "src/lib/messaging.ts:221-224: para landing o database_import la rama está vacía («sin canal de mensajería directo todavía») y sigue a :227-238, donde guarda el mensaje como saliente con delivery_status nulo. src/app/api/conversations/[id]/messages/route.ts:98-109 responde { ok: true }. En src/components/inbox/conversation-thread.tsx no hay ninguna referencia a landing ni al tipo de canal que bloquee el cuadro de respuesta (grep sin coincidencias). El caso es habitual: cada formulario crea una conversación en el canal landing con la consulta como entrante (landing/route.ts:85-96), que es justo el chat que un asesor querría contestar. No lo comprobé en el navegador."
+   },
+   {
+    "titulo": "Entrantes de Wasender que fallan quedan en una tabla que nadie lee",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "motivo": "src/lib/wasender/entrada.ts:477-480: el catch hace console.error, guarda el evento con resultado «error» en wasender_eventos y sigue; la función devuelve { ok: true } (:485), así que Wasender no reintenta. Un grep de wasender_eventos en src/ solo da entrada.ts: no hay pantalla, ni cuenta en Salud (fallas.ts:67 mira solo webhook_quarantine), ni reproceso. Matiz: sí queda en el registro del servidor y el payload se conserva (:479), así que es recuperable a mano, pero nadie se entera. registrarEvento (:45-55) tampoco mira el error del insert."
+   },
+   {
+    "titulo": "«Campaña iniciada» aunque no arrancó",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "src/lib/campaigns.ts:809-821: el update a en_curso no mira error y :823 devuelve tickCampaign, que puede dar not_running (:250, :255, :284, :409) o busy (:403). src/app/api/campaigns/[id]/launch/route.ts:15-16 responde { ok: true, ...result } con estado 200. src/components/telefono/phone-campaign-flow.tsx:219-220 solo mira !res.ok || data.error; si no, muestra «Campaña iniciada. Los envíos siguen solos…». Con el freno automático de :248-250 la campaña queda pausada en el mismo llamado y el teléfono dice iniciada."
+   },
+   {
+    "titulo": "Si no se guarda el ritmo, el próximo envío sale al minuto",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "src/lib/campaigns.ts:574 y :692: update(pacingUpdate) sin mirar error. Bajo a bajo: hace falta que falle justo ese update mientras el resto de las escrituras de la misma vuelta funcionan. El efecto es saltear una espera, no un duplicado (el destinatario ya quedó cerrado en :620), y los topes diarios siguen contando por campaign_contacts."
+   },
+   {
+    "titulo": "Un error pasajero deja a un destinatario como baja o tope para siempre",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "src/lib/detention.ts:50-59: si falla la consulta, contactBlockReason devuelve un bloqueo con label «No se pudo verificar si el contacto está detenido»; src/lib/campaigns.ts:442-445 lo cierra como opt_out con ese texto. src/lib/contacto/tope.ts:59-62 devuelve true si no pudo leer y campaigns.ts:449-452 lo cierra como fallo con «Tope por persona…». Frenar ante la duda es correcto; el defecto es que el estado es terminal y el motivo guardado es falso (cuenta como baja de la campaña). No vi ninguna vuelta automática a pendiente."
+   },
+   {
+    "titulo": "Mensaje enviado que no queda en el chat",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "src/lib/messaging.ts:227-238 toma solo { data: saved } de insertMessageRow y :245 devuelve messageId nulo sin avisar; la ruta responde ok. Contraste dentro del mismo repo: src/lib/seguimiento/motor.ts:933-958 reintenta 3 veces y deja la tarea a revisar. Consecuencias ciertas: el tope por persona (tope.ts:44-55) cuenta mensajes guardados y queda corto, y los estados de entrega no encuentran el mensaje."
+   },
+   {
+    "titulo": "El bloqueo duro se abre para envíos manuales",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "src/lib/detention.ts:50-59 arma el bloqueo de «no se pudo verificar» con hardBlock: false, y :96 hace if (!block.hardBlock) return { allowed: true, block }. src/lib/messaging.ts:149-150 solo corta con !check.allowed. El comentario de :51 dice «ante la duda no se contacta», pero para el envío manual pasa lo contrario. En la respuesta automática sí se cubre (messaging.ts:160 corta con !b.detentionId). Medio está bien: requiere que falle la consulta justo cuando alguien escribe a mano a un contacto con bloqueo duro."
+   },
+   {
+    "titulo": "Otros controles que se abren al fallar la lectura",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "Cada lectura es como dice, pero el peso es desparejo. Recontacto (src/lib/recontacto/motor.ts:215-236): con opp nulo, excluidoDelRecontacto recibe captación indefinida y no excluye. Segundo intento (src/lib/seguimiento/segundo-intento-motor.ts:77 y :90-95): previos y entrantes sin error, pero hay índice único por contacto (supabase/migrations/0605_wasender_seguimiento.sql:107) que frena el duplicado si el registro va antes del envío; no revisé ese orden. Rescate (src/lib/ai-agent/rescate.ts:80-87): con count nulo sigue, pero la reserva con comparación de :92-97 lo limita a una vez por mensaje. Agenda (src/lib/agenda.ts:24-45): confirmado, sin mirar error. Formularios (src/app/api/landing/route.ts:49-56): el límite de 5 por hora queda sin efecto. Destinatarios (src/lib/campaign-recipients.ts:114): solo la primera lectura; la segunda sí lanza (:120-121). Las reales son recontacto y agenda; el resto es bajo."
+   },
+   {
+    "titulo": "El calendario de excepciones se ignora si no se puede leer",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "src/lib/contacto/calendario.ts:52-54 devuelve DEFAULT_CALENDAR junto con el error, y estos lugares toman solo calendar: src/lib/messaging.ts:122, src/lib/citas/index.ts:198 y :216, src/lib/marketing/presupuestos.ts:279, :428 y :466, src/lib/ai-agent/rescate.ts:118. Campañas (campaigns.ts:282-285) y seguimiento (motor.ts:104-105 y :235-236) sí frenan. Bajo a bajo: el horario general (lunes a sábado, 8 a 21) se sigue aplicando; solo se pierde la excepción, y hace falta que la lectura falle justo un día marcado."
+   },
+   {
+    "titulo": "Importar una base: resumen con ceros que no son ciertos",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "src/lib/bases/import.ts:310-318, :323-330, :343-347, :364 y :376 leen solo data con ?? []; el update final de :549-557 tampoco mira error. Contraste: campaign-recipients.ts:120-121 lanza con la misma función contacts_last_outbound. Con detained_phones fallida el resumen da 0 detenidos (:541) y las filas se guardan así. El envío vuelve a comprobar la detención (campaigns.ts:442), así que no sale un mensaje indebido; el daño es el resumen falso, que la responsable usa para decidir si lanza."
+   },
+   {
+    "titulo": "Pantallas que muestran vacío o cero cuando falló la lectura",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "src/components/bases/bases-list-view.tsx:28-33 (solo data), src/lib/campaigns.ts:934-958 (total ?? 0 y perStatusCounts[i].count ?? 0), src/components/campanas/campaign-detail-view.tsx:98 y src/components/agenda/agenda-supervision.tsx:90-93 (counts[i].count ?? 0). Bajo a bajo: es solo de pantalla, no dispara ninguna acción, y se corrige al recargar. Vale como arreglo de conjunto con el de Chats."
+   },
+   {
+    "titulo": "Formularios que dicen «listo» sin mirar la respuesta",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "src/components/prospectos/contact-edit-form.tsx:51-66: await fetch sin res.ok ni try, y setSavedAt siempre, que muestra «Guardado ✓» (:158); si fetch lanza, setSaving(false) no corre y queda en «Guardando». src/components/prospectos/cancel-appointment-button.tsx:12-14, src/components/configuracion/notification-phones-form.tsx:23-32 (cierra y limpia el formulario) y :37, src/components/configuracion/studio-form.tsx:18-28: igual. El más serio es la cita: si el servidor rechaza cancelar, la cita sigue vigente y pueden salir sus mensajes."
+   },
+   {
+    "titulo": "Oficina: arranque que puede repetirse y mensajes que no dicen la causa",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "src/app/api/oficina/arrancar/route.ts:36-45: disparar() va antes del insert en oficina_arranques; si el insert falla responde 500 «No se pudo registrar el arranque» con el disparo ya hecho y sin fila para puedeArrancar (:32-33). src/lib/oficina/servidor.ts:91: el gasto no guardado solo va a console.error (acá sí se mira error). :344-348: cerrar devuelve null ante error. src/lib/oficina/arranque-cliente.ts:53-57: devuelve [] si la lectura falla. Bajo a bajo: hace falta que falle un insert simple justo después de una lectura correcta de la misma tabla, y lo peor es un segundo disparo; el resto son textos poco precisos."
+   },
+   {
+    "titulo": "Limpieza: una detención que falla se traga",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "src/lib/limpieza/servidor.ts:83: registrarDetencion(...).catch(() => null) y el movimiento ya quedó anotado en :70-74. :191: .catch(() => undefined) y enseguida :193 archiva la incidencia sensible (menor, tercero) como «descartada» aunque el comentario de :188 dice que antes la persona tiene que estar detenida. Es una herramienta puntual (limpieza del 13/11), por eso bajo; si se vuelve a correr, el caso de :191 es el que importa."
+   },
+   {
+    "titulo": "Citas: cierre de tarea sin comprobar",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "src/lib/citas/index.ts:156-163: cerrar() hace el update sin mirar error. La reserva pasa la tarea a «enviando» (:169-175) y un grep de «enviando» en src/lib/citas solo da esa línea: no hay recuperación de tareas colgadas, a diferencia del seguimiento (motor.ts:231, followup_recover_stale). El ejecutor está apagado por defecto (tick/route.ts:192-200), así que hoy no tiene efecto."
+   },
+   {
+    "titulo": "El archivo original de la base puede no subirse sin avisar",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "src/components/bases/import-flow.tsx:127-130: el catch hace console.warn en el navegador y devuelve null; la importación sigue sin el archivo original y sin aviso en pantalla."
+   },
+   {
+    "titulo": "El teléfono del destinatario va al registro del servidor",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "src/lib/campaigns.ts:614-617: console.log con ${phone} y la respuesta completa del proveedor en cada envío. Además :694 devuelve detail: phone, que termina en la respuesta HTTP del latido (tick/route.ts:313). Choca con la regla del proyecto de mantener los datos personales fuera de registros e informes."
+   },
+   {
+    "titulo": "El primer mensaje a un formulario no consulta horario",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "motivo": "El hecho es cierto: src/lib/landing-seguimiento.ts:41-99 solo consulta la pausa general (:43-44) y la detención (:73); no llama a loadContactCalendar ni a isContactAllowed. Lo que no puedo confirmar es que sea un defecto: el encabezado (:9-17) dice que es un pedido de la responsable del 21/10 («a los 5 minutos de dejar la consulta») y enumera lo que respeta (pausa y detenciones) sin nombrar el horario, y es respuesta a un contacto que inició la persona. En cerebro/02-ordenes-vigentes.md no encontré una orden que lo defina. Queda para que lo decida la responsable."
+   }
+  ]
+ },
+ {
+  "zona": "Rendimiento en Next.js y Vercel (Hoy, Salud y sus rutas /api) — revisión escéptica contra /home/user/crm-main, registros de Vercel de 24 h y conteos de la base (solo lectura)",
+  "veredictos": [
+   {
+    "titulo": "Jarvis llama a Gemini al cargar cada pantalla de perfil y espera 9 s a que falle: causa principal de los 12 a 16 s",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "motivo": "No pude refutarlo. Jarvis se monta en todas las pantallas de perfil (src/components/perfiles/marco-perfil.tsx:78) y pide el parte a los 1,2 s (src/components/jarvis/jarvis.tsx:118-130). La ruta espera a redactarParte (src/app/api/jarvis/parte/route.ts:26), que corre Gemini contra un tope de 9 s y solo guarda aciertos (src/lib/jarvis/servidor.ts:180-189). La clave incluye el JSON entero de las cifras (:173). Comprobado en producción: 153 «tiempo agotado» en /api/jarvis/parte en 24 h (el hallazgo dice 154) y solo 7 partes redactados con éxito en agent_turn_logs en ese lapso, o sea que falla cerca del 96 % de las veces. La memoria del navegador es sessionStorage por pestaña y perfil (src/components/jarvis/almacen.ts:108-113). Dos matices: el pedido sale después del montaje y no frena el dibujo de Hoy ni de Salud, así que explica que la pantalla «termine de cargar» tarde, no que el contenido tarde en verse. Y no medí que sea la causa principal frente a las cadenas de los hallazgos 4 y 5; la ganancia de 9 a 10 s es sobre el fin de la carga."
+   },
+   {
+    "titulo": "Los cortes por tiempo no cancelan la llamada a Gemini y ese gasto no se registra contra el tope de USD 30",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "El código es como dice. Promise.race sin abortSignal en src/lib/jarvis/servidor.ts:180-183, src/lib/oficina/servidor.ts:104-111 y :262-269, y src/lib/ai-agent/reintento.ts:40-45. El gasto se anota solo después de recibir la respuesta (servidor.ts:187). En el bot, el reintento lanza otra llamada y solo se cuentan los tokens de la que respondió (src/lib/ai-agent/agent.ts:89-103). El patrón correcto ya existe en src/lib/audios/transcribir.ts:46. Con 153 cortes y 7 aciertos por día, casi todo el uso de Jarvis queda fuera del registro. Bajo a medio porque el monto no está comprobado: son pedidos chicos de un modelo Flash y nadie cruzó con la facturación de Google si las llamadas abandonadas se cobran enteras. Sigue siendo un agujero del tope de gasto."
+   },
+   {
+    "titulo": "«Atención humana» de Hoy pierde a quienes más esperaron y trae hasta 1000 mensajes con texto en cada carga",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "medio",
+    "motivo": "El mecanismo existe, pero hoy no se da. Código: limit(150) por el más reciente (src/lib/hoy/colas.ts:80), mensajes de 21 días con limit(1500) del más nuevo al más viejo (:94) y descarte silencioso del chat sin mensaje en la tanda (:48-49). La misma función se usa en src/app/api/inbox/route.ts:87. El corte en 1000 filas es el valor por defecto de Supabase; no encontré max_rows en el repo ni pude leerlo de la base. Volumen real: el rubro más cargado tiene 128 chats con entrante y 702 mensajes en 21 días, que es un techo de lo que trae la consulta. Queda por debajo de 150 chats y de 1000 filas, así que hoy nadie se pierde. Con una campaña más grande se cruza, y los perdidos serían justo los que más esperaron. Conviene arreglarlo con conversation_last_messages antes de la próxima campaña grande."
+   },
+   {
+    "titulo": "Hoy arma todo en cadena (9 a 11 esperas seguidas) detrás de un solo esqueleto, con una consulta a Meta de hasta 7 s en el medio",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "Hay un solo Suspense (src/app/hoy/page.tsx:47) y dos tandas en CuerpoHoy (:69 y :86). TableroHoy suma cinco esperas seguidas (src/components/inicio/tablero-hoy.tsx:123, :149, :167, :183, :184); la pausa y los agentes no dependen de nada anterior. La consulta a Meta tiene tope de 7 s (src/lib/whatsapp/estado-linea.ts:122) y memoria de 2 min que no guarda el «no comprobado» (:110). Esa memoria vive en la instancia, así que en frío no ayuda. Agravante que el hallazgo no menciona: la primera tanda también espera saludResumida (tablero-hoy.tsx:145), que es leerSalud entera con su propia consulta a Meta de todas las líneas (src/lib/salud/index.ts:132) cuando vence su caché de 60 s (src/components/salud/barra-salud.tsx:20). Con Meta lento, Hoy puede esperar dos veces. La ganancia estimada sigue sin medir."
+   },
+   {
+    "titulo": "Salud pregunta a Meta por las líneas de los cuatro rubros, en serie y sin memoria",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "Las tres esperas seguidas están: primera tanda (src/lib/salud/index.ts:69), líneas más Meta de todos los perfiles (:129-138) y presupuesto (:145). La página llama a leerSalud directo, sin el caché de 60 s (src/app/salud/page.tsx:27). Corrección al título: «sin memoria» es inexacto, porque la consulta a Meta usa memoria: true (index.ts:132), 2 min por instancia y solo para respuestas definitivas. Lo que no tiene memoria es leerSalud como conjunto. En la base hay 3 líneas activas, no cuatro. El caso de una línea de otro rubro que frena la Salud de este perfil es real: Promise.all espera a la más lenta (src/lib/whatsapp/estado-linea.ts:142)."
+   },
+   {
+    "titulo": "Los tres anillos de la semana recorren mensajes y eventos en cada carga de Hoy, sin memoria",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "El código es como dice: ids de todas las campañas del área sin filtrar archivadas (src/lib/hoy/periodos.ts:113-119), conteo exacto de conversaciones unidas a mensajes (:122), tres llamadas a embudo_etapa (:126-128) y un solo índice por (opportunity_id, at) en supabase/migrations/0103_etapa1_modelo_oportunidades_detencion.sql:208. El peso está inflado. En la base hay 23 campañas en total (12 en el área más cargada), 23.045 filas en opportunity_events y 1.059 mensajes en 7 días. Con esos tamaños las consultas tardan milisegundos, y la dirección que «se pasa de largo» queda a cientos de campañas de distancia. Además corre dentro de la tanda paralela de tablero-hoy.tsx:123, no suma una espera propia. Es deuda para cuando crezca el volumen; no explica la demora de hoy."
+   },
+   {
+    "titulo": "Chats con el filtro «Esperan»: unas 9 consultas cada 15 s por pestaña, sin freno si se enciman",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "El setInterval de 15 s no mira si hay un pedido en curso (src/components/inbox/conversation-list.tsx:31 y :101-106). Con «esperan» corre colasDeHoy entera, más los captados, más la lista (src/app/api/inbox/route.ts:84-99 y :106-114). Dos atenuantes: solo sondea la pestaña visible (conversation-list.tsx:104), así que dos pestañas a la vez exige dos ventanas a la vista. Y con el volumen real (702 mensajes como máximo en la ventana de 21 días) una vuelta no se acerca a los 15 s, por lo que hoy no se apilan. El freno de «no lanzar si hay una en curso» es barato y conviene igual."
+   },
+   {
+    "titulo": "Rutas que llaman a Gemini o a Meta sin maxDuration",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "motivo": "El dato es cierto: ninguna de las cinco rutas exporta maxDuration (grep vacío en agent/process, oficina, conversations/[id]/messages, recontacto y oficina/arrancar), cuando otras 40 rutas del proyecto sí lo hacen. El daño depende del tope por defecto del proyecto, que no se ve en vercel.json ni en lo que devuelve la consulta del proyecto en Vercel. El proyecto se creó en septiembre de 2026, cuando Fluid Compute con 300 s ya venía activado en proyectos nuevos, así que lo más probable es que no se corte nada. No verifiqué el trabajo largo de cada ruta. Agregar maxDuration = 60 es higiene barata, no una falla comprobada."
+   },
+   {
+    "titulo": "El aviso de la Bandeja dentro de un perfil cuenta tareas de todos los rubros",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "El pedido sale sin perfil (src/components/menu-mas.tsx:98) aunque el componente recibe slug (:94). La ruta solo filtra por rubro si llega el perfil (src/app/api/bandeja-claude/route.ts:23-29); sin perfil devuelve todas, como dice su propio comentario (:16). Roza la regla de «cada rubro separado», pero solo expone un número, no contenido de otro rubro. Arreglo de una línea. No es de rendimiento."
+   },
+   {
+    "titulo": "Wasender: la espera al azar va después de mirar el horario y puede enviar pasadas las 21",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "El control de horario está en src/lib/campaigns.ts:286-287, la espera de hasta 20 s en :379-381, y entre la espera y la reserva del destinatario (:383 en adelante) no hay otro control; la otra llamada a getSendWindow (:990) es de otra función. El caso necesita que el paso de esa campaña arranque en los últimos 20 s antes del cierre; no verifiqué que las campañas de una misma línea corran en serie, que es lo que lo haría posible. El desvío sería de segundos. Raro y chico, pero es un envío fuera de horario. No es de rendimiento."
+   },
+   {
+    "titulo": "Si no se puede leer el gasto, Gemini queda sin tope",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "chequearTopeGemini devuelve LIBRE ante cualquier error (src/lib/presupuesto/servidor.ts:79-82), y leerConCache no reutiliza el valor vencido cuando la lectura falla (:51-56). Lo usan Jarvis (src/lib/jarvis/servidor.ts:177) y la Oficina (src/lib/oficina/servidor.ts:100). Solo se da mientras falla la función de la base, momento en que el bot tampoco suele poder trabajar. Bajo está bien. No es de rendimiento."
+   },
+   {
+    "titulo": "La memoria del parte de Jarvis crece sin límite",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "El Map nunca se limpia (src/lib/jarvis/servidor.ts:167) y solo se escribe en aciertos (:189). En la práctica es irrelevante: hubo 7 aciertos en 24 h y 16 en 7 días, cada entrada son unas pocas frases, y las instancias se reciclan. Se resuelve solo con el hallazgo 1."
+   },
+   {
+    "titulo": "Salud no comprueba la sesión en la página",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "src/app/salud/page.tsx:21-23 no llama a requirePageSession, y tampoco lo hacen perfilActivo ni MarcoPerfil (grep vacío). Hoy sí (src/app/hoy/page.tsx:33-34). Otra capa lo cubre: el middleware valida la sesión en todo lo que no esté en la lista pública (src/middleware.ts:23-45) y su matcher abarca todas las rutas (:121-123); /salud no está en la lista. Es defensa en profundidad y cumplir la convención, sin exposición actual. No es de rendimiento."
+   },
+   {
+    "titulo": "Paquetes de JS: sin problema; CSS y fuentes algo cargados",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "motivo": "No repetí el build, así que los pesos (129 KB, 171 KB, 285 KB de CSS en 6 archivos) quedan sin verificar. Lo que sí se ve: src/app/layout.tsx:3-18 importa 15 hojas de estilo globales y :24-28 declara 4 familias con next/font sin preload: false, así que todas se precargan en cada pantalla. El comentario de :23 dice que Playfair es solo para la marca y el ingreso. La conclusión de que el JS no explica los 12 s coincide con el resto de la evidencia. Ganancia chica."
+   },
+   {
+    "titulo": "Registros con region=cle1 aunque vercel.json fija gru1 (sin confirmar)",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "motivo": "El dato existe: vercel.json:3 fija gru1 y en los registros de producción de /api/jarvis/parte hay entradas con region=cle1 y otras con region=gru1, del mismo despliegue. No se puede decidir desde acá si ese campo es la región del borde que recibió el pedido o la de ejecución. La base está en sa-east-1 (São Paulo), así que si fuera de ejecución el costo sería real en cada consulta. Hay que mirarlo en el panel de Vercel antes de darle peso."
+   }
+  ]
+ },
+ {
+  "zona": "Bots e IA (src/lib/ai-agent, agentes, jarvis, asistente, oficina, presupuesto) — /home/user/crm-main",
+  "veredictos": [
+   {
+    "titulo": "Respuesta vacía de Gemini: la persona queda sin respuesta y nadie se entera",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "motivo": "src/lib/ai-agent/agent.ts:98-105 solo lee candidates[0].content.parts, sin finishReason ni promptFeedback. Con texto vacío y sin retención, agent.ts:626 registra «sin_texto» sin reintento ni solicitarAtencion. src/lib/ai-agent/rescate.ts:81-87 solo ignora los turnos con error «falla_modelo», así que un «sin_texto» cuenta como turno hecho y el mensaje no se rescata. derivarSiFallaDeNuevo (agent.ts:1227-1249) solo cuenta resultado «error». No hay ninguna pantalla que lea «sin_texto» del bot (la búsqueda en src solo da registros de Jarvis, Oficina y recontacto). Excepción: si en el turno hubo «captar», sale el cierre fijo (agent.ts:527-536)."
+   },
+   {
+    "titulo": "El turno del bot no tiene plazo total y el webhook corta a los 60 s",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "No hay reloj del turno: hasta 6 vueltas (agent.ts:60, 484) de 20 s + 1,5 s + 20 s cada una (reintento.ts:7), más cierre y reparación. El webhook espera el turno entero (src/lib/inbound.ts:487) con maxDuration 60 (src/app/api/webhooks/meta/route.ts:7; igual en whatsapp y wasender). En Marketing es realista pasarse: analizar_negocio espera analyzeLead completo (agent.ts:1117), con hasta 45 s de Outscraper (src/lib/marketing/google-places.ts:22) y dos llamadas a Gemini sin corte (src/lib/marketing/analysis.ts:409, 489). Bajo a medio porque hay red: sin turno registrado el rescate reintenta una vez (rescate.ts:81-97), y si ya corrió «captar» el chat quedó con atención humana (agent.ts:1174); se pierde el cierre a la persona y se repiten herramientas y avisos. Fuera de Marketing hace falta un Gemini inusualmente lento."
+   },
+   {
+    "titulo": "analizar_negocio gasta en Outscraper y en Gemini con búsqueda, sin tope ni registro, y lo dispara el prospecto",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "agent.ts:1117-1122 llama a analyzeLead con force e investigar. Con force se reanaliza aunque esté «listo» (analysis.ts:538). investigarNegocio usa el modelo fijo «gemini-3.8-flash» con googleSearch (analysis.ts:409-413) y la síntesis llama a generateContent (analysis.ts:489), las dos sin chequearTopeGemini ni registrarTurno. La línea agent.ts:302 corre antes del chequeo del tope (agent.ts:457), pero una sola vez por lead (presupuestos.ts:102 exige etapa «apertura»). Bajo a medio: el modelo tiene que decidir llamar la herramienta y cada pedido cuesta centavos (un resultado de Outscraper más una búsqueda). El daño real es gasto que Salud no ve, no una fuga grande. No verifiqué que exista un «tope diario de extracción» que esta ruta esquive."
+   },
+   {
+    "titulo": "Llamadas a Gemini que no cuentan para el tope de USD 30 ni lo consultan",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "bucleConHerramientas (src/lib/asistente/motor.ts:419) solo registra gasto si recibe alUso, y solo Jarvis lo pasa (motor.ts:514-524). conversarConAsistente (motor.ts:471) y conversarConAsistenteGeneral (motor.ts:624) no lo pasan, y sus rutas (api/asistente/route.ts, api/asistente/general/route.ts) no importan chequearTopeGemini. textoJson (motor.ts:110-116, usado en 204 y 305) no registra en ningún caso. Tampoco lo consultan audios/transcribir.ts:38, seguimiento/criterio-servidor.ts:92, limpieza/servidor.ts:209 ni marketing/analysis.ts: chequearTopeGemini solo aparece en agent.ts, jarvis, oficina, recontacto y laboratorio/simular. Bajo a medio: salvo los audios (acotados a 4 MB y 5 minutos, audios/reglas.ts:15-17), son rutas del panel con sesión, y el comentario de agent.ts:452 define el tope como «para los bots». El problema real es que Salud muestra menos gasto del real."
+   },
+   {
+    "titulo": "presupuesto_aprobado y registrar_resultado_marketing cierran una venta solo con la palabra del modelo",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "presupuesto_aprobado (agent.ts:1065-1078) no llama a evidenciaDeCaptacion ni comprueba que haya un presupuesto enviado. aprobarPresupuesto acepta estados «enviado», «listo» y «pedido», y si no hay ninguno igual pone la venta en «cerrado» y el lead en «cerrado» (src/lib/marketing/presupuestos.ts:153-171). En registrar_resultado_marketing, setMarketingOutcome corre antes de la evidencia (agent.ts:965) y el aviso de cierre sale aunque la evidencia falle (agent.ts:981-983, fuera del try de 973-979). Bajo a medio: hace falta que el modelo llame mal la herramienta, el efecto es un falso «cerrado» más un aviso al equipo, y es reversible; no hay envío masivo ni gasto."
+   },
+   {
+    "titulo": "Una excepción dentro de una herramienta se anota como «falla del modelo» y el rescate repite todo",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "executeTool (agent.ts:502) corre dentro del try de agent.ts:483, cuyo catch (565-575) marca cualquier error como MARCA_FALLA_MODELO. Hay herramientas que lanzan sin try propio: createAppointment (agent.ts:802), crearCitaIa (1212), registrarCaptacion en «captar» (1163), analyzeLead (1117), pedirPresupuesto (1031, lanza PresupuestoError). El rescate ignora justo esos turnos (rescate.ts:85) y vuelve a correr runAgentTurn; a la segunda, derivarSiFallaDeNuevo deja la nota «la IA falló dos veces» (agent.ts:1244)."
+   },
+   {
+    "titulo": "Los cortes por tiempo no cancelan la llamada: se cobra y no se cuenta",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "reintento.ts:40-45 es un Promise.race con setTimeout y sin abortSignal; lo mismo en jarvis/servidor.ts:180-183 y oficina/servidor.ts:104-111 y 262-269. La llamada vencida sigue viva y sus tokens no se suman (agent.ts:416-419 solo cuenta lo que devuelve). En audios/transcribir.ts:46 sí se pasa abortSignal. Bajo: es como mucho una llamada sin contar por cada corte, y solo cuando Gemini pasa de 20 s; «duplicar el gasto» es el techo teórico."
+   },
+   {
+    "titulo": "Ninguna llamada fija maxOutputTokens ni nivel de razonamiento",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "agent.ts:94 manda solo systemInstruction y tools; motor.ts:419-423 y oficina/servidor.ts:263-267, igual. src/lib/agentes/modelo.ts:29-32 documenta que es a propósito («el razonamiento usa el nivel por defecto del modelo»). Los tokens de razonamiento sí se registran (agent.ts:103, 419). Es una mejora de costo, no un defecto: bajo."
+   },
+   {
+    "titulo": "pedir_presupuesto sigue captando; el dueño decidió el 27/11 que queda como «Interesado»",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "motivo": "El código es como dice: agent.ts:1040-1046 registra la captación («decisión del 16/10») y tools.ts:175 dice «Cuenta como captado». Pero cerebro/22-plan-panel-2711.md:69 está bajo el título «Opciones que tomo si el dueño no dice otra cosa» (línea 61): es un supuesto del plan de ayer, no una decisión del dueño. Hoy el código cumple la última decisión explícita (16/10). Es un pendiente del plan, no un defecto."
+   },
+   {
+    "titulo": "evaluar_calificacion pisa las notas que el equipo escribió en la ficha",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "agent.ts:758-765 hace update con notes: input.justificacion, sin leer ni concatenar lo anterior, y no actualiza ctx.contact.notes. escalar_a_humano (agent.ts:846-853) concatena sobre ctx.contact.notes, que es el valor leído al empezar el turno, así que restaura la nota vieja y pierde la justificación. La única guarda es ctx.postergo (agent.ts:757). Choca con «nada se borra»."
+   },
+   {
+    "titulo": "Texto del prospecto termina dentro de las instrucciones de sistema",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "src/lib/agentes/plantillas-en-historial.ts:68 mete el texto entero («La persona respondió «${texto}»») y 134-139 toma f.body sin tope. Con respuesta a plantilla clasificada como baja o posterga (152-156; alcanza con empezar por «ahora no» o contener «de baja», líneas 57 y 59) va a agent.ts:398 bajo «regla del sistema, manda sobre el guion». guardar_datos_calificacion guarda claves y valores libres (agent.ts:750-751) y src/lib/ai-agent/prompt.ts:76-78 los vuelca en el sistema, igual que el nombre (prompt.ts:74). Medio está bien: las herramientas sensibles tienen guardas en el servidor (evidencia en «captar», área, horario libre) y el validador frena precios y promesas, así que el alcance es desviar el tono o el contenido de las respuestas de ese chat."
+   },
+   {
+    "titulo": "Con el tope del mes alcanzado, el bot manda un cierre que no corresponde y queda apagado en ese chat",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "agent.ts:458-469: con tope.bloquea se llama a atencionDelAgente con «consulta_fuera_alcance» (pausarChat: true en src/lib/captacion/reglas.ts:298, o sea ai_enabled en false vía pauseWithFinalAck) y se envía cierreDeReserva (cierre-captacion.ts:22-52: «Ya quedó registrada tu consulta. Un abogado del estudio se va a comunicar…») sin mirar qué escribió la persona. Es decisión de diseño documentada (agent.ts:452-456), y cada chat queda con tarea de atención; lo que falta es el texto propio y que el chat vuelva al bot cuando se libera el tope."
+   },
+   {
+    "titulo": "El validador retiene confirmaciones que el propio guion pide, y la persona queda en silencio",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "motivo": "src/lib/agentes/contrato.ts:99-111: cualquier oración afirmativa con llam/contact/comunic/escrib más «en unos minutos», «el martes» o «a las N» cuenta como promesa, sin excepción por herramienta. agent.ts:835 le pide al modelo confirmar día y hora tras agendar_cita, y tools.ts:246 dice que la Fase 2 «empieza unos 2 minutos después». Si la reparación falla, agent.ts:557-561 pausa el chat y deja finalText vacío: no sale nada. Mitigación: hay una reparación previa (agent.ts:545-550) y «Quedó agendada para el martes a las 15» pasa porque no lleva verbo de contacto. La frecuencia real no se puede saber sin datos."
+   },
+   {
+    "titulo": "La «confirmación reforzada» de Jarvis para publicaciones solo está en la pantalla",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "decisionConfirmar sube a «contacto» lo sensible (src/lib/jarvis/seguridad.ts:68-75), pero la ruta calcula el nivel con nivelDeAccion o nivelDePropuestaPanel (src/app/api/asistente/acciones/[id]/route.ts:32) y nunca llama a esPropuestaSensible. «publicaciones» cae en el return «cambio» (src/lib/asistente/permisos.ts:54-67), así que faltaParaConfirmar no exige confirmar_envio. Bajo: la ruta exige requireSession (route.ts:21) y un POST de confirmación explícito por propuesta; lo que se saltea es la segunda marca de la misma persona con sesión, no un control de acceso."
+   },
+   {
+    "titulo": "registrarTurno no mira el error del insert",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "src/lib/experimento/servicio.ts:188-213: «await s.from(...).insert({...})» sin leer error; el catch solo atrapa excepciones y supabase-js devuelve el error en el resultado. Un insert rechazado pierde el gasto del turno sin dejar rastro."
+   },
+   {
+    "titulo": "Después de un «ahora no» se pisa la metadata del mensaje enviado",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "motivo": "El reemplazo es real: agent.ts:609-611 hace update con metadata nueva de dos campos, y en líneas Wasender el mensaje se inserta con metadataWasender (src/lib/messaging.ts:233). La consecuencia citada es falsa: src/lib/wasender/campanas.ts:371-374 filtra origin = «inicio_campana» y este mensaje es «respuesta_entrante» (agent.ts:603), así que nunca entra en esa consulta. No encontré otro lector de la metadata de ese mensaje (el recontacto lee recontacto_estado, que es lo que se escribe). Conviene fusionar, pero hoy no vi daño comprobable."
+   },
+   {
+    "titulo": "Herramientas que no coinciden con su manejador",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "tools.ts:260 da AGENT_TOOLS completo (con finalizar_consulta) a civil y penal, y el manejador la rechaza si el área no es civil (agent.ts:879-881). HERRAMIENTAS_PERMITIDAS (contrato.ts:141-155) no incluye pedir_presupuesto, presupuesto_aprobado ni registrar_venta, y el simulador pasa por normalizarSalida (simulador.ts:218). El bot real no usa esa lista (agent.ts:502 ejecuta directo), así que afecta solo a la fidelidad del simulador y a una llamada desperdiciada en Penal."
+   },
+   {
+    "titulo": "El asistente y Jarvis contestan «Listo.» cuando el modelo no devolvió texto",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "motor.ts:472, 534 y 625 devuelven «texto || \"Listo.\"». bucleConHerramientas devuelve cadena vacía si la última vuelta no trae texto o se agotan las 8 vueltas (motor.ts:417-441)."
+   },
+   {
+    "titulo": "El bucle del asistente no tiene plazo ni reintento",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "motor.ts:419-423 llama a generateContent directo, sin conTiempoYReintento ni abortSignal. En Jarvis el gasto se registra recién al terminar el bucle o en el catch (motor.ts:520-524); si la función muere por maxDuration 60 (api/jarvis/mensaje/route.ts:12) no corre ninguno de los dos. Las propuestas ya guardadas con guardarPropuesta quedan en estado «propuesta»."
+   },
+   {
+    "titulo": "Al confirmar, tres tipos de propuesta no vuelven a comprobar el rubro de la campaña",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "src/lib/asistente/acciones.ts:138-147 (limite_campana) y 148-155 (lanzar_campana) usan payload.campana_id sin comparar su área con a.rubro_id; asignar_linea_campana (119-137) valida que la línea sea del rubro (125) pero no la campaña. Hoy el id lo arma el servidor desde campanasDelPerfil (operaciones.ts:98-108, motor.ts:329), así que es defensa en profundidad, como dice el propio hallazgo."
+   },
+   {
+    "titulo": "El cerebro que leen Jarvis y Gemini no se filtra por rubro",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "src/lib/jarvis/cerebro-memoria-servidor.ts:8-39 lee todos los .md de cerebro/ hasta 3 niveles, incluida chats/, y preguntarAlCerebro (src/lib/cerebro/conocimiento-servidor.ts:20-25) busca ahí sin filtro. La Oficina excluye chats/, traspasos, bitácora, 19- y 20- (src/lib/oficina/contexto-servidor.ts:28), pero no 17- ni 06-. Es probable que sea intencional: el dueño pidió conectar todo el cerebro (comentario en contexto-servidor.ts:6-7), quien pregunta es el dueño con sesión, y por regla los .md no llevan claves."
+   },
+   {
+    "titulo": "Plantillas buscadas solo por nombre",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "motivo": "src/lib/agentes/historial-servidor.ts:19 hace .in(\"name\", nombres) sin cuenta ni idioma, y la línea 25 se queda con la primera por nombre. Solo aplica a mensajes sin template_id (línea 31 prioriza el id). Hace falta que dos perfiles tengan plantillas con el mismo nombre, y lo que se cruza es texto de plantilla, no datos de personas."
+   },
+   {
+    "titulo": "Carrera entre dos mensajes seguidos (no confirmada)",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "motivo": "La lógica cierra en lectura: el control de agent.ts:579-594 corre antes de sendOutboundMessage (599) y no hay bloqueo por conversación (inbound.ts:487 llama directo). Un segundo entrante que llegue entre el control y el envío del primer turno lanza un turno que después ve «otraRespuesta» (agent.ts:588) y se bloquea; el rescate no lo toma porque exige que el último mensaje sea entrante (rescate.ts:76). Ventana de 1 a 2 segundos, sin reproducir ni evidencia en datos: queda como riesgo teórico de baja probabilidad."
+   }
+  ]
+ }
+]

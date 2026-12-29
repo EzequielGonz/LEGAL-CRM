@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { RUBRO_IDS, type RubroSlug } from "@/lib/rubros";
 import { InformeError, sumarFichaDirecta } from "@/lib/agentes/informe-mejoras";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,8 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("sumar una ficha al bot");
+  if (freno) return freno;
   const body = await request.json().catch(() => null);
   const perfil = typeof body?.perfil === "string" && body.perfil in RUBRO_IDS ? (body.perfil as RubroSlug) : null;
   if (!perfil) return NextResponse.json({ error: "Perfil no válido" }, { status: 400 });

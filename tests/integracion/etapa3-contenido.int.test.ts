@@ -1,8 +1,10 @@
 // Etapa 3 · Contenido: brief por perfil, piezas generadas a la cola según la
 // política (apagada → «lista», nunca publicada) y auditoría de landing con
 // descarga simulada. Nada sale a ninguna red.
+import "next/dist/server/node-environment-baseline"; // primero: Next necesita AsyncLocalStorage global, como en el servidor
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
+import { workAsyncStorage, type WorkStore } from "next/dist/server/app-render/work-async-storage.external";
 import { RedSimulada, esperarApi, prepararSesionDePrueba, pedido, sql } from "./soporte/entorno";
 import { GET as briefGet, PUT as briefPut } from "@/app/api/contenido/brief/route";
 import { GET as piezasGet, POST as piezasPost } from "@/app/api/contenido/piezas/route";
@@ -17,17 +19,30 @@ before(async () => {
 });
 after(() => red.restaurar());
 const json = (url: string, method: string, body: unknown) => pedido(url, { method, body: JSON.stringify(body) });
+/**
+ * Corre la ruta dentro de un pedido de Next, como en el servidor, y devuelve también qué etiquetas de caché
+ * renovó. Guardar la marca llama a `revalidateTag`, que fuera de un pedido lanza un error (no pasa en producción).
+ */
+async function dentroDeNext(ruta: () => Promise<Response>): Promise<{ res: Response; etiquetas: string[] }> {
+  const contexto = { route: "/api/contenido/brief", page: "/api/contenido/brief/route", isStaticGeneration: false, incrementalCache: {} } as unknown as WorkStore;
+  const res = await workAsyncStorage.run(contexto, ruta);
+  return { res, etiquetas: contexto.pendingRevalidatedTags ?? [] };
+}
 
 test("brief: se guarda sin PIN (no publica), rechaza logo sin https y calcula faltantes", async () => {
   const vacio: any = await (await briefGet(pedido("http://local/api/contenido/brief?perfil=juridico"))).json();
   assert.equal(vacio.completo, false);
   assert.ok(vacio.pilares.length >= 4);
-  assert.equal((await briefPut(json("http://local/api/contenido/brief", "PUT", { perfil: "juridico", nombre_publico: "Estudio de prueba", logo_ref: "http://inseguro.test/logo.png" }))).status, 400);
-  const ok = await briefPut(json("http://local/api/contenido/brief", "PUT", { perfil: "juridico", nombre_publico: "Estudio de prueba", servicios: ["Accidentes de tránsito"], publico: "Personas de zona oeste", tono: "cercano", colores: { primario: "#112233", texto: "#ffffff" }, afirmaciones_autorizadas: ["Atendemos consultas por WhatsApp de lunes a viernes"], contacto: { web: "https://ejemplo.test" } }));
+  const inseguro = await dentroDeNext(() => briefPut(json("http://local/api/contenido/brief", "PUT", { perfil: "juridico", nombre_publico: "Estudio de prueba", logo_ref: "http://inseguro.test/logo.png" })));
+  assert.equal(inseguro.res.status, 400);
+  assert.deepEqual(inseguro.etiquetas, [], "un guardado rechazado no renueva nada");
+  assert.equal(sql(`select count(*) from public.brand_briefs where rubro_id = '${JURIDICO}' and nombre_publico = 'Estudio de prueba'`), "0");
+  const { res: ok, etiquetas } = await dentroDeNext(() => briefPut(json("http://local/api/contenido/brief", "PUT", { perfil: "juridico", nombre_publico: "Estudio de prueba", servicios: ["Accidentes de tránsito"], publico: "Personas de zona oeste", tono: "cercano", colores: { primario: "#112233", texto: "#ffffff" }, afirmaciones_autorizadas: ["Atendemos consultas por WhatsApp de lunes a viernes"], contacto: { web: "https://ejemplo.test" } })));
   const d: any = await ok.json();
   assert.equal(ok.status, 200, JSON.stringify(d));
   assert.equal(d.completo, true);
   assert.equal(sql(`select completo || ':' || nombre_publico from public.brand_briefs where rubro_id = '${JURIDICO}'`), "true:Estudio de prueba");
+  assert.deepEqual(etiquetas, ["marca-perfil"], "la marca guardada se ve enseguida en el menú y los perfiles");
 });
 
 test("piezas: con política apagada entran a la cola como «lista» (nunca publicada); la vista previa no guarda", async () => {

@@ -1,301 +1,188 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { AreaBadge } from "@/components/ui/badge";
-import { cuandoCorto, iniciales, previaLegible } from "@/lib/cartera";
+import { useParams, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { irEnLaLista } from "@/components/chats/enlace-de-lista";
+import { cifrasDeGrupos, componer, grupoAbierto, siguienteDe, type CambioDeDireccion } from "@/components/chats/estado";
+import { enlaceAca, origenDe } from "@/components/chats/filas";
+import { BuscarEnTodas, FiltrosTodas, Interruptor } from "@/components/chats/filtros-todas";
+import { Grupos, NOMBRE_GRUPO } from "@/components/chats/grupos";
+import { AvisoSinChat, CabezaDeParte, ListaGrupo, PieDeLista } from "@/components/chats/lista-grupo";
+import { useGrupoElegido } from "@/components/chats/use-grupo-elegido";
+import { useConteos, useListaChats } from "@/components/chats/use-lista";
+import { useLugar } from "@/components/chats/use-lugar";
+import { armarDireccion, leerDireccion, type DireccionChats } from "@/lib/chats/direccion";
+import type { GrupoChats } from "@/lib/chats/tipos";
+import type { SlugPerfil } from "@/lib/marca";
+import { etiquetaVolver } from "@/lib/navegacion";
+import "@/app/chats-campanas.css";
 
-export interface ConversationListItem {
-  id: string;
-  area: string;
-  status: string;
-  last_message_at: string | null;
-  ai_enabled: boolean;
-  contact_name: string | null;
-  phone: string | null;
-  channel_type: string;
-  /** 17/11: por dónde entró un chat de WhatsApp. */
-  via?: "meta" | "wasender";
-  last_message_preview: string | null;
-  last_from_contact: boolean;
-  attention_state: string | null;
-  attention_reason: string | null;
-  detained: "detenido" | "retenido" | null;
-}
-
-/** La lista se vuelve a pedir al servidor cada 15 s (mientras se ve la pestaña). */
-const LIST_REFRESH_MS = 15000;
-/** Cada cuántas consultas se vuelve a contar el total (4 × 15 s = un minuto). */
-const TOTAL_CADA_CONSULTAS = 4;
-
-const ATTENTION_LABEL: Record<string, string> = {
-  requiere_humano: "Requiere atención humana",
-  humano_en_curso: "Atención humana en curso",
-};
+/** Cuánto queda a la vista «Listo: … quedó hecho.». */
+const AVISO_MS = 8_000;
 
 /**
- * Lista del Inbox con filtros, búsqueda, total y páginas del lado del
- * servidor (bloques 1.5 y 1.8). Lo que entra se ve sin recargar.
+ * La lista de Chats de un negocio, en cinco grupos (25/12, plano 04 · 3.4). Acá solo se une la dirección con los
+ * datos: el dibujo está en `src/components/chats/` y las reglas, en `estado.ts` y `filas.ts` de esa carpeta.
  */
-export function ConversationList({ perfil = "juridico" }: { perfil?: string }) {
-  const params = useParams<{ id?: string }>();
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  // 21/10: cada perfil tiene su lista; 24/10: en todos, el chat se abre al lado.
-  const juridico = perfil === "juridico";
-  const lista = juridico ? "/inbox" : `/panel/${perfil}/chats`;
-  const [bases, setBases] = useState<{ id: string; nombre: string }[]>([]);
+export function ConversationList({ perfil }: { perfil: SlugPerfil }) {
+  const { id: idAbierto } = useParams<{ id?: string }>();
+  const consulta = useSearchParams().toString();
+  const volver = useMemo(() => new URLSearchParams(consulta).get("volver"), [consulta]);
+  const { origen, porLaLista } = origenDe(volver, perfil);
+
+  const { elegido, alElegirGrupo } = useGrupoElegido(consulta);
+  const pedida = useMemo(() => {
+    const d = leerDireccion(new URLSearchParams(consulta));
+    return d.grupo === "auto" && elegido ? { ...d, grupo: elegido } : d;
+  }, [consulta, elegido]);
+  const conteos = useConteos(perfil, pedida.penal);
+  const { vista, pie, recargar } = useListaChats({ perfil, direccion: pedida, alElegirGrupo, alCambiar: conteos.recargar });
+
+  const abierto = grupoAbierto(pedida, vista);
+  const direccion = useMemo<DireccionChats>(() => ({ ...pedida, grupo: abierto ?? "auto" }), [pedida, abierto]);
+  const cifras = cifrasDeGrupos(conteos.vista, vista, direccion);
+  const siguiente = conteos.vista.carga === "error" ? null : siguienteDe(conteos.vista.datos?.proximos, idAbierto);
+
+  const enlace = (d: Partial<DireccionChats>) => enlaceAca(perfil, d, idAbierto, volver);
+  const cambiar = (cambio: CambioDeDireccion) => {
+    const p = new URLSearchParams(window.location.search);
+    irEnLaLista(enlaceAca(perfil, componer(p, abierto, cambio), idAbierto, p.get("volver")));
+  };
+  // Al cambiar de grupo siguen la búsqueda y Penal; los filtros propios del grupo, no.
+  const soloGrupo = (grupo: GrupoChats) => (d: DireccionChats) => ({ grupo, tramo: null, motivo: null, causa: null, atencion: null, base: null, respuesta: null, area: null, canal: null, q: d.q });
+
+  const caja = useRef<HTMLDivElement>(null);
+  const { alDesplazar, alAbrir } = useLugar({ caja, perfil, grupo: abierto, lista: armarDireccion(direccion), hayFilas: !!vista.datos, hayChat: !!idAbierto });
+
+  const [q, setQ] = useState(pedida.q ?? "");
+  useEffect(() => setQ(pedida.q ?? ""), [pedida.q]);
+
+  // Las antigüedades («hace 5 min») avanzan aunque la lista no cambie.
+  const [ahoraMs, setAhoraMs] = useState(() => Date.now());
   useEffect(() => {
-    fetch(`/api/inbox?opciones=1&perfil=${perfil}`, { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : { bases: [] }))
-      .then((d) => setBases(d.bases ?? []))
-      .catch(() => setBases([]));
-  }, [perfil]);
-  const [items, setItems] = useState<ConversationListItem[]>([]);
-  const [total, setTotal] = useState(0);
-  const [pageSize, setPageSize] = useState(40);
-  const [loading, setLoading] = useState(true);
-  const [q, setQ] = useState(searchParams.get("q") ?? "");
-  const filtrosPuestos = ["base", "respuesta", "area", "canal"].filter((k) => searchParams.get(k)).length;
-  const [verFiltros, setVerFiltros] = useState(filtrosPuestos > 0);
+    const reloj = setInterval(() => setAhoraMs(Date.now()), 60_000);
+    return () => clearInterval(reloj);
+  }, []);
 
-  const page = Math.max(1, Number(searchParams.get("pagina")) || 1);
-  const qs = searchParams.toString();
-
-  // 15/11: el total (que cuenta todas las conversaciones de esos filtros) se pide al abrir, al cambiar
-  // un filtro y, para que no quede viejo, una vez por minuto; cambiar de página o las consultas
-  // periódicas reusan el que ya se tiene.
-  const totalDe = useRef<{ filtros: string; consultas: number } | null>(null);
-  const load = useCallback(async () => {
-    try {
-      const sp = new URLSearchParams(qs);
-      sp.set("perfil", perfil);
-      const filtros = (() => {
-        const f = new URLSearchParams(sp);
-        f.delete("pagina");
-        return f.toString();
-      })();
-      const conocido = totalDe.current;
-      const reusar = !!conocido && conocido.filtros === filtros && conocido.consultas < TOTAL_CADA_CONSULTAS;
-      if (reusar) sp.set("sin_total", "1");
-      const res = await fetch(`/api/inbox?${sp.toString()}`, { cache: "no-store" });
-      if (!res.ok) return;
-      const data = await res.json();
-      setItems(data.items ?? []);
-      if (typeof data.total === "number") {
-        setTotal(data.total);
-        totalDe.current = { filtros, consultas: 1 };
-      } else if (reusar && conocido) {
-        totalDe.current = { filtros, consultas: conocido.consultas + 1 };
-      }
-      setPageSize(data.pageSize ?? 40);
-    } finally {
-      setLoading(false);
-    }
-  }, [qs, perfil]);
-
+  const [aviso, setAviso] = useState("");
+  useEffect(() => setAviso(""), [abierto]);
   useEffect(() => {
-    load();
-    const interval = setInterval(() => {
-      if (document.visibilityState === "visible") load();
-    }, LIST_REFRESH_MS);
-    return () => clearInterval(interval);
-  }, [load]);
+    if (!aviso) return;
+    const reloj = setTimeout(() => setAviso(""), AVISO_MS);
+    return () => clearTimeout(reloj);
+  }, [aviso]);
 
-  function setFilter(key: string, value: string) {
-    const sp = new URLSearchParams(searchParams.toString());
-    if (value) sp.set(key, value);
-    else sp.delete(key);
-    sp.delete("pagina");
-    const base = params?.id ? `${lista}/${params.id}` : lista;
-    router.push(`${base}?${sp.toString()}`);
-  }
+  const ponerAlDia = useRef(() => {});
+  /** Se tocó un botón que desaparece al salir bien: el foco pasa a la lista en vez de perderse. */
+  const devolverFoco = useRef(false);
+  useEffect(() => {
+    ponerAlDia.current = () => {
+      devolverFoco.current = true;
+      recargar();
+      conteos.recargar();
+    };
+  });
+  useEffect(() => {
+    if (!devolverFoco.current || vista.pidiendo) return;
+    devolverFoco.current = false;
+    if (document.activeElement === document.body) caja.current?.focus({ preventScroll: true });
+  }, [vista]);
+  const alResolver = useCallback((mensaje: string) => {
+    setAviso(mensaje);
+    ponerAlDia.current();
+  }, []);
 
-  function goPage(p: number) {
-    const sp = new URLSearchParams(searchParams.toString());
-    if (p > 1) sp.set("pagina", String(p));
-    else sp.delete("pagina");
-    const base = params?.id ? `${lista}/${params.id}` : lista;
-    router.push(`${base}?${sp.toString()}`);
-  }
-
-  const pages = Math.max(1, Math.ceil(total / pageSize));
-  const keep = qs ? `?${qs}` : "";
-  // 24/10: un solo chat. En los cuatro perfiles la conversación se abre al lado de la lista.
-  const hrefChat = (id: string) => `${lista}/${id}${keep}`;
+  const etiqueta = etiquetaVolver(origen);
+  const pasarPagina = (paginas: 1 | -1) => cambiar((d) => ({ pagina: Math.max(1, d.pagina + paginas) }));
 
   return (
-    // Teléfono y tablet chica: lista o conversación, una a la vez (la
-    // conversación tiene su «Volver»); desde 768 px, las dos lado a lado.
-    <div className={`${params?.id ? "hidden md:flex" : "flex"} h-full w-full shrink-0 flex-col border-r border-slate-200 bg-white md:w-72 xl:w-80`}>
-      <div className="space-y-2 border-b border-slate-200 p-3">
+    // En el celular, lista o chat, uno por vez (el chat tiene su «Volver»); desde 768 px, lado a lado.
+    <div
+      data-accion-pantalla={siguiente ? "Siguiente" : undefined}
+      data-accion-href={siguiente ?? undefined}
+      className={`cc ${idAbierto ? "hidden md:flex" : "flex"} h-full min-h-0 w-full shrink-0 flex-col border-r border-[var(--e-borde)] bg-[var(--e-superficie)] md:w-80 2xl:w-96`}
+    >
+      <div className="space-y-2 border-b border-[var(--e-borde)] p-2 max-md:space-y-1 max-md:py-1">
         <form
+          role="search"
+          className="flex items-center gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            setFilter("q", q.trim());
+            cambiar({ q: q.trim() || null });
           }}
         >
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Buscar nombre o teléfono"
-            aria-label="Buscar conversaciones por nombre o teléfono"
-            className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus-gold"
-          />
-        </form>
-        {/* Simple: los tres conjuntos de todos los días. Los filtros detallados, en Avanzado (se siguen aplicando). */}
-        <div role="group" aria-label="Vistas rápidas" className="flex flex-wrap gap-1.5">
-          {[
-            { v: "", t: "Todas" },
-            // 13/11: mismas definiciones que Hoy y la ficha (estado real del chat).
-            { v: "esperan", t: "Esperan tu respuesta" },
-            { v: "tomados", t: "Los atiende una persona" },
-          ].map((o) => {
-            const activa = (searchParams.get("atencion") ?? "") === o.v;
-            return (
-              <button
-                key={o.t}
-                type="button"
-                aria-pressed={activa}
-                onClick={() => setFilter("atencion", o.v)}
-                className={`tactil inline-flex items-center rounded-full border px-3 text-sm font-medium ${activa ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white text-slate-900 hover:bg-slate-50"}`}
-              >
-                {o.t}
-              </button>
-            );
-          })}
-        </div>
-        {/* 13/11: la lista primero. Los filtros finos quedan plegados y avisan cuántos hay puestos. */}
-        <div className="rounded-lg border border-slate-200">
-          <button type="button" aria-expanded={verFiltros} onClick={() => setVerFiltros((v) => !v)} className="tactil flex w-full items-center justify-between px-3 text-left text-sm font-medium text-slate-800">
-            <span>{verFiltros ? "Ocultar filtros" : "Más filtros"}</span>
-            {filtrosPuestos > 0 ? <span className="rounded-full bg-gold-500/20 px-2 py-0.5 text-xs font-semibold text-gold-900">{filtrosPuestos} puesto(s)</span> : <span className="text-xs text-slate-500">base, respuesta, canal</span>}
-          </button>
-          {verFiltros ? (
-          <div className="p-2 pt-0">
-        <div className="grid grid-cols-2 gap-2">
-          <select
-            className="col-span-2 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus-gold"
-            aria-label="Base"
-            value={searchParams.get("base") ?? ""}
-            onChange={(e) => setFilter("base", e.target.value)}
-          >
-            <option value="">Todas las bases y entrantes</option>
-            {bases.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.nombre}
-              </option>
-            ))}
-          </select>
-          <select
-            className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus-gold"
-            aria-label="Respuesta"
-            value={searchParams.get("respuesta") ?? ""}
-            onChange={(e) => setFilter("respuesta", e.target.value)}
-          >
-            <option value="">Con y sin respuesta</option>
-            <option value="respondieron">Respondieron</option>
-            <option value="sin_respuesta">Sin respuesta</option>
-          </select>
-          {juridico ? (
-            <select
-              className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus-gold"
-              aria-label="Área"
-              value={searchParams.get("area") ?? ""}
-              onChange={(e) => setFilter("area", e.target.value)}
+          {/* Va en este renglón para no sumar alto. Si el chat se abrió directo desde afuera, el «Volver» es del chat. */}
+          {origen && (!idAbierto || porLaLista) ? (
+            <Link
+              prefetch={false}
+              href={origen}
+              // «Volver a la lista» es para quien viene de otra lista: acá confundiría.
+              aria-label={etiqueta === "Volver a la lista" ? "Volver a donde estabas" : etiqueta}
+              title={etiqueta === "Volver a la lista" ? "Volver a donde estabas" : etiqueta}
+              className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-1 text-sm font-medium text-[var(--e-texto-2)] hover:text-[var(--e-texto)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--e-foco)]"
             >
-              <option value="">Civil y Penal</option>
-              <option value="civil">Civil</option>
-              <option value="penal">Penal</option>
-            </select>
+              <span aria-hidden="true">←</span> Volver
+            </Link>
           ) : null}
-          <select
-            className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus-gold"
-            aria-label="Canal"
-            value={searchParams.get("canal") ?? ""}
-            onChange={(e) => setFilter("canal", e.target.value)}
-          >
-            <option value="">Todos los canales</option>
-            <option value="whatsapp">WhatsApp (todos)</option>
-            <option value="whatsapp_meta">WhatsApp oficial (Meta)</option>
-            <option value="whatsapp_wasender">WhatsApp por QR (Wasender)</option>
-            <option value="instagram">Instagram</option>
-            <option value="facebook">Facebook</option>
-            <option value="landing">Landing</option>
-          </select>
-        </div>
-          </div>
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              // La cruz del campo no manda el formulario: vaciarlo saca la búsqueda.
+              if (!e.target.value && direccion.q) cambiar({ q: null });
+            }}
+            enterKeyHint="search"
+            placeholder={origen && perfil === "juridico" ? "Buscar" : "Buscar nombre o teléfono"}
+            aria-label="Buscar por nombre o teléfono"
+            className="min-h-11 w-full min-w-0 flex-1 rounded-lg border border-[var(--e-control)] bg-[var(--e-superficie-2)] px-3 text-base text-[var(--e-texto)] placeholder:text-[var(--e-texto-3)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]"
+          />
+          {perfil === "juridico" ? (
+            <Interruptor puesto={direccion.penal} alTocar={() => cambiar((d) => ({ penal: !d.penal, area: null }))}>
+              Penal
+            </Interruptor>
           ) : null}
-        </div>
-        <select
-          className="solo-avanzado w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm outline-none focus-gold"
-          aria-label="Atención"
-          defaultValue={searchParams.get("atencion") ?? ""}
-          onChange={(e) => setFilter("atencion", e.target.value)}
-        >
-          <option value="">Toda la atención</option>
-          <option value="requiere_humano">Requiere atención humana</option>
-          <option value="humano_en_curso">Atención humana en curso</option>
-          <option value="ia">Gestionado por IA</option>
-          <option value="detenidos">Detenidos (vista secundaria)</option>
-        </select>
+        </form>
+        <Grupos abierto={abierto} cifras={cifras} enlace={(grupo) => enlace({ grupo, q: direccion.q, penal: direccion.penal })} alElegir={(grupo) => cambiar(soloGrupo(grupo))} />
+        {abierto === "todas" ? <FiltrosTodas perfil={perfil} direccion={direccion} alCambiar={cambiar} /> : null}
+        <BuscarEnTodas busqueda={direccion.q} grupo={abierto} alBuscar={() => cambiar({ grupo: "todas" })} />
       </div>
 
-      <div className="flex-1 overflow-y-auto">
-        {items.map((item) => (
-          <Link prefetch={false}
-            key={item.id}
-            href={hrefChat(item.id)}
-            aria-current={params?.id === item.id ? "page" : undefined}
-            className={`flex gap-3 border-b border-slate-100 px-4 py-3 hover:bg-slate-50 ${params?.id === item.id ? "bg-slate-100" : ""}`}
-          >
-            {/* 13/11: fila más clara: quién es, qué dijo último (en palabras) y cuándo. */}
-            <span aria-hidden="true" className="avatar-ficha mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-full text-xs font-semibold">
-              {iniciales(item.contact_name)}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="flex items-baseline justify-between gap-2">
-                <span className={`min-w-0 truncate text-[15px] text-slate-950 ${item.last_from_contact ? "font-semibold" : "font-medium"}`}>{item.contact_name ?? item.phone ?? "Sin nombre"}</span>
-                {item.last_message_at ? <span className="shrink-0 text-xs tabular-nums text-slate-600">{cuandoCorto(item.last_message_at)}</span> : null}
-              </span>
-              <span className={`mt-0.5 block text-sm [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] [overflow:hidden] ${item.last_from_contact ? "font-medium text-slate-900" : "text-slate-600"}`}>
-                {previaLegible(item.last_message_preview)}
-              </span>
-              <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                <AreaBadge area={item.area as any} />
-                {item.channel_type === "whatsapp" ? (
-                  <span className="rounded-full border border-slate-300 px-2 py-0.5 text-slate-700">{item.via === "wasender" ? "Wasender" : "Meta"}</span>
-                ) : null}
-                {item.last_from_contact && !item.detained ? <span className="rounded-full bg-gold-500/20 px-2 py-0.5 font-semibold text-gold-900">Te escribió</span> : null}
-                {item.attention_state && ATTENTION_LABEL[item.attention_state] && (
-                  <span className="font-medium text-amber-800">
-                    {ATTENTION_LABEL[item.attention_state]}
-                    {item.attention_reason ? <span className="solo-avanzado font-normal"> · {item.attention_reason}</span> : null}
-                  </span>
-                )}
-                {!item.ai_enabled && !item.attention_state && <span className="font-medium text-amber-800">La atiende una persona</span>}
-                {item.detained && <span className="font-medium text-red-700">{item.detained === "detenido" ? "Detenido" : "Retenido"}</span>}
-              </span>
-            </span>
-          </Link>
-        ))}
-        {!loading && items.length === 0 && <p className="p-4 text-sm text-slate-700">No hay conversaciones con estos filtros.</p>}
-        {loading && <p role="status" className="p-4 text-sm text-slate-700">Cargando…</p>}
+      <h2 className="sr-only">{abierto ? NOMBRE_GRUPO[abierto] : "Cargando"}</h2>
+      <p role="status" className={aviso ? "border-b border-[var(--e-borde)] px-3 py-2 text-sm text-[var(--e-texto)]" : "sr-only"}>
+        {aviso}
+      </p>
+      <div
+        ref={caja}
+        tabIndex={-1}
+        onScroll={alDesplazar}
+        onClickCapture={(e) => {
+          const fila = (e.target as Element).closest<HTMLElement>("[data-fila]")?.dataset.fila;
+          if (fila) alAbrir(fila);
+        }}
+        // `scroll-pt`: lo que toma el foco no queda debajo del título pegado. El resto de abajo, en el celular, es
+        // para que la última fila se pueda correr de atrás de Jarvis, que flota en esa esquina.
+        className="min-h-0 flex-1 scroll-pt-14 overflow-y-auto overscroll-contain focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--e-foco)] max-md:pb-16"
+      >
+        <CabezaDeParte direccion={direccion} total={vista.datos?.total} hrefTodos={enlace({ grupo: direccion.grupo, q: direccion.q, penal: direccion.penal })} />
+        <AvisoSinChat cuantos={vista.datos?.sinChat ?? 0} href={enlace({ grupo: "todas", atencion: "esperan" })} />
+        <ListaGrupo
+          vista={vista}
+          haySeguimiento={!!cifras.seguimiento}
+          salidas={{ seguimiento: enlace({ grupo: "seguimiento" }), todas: enlace({ grupo: "todas" }), sinFiltros: enlace({ grupo: direccion.grupo }) }}
+          alReintentar={() => ponerAlDia.current()}
+          idAbierto={idAbierto}
+          perfil={perfil}
+          direccion={direccion}
+          origen={origen}
+          ahoraMs={ahoraMs}
+          alResolver={alResolver}
+        />
+        {/* En el celular el pie va después de la última fila: fijo se comía una. */}
+        <PieDeLista datos={pie} alPasar={pasarPagina} className="flex md:hidden" />
       </div>
-
-      <div className="flex items-center justify-between border-t border-slate-200 px-3 py-2 text-xs text-slate-700">
-        <span className="tabular-nums">{loading && total === 0 ? "Cargando conversaciones…" : `${total.toLocaleString("es-AR")} conversaciones`}</span>
-        <span className="flex items-center gap-2">
-          <button type="button" aria-label="Página anterior" disabled={page <= 1} onClick={() => goPage(page - 1)} className="tactil px-2 disabled:text-slate-400">
-            ←
-          </button>
-          {page}/{pages}
-          <button type="button" aria-label="Página siguiente" disabled={page >= pages} onClick={() => goPage(page + 1)} className="tactil px-2 disabled:text-slate-400">
-            →
-          </button>
-        </span>
-      </div>
+      <PieDeLista datos={pie} alPasar={pasarPagina} className="hidden border-t md:flex" />
     </div>
   );
 }

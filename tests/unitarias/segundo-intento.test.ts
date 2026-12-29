@@ -27,7 +27,7 @@ test("segundo intento: nunca por Meta, ni a quien respondió, está detenido, no
   assert.equal(motivo({ estadoPrimerEnvio: "fallo" }), "no_entregado");
   assert.equal(motivo({ estadoPrimerEnvio: "enviado" }), "no_entregado");
   assert.equal(motivo({ segundosHechos: 1 }), "ya_se_hizo");
-  assert.equal(motivo({ primerEnvioAt: null }), "sin_primer_envio");
+  assert.equal(motivo({ primerEnvioAt: null as unknown as undefined }), "sin_primer_envio");
   assert.equal((planSegundoIntento(base, new Date("2026-11-13T15:00:01Z")) as any).motivo, "vencido");
 });
 

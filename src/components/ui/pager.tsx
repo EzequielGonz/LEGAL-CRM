@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { clasesBoton } from "@/components/premium/boton";
 
 /**
  * Paginación del lado del servidor: muestra el total y el rango visible,
@@ -29,30 +30,33 @@ export function Pager({
     const qs = sp.toString();
     return qs ? `${basePath}?${qs}` : basePath;
   };
+  // 22/11: en el celular se partía en dos líneas sin lugar y desbordaba la página (/resultados a 409 px).
+  // Ahora se acomoda en dos renglones, con botones de 44 px.
+  const boton = clasesBoton("fantasma", "sm");
   return (
-    <div className="flex items-center justify-between px-4 py-3 text-xs text-slate-500">
-      <span>
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2 text-xs text-[var(--e-texto-2)]">
+      <span className="d-mono">
         {total === 0 ? `0 ${unit}` : `${from.toLocaleString("es-AR")}–${to.toLocaleString("es-AR")} de ${total.toLocaleString("es-AR")} ${unit}`}
       </span>
-      <span className="flex items-center gap-3">
+      <nav aria-label="Páginas" className="flex flex-wrap items-center gap-1">
         {page > 1 ? (
-          <Link prefetch={false} href={href(page - 1)} className="font-medium text-slate-700 hover:underline">
+          <Link prefetch={false} href={href(page - 1)} className={boton}>
             ← Anterior
           </Link>
         ) : (
-          <span className="text-slate-300">← Anterior</span>
+          <span aria-disabled="true" className={boton} title="Estás en la primera página">← Anterior</span>
         )}
-        <span>
+        <span className="px-1">
           Página {page} de {pages}
         </span>
         {page < pages ? (
-          <Link prefetch={false} href={href(page + 1)} className="font-medium text-slate-700 hover:underline">
+          <Link prefetch={false} href={href(page + 1)} className={boton}>
             Siguiente →
           </Link>
         ) : (
-          <span className="text-slate-300">Siguiente →</span>
+          <span aria-disabled="true" className={boton} title="Estás en la última página">Siguiente →</span>
         )}
-      </span>
+      </nav>
     </div>
   );
 }

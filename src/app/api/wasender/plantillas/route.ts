@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/acceso/autorizacion";
 import { copiarDesdeMetaTodos, crearPlantilla, listarPlantillas } from "@/lib/wasender/plantillas-servidor";
 import { perfilDe, respuestaError } from "@/lib/wasender/rutas";
 import { variantesMuyParecidas } from "@/lib/wasender/ritmo-humano";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -24,6 +25,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("cambiar una plantilla");
+  if (freno) return freno;
   const body = await request.json().catch(() => ({}));
   const perfil = perfilDe(body?.perfil);
   if (!perfil) return NextResponse.json({ error: "Perfil inválido." }, { status: 400 });

@@ -6,6 +6,10 @@ import { analyzeWebsite, normalizeWebsiteUrl, type WebSignals } from "./web-anal
 import { searchGooglePlaces } from "./google-places";
 import { logMarketingEvent } from "./leads";
 import { identificadorModelo } from "@/lib/agentes/modelo";
+import { llamarGemini } from "@/lib/presupuesto/llamada";
+import { COSTO_BUSQUEDA_GOOGLE_USD } from "@/lib/presupuesto/reglas";
+import { anotar, exigir } from "@/lib/base/resultado";
+import { conReintento } from "./reintento";
 
 /**
  * Análisis comercial de un negocio (sitio web + ficha de Google Maps).
@@ -406,11 +410,21 @@ export async function investigarNegocio(input: { nombre: string; zona?: string |
     "Respondé en español rioplatense, 5 a 8 viñetas cortas, solo con lo que encuentres en las fuentes. Si no hay información, decilo.",
   ].join("\n");
   try {
-    const r: any = await gemini().models.generateContent({
-      model: "gemini-3.8-flash",
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      config: { tools: [{ googleSearch: {} }] } as any,
-    });
+    // 11/12 (auditoría B, C2): tope del mes, tiempo máximo y gasto anotado (con el cargo fijo de la búsqueda).
+    // 11/12 noche: el modelo activo de la configuración (nada de identificadores escritos en el código).
+    const modelo = identificadorModelo();
+    const llamada = await llamarGemini(
+      { quien: { rubroId: RUBRO_IDS.marketing }, uso: "analisis", herramientas: ["marketing", "investigar_negocio"], tiempoMaximoMs: 25_000, cargoFijoUsd: COSTO_BUSQUEDA_GOOGLE_USD, modelo },
+      (abortSignal) =>
+        gemini().models.generateContent({
+          model: modelo,
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          config: { tools: [{ googleSearch: {} }], abortSignal } as any,
+        })
+    );
+    // Con el tope alcanzado no se investiga: el análisis sigue con la web y la ficha de Maps.
+    if (llamada.frenada) return null;
+    const r: any = llamada.respuesta;
     const texto = String(r.text ?? (r.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? "").join("")).trim();
     const chunks: any[] = r.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
     const fuentes = chunks
@@ -486,12 +500,16 @@ async function synthesizeWithAi(input: {
     if (input.generar) {
       raw = (await input.generar(prompt)).trim();
     } else {
-      const response = await gemini().models.generateContent({
-        model: identificadorModelo(),
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        config: { responseMimeType: "application/json" },
-      });
-      raw = (response.text ?? "").trim();
+      // 11/12 (auditoría B, C2): con el tope alcanzado sale el texto por reglas, sin IA.
+      const llamada = await llamarGemini({ quien: { rubroId: RUBRO_IDS.marketing }, uso: "analisis", herramientas: ["marketing", "sintesis"] }, (abortSignal) =>
+        gemini().models.generateContent({
+          model: identificadorModelo(),
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          config: { responseMimeType: "application/json", abortSignal },
+        })
+      );
+      if (llamada.frenada) return null;
+      raw = (llamada.respuesta.text ?? "").trim();
     }
     if (!raw) return null;
     const m = raw.replace(/^```json\s*|```$/g, "").match(/\{[\s\S]*\}/);
@@ -641,23 +659,30 @@ export async function analyzeLead(leadId: string, options: AnalyzeOptions = {}) 
         : fallbackSummary(name, findings, score);
 
     const now = new Date().toISOString();
-    await supabase
-      .from("marketing_leads")
-      .update({
-        analysis_status: "listo",
-        analysis_error: null,
-        analysis,
-        maps_data: mapsData,
-        website: websiteUrl ?? rawWebsite ?? lead.website ?? null,
-        place_id: lead.place_id ?? null,
-        analyzed_at: now,
-        lead_score: score,
-        priority,
-        hook,
-        summary,
-        updated_at: now,
-      })
-      .eq("id", leadId);
+    // 19/12 (plan de errores de Supabase): Gemini ya cobró. El guardado se reintenta una vez; si sigue
+    // fallando, lanza y el catch deja el lead en «error» (fuera de la cola: no se vuelve a pagar el análisis
+    // solo) y devuelve null. Nunca se devuelve «listo» sin haberlo guardado.
+    const guardado = await conReintento(() =>
+      supabase
+        .from("marketing_leads")
+        .update({
+          analysis_status: "listo",
+          analysis_error: null,
+          analysis,
+          maps_data: mapsData,
+          website: websiteUrl ?? rawWebsite ?? lead.website ?? null,
+          place_id: lead.place_id ?? null,
+          analyzed_at: now,
+          lead_score: score,
+          priority,
+          hook,
+          summary,
+          updated_at: now,
+        })
+        .eq("id", leadId)
+    );
+    if (guardado.error) console.error(`[base] guardar el análisis del lead ${leadId} (ya pagado): ${guardado.error.message ?? "error de la base"}`);
+    exigir(guardado, `guardar el análisis del lead ${leadId}`);
 
     await logMarketingEvent({
       leadId,
@@ -668,14 +693,22 @@ export async function analyzeLead(leadId: string, options: AnalyzeOptions = {}) 
 
     return { ...lead, analysis, lead_score: score, priority, hook, summary, analysis_status: "listo" };
   } catch (err: any) {
-    await supabase
-      .from("marketing_leads")
-      .update({
-        analysis_status: "error",
-        analysis_error: String(err?.message ?? err).slice(0, 500),
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", leadId);
+    // 19/12: se reintenta una vez y la falla queda en el registro del servidor con el id del lead. No lanza:
+    // `null` ya es la señal de fallo para los llamadores (el latido y la herramienta del agente, que no
+    // atrapan errores). Si tampoco se pudo marcar, queda «analizando» hasta que lo recupere el latido.
+    await anotar(
+      conReintento(() =>
+        supabase
+          .from("marketing_leads")
+          .update({
+            analysis_status: "error",
+            analysis_error: String(err?.message ?? err).slice(0, 500),
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", leadId)
+      ),
+      `marcar con error el análisis del lead ${leadId}`
+    );
     return null;
   }
 }

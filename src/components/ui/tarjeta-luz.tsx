@@ -1,16 +1,15 @@
 import Link from "next/link";
 
-/**
- * Tarjeta de acceso de las pantallas de entrada: superficie translúcida que
- * al pasar o enfocar solo cambia el borde (bloque 4: sin 3D ni luz al cursor).
- */
+/** El acceso ocupa la tarjeta entera. El foco y la elevación son los de la familia común. */
 export function TarjetaLuz({
   href,
+  etiquetaEnlace,
   className = "",
   style,
   children,
 }: {
   href: string;
+  etiquetaEnlace?: string;
   className?: string;
   style?: React.CSSProperties;
   children: React.ReactNode;
@@ -18,6 +17,7 @@ export function TarjetaLuz({
   return (
     <Link prefetch={false}
       href={href}
+      aria-label={etiquetaEnlace}
       style={style}
       className={`tarjeta-luz ${className}`}
     >

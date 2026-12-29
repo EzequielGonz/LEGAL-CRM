@@ -1,0 +1,138 @@
+/* Archivado el 12/12 (consolidación de estilos del panel): reglas de panel.css cuyos selectores
+   usan clases que ya no aparecen en ningún componente (src/). Motivo: código muerto que sumaba capas.
+   Si alguna hace falta, se copia de vuelta a la hoja original. */
+
+.pin-progreso {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0.375rem;
+  margin: -0.5rem 0 1.25rem;
+}
+
+.pin-progreso span {
+  height: 3px;
+  border-radius: 9999px;
+  background: rgb(var(--c-slate-700));
+  transition: background-color 0.2s ease;
+}
+
+.pin-progreso span.lleno {
+  background: var(--laton);
+}
+
+.ilus-acceso {
+  display: block;
+  width: max-content;
+}
+
+.icono-dorado {
+  display: flex;
+  height: 3.5rem;
+  width: 3.5rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 1rem;
+  background: linear-gradient(145deg, rgb(var(--c-gold-300)), rgb(var(--c-gold-500)) 55%, rgb(var(--c-gold-700)));
+  color: rgb(var(--c-slate-950));
+}
+
+.vidrio-perfil {
+  position: relative;
+  background: linear-gradient(150deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.03)) !important;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 40px 80px -40px rgb(0 0 0 / 0.8);
+}
+
+.sala-perfil .vidrio-perfil {
+  border-color: rgb(var(--c-gold-400) / 0.18) !important;
+}
+
+.boton-perfil {
+  position: relative;
+  padding: 0;
+  background: rgb(255 255 255 / 0.04) !important;
+  box-shadow: 0 18px 30px -18px rgb(0 0 0 / 0.85);
+  transition: box-shadow 0.2s ease;
+}
+
+.boton-perfil[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px rgb(var(--c-gold-400)), 0 22px 36px -18px rgb(0 0 0 / 0.95) !important;
+}
+
+.paleta-tira {
+  position: absolute;
+  inset: auto 0 0 0;
+  z-index: 2;
+  display: flex;
+  height: 6px;
+}
+
+.paleta-tira > span {
+  flex: 1;
+}
+
+.encabezado-icono {
+  display: grid;
+  height: 1.75rem;
+  width: 1.75rem;
+  place-items: center;
+  border-radius: 8px;
+  background: rgb(var(--c-gold-100));
+  color: rgb(var(--c-gold-800));
+  box-shadow: inset 0 0 0 1px rgb(var(--c-gold-500) / 0.25);
+}
+
+.encabezado-grupo { color: rgb(var(--c-slate-600)); }
+
+.menu-activo {
+  background: rgb(var(--c-gold-500) / 0.18);
+}
+
+.menu-velo {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: rgb(0 0 0 / 0.55);
+  animation: velo-entra 0.2s ease-out both;
+}
+
+.tarjeta-perfil-tel {
+  background: #fff !important;
+}
+
+/* selectores quitados de una regla compartida: */ .boton-perfil img {}
+
+/* Archivado el 19/12 desde src/app/panel.css · diseño verificado #5: un solo shimmer, el de motion.css (m-sk-pasa) */
+/* Esqueleto de carga */
+.skeleton-shimmer {
+  background-image: linear-gradient(90deg, rgb(var(--c-slate-100)) 25%, rgb(255 255 255 / 0.9) 37%, rgb(var(--c-slate-100)) 63%);
+}
+
+/* Archivado el 19/12 desde src/app/panel.css · diseño verificado #1: paleta «neutro» repetida; renovacion.css la define con los mismos selectores y carga después, así que esta no se veía */
+/* Pantallas comunes (ingreso, Inicio, teléfono): grafito y latón, sin la
+   marca de ningún perfil. */
+[data-tema="neutro"] {
+  --c-slate-50: 246 245 243;
+  --c-slate-100: 236 235 232;
+  --c-slate-200: 216 216 214;
+  --c-slate-300: 186 187 190;
+  --c-slate-400: 140 143 150;
+  --c-slate-500: 98 102 110;
+  --c-slate-600: 74 78 86;
+  --c-slate-700: 54 57 64;
+  --c-slate-800: 36 38 44;
+  --c-slate-900: 24 26 30;
+  --c-slate-950: 14 15 18;
+  --c-gold-50: 250 247 240;
+  --c-gold-100: 243 236 220;
+  --c-gold-200: 232 216 182;
+  --c-gold-300: 219 194 141;
+  --c-gold-400: 207 176 112;
+  --c-gold-500: 192 157 92;
+  --c-gold-600: 166 132 72;
+  --c-gold-700: 128 100 54;
+  --c-gold-800: 101 79 44;
+  --c-gold-900: 76 60 34;
+  --c-gold-950: 45 35 20;
+}

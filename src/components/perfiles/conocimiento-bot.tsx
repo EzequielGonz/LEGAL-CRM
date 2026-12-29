@@ -318,7 +318,7 @@ function TarjetaRubro({
               <ul className="mt-1 space-y-0.5 text-sm">
                 {p.fichas.slice(0, 6).map((f) => (
                   <li key={f.clave} className="flex justify-between gap-2">
-                    <span className="truncate text-slate-800">{f.titulo}</span>
+                    <span title={f.titulo} className="truncate text-slate-800">{f.titulo}</span>
                     <span className="shrink-0 tabular-nums text-slate-500">
                       {f.usos} · {f.usos ? Math.round((f.siguieron / f.usos) * 100) : 0}% siguió
                     </span>

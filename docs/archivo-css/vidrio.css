@@ -1,0 +1,322 @@
+/* El panel usa superficies sólidas. Los controles de navegación y los gráficos
+   conservan su estructura. Los tokens de ambos temas están en retoque.css. */
+.marco-panel {
+  --vidrio-borde: var(--e-borde);
+  --vidrio-borde-bajo: var(--e-borde);
+  --vidrio-fondo-alto: var(--e-superficie-2);
+  --vidrio-brillo: 0 0 transparent;
+  position: relative;
+}
+.marco-panel main#contenido { background: transparent; }
+.marco-panel :is(#menu-perfil, .encabezado-panel, .barra-movil, .barra-inferior) {
+  background: var(--e-superficie);
+  border-color: var(--e-borde);
+}
+.marco-panel #menu-perfil nav { position: relative; }
+.menu-pildora {
+  position: absolute;
+  inset: 0 0.75rem auto;
+  border-radius: 8px;
+  background: var(--e-oro-suave);
+  box-shadow: inset 3px 0 var(--e-aro-fuerte);
+  pointer-events: none;
+  opacity: 0;
+}
+.menu-pildora[data-lista="1"] { opacity: 1; }
+html #menu-perfil[data-pildora="1"] .menu-item[aria-current="page"] {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+#menu-perfil .menu-item { position: relative; z-index: 1; }
+
+/* Anillo de avance del embudo. */
+.anillo-avance { display: block; }
+.anillo-avance .anillo-pista { stroke: rgb(var(--c-slate-200) / 0.9); }
+html[data-modo="oscuro"] .anillo-avance .anillo-pista { stroke: rgb(255 255 255 / 0.09); }
+
+/* ----------------------------------------------------------------- movimiento */
+@media (prefers-reduced-motion: no-preference) {
+  /* 11/12 · revisión Emil #10: la pantalla entra con un fundido de 170 ms y 6 px, solo en la primera carga
+     de la sesión (html[data-primera], ver src/lib/primera-carga.ts). Al navegar adentro aparece sin animación.
+     Las filas de Hoy y Resultados ya no entran en cascada (la regla de listas está en motion.css, sin escalonado). */
+  html[data-primera] .lienzo-contenido > :not(.barra-salud):not(.aviso-sistema):not(.pestanas-seccion):not([data-sin-entrada]) {
+    animation: pantalla-entra 170ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  /* La píldora del menú viaja hasta la opción nueva. */
+  .menu-pildora[data-animar="1"] { transition: transform 180ms cubic-bezier(0.22, 0.9, 0.24, 1), height 180ms cubic-bezier(0.22, 0.9, 0.24, 1), opacity 160ms ease; }
+
+  /* Al presionar, una leve reducción antes de soltar. */
+  :is(.btn-gold, .btn-gold-sm, .btn-suave, .btn-suave-sm, .menu-item, .pestana, .chip-filtro, .chip-estado):active {
+    transform: scale(0.97);
+    transition: transform 90ms ease;
+  }
+}
+
+@keyframes pantalla-entra {
+  from { opacity: 0; transform: translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fila-entra {
+  from { opacity: 0; transform: translate3d(0, 8px, 0); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ------------------------------------------------- gráfico del período (13/11) */
+.grafico-guia { stroke: rgb(var(--c-slate-200)); }
+/* 19/12 (accesibilidad): números y días en HTML encima del dibujo, en 12 px reales aunque el gráfico se achique.
+   Antes eran <text> del SVG y en el celular quedaban en unos 6 px (regla vieja en archivo-estilos/vidrio). */
+.grafico-lienzo { position: relative; }
+.grafico-lienzo--barras { margin-bottom: 0.5rem; }
+.grafico-etiqueta { position: absolute; font-size: 12px; line-height: 1; color: rgb(var(--c-slate-500)); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.grafico-etiqueta--eje { transform: translate(calc(-100% - 8px), -50%); }
+.grafico-etiqueta--dia { transform: translate(-50%, 0); }
+@media (max-width: 640px) {
+  /* El margen del eje se achica con el gráfico: el número va arriba de su línea, adentro del dibujo. */
+  .grafico-etiqueta--eje { transform: translate(0, calc(-100% - 3px)); }
+}
+@media (max-width: 400px) {
+  /* Muy angosto: un día sí y uno no, para que no se encimen. */
+  .grafico-etiqueta[data-salteable] { display: none; }
+}
+.grafico-punto { fill: rgb(255 255 255); }
+.grafico-barra { fill: rgb(var(--c-slate-400) / 0.55); }
+.grafico-captado, .grafico-marca-captado { fill: rgb(var(--c-slate-900)); background: rgb(var(--c-slate-900)); }
+.grafico-linea { filter: drop-shadow(0 6px 10px rgb(var(--c-gold-500) / 0.45)); }
+html[data-modo="oscuro"] .grafico-guia { stroke: rgb(255 255 255 / 0.08); }
+html[data-modo="oscuro"] .grafico-punto { fill: rgb(14 16 22); }
+html[data-modo="oscuro"] .grafico-captado, html[data-modo="oscuro"] .grafico-marca-captado { fill: rgb(255 255 255); background: rgb(255 255 255); }
+@media (prefers-reduced-motion: no-preference) {
+  /* La línea se dibuja de izquierda a derecha y el relleno aparece detrás. */
+  /* 19/12 · diseño verificado #6: 300 ms de trazo y 200 ms de fundido (antes 900 y 420 ms). */
+  .grafico-linea { stroke-dasharray: 1; stroke-dashoffset: 1; animation: grafico-dibuja var(--mv-escena) var(--mv-llega) 60ms forwards; }
+  .grafico-area, .grafico-punto, .grafico-captado { opacity: 0; animation: grafico-aparece var(--mv-base) var(--mv-llega) 240ms forwards; }
+}
+@keyframes grafico-dibuja { to { stroke-dashoffset: 0; } }
+@keyframes grafico-aparece { to { opacity: 1; } }
+
+/* ---------------------------------------------- menú plegable a íconos (13/11) */
+.menu-plegar {
+  position: absolute;
+  top: 1.35rem;
+  right: -0.8rem;
+  z-index: 2;
+  height: 1.75rem;
+  width: 1.75rem;
+  place-items: center;
+  border-radius: 9999px;
+  border: 1px solid var(--vidrio-borde-bajo);
+  background: var(--vidrio-fondo-alto);
+  color: rgb(var(--c-slate-700));
+  box-shadow: var(--vidrio-brillo), 0 6px 14px -8px rgb(15 23 42 / 0.5);
+
+
+}
+/* Zona de toque de 44 px aunque el botón se vea chico. */
+.menu-plegar::after { content: ""; position: absolute; inset: -0.5rem; }
+.menu-plegar:hover { color: rgb(var(--c-slate-950)); border-color: rgb(var(--c-gold-500) / 0.7); }
+html[data-modo="oscuro"] .menu-plegar { color: rgb(255 255 255 / 0.8); }
+@media (min-width: 1024px) {
+  #menu-perfil[data-plegado="1"] { width: 4.5rem; }
+  #menu-perfil[data-plegado="1"] .menu-plegar svg { transform: rotate(180deg); }
+  #menu-perfil[data-plegado="1"] .menu-texto {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  /* 11/12 (auditoría de interfaz): plegado, el pie ya no desaparece entero: quedan Cerebro y Claude como íconos
+     (con su título); el modo, el tutorial, cambiar de perfil y Salir siguen al desplegar el menú. */
+  #menu-perfil[data-plegado="1"] .menu-pie { padding-left: 0.5rem; padding-right: 0.5rem; }
+  #menu-perfil[data-plegado="1"] .menu-pie > div.menu-texto { display: none; }
+  #menu-perfil[data-plegado="1"] :is(.menu-item, .menu-marca, .menu-tarjeta) { justify-content: center; padding-left: 0; padding-right: 0; gap: 0; }
+  #menu-perfil[data-plegado="1"] .menu-marca { margin-left: 0.5rem; margin-right: 0.5rem; }
+  #menu-perfil[data-plegado="1"] .menu-item { min-height: 2.75rem; }
+  #menu-perfil[data-plegado="1"] nav > div + div { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--vidrio-borde-bajo); }
+}
+@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  /* 19/12 · diseño verificado #7: el ancho del menú ya no se anima (animar width recalcula toda la
+     página en cada cuadro). El menú cambia de una y la flecha gira con transform. */
+  .menu-plegar svg { transition: transform var(--mv-base) var(--mv-llega); }
+}
+
+/* ------------------------------------------ barra inferior en el celular (13/11) */
+.barra-inferior {
+  position: fixed;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: calc(0.6rem + env(safe-area-inset-bottom, 0px));
+  z-index: 25;
+  border-radius: 9999px;
+  border: 1px solid var(--vidrio-borde-bajo);
+  border-top-color: var(--vidrio-borde);
+  background: var(--vidrio-fondo-alto);
+  box-shadow: var(--vidrio-brillo), 0 18px 36px -18px rgb(15 23 42 / 0.55);
+}
+.barra-inferior ul { display: flex; align-items: center; justify-content: space-between; gap: 0.125rem; padding: 0.3rem; }
+.barra-inferior li { display: flex; min-width: 0; }
+.barra-inferior-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  padding: 0 0.7rem;
+  border-radius: 9999px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: rgb(var(--c-slate-600));
+}
+.barra-inferior-nombre { display: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 7.5rem; }
+html .marco-panel .barra-inferior-item { color: var(--e-texto-2); }
+html .marco-panel .barra-inferior-item:is([aria-current="page"], [data-activa="1"], [aria-expanded="true"]) {
+  background: var(--e-oro-suave);
+  color: var(--e-oro-texto);
+  border-radius: 12px;
+  font-weight: 600;
+}
+html .marco-panel .barra-inferior-item:is([aria-current="page"], [data-activa="1"], [aria-expanded="true"]) svg { color: currentColor; }
+html .marco-panel :is(.barra-inferior-item, .menu-item):focus-visible {
+  outline: 2px solid var(--e-aro-fuerte);
+  outline-offset: 2px;
+}
+@media (max-width: 1023.98px) {
+  /* El contenido deja lugar para la barra, que flota sobre el final de la pantalla. */
+  .con-barra-inferior { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .barra-inferior-item { transition: background-color 160ms ease, color 160ms ease, transform 160ms ease; }
+  .barra-inferior-item:active { transform: scale(0.95); }
+  .barra-inferior-item[aria-current="page"] .barra-inferior-nombre { animation: grafico-aparece 180ms ease both; }
+}
+@media print { .barra-inferior { display: none; } }
+
+/* ------------------------------------------------ portada de perfiles (13/11) */
+/* Cada tarjeta toma un resplandor del color de su marca al pasar el cursor. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  li.perfil-pc[data-inclinar]:hover {
+    box-shadow: 0 36px 70px -30px rgb(var(--c-gold-500) / 0.6), 0 12px 26px -14px rgb(0 0 0 / 0.5);
+  }
+}
+li.perfil-pc .perfil-pc-cifra {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5);
+}
+/* Ajustes tras mirarlo en la vista previa: barras legibles en oscuro y barra inferior más opaca. */
+html[data-modo="oscuro"] .grafico-barra { fill: rgb(255 255 255 / 0.3); }
+.barra-inferior { background: rgb(255 255 255 / 0.9); }
+html[data-modo="oscuro"] .barra-inferior { background: rgb(18 20 26 / 0.88); border-color: rgb(255 255 255 / 0.12); }
+
+
+/* =====================================================================
+   Antes «accesible.css» (12/12, consolidación de estilos del panel): se unió acá, al final, en el
+   mismo orden en que se importaba (iba justo después), así la cascada no cambia.
+   ===================================================================== */
+/*
+ * Accesibilidad en el celular (12/11). Lo que se vio usando el panel como usuaria:
+ * letra demasiado chica y pestañas que se cortan sin avisar que hay más.
+ * Solo ajusta tamaños en pantallas angostas; no cambia colores ni la versión de escritorio.
+ */
+@media (max-width: 640px) {
+  /* Piso de 13 px para el texto del panel (antes había 11 y 12 px en más de la mitad de «Hoy»). */
+  main#contenido :is(.text-xs, .text-\[11px\], .text-\[11\.5px\], .text-\[12px\], .text-\[10px\], .text-\[10\.5px\]) {
+    font-size: 0.875rem;
+    line-height: 1.2rem;
+  }
+
+  /* Pestañas de sección: ocupan el ancho, se deslizan con el dedo y el borde
+     derecho se desvanece para que se note que siguen. */
+  .pestanas-seccion {
+    width: 100%;
+    padding-right: 1.75rem;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+  }
+  .pestana {
+    scroll-snap-align: start;
+    min-height: 2.75rem;
+  }
+
+  /* Botones chicos de las listas: alto cómodo para el dedo. */
+  main#contenido :is(.btn-gold-sm, .btn-suave-sm) {
+    min-height: 2.75rem;
+  }
+}
+
+/* ------------------------------------------------------------------------
+ * Bloque 3 de accesibilidad (15/11), después de la revisión con axe.
+ * ---------------------------------------------------------------------- */
+
+/* Piso de letra en todas las pantallas y en todo el panel (no solo dentro de
+   main ni solo hasta 640 px): nada por debajo de 12 px. */
+@media (max-width: 640px) {
+  :is(#menu-perfil, [data-asistente], [role="dialog"]) :is(.text-xs, .text-\[11px\], .text-\[11\.5px\], .text-\[12px\], .text-\[10px\], .text-\[10\.5px\]) {
+    font-size: 0.875rem;
+    line-height: 1.2rem;
+  }
+}
+
+/* Debajo de lg las barras fijas (arriba la del celular, abajo la de secciones)
+   no tapan el control enfocado ni el destino de un ancla. */
+@media (max-width: 1023.98px) {
+  html {
+    scroll-padding: 4rem 0 6.5rem;
+  }
+}
+
+/* Objetivos táctiles en pantallas táctiles: el área para tocar llega a 44 px
+   sin cambiar el aspecto (alto mínimo y centrado; la letra no cambia). Cubre
+   también el asistente y los diálogos. */
+@media (pointer: coarse) {
+  :is(main#contenido, [data-asistente], [role="dialog"]) :is(.btn-gold-sm, .btn-suave-sm) {
+    min-height: 2.75rem;
+  }
+  /* Enlaces y botones de texto (sin fondo ni borde): crecer en alto no se nota. */
+  :is(main#contenido, [data-asistente], [role="dialog"], #menu-perfil) :is(button, a[href], summary, [role="tab"], [role="radio"]):not(.tactil):not([class*="bg-"]):not([class*="border"]):not([class*="h-"]):not(.pestana):not(.menu-item) {
+    min-height: 2.75rem;
+  }
+  :is(main#contenido, [data-asistente], [role="dialog"], #menu-perfil) :is(li, td, div) > a[href]:not(.tactil):not([class*="bg-"]):not([class*="border"]):not([class*="h-"]):not([class~="block"]):not([class*="flex"]):not([class*="grid"]):not(.hy-cifra):not(.pestana):not(.menu-item) {
+    display: inline-flex;
+    align-items: center;
+  }
+  /* Selectores segmentados («En vivo / Hoy / Base completa» y similares). */
+  :is(main#contenido, [data-asistente], [role="dialog"]) :is([role="tab"], [role="radio"], [aria-pressed]) {
+    min-height: 2.75rem;
+  }
+}
+
+/* Salto al contenido: colores fijos (en oscuro la tinta slate-900 se vuelve
+   clara y el texto blanco dejaba de leerse). */
+.skip-link,
+html[data-modo="oscuro"] .skip-link {
+  background: #0f172a !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff;
+  outline-color: #ffffff;
+}
+
+/* Verdes y ámbares de texto en modo claro: el tono 600 no llega a 4,5:1 sobre blanco. */
+html:not([data-modo="oscuro"]) .text-green-600 { color: rgb(21 128 61); }
+html:not([data-modo="oscuro"]) .text-amber-600 { color: rgb(180 83 9); }
+html:not([data-modo="oscuro"]) .text-emerald-600 { color: rgb(4 120 87); }
+
+/* Texto atenuado con opacidad dentro de chips: color sólido que pasa 4,5:1. */
+html:not([data-modo="oscuro"]) :is(.bg-slate-50, .bg-slate-100, .bg-white) > .opacity-70 {
+  opacity: 1;
+  color: rgb(var(--c-slate-600));
+}
+
+/* Contador de cifras (EfectosVidrio): el valor real queda en su lugar, transparente
+   mientras sube el número dibujado con ::after (sin tocar el DOM que maneja React),
+   para que el lector de pantalla lea el valor entero y no los pasos de la cuenta. */
+
+/* Regiones con desplazamiento propio que se pueden enfocar con teclado: foco visible. */
+[role="region"][tabindex="0"]:focus-visible,
+[role="log"][tabindex="0"]:focus-visible,
+ul[tabindex="0"]:focus-visible {
+  outline-offset: -3px;
+}

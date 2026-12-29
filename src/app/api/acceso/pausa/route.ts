@@ -14,6 +14,8 @@ import {
 import { getAutomationPause } from "@/lib/automation-pause";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { anotar } from "@/lib/base/resultado";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +30,11 @@ export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => ({}));
+  // En la preview se puede pausar; reanudar, no.
+  if (body?.ai_replies_paused === false || body?.outbound_automations_paused === false) {
+    const freno = respuestaDiferidoFrenado("reanudar lo pausado");
+    if (freno) return freno;
+  }
   const pin = typeof body?.pin === "string" ? body.pin.trim() : "";
   const origin = await originHash(request);
   const device = deviceSummary(request);
@@ -70,14 +77,17 @@ export async function POST(request: Request) {
     p_active: !after.outbound_automations_paused,
   });
 
-  await supabase.from("ops_change_log").insert({
-    actor: "panel",
-    action: "pausa_general",
-    target: "system_settings.automation_pause",
-    before: { ai_replies_paused: before.aiRepliesPaused, outbound_automations_paused: before.outboundPaused },
-    after,
-    note: cronErr ? `No se pudo cambiar la tarea programada: ${cronErr.message}` : null,
-  });
+  await anotar(
+    supabase.from("ops_change_log").insert({
+      actor: "panel",
+      action: "pausa_general",
+      target: "system_settings.automation_pause",
+      before: { ai_replies_paused: before.aiRepliesPaused, outbound_automations_paused: before.outboundPaused },
+      after,
+      note: cronErr ? `No se pudo cambiar la tarea programada: ${cronErr.message}` : null,
+    }),
+    "acceso/pausa bitácora"
+  );
   await logAccessEvent("pausa_general", { origin, device, detail: after });
 
   return NextResponse.json({ ok: true, ...after, cron_error: cronErr?.message ?? null });

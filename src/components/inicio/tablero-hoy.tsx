@@ -1,68 +1,44 @@
-import { indicadorPorClave, listarIndicador } from "@/lib/indicadores";
+import { enlaceBotIa } from "@/lib/agentes/rubro";
 import Link from "next/link";
+import { enlaceIndicador } from "@/lib/indicadores";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { GRUPOS_PERSONAS, motivoLegible, resumenPersonas, type GrupoPersonas } from "@/lib/estadisticas-personas";
+import { GRUPOS_PERSONAS, motivoLegible, resumenPersonas, type GrupoPersonas, type ResumenPersonas } from "@/lib/estadisticas-personas";
 import { consultarEstadosLineas } from "@/lib/whatsapp/estado-linea";
-import { getProfileMetrics } from "@/lib/metrics";
-import { puntajeBot } from "@/lib/agentes/puntaje";
-import { cuandoCorto, enlaceConversacion, iniciales } from "@/lib/cartera";
+import { cuandoCorto, enlaceConversacion, iniciales, VISTAS_CARTERA } from "@/lib/cartera";
+import { contarGrupo } from "@/lib/cartera-servidor";
 import { conVolver } from "@/lib/navegacion";
 import type { SlugPerfil } from "@/lib/marca";
-import { colasDeHoy, unificarCola, type EntradaCola, type ItemCola } from "@/lib/hoy/colas";
+import { ESPERA_CAPTADO_HORAS } from "@/lib/hoy/colas";
 import { CerrarDescartes } from "@/components/inicio/cerrar-descartes";
+import { getCampaignMetrics } from "@/lib/campaign-metrics";
+import { contarFallidos24hDeCampana } from "@/lib/salud/fallas";
+import { motivosDeParo } from "@/lib/definiciones/parado";
+import { getAutomationPause } from "@/lib/automation-pause";
+import { ChipEstado, Luz, Vacio, estadoDeTono } from "@/components/ui/diseno";
+import { HoyBento, type CifraSemana } from "@/components/inicio/hoy-bento";
+import { cifrasDeLaSemana } from "@/lib/hoy/periodos";
+import { campanaHoy, campanaPrincipal, campanasEnProblemas, chipDeCampanaHoy, chipDeLineaHoy, filasParaDecidir, franjaDeEstado, frasesDeHoy, loSinComprobar } from "@/lib/hoy/resumen-hoy";
+import { saludResumida } from "@/components/salud/barra-salud";
+import { resumenSalud } from "@/lib/salud";
+import { lecturaSimple } from "@/lib/salud/reglas";
+import { itemsDelPerfil } from "@/lib/salud/por-perfil";
+import { leerQuienesEsperan } from "@/lib/cifras/servidor";
+import { cifrasDeEspera, enlaceEsperan } from "@/lib/cifras";
+import { avisoPidenPersona } from "@/lib/hoy/piden-persona";
+import { conTope } from "@/lib/cifras/memoria";
+import { contarIndicadorCompartido } from "@/lib/cifras/conteos";
+import { recordatoriosDeHoyDelPerfil, SIN_TABLA } from "@/lib/recordatorios/servidor";
+import { cuandoEnPalabras, estaVencido } from "@/lib/recordatorios/reglas";
+import { accesosGruposHoy, esGrupoFiltrableHoy } from "@/lib/hoy/grupos-hoy";
 
 /**
- * Tablero de «Hoy» (24/10, boceto v3 aprobado): estado de la línea, la
- * campaña y el bot en tres chips; las cinco cifras por personas; y la lista
- * del grupo elegido (por defecto, «Por cerrar»), con acceso directo al chat.
- * Solo lectura.
+ * Tablero de «Hoy» (05/12, plan A7 + B2: «Hoy compacto»). Lee todo en una sola tanda de consultas en paralelo
+ * (antes eran seis esperas una detrás de otra: la consulta a Meta, la campaña, la pausa, los agentes y la cifra
+ * de los que esperan, cada una después de la anterior) y arma la pantalla con `HoyBento`. Solo lectura.
+ *
+ * Cifras únicas: «Responder a N» cuenta la misma lista que Resumen, Perfiles, Activos y Chats
+ * (`leerQuienesEsperan`) y su botón abre exactamente esas N personas.
  */
-function FilaTrabajo({ f, slug, aqui, modo }: { f: ItemCola; slug: SlugPerfil; aqui: string; modo: "atender" | "captado" }) {
-  const chat = f.conversationId ? conVolver(enlaceConversacion(slug, f.conversationId), aqui) : null;
-  const ficha = f.contactId ? conVolver(`/ficha/${f.contactId}`, aqui) : null;
-  const escribio = modo === "captado" && f.accion === "responder";
-  return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3">
-      <span aria-hidden="true" className="avatar-ficha grid h-9 w-9 shrink-0 place-items-center rounded-full text-xs font-semibold">
-        {iniciales(f.nombre)}
-      </span>
-      <div className="min-w-[55%] flex-1 sm:min-w-0">
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-slate-950">
-          <span className="truncate">{f.nombre ?? "Sin nombre"}</span>
-          {escribio && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[13px] font-medium text-amber-900">Te escribió</span>}
-          {f.etiqueta && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[13px] font-medium text-slate-700">{f.etiqueta}</span>}
-        </p>
-        <p className="mt-0.5 text-[13px] text-slate-600 sm:truncate">
-          {f.at ? cuandoCorto(f.at) : ""}
-          {f.detalle ? `${f.at ? " · " : ""}${f.detalle}` : ""}
-        </p>
-      </div>
-      <div className="flex w-full shrink-0 gap-2 pl-12 sm:w-auto sm:pl-0 [&>a]:flex-1 [&>a]:justify-center sm:[&>a]:flex-none">
-        {modo === "atender" ? (
-          <>
-            {chat && <Link prefetch={false} href={chat} className="btn-gold-sm">Responder</Link>}
-            {ficha && <Link prefetch={false} href={ficha} className="btn-suave-sm">Ficha</Link>}
-          </>
-        ) : (
-          <>
-            {ficha && <Link prefetch={false} href={ficha} className="btn-gold-sm">Derivar</Link>}
-            {chat && <Link prefetch={false} href={chat} className="btn-suave-sm">{escribio ? "Responder" : "Chat"}</Link>}
-          </>
-        )}
-      </div>
-    </li>
-  );
-}
-
-/** Cuántas personas de la cola se muestran sin pedir «ver todas». */
-const VISIBLES_EN_COLA = 12;
-
-export interface EnMarcha {
-  titulo: string;
-  n: number | null | undefined;
-  detalle: string;
-  href: string;
-}
 
 /** Algo que el bot lleva adelante solo: «7 en charla con el bot», «127 de 192 enviados de …». */
 export interface DatoDelBot {
@@ -72,42 +48,28 @@ export interface DatoDelBot {
   href: string;
 }
 
-export async function TableroHoy({
-  slug,
-  rubroId,
-  areas,
-  grupo,
-  captados = [],
-  enMarcha = [],
-  delBot = [],
-  filtroCola,
-  verTodo = false,
-}: {
-  slug: SlugPerfil;
-  rubroId: string;
-  areas: string[];
-  grupo?: string;
-  /** Captados que falta derivar (los trae la página, con su cita si tienen). */
-  captados?: EntradaCola[];
-  enMarcha?: EnMarcha[];
-  delBot?: DatoDelBot[];
-  filtroCola?: string;
-  verTodo?: boolean;
-}) {
+/** Tope para la consulta a Meta del estado de las líneas: si tarda más, la línea figura «sin comprobar». */
+const TOPE_META_MS = 2_500;
+/** Tope de lo secundario (11/12): cifras de la semana, salud, recordatorios, campañas y conteos. Si la base tarda más,
+ * esa cifra figura «—» o se omite y el tablero sale igual; la lista de quiénes esperan no tiene tope. */
+const TOPE_SECUNDARIO_MS = 2_500;
+
+export async function TableroHoy({ slug, rubroId, areas, grupo, verTodo = false, saludo }: { slug: SlugPerfil; rubroId: string; areas: string[]; grupo?: string; verTodo?: boolean; saludo: string }) {
   const s = createAdminClient();
+  const ahora = new Date();
   const aqui = `/hoy?perfil=${slug}`;
   const baseCampanas = slug === "juridico" ? "/campanas" : `/panel/${slug}/campanas`;
-  const baseAgentes = slug === "juridico" ? "/agentes" : `/panel/${slug}/agentes`;
+  const hace24 = new Date(ahora.getTime() - ESPERA_CAPTADO_HORAS * 3_600_000).toISOString();
+  const grupoHablando = VISTAS_CARTERA.conversaciones.grupos.find((g) => g.clave === "hablando")!;
+  // 21/12 (ola 3): una sola regla para qué grupos se pueden abrir con ?grupo= (la misma que arma los enlaces).
+  const conGrupo = esGrupoFiltrableHoy(grupo);
+  const sinPersonas: ResumenPersonas = { conteos: { por_cerrar: null, pide_persona: null, bot_trabado: null, se_enfrio: null, no_interesado: null }, listas: {} };
 
-  const [reales, posibles, colas, { data: lineasWa }, personas, { data: lineas }, metricas, { data: camps }] = await Promise.all([
-    // 13/11: «Oportunidades reales» (ordenadas por interés) y «Posible captación a revisar», con la misma definición que en Chats.
-    listarIndicador(rubroId, indicadorPorClave("piden_persona")!).catch(() => ({ filas: [] as any[] })),
-    listarIndicador(rubroId, indicadorPorClave("posible_captacion")!).catch(() => ({ filas: [] as any[] })),
-    colasDeHoy(rubroId, areas).catch(() => ({ esperan: [], descartes: [], captadosSinDerivar: null })),
-    (s.from("wasender_lineas" as any) as any).select("id, nombre, estado, habilitada").eq("rubro_id", rubroId).is("archivada_at", null),
-    resumenPersonas(rubroId, areas),
-    s.from("profile_lines").select("label, credential_key, active").eq("rubro_id", rubroId).eq("active", true),
-    getProfileMetrics(rubroId).catch(() => null),
+  // Una sola tanda: lo que depende de otra lectura (Meta de las líneas, cifras de la campaña, citas de los
+  // captados viejos) se encadena adentro de su propia promesa, sin frenar a las demás.
+  // 24/12: un error de lectura es null, nunca una lista vacía («Sin línea» y «Ninguna campaña» se dicen solo si se leyó).
+  const lineasP = Promise.resolve(s.from("profile_lines").select("label, credential_key, active").eq("rubro_id", rubroId).eq("active", true)).then((r) => (r.error ? null : ((r.data ?? []) as any[]).filter((l) => l.credential_key)));
+  const campsP = Promise.resolve(
     s
       .from("campaigns")
       .select("id, name, status, pause_reason, proveedor, wasender_line_id" as any)
@@ -115,204 +77,204 @@ export async function TableroHoy({
       .is("archived_at", null)
       .in("status", ["en_curso", "pausada"])
       .order("created_at", { ascending: false })
-      .limit(5),
+      .limit(5)
+  ).then((r) => (r.error ? null : ((r.data ?? []) as any[])));
+  const [quienes, posibles, { data: lineasWa, error: errorWasender }, personas, lineasLeidas, estados, campsLeidas, cifrasCamps, semana, saludItems, pausaGeneral, { data: agentesDelPerfil, error: errorAgentes }, recordatorios, captadosViejos, hablando, dejaron] = await Promise.all([
+    leerQuienesEsperan(rubroId, areas),
+    // 11/12 (velocidad): los conteos se guardan 30 s y se comparten entre instancias; lo secundario tiene tope.
+    conTope(contarIndicadorCompartido(rubroId, "posible_captacion"), TOPE_SECUNDARIO_MS, null),
+    (s.from("wasender_lineas" as any) as any).select("id, nombre, estado, habilitada").eq("rubro_id", rubroId).is("archivada_at", null),
+    // 27/11: solo se usa con ?grupo= (el grupo elegido); sin eso no se consulta.
+    // 21/12 (ola 3): si la lectura del grupo falla, la pantalla sale igual y la lista avisa (antes caía todo Hoy).
+    conGrupo ? resumenPersonas(rubroId, areas).catch(() => sinPersonas) : Promise.resolve(sinPersonas),
+    lineasP,
+    // 05/12: con tope de 2,5 s (antes hasta 7 s por línea) y la memoria de dos minutos de siempre.
+    lineasP.then((l) => (l?.length ? conTope(consultarEstadosLineas(l.map((x) => x.credential_key), { memoria: true }), TOPE_META_MS, {} as Record<string, any>) : ({} as Record<string, any>))),
+    campsP,
+    // 05/12: el cartel de cada campaña cuenta solo sus fallas. 25/12: se leen todas las que están en curso, no solo la primera.
+    conTope(
+      campsP.then(async (lista) =>
+        Object.fromEntries(
+          await Promise.all(
+            (lista ?? [])
+              .filter((c) => c.status === "en_curso")
+              .map(async (camp) => {
+                const [metricas, fallidos] = await Promise.all([getCampaignMetrics(camp.id).catch(() => null), contarFallidos24hDeCampana(camp.id).catch(() => null)]);
+                return [camp.id as string, { metricas, fallidos }] as const;
+              })
+          )
+        )
+      ),
+      TOPE_SECUNDARIO_MS,
+      {}
+    ),
+    conTope(cifrasDeLaSemana(rubroId, areas, ahora), TOPE_SECUNDARIO_MS, null),
+    // 22/11: la franja de estado resume lo que hoy dicen las barras de salud (cacheado un minuto).
+    conTope(saludResumida().then((x) => itemsDelPerfil(x, slug)), TOPE_SECUNDARIO_MS, null),
+    getAutomationPause(),
+    s.from("ai_agents").select("area, active").in("area", areas),
+    conTope(recordatoriosDeHoyDelPerfil(rubroId, ahora), TOPE_SECUNDARIO_MS, null),
+    // 15/11: captados que esperan el llamado hace más de 24 horas y no tienen cita.
+    conTope(
+      Promise.resolve(s.from("opportunities").select("contact_id").eq("rubro_id", rubroId).eq("capture_state", "captado").eq("derivation_state", "no_derivado").lt("captured_at", hace24).limit(500)).then(async (r) => {
+        const ids = ((r.data ?? []) as any[]).map((o) => o.contact_id).filter(Boolean) as string[];
+        if (!ids.length) return 0;
+        const { data } = await s.from("appointments").select("contact_id, status").in("contact_id", ids).in("area", areas).gte("starts_at", ahora.toISOString());
+        const conCita = new Set(((data ?? []) as any[]).filter((c) => !/cancel/.test(String(c.status ?? ""))).map((c) => c.contact_id));
+        return ids.filter((id) => !conCita.has(id)).length;
+      }),
+      TOPE_SECUNDARIO_MS,
+      0
+    ),
+    conTope(contarGrupo(rubroId, areas, grupoHablando), TOPE_SECUNDARIO_MS, null),
+    conTope(contarIndicadorCompartido(rubroId, "dejaron_de_responder"), TOPE_SECUNDARIO_MS, null),
   ]);
 
-  const lineasActivas = ((lineas ?? []) as any[]).filter((l) => l.credential_key);
-  const estados = lineasActivas.length ? await consultarEstadosLineas(lineasActivas.map((l) => l.credential_key), { memoria: true }).catch(() => ({} as Record<string, any>)) : {};
-  const linea = lineasActivas[0];
-  const informe = linea ? (estados as any)[linea.credential_key] : null;
-  const chipLinea = !linea
-    ? { tono: "rojo", texto: "Sin línea de WhatsApp" }
-    : !informe
-    ? { tono: "gris", texto: `Línea ${linea.label} · sin comprobar` }
-    : informe.ok
-    ? { tono: informe.calidad === "baja" ? "rojo" : informe.calidad === "media" ? "amarillo" : "verde", texto: `Línea ${linea.label} · calidad ${informe.calidad ?? "sin calificar"}` }
-    : { tono: "rojo", texto: `Línea ${linea.label} · ${String(informe.etiqueta ?? "con problema").toLowerCase()}` };
+  const lineasActivas = lineasLeidas ?? [];
+  const camps = campsLeidas ?? [];
+  const lineasSinLeer = lineasLeidas === null || !!errorWasender;
+  // 24/12: sin respuesta de Meta (o con «no se pudo comprobar»), la línea no está ni bien ni mal.
+  const informeDe = (l: any) => {
+    const inf = (estados as any)[l.credential_key];
+    return inf && inf.estado !== "no_comprobado" ? inf : null;
+  };
+  const linea = lineasActivas[0] ?? null;
+  const chipLinea = chipDeLineaHoy({ leidas: !!linea || !lineasSinLeer, linea, informe: linea ? informeDe(linea) : null });
 
-  const lista = (camps ?? []) as any[];
-  const camp = lista.find((c) => c.status === "en_curso") ?? lista[0] ?? null;
-  // 12/11: una campaña «en curso» por una línea de Wasender que no puede enviar no está enviando.
   const lineasWasender = (lineasWa ?? []) as { id: string; nombre: string; estado: string | null; habilitada: boolean }[];
-  const lineaDeCamp = camp?.proveedor === "wasender" ? lineasWasender.find((l) => l.id === camp.wasender_line_id) ?? null : null;
-  const campFrenada = camp?.status === "en_curso" && camp?.proveedor === "wasender" && (!lineaDeCamp || lineaDeCamp.estado !== "connected" || !lineaDeCamp.habilitada);
-  const chipCampana = !camp
-    ? { tono: "gris", texto: "Ninguna campaña activa", href: baseCampanas }
-    : campFrenada
-    ? { tono: "rojo", texto: `Campaña frenada · la línea de Wasender no puede enviar`, href: `${baseCampanas}/${camp.id}` }
-    : camp.status === "en_curso"
-    ? { tono: "verde", texto: `Campaña enviando · ${camp.name}`, href: `${baseCampanas}/${camp.id}` }
-    : { tono: "amarillo", texto: `Campaña pausada · ${camp.pause_reason ? String(camp.pause_reason).slice(0, 60) : camp.name}`, href: `${baseCampanas}/${camp.id}` };
+  // 12/11: una campaña «en curso» por una línea de Wasender que no puede enviar no está enviando.
+  const campFrenada = (c: any) => {
+    if (errorWasender || c.status !== "en_curso" || c.proveedor !== "wasender") return false;
+    const l = lineasWasender.find((x) => x.id === c.wasender_line_id);
+    return !l || l.estado !== "connected" || !l.habilitada;
+  };
+  const campanas = camps.map((c) =>
+    campanaHoy({ id: c.id, nombre: c.name, status: c.status, pauseReason: c.pause_reason, frenada: campFrenada(c), lineaLeida: !(c.proveedor === "wasender" && errorWasender), cifras: cifrasCamps[c.id] ?? null })
+  );
+  const camp = campanaPrincipal(campanas);
+  const campsComprobadas = campsLeidas !== null && campanas.every((c) => c.comprobada);
+  const hrefCampana = (id: string) => `${baseCampanas}/${id}`;
+  const chipCampana = {
+    ...(camp ? { tono: camp.tono, texto: camp.texto } : chipDeCampanaHoy({ leidas: campsLeidas !== null, nombre: null, estado: null, comprobada: false })),
+    href: camp ? hrefCampana(camp.id) : baseCampanas,
+  };
 
-  const p = puntajeBot(metricas as any);
-  const chipBot = { tono: p.puntaje === null ? "gris" : p.puntaje >= 60 ? "verde" : p.puntaje >= 35 ? "amarillo" : "rojo", texto: p.puntaje === null ? "Bot · todavía sin puntaje" : `Bot · ${p.puntaje} de 100 en captación y trato`, href: baseAgentes };
+  // 22/11: por qué está parado el perfil (pausa, líneas, calidad, campañas pausadas, agente), con palabras y no con nombres internos.
+  // 24/12: lo que no se pudo leer no cuenta como motivo (la pausa figura activa cuando falla su lectura).
+  const pausaLeida = !pausaGeneral.readError;
+  const sinLineas = lineasActivas.length === 0 && lineasWasender.length === 0;
+  const motivosParo = motivosDeParo({
+    pausaGeneral: { ia: pausaLeida && pausaGeneral.aiRepliesPaused, envios: pausaLeida && pausaGeneral.outboundPaused },
+    lineasMeta: lineasActivas.map((l) => {
+      const inf = informeDe(l);
+      return { nombre: l.label, estado: inf?.estado ?? null, ok: inf ? !!inf.ok : true, etiqueta: inf?.etiqueta ?? null, calidad: inf?.calidad ?? null };
+    }),
+    lineasWasender: lineasWasender.map((l) => ({ nombre: l.nombre, estado: l.estado, habilitada: l.habilitada })),
+    campanas: camps.map((c) => ({ id: c.id, nombre: c.name, status: c.status, pauseReason: c.pause_reason })),
+    agenteActivo: !!errorAgentes || ((agentesDelPerfil ?? []) as any[]).some((a) => a.active),
+  }).filter((m) => !(m.destino === "linea" && sinLineas && lineasSinLeer));
+
   const baseWasender = `/wasender?perfil=${slug}`;
+  // 12/12: cada chip de estado lleva a donde se arregla (antes la línea y los motivos de paro no hacían nada).
+  const hrefLineas = `/meta/lineas?perfil=${slug}`;
+  const hrefBot = enlaceBotIa(slug, "configuracion");
+  const hrefParo = (m: { destino: string; campanaId?: string }) =>
+    m.destino === "pausa" ? "/configuracion#pausa" : m.destino === "linea" ? hrefLineas : m.destino === "wasender" ? baseWasender : m.destino === "agente" ? hrefBot : m.campanaId ? hrefCampana(m.campanaId) : baseCampanas;
   const chipsWasender = lineasWasender.map((l) => ({
     tono: l.estado === "connected" ? (l.habilitada ? "verde" : "amarillo") : "rojo",
     texto: `Wasender ${l.nombre} · ${l.estado === "connected" ? (l.habilitada ? "conectada" : "conectada, envíos apagados") : "desconectada: hay que escanear el QR"}`,
     href: baseWasender,
   }));
 
-  // 12/11 (reorganización): «Por cerrar» ya no es una lista aparte; entra en la cola única.
-  const elegido = (GRUPOS_PERSONAS.find((g) => g.clave === grupo && g.clave !== "por_cerrar" && g.clave !== "no_interesado")?.clave ?? null) as GrupoPersonas | null;
+  const elegido: GrupoPersonas | null = esGrupoFiltrableHoy(grupo) ? grupo : null;
+  const accesosGrupos = accesosGruposHoy(slug, elegido);
   const filas = elegido ? personas.listas[elegido] ?? [] : [];
   const infoGrupo = elegido ? GRUPOS_PERSONAS.find((g) => g.clave === elegido)! : null;
 
-  // 12/11 (pedido de la responsable): atención humana y captados van separados, y los
-  // descartes (ya tiene abogado, lo resolvió, no le interesa) no se muestran como trabajo.
-  const descartadas = new Set(colas.descartes.map((d) => d.conversationId));
-  const cola = unificarCola({
-    esperan: colas.esperan.map((f) => ({ contactId: f.contactId, conversationId: f.conversationId, nombre: f.nombre, detalle: f.texto ? `«${f.texto}»` : null, at: f.desde })),
-    porCerrar: [
-      ...((posibles.filas ?? []) as any[]).map((o) => ({ contactId: o.contact_id ?? null, conversationId: o.conversation_id ?? null, nombre: o.contacts?.full_name ?? null, detalle: o.posible_captacion_reason ?? "El bot no está seguro de que haya concretado la llamada", etiqueta: "Posible captación a revisar", at: o.last_inbound_at ?? o.updated_at ?? null })),
-      ...((reales.filas ?? []) as any[])
-        .filter((o) => !(o.conversation_id && descartadas.has(o.conversation_id)))
-        .map((o) => ({ contactId: o.contact_id ?? null, conversationId: o.conversation_id ?? null, nombre: o.contacts?.full_name ?? null, detalle: o.interest_reason ?? motivoLegible(o.attention_reason), etiqueta: "Oportunidad real", at: o.last_inbound_at ?? o.updated_at ?? null })),
-    ],
-    captados,
-  });
-  const clavesCaptados = new Set(captados.map((c) => (c.contactId ? `c:${c.contactId}` : `v:${c.conversationId}`)));
-  const paraDerivar = cola.filter((i) => clavesCaptados.has(i.clave));
-  const atender = cola.filter((i) => !clavesCaptados.has(i.clave));
+  const descartes = quienes.descartes;
   const porMotivo = new Map<string, number>();
-  for (const d of colas.descartes) porMotivo.set(d.descarte.etiqueta, (porMotivo.get(d.descarte.etiqueta) ?? 0) + 1);
+  for (const d of descartes) porMotivo.set(d.descarte.etiqueta, (porMotivo.get(d.descarte.etiqueta) ?? 0) + 1);
   const resumenDescartes = [...porMotivo.entries()].map(([t, n]) => `${n} ${t.toLowerCase()}`).join(", ");
-  // 13/11: fuera de las dos listas, solo lo que pide una acción y tiene a alguien.
-  const trabados = personas.conteos.bot_trabado ?? 0;
-  const tareas: (EnMarcha & { activo?: boolean })[] = [
-    ...(trabados > 0 ? [{ titulo: "El bot se trabó", n: trabados, detalle: "No supo qué responder: contestales vos", href: `${aqui}&grupo=bot_trabado#hoy-lista`, activo: elegido === "bot_trabado" }] : []),
-    ...enMarcha.filter((m) => (m.n ?? 0) > 0),
+  // Lo que el bot lleva adelante solo: una línea, cada dato abre su lista.
+  const datosBot: DatoDelBot[] = [
+    { texto: "en charla con el bot", n: hablando, href: `/conversaciones?perfil=${slug}&grupo=hablando` },
+    { texto: "en seguimiento", n: dejaron, href: enlaceIndicador(slug, "dejaron_de_responder", aqui) },
+    // 25/12: las mismas cifras que el cartel; sin leer, la campaña no figura (antes salía «0 de 0 enviados»).
+    ...campanas.filter((c) => c.avance).slice(0, 3).map((c) => ({ texto: `enviados de «${c.nombre}»`, n: c.avance!.enviados, de: c.avance!.total, href: hrefCampana(c.id) })),
   ];
-  const bot = delBot.filter((d) => d.n !== null && d.n !== undefined && (d.n > 0 || d.de != null));
+  const bot = datosBot.filter((d) => d.n !== null && d.n !== undefined && (d.n > 0 || d.de != null));
 
-  return (
-    <section aria-labelledby="hoy-tablero" className="tablero-hoy space-y-4">
-      <h2 id="hoy-tablero" className="sr-only">
-        Tablero de hoy
-      </h2>
-      <ul className="flex flex-wrap gap-2" aria-label="Estado de la línea, la campaña y el bot">
-        <Chip tono={chipLinea.tono} texto={chipLinea.texto} />
-        <Chip tono={chipCampana.tono} texto={chipCampana.texto} href={chipCampana.href} />
-        <Chip tono={chipBot.tono} texto={chipBot.texto} href={chipBot.href} />
-        {chipsWasender.map((c) => (
-          <Chip key={c.texto} tono={c.tono} texto={c.texto} href={c.href} />
-        ))}
-      </ul>
-
-      {/* 1) Dos listas separadas: a quién hay que contestarle y a quién hay que derivar. Nadie se repite. */}
-      <div id="hoy-cola" className="grid scroll-mt-24 items-start gap-4 lg:grid-cols-2">
-        <div className="overflow-hidden rounded-2xl border border-amber-300 bg-white shadow-sm">
-          <div className="border-b border-amber-200 bg-amber-50 px-5 py-3.5">
-            <p className="text-base font-semibold text-slate-950">
-              Atención humana <span className="ml-1 tabular-nums">{atender.length}</span>
-            </p>
-            <p className="text-[13px] text-slate-700">Escribieron y el bot no les contesta: respondeles vos.</p>
-          </div>
-          {atender.length === 0 ? (
-            <p className="px-5 py-8 text-center text-sm text-slate-600">Nadie espera una respuesta tuya.</p>
-          ) : (
-            <ul className="divide-y divide-slate-100">
-              {(verTodo ? atender : atender.slice(0, VISIBLES_EN_COLA)).map((f) => (
-                <FilaTrabajo key={f.clave} f={f} slug={slug} aqui={aqui} modo="atender" />
-              ))}
-            </ul>
-          )}
-          {!verTodo && atender.length > VISIBLES_EN_COLA && (
-            <p className="border-t border-slate-100 px-5 py-3 text-sm">
-              <Link prefetch={false} href={`${aqui}&todo=1#hoy-cola`} className="font-medium text-slate-800 underline underline-offset-2">Ver los {atender.length}</Link>
-            </p>
-          )}
-        </div>
-
-        <div className="overflow-hidden rounded-2xl border border-emerald-300 bg-white shadow-sm">
-          <div className="border-b border-emerald-200 bg-emerald-50 px-5 py-3.5">
-            <p className="text-base font-semibold text-slate-950">
-              Captados para derivar <span className="ml-1 tabular-nums">{paraDerivar.length}</span>
-            </p>
-            <p className="text-[13px] text-slate-700">Ya aceptaron el siguiente paso: pasalos a quien los atiende.</p>
-          </div>
-          {paraDerivar.length === 0 ? (
-            <p className="px-5 py-8 text-center text-sm text-slate-600">Nadie pendiente de derivar.</p>
-          ) : (
-            <ul className="divide-y divide-slate-100">
-              {(verTodo ? paraDerivar : paraDerivar.slice(0, VISIBLES_EN_COLA)).map((f) => (
-                <FilaTrabajo key={f.clave} f={f} slug={slug} aqui={aqui} modo="captado" />
-              ))}
-            </ul>
-          )}
-          {!verTodo && paraDerivar.length > VISIBLES_EN_COLA && (
-            <p className="border-t border-slate-100 px-5 py-3 text-sm">
-              <Link prefetch={false} href={`${aqui}&todo=1#hoy-cola`} className="font-medium text-slate-800 underline underline-offset-2">Ver los {paraDerivar.length}</Link>
-            </p>
-          )}
-        </div>
-      </div>
-
-      {/* Descartes: se reconocen y no se mezclan con el trabajo. */}
-      {colas.descartes.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3.5">
-          <p className="min-w-0 text-sm text-slate-700">
-            <span className="font-semibold text-slate-950">
-              {colas.descartes.length} {colas.descartes.length === 1 ? "respondió" : "respondieron"} que no {colas.descartes.length === 1 ? "sigue" : "siguen"}
-            </span>{" "}
-            ({resumenDescartes}). No {colas.descartes.length === 1 ? "aparece" : "aparecen"} arriba.
-          </p>
-          <CerrarDescartes perfil={slug} cantidad={colas.descartes.length} />
-        </div>
-      )}
-
-      {/* 2) También hoy: solo lo que pide algo tuyo y tiene a alguien. Sin nadie, no se muestra. */}
-      {tareas.length > 0 && (
-        <div>
-          <p className="mb-2 text-sm font-semibold text-slate-950">También hoy</p>
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
-            {tareas.map((t) => (
-              <li key={t.titulo}>
-                <Link prefetch={false} href={t.href} aria-current={t.activo ? "true" : undefined} className={`kpi-hoy flex h-full flex-col rounded-2xl border p-4 ${t.activo ? "kpi-activo" : ""}`}>
-                  <span className="text-[13px] font-medium text-slate-600">{t.titulo}</span>
-                  <span className="cifra-premium mt-1.5 text-3xl font-semibold tabular-nums text-slate-950">{(t.n ?? 0).toLocaleString("es-AR")}</span>
-                  <span className="mt-1 text-[13px] text-slate-500">{t.detalle}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+  // 24/12: a la vista, debajo de «Para decidir» (antes quedaba cerrado dentro de «Ver más»).
+  const grupos = (
+    <div className="tablero-hoy space-y-4">
+      {/* 21/12 (ola 3): «Hoy» aceptaba ?grupo= pero ninguna pantalla armaba ese enlace. Cada grupo tiene ahora su
+          «Ver solo este grupo»; el enlace lleva el perfil, así que solo se ven personas de este rubro. */}
+      <nav aria-labelledby="hoy-grupos-t" className="d-tarjeta">
+        <p id="hoy-grupos-t" className="text-sm font-semibold text-[var(--e-texto)]">
+          Ver solo un grupo
+        </p>
+        <p className="text-sm text-[var(--e-texto-3)]">La lista se abre acá abajo, sin salir de Hoy.</p>
+        <ul className="mt-3 flex flex-wrap gap-2">
+          {accesosGrupos.map((g) => (
+            <li key={g.clave} className="max-w-full">
+              <Link
+                prefetch={false}
+                href={g.href}
+                aria-current={g.actual ? "true" : undefined}
+                title={`${g.titulo}: ${g.detalle}`}
+                className={`tactil inline-flex min-h-[44px] max-w-full items-center gap-2 rounded-full border px-4 text-sm transition-transform duration-150 ease-out hover:-translate-y-0.5 active:translate-y-0 motion-reduce:transition-none motion-reduce:transform-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)] ${
+                  g.actual ? "border-[var(--e-aro)] bg-[var(--e-oro-suave)] font-semibold text-[var(--e-texto)]" : "border-[var(--e-borde)] bg-[var(--e-superficie-2)] font-medium text-[var(--e-texto-2)] hover:text-[var(--e-texto)]"
+                }`}
+              >
+                <span title={g.titulo} className="truncate">{g.titulo}</span>
+                <span title={g.detalle} className="hidden truncate font-normal text-[var(--e-texto-3)] sm:inline">· {g.detalle}</span>
+                <span className="sr-only">{g.actual ? " (abierto ahora)" : ": ver solo este grupo"}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
 
       {elegido && (
-        <div id="hoy-lista" className="scroll-mt-24 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5">
-            <p className="text-sm font-semibold text-slate-950">
-              {infoGrupo!.titulo} <span className="ml-1 tabular-nums text-slate-500">{personas.conteos[elegido] ?? "—"}</span>
+        <section id="hoy-lista" aria-labelledby="hoy-lista-t" className="d-tarjeta d-tarjeta--sin-relleno scroll-mt-24">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--e-borde)] px-4 py-3">
+            <p id="hoy-lista-t" className="text-sm font-semibold text-[var(--e-texto)]">
+              {infoGrupo!.titulo} <span className="ml-1 tabular-nums text-[var(--e-texto-3)]">{personas.conteos[elegido] ?? "—"}</span>
             </p>
-            <Link prefetch={false} href={`${aqui}#hoy-cola`} className="text-[13px] font-medium text-slate-700 underline underline-offset-2">
+            <Link prefetch={false} href={aqui} className="tactil inline-flex items-center rounded-lg text-sm font-medium text-[var(--e-texto-2)] underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
               Cerrar la lista
             </Link>
           </div>
-          {filas.length === 0 ? (
-            <p className="px-5 py-8 text-center text-sm text-slate-600">Nada en este grupo por ahora.</p>
+          {personas.conteos[elegido] === null && filas.length === 0 ? (
+            // 21/12 (ola 3): si la lectura falló, se dice; antes figuraba «Nada en este grupo» con la cifra en «—».
+            <div role="alert" className="px-4 py-3 text-sm text-[var(--e-texto-2)]">
+              No se pudo leer este grupo ahora. Volvé a abrirlo en un rato; nadie salió de la lista por esto.
+            </div>
+          ) : null}
+          {filas.length === 0 && personas.conteos[elegido] === null ? null : filas.length === 0 ? (
+            <Vacio titulo="Nada en este grupo por ahora" texto={`${infoGrupo!.titulo}: ${infoGrupo!.detalle}. Cuando alguien entre en este grupo, aparece acá.`} />
           ) : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-[var(--e-borde)]">
               {filas.map((f, i) => (
-                <li key={`${f.conversationId ?? f.contactId ?? i}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+                <li key={`${f.conversationId ?? f.contactId ?? i}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
                   <span aria-hidden="true" className="avatar-ficha grid h-9 w-9 shrink-0 place-items-center rounded-full text-xs font-semibold">
                     {iniciales(f.nombre)}
                   </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-slate-950">{f.nombre ?? "Sin nombre"}</p>
-                    <p className="truncate text-[13px] text-slate-500">
+                  <div className="min-w-0 flex-1 basis-40">
+                    <p title={f.nombre ?? "Sin nombre"} className="break-words text-sm font-semibold text-[var(--e-texto)]">{f.nombre ?? "Sin nombre"}</p>
+                    <p title={`${motivoLegible(f.motivo)}${f.at ? ` · ${cuandoCorto(f.at)}` : ""}`} className="break-words text-sm text-[var(--e-texto-3)]">
                       {motivoLegible(f.motivo)}
                       {f.at ? ` · ${cuandoCorto(f.at)}` : ""}
                     </p>
                   </div>
-                  <div className="flex shrink-0 gap-2">
+                  <div className="flex flex-wrap gap-2">
                     {f.conversationId && (
-                      <Link prefetch={false} href={conVolver(enlaceConversacion(slug, f.conversationId), aqui)} className="btn-gold-sm">
+                      <Link prefetch={false} href={conVolver(enlaceConversacion(slug, f.conversationId), aqui)} className="pm-boton pm-boton--secundario tactil">
                         Abrir chat
                       </Link>
                     )}
                     {f.contactId && (
-                      <Link prefetch={false} href={conVolver(`/ficha/${f.contactId}`, aqui)} className="btn-suave-sm">
+                      <Link prefetch={false} href={conVolver(`/ficha/${f.contactId}`, aqui)} className="tactil inline-flex items-center text-[var(--e-oro-texto)] underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
                         Ficha
                       </Link>
                     )}
@@ -321,46 +283,172 @@ export async function TableroHoy({
               ))}
             </ul>
           )}
+        </section>
+      )}
+    </div>
+  );
+
+  const detalle = (
+    <div className="tablero-hoy space-y-4">
+      <h2 id="hoy-tablero" className="sr-only">
+        Detalle de hoy
+      </h2>
+      <ul className="d-revelar flex flex-wrap gap-2" aria-label="Estado de la línea y la campaña">
+        <Chip tono={chipLinea.tono} texto={chipLinea.texto} href={hrefLineas} />
+        {/* 22/11: la luz late solo mientras la campaña está enviando de verdad. */}
+        <Chip tono={chipCampana.tono} texto={chipCampana.texto} href={chipCampana.href} late={!!camp && camp.enCurso && camp.comprobada && !camp.frenada} />
+        {chipsWasender.map((c) => (
+          <Chip key={c.texto} tono={c.tono} texto={c.texto} href={c.href} />
+        ))}
+      </ul>
+      {motivosParo.length > 0 ? (
+        <ul className="flex flex-col gap-2" aria-label="Por qué este perfil no está enviando o contestando">
+          {motivosParo.map((m) => (
+            <Chip key={m.texto} tono={m.tono} texto={m.texto} href={hrefParo(m)} />
+          ))}
+        </ul>
+      ) : null}
+
+      {/* 05/12: las colas «Atención humana» y «Captados para derivar» se archivaron (src/archivo/inicio/colas-hoy-2211.tsx):
+          repetían las filas de «Para decidir», que ahora abren su lista o la resuelven en el lugar. */}
+
+      {/* Descartes: se reconocen y no se mezclan con el trabajo. */}
+      {descartes.length > 0 && (
+        <div className="d-tarjeta flex-row flex-wrap items-center justify-between gap-3">
+          <p className="min-w-0 text-sm text-[var(--e-texto-2)]">
+            <span className="font-semibold text-[var(--e-texto)]">
+              {descartes.length} {descartes.length === 1 ? "respondió" : "respondieron"} que no {descartes.length === 1 ? "sigue" : "siguen"}
+            </span>{" "}
+            ({resumenDescartes}). No {descartes.length === 1 ? "cuenta" : "cuentan"} entre los que esperan respuesta.
+          </p>
+          <CerrarDescartes perfil={slug} cantidad={descartes.length} />
+          {/* 20/12: antes de cerrar se puede ver quiénes son (cada nombre abre su chat). */}
+          <details className="w-full text-sm text-[var(--e-texto-2)]">
+            <summary className="tactil inline-flex cursor-pointer items-center rounded-lg underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
+              Ver quiénes
+            </summary>
+            <ul className="mt-2 space-y-1">
+              {descartes.map((d, i) => (
+                <li key={`${d.conversationId ?? d.contactId ?? i}`}>
+                  {d.conversationId ? (
+                    <Link prefetch={false} href={conVolver(enlaceConversacion(slug, d.conversationId), aqui)} className="tactil inline-flex items-center underline underline-offset-2">
+                      {d.nombre ?? "Sin nombre"}
+                    </Link>
+                  ) : (
+                    d.nombre ?? "Sin nombre"
+                  )}{" "}
+                  · {d.descarte.etiqueta.toLowerCase()}
+                </li>
+              ))}
+            </ul>
+          </details>
         </div>
       )}
 
-      {/* 3) Lo que el bot lleva adelante solo: una línea, cada dato abre su lista. */}
       {bot.length > 0 && (
-        <div className="rounded-2xl border border-slate-200 bg-white px-5 py-4">
-          <p className="text-sm font-semibold text-slate-950">Qué está haciendo el bot</p>
-          <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-700">
+        <div className="d-tarjeta">
+          <p className="flex items-center gap-2 text-sm font-semibold text-[var(--e-texto)]">
+            {/* 21/12 (ola 3): la luz queda quieta (guía §5: nada que lata mientras se lee). */}
+            <Luz estado="ok" />
+            Qué está haciendo el bot
+          </p>
+          <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-2 text-sm text-[var(--e-texto-2)]">
             {bot.map((d) => (
               <li key={d.texto} className="min-w-0">
-                <Link prefetch={false} href={d.href} className="tactil inline-flex max-w-full items-baseline gap-1.5 underline-offset-2 hover:underline">
-                  <span className="font-semibold tabular-nums text-slate-950">
+                <Link prefetch={false} href={d.href} className="tactil inline-flex max-w-full items-baseline gap-1.5 rounded-lg underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--e-foco)]">
+                  <span className="font-semibold tabular-nums text-[var(--e-texto)]">
                     {(d.n ?? 0).toLocaleString("es-AR")}
                     {d.de != null ? ` de ${d.de.toLocaleString("es-AR")}` : ""}
                   </span>
-                  <span className="truncate">{d.texto}</span>
+                  <span title={d.texto} className="truncate">{d.texto}</span>
                 </Link>
               </li>
             ))}
           </ul>
         </div>
       )}
-    </section>
+    </div>
+  );
+
+  // ---- Pantalla principal: cada cifra una vez, con su lista.
+  const espera = cifrasDeEspera(quienes.lista);
+  // 06/12 (revisión): «no se pudo leer» no se convierte en 0.
+  const porDerivar = quienes.captadosSinDerivar;
+  // 11/12: si falta la migración 0680, «Hoy» lo dice tal cual (no «no se pudo leer» ni «faltan cifras»).
+  const recordatoriosSinMigracion = recordatorios === SIN_TABLA;
+  const recordatoriosHoy = recordatoriosSinMigracion
+    ? []
+    : recordatorios
+    ? recordatorios.map((r) => ({
+        id: r.id,
+        texto: r.texto,
+        cuando: cuandoEnPalabras(new Date(r.vence_at), ahora),
+        vencido: estaVencido(r, ahora),
+        nombre: r.nombre ?? "Sin nombre",
+        fichaHref: conVolver(`/ficha/${r.contact_id}`, aqui),
+        chatHref: r.conversation_id ? conVolver(enlaceConversacion(slug, r.conversation_id), aqui) : null,
+      }))
+    : null;
+  const sinLeer = [quienes.lista === null, quienes.captadosSinDerivar === null, posibles === null].filter(Boolean).length;
+  const conteos = { esperan: espera.esperanRespuesta, porDerivar, esperanDeMas: captadosViejos, posibles: posibles ?? 0, pidenPersona: espera.pidieronPersona, recordatorios: recordatoriosHoy?.length ?? null, sinLeer };
+  const salud = saludItems ? resumenSalud(saludItems) : null;
+  const primero = saludItems && salud && salud.rojo > 0 ? lecturaSimple(saludItems.filter((i) => i.estado === "rojo")[0]).que : saludItems && salud && salud.amarillo > 0 ? lecturaSimple(saludItems.filter((i) => i.estado === "amarillo")[0]).que : null;
+  const resultados = (ver: string) => `/resultados?perfil=${slug}&ver=${ver}&periodo=semana`;
+  const cifrasSemana: CifraSemana[] = [
+    { clave: "contactados", nombre: "Contactados", valor: semana?.contactados ?? null, href: resultados("contactados") },
+    { clave: "escribieron", nombre: "Escribieron", valor: semana?.respondieron ?? null, href: resultados("respondieron") },
+    { clave: "interesados", nombre: "Interesados", valor: semana?.oportunidades ?? null, href: resultados("oportunidades") },
+    { clave: "captados", nombre: "Captados", valor: semana?.captados ?? null, href: resultados("captados") },
+    { clave: "derivados", nombre: "Derivados", valor: semana?.derivados ?? null, href: resultados("derivados") },
+  ];
+  const franja = franjaDeEstado({
+    rojos: salud?.rojo ?? 0,
+    amarillos: salud?.amarillo ?? 0,
+    primero,
+    hrefSalud: `/salud?perfil=${encodeURIComponent(slug)}`,
+    lineas: [{ tono: chipLinea.tono as any, texto: chipLinea.texto, href: hrefLineas }, ...chipsWasender.map((c) => ({ tono: c.tono as any, texto: c.texto, href: c.href }))],
+    // 4/12 · auditoría: los motivos de paro iban dentro de «líneas» y la franja decía «3 líneas con problema» con una sola línea.
+    // 25/12: una campaña en curso con fallas o frenada también cuenta (antes la franja decía «Todo en orden»).
+    paros: [...motivosParo.map((m) => ({ tono: m.tono, texto: m.texto, href: hrefParo(m) })), ...campanasEnProblemas(campanas).map((c) => ({ tono: c.tono, texto: c.texto, href: hrefCampana(c.id) }))],
+    cifrasSinLeer: sinLeer + cifrasSemana.filter((c) => c.valor === null).length,
+    sinComprobar: loSinComprobar({ salud: salud !== null, lineas: !lineasSinLeer && lineasActivas.every((l) => informeDe(l)), campanas: campsComprobadas, bot: !errorAgentes, pausa: pausaLeida }),
+  });
+  const decidir = filasParaDecidir({
+    ...conteos,
+    hrefResponder: enlaceEsperan(slug, aqui),
+    sinRespuesta: quienes.lista?.filter((p) => p.sinRespuesta).length ?? 0,
+    hrefDerivar: enlaceIndicador(slug, "captado_sin_derivar", aqui),
+    hrefPosibles: enlaceIndicador(slug, "posible_captacion", aqui),
+    campana: camp ? { texto: chipCampana.texto, href: chipCampana.href ?? baseCampanas, tono: chipCampana.tono as any } : null,
+    sinLinea: !lineasSinLeer && lineasActivas.length === 0 && !lineasWasender.some((l) => l.estado === "connected" && l.habilitada) ? { href: hrefLineas } : null,
+  });
+  return (
+    <HoyBento
+      d={{
+        slug,
+        saludo,
+        frases: frasesDeHoy(conteos),
+        // 19/12 (auditoría, prioridad 5): quienes pidieron hablar con alguien, destacados. Misma lectura del rubro
+        // que «Responder a N» (sin consultas nuevas); el botón abre Chats en esas mismas personas.
+        pidenPersona: avisoPidenPersona({ pidieron: espera.pidieronPersona, slug }),
+        decidir,
+        recordatorios: recordatoriosHoy,
+        recordatoriosSinMigracion,
+        semana: cifrasSemana,
+        franja,
+        grupos,
+        detalle,
+        verMasAbierto: verTodo,
+        cifrasSinLeer: sinLeer + (campsComprobadas ? 0 : 1),
+      }}
+    />
   );
 }
 
-const TONO: Record<string, string> = {
-  verde: "bg-emerald-500",
-  amarillo: "bg-amber-400",
-  rojo: "bg-red-500",
-  gris: "bg-slate-400",
-};
-
-function Chip({ tono, texto, href }: { tono: string; texto: string; href?: string }) {
-  const cuerpo = (
-    <>
-      <span aria-hidden="true" className={`h-2 w-2 rounded-full ${TONO[tono] ?? TONO.gris}`} />
-      <span className="truncate">{texto}</span>
-    </>
+function Chip({ tono, texto, href, late = false }: { tono: string; texto: string; href?: string; late?: boolean }) {
+  return (
+    <li className="max-w-full">
+      <ChipEstado estado={estadoDeTono(tono)} texto={texto} href={href} late={late} />
+    </li>
   );
-  const clase = "chip-estado inline-flex min-h-[40px] max-w-full items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 sm:min-h-0";
-  return <li className="max-w-full">{href ? <Link prefetch={false} href={href} className={clase}>{cuerpo}</Link> : <span className={clase}>{cuerpo}</span>}</li>;
 }

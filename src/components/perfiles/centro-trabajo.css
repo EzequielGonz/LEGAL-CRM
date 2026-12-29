@@ -1,0 +1,59 @@
+/*
+ * Centro de trabajo de /perfiles (19/12, rescate de la rama de Codex). Sigue la guía única
+ * (cerebro/diseno-panel.md): solo tokens `--e-*` y `--t-*`, espacios de 4 px, tarjetas de 12 px
+ * de radio, controles de 44 px y foco visible de 2 px. Sin colores sueltos ni animaciones decorativas.
+ */
+.central { margin: 0 auto 1.5rem; max-width: 80rem; color: var(--e-texto); font-size: var(--t-base); scroll-margin-top: 1rem; }
+.central-barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.75rem; margin-bottom: 1.5rem; }
+.central-vistas { display: inline-flex; gap: 0.25rem; padding: 0.25rem; border: 1px solid var(--e-borde); border-radius: 0.75rem; background: var(--e-superficie); }
+.central-vistas button { min-height: 44px; padding: 0 1rem; border-radius: 0.5rem; background: transparent; color: var(--e-texto-2); font-size: var(--t-sm); font-weight: 500; }
+.central-vistas button[aria-pressed="true"] { background: var(--e-oro-suave); color: var(--e-oro-texto); box-shadow: inset 0 0 0 1px var(--e-oro-texto); }
+.central-vistas button[aria-pressed="false"]:hover { background: var(--e-superficie-2); color: var(--e-texto); }
+.central-negocio { display: inline-flex; align-items: center; gap: 0.5rem; color: var(--e-texto-2); font-size: var(--t-sm); font-weight: 500; }
+.central-negocio select { min-height: 44px; padding: 0 0.75rem; border: 1px solid var(--e-control); border-radius: 0.5rem; background: var(--e-superficie); color: var(--e-texto); font-size: var(--t-sm); }
+.central :is(button, input, select, a):focus-visible { outline: 2px solid var(--e-aro-fuerte); outline-offset: 2px; }
+
+.central-intro { margin-bottom: 1rem; text-align: center; }
+.central-intro h2 { color: var(--e-texto); font-size: var(--t-xl); font-weight: 600; line-height: 1.75rem; }
+.central-intro p { margin: 0.25rem auto 0; max-width: 40rem; color: var(--e-texto-2); font-size: var(--t-sm); }
+.central-aviso { display: flex; align-items: center; min-height: 44px; margin: 0 auto 1rem; padding: 0.5rem 1rem; border: 1px solid var(--e-borde); border-radius: 0.75rem; background: var(--e-superficie); color: var(--e-texto-2); font-size: var(--t-sm); }
+.central-aviso--error { border-color: var(--e-error); color: var(--e-error); }
+
+.central-panel { margin-bottom: 1rem; padding: 1.5rem; border: 1px solid var(--e-borde); border-radius: 0.75rem; background: var(--e-superficie); box-shadow: var(--e-sombra); overflow-wrap: anywhere; }
+.central-panel h3 { margin-top: 1.5rem; color: var(--e-texto); font-size: var(--t-lg); font-weight: 600; }
+.central-top h3 { margin-top: 0; }
+.central-nota, .central small { color: var(--e-texto-2); font-size: var(--t-sm); }
+.central small { display: block; }
+.central-nota { margin-top: 0.5rem; }
+
+.central-busqueda { display: flex; gap: 0.5rem; }
+.central-busqueda input { flex: 1; min-width: 0; min-height: 44px; padding: 0 0.75rem; border: 1px solid var(--e-control); border-radius: 0.5rem; background: var(--e-fondo); color: var(--e-texto); font-size: var(--t-base); }
+.central-busqueda input::placeholder { color: var(--e-texto-2); }
+
+.central-fuentes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; margin: 0.75rem 0 0; padding: 0; list-style: none; }
+.central-fuentes a { display: grid; align-content: start; gap: 0.25rem; height: 100%; padding: 1rem; border-radius: 0.75rem; background: var(--e-superficie-2); color: var(--e-texto); text-decoration: none; }
+.central-fuentes a:hover { box-shadow: inset 0 0 0 1px var(--e-oro-texto); }
+.central-fuentes p { color: var(--e-texto-2); font-size: var(--t-sm); }
+.central-etiqueta { color: var(--e-oro-texto); font-size: var(--t-xs); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.central-destinos { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.5rem; }
+
+.central-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.central-actividad { margin: 0.75rem 0 0; padding: 0; list-style: none; }
+.central-actividad li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.5fr) auto; align-items: start; gap: 1rem; padding: 1rem 0; border-top: 1px solid var(--e-borde); }
+.central-actividad strong { font-size: var(--t-sm); font-weight: 600; }
+.central-actividad p { font-size: var(--t-sm); }
+.central-enlaces { display: flex; flex-wrap: wrap; gap: 1.5rem; margin-top: 1rem; }
+.central-enlaces a { display: inline-flex; align-items: center; gap: 0.25rem; min-height: 44px; color: var(--e-oro-texto); font-size: var(--t-sm); font-weight: 500; }
+
+.central-negocios[hidden] { display: none; }
+
+/* Celular: una columna; las vistas y el negocio a todo el ancho. */
+@media (max-width: 720px) {
+  .central-barra { flex-direction: column; align-items: stretch; }
+  .central-vistas { display: flex; }
+  .central-vistas button { flex: 1; padding: 0 0.5rem; }
+  .central-negocio { justify-content: space-between; }
+  .central-negocio select { flex: 1; }
+  .central-panel { padding: 1rem; }
+  .central-fuentes, .central-actividad li { grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+}

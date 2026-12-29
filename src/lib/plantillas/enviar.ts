@@ -3,6 +3,7 @@ import { RUBRO_IDS } from "@/lib/rubros";
 import { PLANTILLAS_PROPUESTAS, type PlantillaPropuesta } from "@/lib/plantillas/propuestas";
 import { findWabaTemplate, MetaApiError, metaErrorText, META_GRAPH_VERSION } from "@/lib/plantillas/meta";
 import { MissingAccessError, wabaEnvName } from "@/lib/plantillas";
+import { exigirSalida } from "@/lib/entorno/salidas";
 
 /**
  * Envío de las plantillas propuestas de un rubro a Meta para su revisión.
@@ -31,7 +32,8 @@ export function slugDeRubro(rubroId: string): keyof typeof RUBRO_IDS | null {
 export function payloadMeta(p: PlantillaPropuesta) {
   const vars = new Set(Array.from(p.cuerpo.matchAll(/\{\{(\d+)\}\}/g)).map((m) => Number(m[1])));
   const body: Record<string, unknown> = { type: "BODY", text: p.cuerpo };
-  if (vars.size > 0) body.example = { body_text: [EJEMPLOS.slice(0, vars.size)] };
+  const ejemplos = p.ejemplos && p.ejemplos.length === vars.size ? p.ejemplos : EJEMPLOS.slice(0, vars.size);
+  if (vars.size > 0) body.example = { body_text: [ejemplos] };
   const components: unknown[] = [body];
   if (p.botones.length > 0) {
     components.push({ type: "BUTTONS", buttons: p.botones.map((text) => ({ type: "QUICK_REPLY", text })) });
@@ -40,6 +42,7 @@ export function payloadMeta(p: PlantillaPropuesta) {
 }
 
 async function crearEnMeta(wabaId: string, token: string, payload: unknown): Promise<void> {
+  exigirSalida("meta", wabaId);
   const res = await fetch(`https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(wabaId)}/message_templates`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },

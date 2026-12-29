@@ -5,7 +5,8 @@ import { PhoneHeader } from "@/components/telefono/phone-header";
 import { MetricsPanel } from "@/components/ui/metrics-panel";
 import { CampaignMetricsPanel } from "@/components/campanas/campaign-metrics-panel";
 import { getProfileMetrics } from "@/lib/metrics";
-import { getCampaignMetrics } from "@/lib/campaign-metrics";
+import { campanaTerminada, getCampaignMetrics } from "@/lib/campaign-metrics";
+import { conTope } from "@/lib/cifras/memoria";
 import { CAMPAIGN_STATUS_LABEL } from "@/lib/campaign-status";
 import { phoneProfile } from "@/lib/telefono";
 
@@ -28,16 +29,16 @@ export default async function TelefonoEstadisticasPage(
   const profile = phoneProfile(params.slug);
   if (!profile) notFound();
   const supabase = createClient();
-  const [{ data: rubro }, { data: campaigns }, metrics] = await Promise.all([
+  const [{ data: rubro }, { data: campaigns, error: sinLeerCampanas }, metrics] = await Promise.all([
     supabase.from("rubros").select("name").eq("id", profile.rubroId).maybeSingle(),
     supabase
       .from("campaigns")
       .select("id, name, status, line_id, created_at, started_at")
-      .in("area", profile.areas.map((a) => a.value))
+      .in("area", profile.areasLectura)
       .is("archived_at", null)
       .order("created_at", { ascending: false })
       .limit(20),
-    getProfileMetrics(profile.rubroId),
+    conTope(getProfileMetrics(profile.rubroId), 5_000, null),
   ]);
 
   const list = (campaigns ?? []) as any[];
@@ -45,7 +46,7 @@ export default async function TelefonoEstadisticasPage(
   const selected = ordered.find((c) => c.id === searchParams.campana) ?? ordered[0] ?? null;
   const [cm, { data: line }] = selected
     ? await Promise.all([
-        getCampaignMetrics(selected.id),
+        conTope(getCampaignMetrics(selected.id, { terminada: campanaTerminada(selected) }), 5_000, null),
         selected.line_id
           ? supabase.from("profile_lines").select("label, phone_display").eq("id", selected.line_id).maybeSingle()
           : Promise.resolve({ data: null as any }),
@@ -61,7 +62,7 @@ export default async function TelefonoEstadisticasPage(
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Campañas</h2>
           {!selected ? (
             <p className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-400">
-              Este perfil todavía no tiene campañas.
+              {sinLeerCampanas ? "No se pudieron leer las campañas. No quiere decir que no haya: recargá en unos segundos." : "Este perfil todavía no tiene campañas."}
             </p>
           ) : (
             <div className="space-y-3">

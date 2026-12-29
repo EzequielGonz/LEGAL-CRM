@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ImportFlow, type AreaOption } from "@/components/bases/import-flow";
+import { ResumenParaConfirmar, usePrevia } from "@/components/campanas/antes-de-lanzar";
 import { AddBaseToCampaign } from "@/components/campanas/add-base-to-campaign";
 import { CAMPAIGN_STATUS_LABEL } from "@/lib/campaign-status";
 import { TemplatePicker } from "@/components/plantillas/template-picker";
@@ -28,7 +29,10 @@ export function PhoneCampaignFlow({
   campaigns,
   channels,
   lines,
+  perfil,
 }: {
+  /** 06/12: perfil de la página (/telefono/[slug]); el selector de plantillas lo manda al servidor. */
+  perfil: string;
   areas: AreaOption[];
   basesPath: string;
   campaigns: CampaignOption[];
@@ -48,6 +52,7 @@ export function PhoneCampaignFlow({
           campaigns={campaigns.filter((c) => c.area === summary.area)}
           channels={channels.filter((c) => c.area === summary.area)}
           lines={lines}
+          perfil={perfil}
         />
       )}
     />
@@ -60,7 +65,9 @@ function CampaignStep({
   campaigns,
   channels,
   lines,
+  perfil,
 }: {
+  perfil: string;
   baseId: string;
   area: string;
   campaigns: CampaignOption[];
@@ -121,7 +128,7 @@ function CampaignStep({
             contactados quedaron afuera). Todavía no se envió nada.
           </div>
         )}
-        <LaunchStep campaignId={confirmedCampaign} />
+        <LaunchStep campaignId={confirmedCampaign} perfil={perfil} />
       </div>
     );
   }
@@ -176,7 +183,7 @@ function CampaignStep({
               </option>
             ))}
           </select>
-          <TemplatePicker lineId={lineId || null} value={template} onChange={setTemplate} className={inputCls} />
+          <TemplatePicker lineId={lineId || null} value={template} onChange={setTemplate} className={inputCls} perfil={perfil} />
           {channels.length === 0 && <p className="text-xs text-red-600">Este perfil no tiene canal de WhatsApp cargado.</p>}
           <button
             type="button"
@@ -197,10 +204,12 @@ function CampaignStep({
 }
 
 /** Confirmación final: muestra qué falta y solo deja iniciar si la campaña está lista. */
-function LaunchStep({ campaignId }: { campaignId: string }) {
-  const [prep, setPrep] = useState<{ ready: boolean; missing: string[]; pausa_general: boolean } | null>(null);
+function LaunchStep({ campaignId, perfil }: { campaignId: string; perfil: string }) {
+  const [prep, setPrep] = useState<{ ready: boolean; missing: string[]; pausa_general: boolean; aviso_spam?: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  // 25/12 (CAMP-10): como en la computadora, se ve qué saldría y al iniciar se manda la huella de lo que se vio.
+  const previa = usePrevia(campaignId, perfil, true);
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/campaigns/${campaignId}/preparacion`, { cache: "no-store" });
@@ -211,12 +220,17 @@ function LaunchStep({ campaignId }: { campaignId: string }) {
   }, [load]);
 
   async function iniciar() {
+    if (previa.estado !== "listo") return;
+    const huella = previa.datos.huella;
     setBusy(true);
     setMsg(null);
     try {
-      const res = await fetch(`/api/campaigns/${campaignId}/launch`, { method: "POST" });
+      const res = await fetch(`/api/campaigns/${campaignId}/launch`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ perfil, huella }) });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.error) setMsg({ ok: false, text: data.error ?? "No se pudo iniciar" });
+      if (res.status === 409 && data.lista_cambio) {
+        setMsg({ ok: false, text: data.error });
+        previa.recalcular();
+      } else if (!res.ok || data.error) setMsg({ ok: false, text: data.error ?? "No se pudo iniciar" });
       else setMsg({ ok: true, text: "Campaña iniciada. Los envíos siguen solos con el ritmo configurado." });
       await load();
     } finally {
@@ -244,7 +258,11 @@ function LaunchStep({ campaignId }: { campaignId: string }) {
           </ul>
         </div>
       )}
-      <button type="button" onClick={iniciar} disabled={busy || !prep?.ready} className="btn-gold w-full">
+      {!msg?.ok && prep?.aviso_spam && (
+        <p role="alert" className="rounded-lg border border-[var(--e-aviso)] px-3 py-2 text-sm font-semibold text-slate-900">{prep.aviso_spam}</p>
+      )}
+      {!msg?.ok && <ResumenParaConfirmar previa={previa} />}
+      <button type="button" onClick={iniciar} disabled={busy || !prep?.ready || previa.estado !== "listo"} className="btn-gold w-full">
         {busy ? "Iniciando…" : "Confirmar e iniciar campaña"}
       </button>
       {msg && <p role="status" className={`text-sm ${msg.ok ? "text-emerald-700" : "font-medium text-red-700"}`}>{msg.text}</p>}

@@ -26,3 +26,14 @@ export function variablesAcento(hex: unknown): Record<string, string> | null {
   if (!e) return null;
   return Object.fromEntries(Object.entries(e).map(([p, v]) => [`--c-gold-${p}`, v]));
 }
+
+/**
+ * 10/12 · retoque visual: acento de la tarjeta de perfil. `variablesAcento` pisa toda la escala
+ * con la orientación del modo claro y, en oscuro, dejaba letra clara sobre fondos claros. Para la
+ * tarjeta alcanza con los tonos medios (anillo, botón, resplandor): sirven en los dos modos.
+ */
+export function acentoTarjeta(hex: unknown): Record<string, string> | null {
+  const e = typeof hex === "string" ? escalaDesdeHex(hex.trim()) : null;
+  if (!e) return null;
+  return { "--c-gold-400": e[400], "--c-gold-500": e[500], "--c-gold-600": e[600] };
+}

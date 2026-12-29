@@ -1,0 +1,137 @@
+/*
+ * Laboratorio de bots (22/11, ola 1 visual 20/12). Panel clásico: tarjeta lisa con borde fino, sombra de nivel 1,
+ * un solo dorado por zona. Todo sale de los tokens --e-* de la guía (cerebro/diseno-panel.md): cero #hex.
+ * Controles de 44 px, movimiento de 150 a 300 ms solo con transform y opacity, quieto con «reducir movimiento».
+ */
+.lab {
+  --lab-fondo: var(--e-superficie);
+  --lab-fondo-2: var(--e-superficie-2);
+  --lab-borde: var(--e-borde);
+  --lab-t1: var(--e-texto);
+  --lab-t2: var(--e-texto-2);
+  --lab-acento: var(--e-oro-texto);
+  color: var(--lab-t1);
+}
+
+.lab-tarjeta {
+  background: var(--lab-fondo);
+  border: 1px solid var(--lab-borde);
+  border-radius: 0.75rem;
+  padding: 1.5rem;
+  box-shadow: var(--e-sombra);
+}
+.lab-sub {
+  background: var(--lab-fondo-2);
+  border: 1px solid var(--lab-borde);
+  border-radius: 0.75rem;
+  padding: 1rem;
+}
+.lab h2, .lab h3, .lab h4 { color: var(--lab-t1); font-weight: 600; }
+.lab-t2 { color: var(--lab-t2); }
+
+.lab-pestanas { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 1.5rem; padding: 0; list-style: none; }
+.lab-pestana {
+  min-height: 44px; min-width: 44px; padding: 0 1rem; border-radius: 9999px; cursor: pointer;
+  border: 1px solid var(--e-control); background: var(--lab-fondo); color: var(--lab-t1); font-size: 0.875rem; font-weight: 500;
+  transition: transform var(--mv-rapido, 150ms) var(--e-curva, ease-out);
+}
+.lab-pestana:hover { transform: translateY(-1px); }
+.lab-pestana[aria-selected="true"] { border-color: var(--e-aro); background: var(--e-oro-suave); color: var(--e-oro-texto); font-weight: 600; }
+
+.lab-anillos { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem; justify-items: center; }
+.lab-anillo { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; text-align: center; }
+.lab-anillo b { font-weight: 600; }
+
+/* Botones: primario dorado (uno por zona), secundario y peligro. */
+.lab-boton, .lab-boton-sec, .lab-boton-peligro {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 44px; min-width: 44px;
+  padding: 0 1rem; border-radius: 0.5rem; font-size: 0.875rem; font-weight: 600; cursor: pointer; text-align: center;
+  transition: transform var(--mv-rapido, 150ms) var(--e-curva, ease-out), opacity var(--mv-rapido, 150ms) var(--e-curva, ease-out);
+}
+.lab-boton { background: var(--e-oro); color: var(--e-tinta-oro); border: 1px solid transparent; }
+.lab-boton-sec { background: var(--lab-fondo); color: var(--lab-t1); border: 1px solid var(--e-control); }
+.lab-boton-peligro { background: var(--lab-fondo); color: var(--e-error); border: 1px solid var(--e-error); }
+.lab-boton:hover, .lab-boton-sec:hover, .lab-boton-peligro:hover { transform: translateY(-1px); }
+.lab-boton:active, .lab-boton-sec:active, .lab-boton-peligro:active { transform: none; }
+.lab-boton:disabled, .lab-boton-sec:disabled, .lab-boton-peligro:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+a.lab-boton, a.lab-boton-sec { text-decoration: none; }
+
+.lab-campo, .lab-area, .lab-select {
+  width: 100%; min-height: 44px; border-radius: 0.5rem; border: 1px solid var(--e-control);
+  background: var(--e-superficie-2); color: var(--lab-t1); padding: 0 0.75rem; font-size: 1rem;
+}
+.lab-area { padding: 0.75rem; min-height: 6rem; line-height: 1.5; }
+.lab-etiqueta { display: block; margin-bottom: 0.25rem; font-size: 0.875rem; font-weight: 500; color: var(--lab-t1); }
+.lab-ayuda { margin-top: 0.25rem; font-size: 0.75rem; font-weight: 500; color: var(--lab-t2); }
+.lab-form { display: grid; gap: 1rem; }
+.lab-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.lab-chip {
+  min-height: 44px; padding: 0 1rem; border-radius: 9999px; border: 1px solid var(--e-control); background: var(--lab-fondo);
+  color: var(--lab-t1); cursor: pointer; font-size: 0.875rem; font-weight: 500; text-align: left;
+  transition: transform var(--mv-rapido, 150ms) var(--e-curva, ease-out);
+}
+.lab-chip:hover { transform: translateY(-1px); background: var(--lab-fondo-2); }
+
+.lab-rol { display: grid; gap: 0.75rem; }
+.lab-acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.lab-lista { display: grid; gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
+.lab-pildora { display: inline-flex; align-items: center; min-height: 24px; padding: 0 0.5rem; border-radius: 9999px; font-size: 0.75rem; font-weight: 500; border: 1px solid var(--lab-borde); color: var(--lab-t2); }
+
+/* Mensajes: ícono o palabra aparte; el color solo acompaña. */
+.lab-msg { border-radius: 0.5rem; padding: 0.75rem; font-size: 0.875rem; border: 1px solid; min-height: 44px; display: flex; align-items: center; }
+.lab-msg-ok { border-color: var(--e-ok); color: var(--e-texto); background: var(--e-superficie-2); }
+.lab-msg-error { border-color: var(--e-aviso); color: var(--e-texto); background: var(--e-superficie-2); }
+
+.lab-velo { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 1rem; background: rgb(0 0 0 / 0.6); }
+.lab-dialogo { width: min(32rem, 100%); max-height: 90vh; overflow: auto; background: var(--lab-fondo); border: 1px solid var(--lab-borde); border-radius: 0.75rem; padding: 1.5rem; box-shadow: var(--e-sombra-alta); animation: lab-entra var(--mv-escena, 300ms) var(--mv-llega, ease-out); }
+.lab-dialogo-fuerte { border-color: var(--e-aviso); }
+.lab-dialogo:focus-visible { outline: 2px solid var(--e-foco); outline-offset: 2px; }
+.lab-casilla { display: flex; align-items: flex-start; gap: 0.5rem; min-height: 44px; font-size: 0.875rem; cursor: pointer; }
+.lab-casilla input { width: 1.25rem; height: 1.25rem; margin-top: 0.125rem; flex: none; accent-color: var(--e-oro); }
+
+.lab-frase { font-size: 1rem; line-height: 1.5; }
+.lab-entra { animation: lab-entra var(--mv-escena, 300ms) var(--mv-llega, ease-out) backwards; }
+@keyframes lab-entra { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* Foco visible en todo lo que se toca. */
+.lab :is(.lab-pestana, .lab-boton, .lab-boton-sec, .lab-boton-peligro, .lab-chip, .lab-campo, .lab-area, .lab-select, .lab-tablero-enlace, .lab-casilla input):focus-visible {
+  outline: 2px solid var(--e-foco); outline-offset: 2px;
+}
+.lab :is(.lab-campo, .lab-area, .lab-select)::placeholder { color: var(--e-texto-3); }
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-entra, .lab-dialogo { animation: none; }
+  .lab-pestana, .lab-chip, .lab-boton, .lab-boton-sec, .lab-boton-peligro { transition: none; }
+  .lab-pestana:hover, .lab-chip:hover, .lab-boton:hover, .lab-boton-sec:hover, .lab-boton-peligro:hover { transform: none; }
+}
+
+/* Revisión ola 1: el título de /laboratorio queda fuera de main#contenido, así que el estilo de la guía
+   (28/34, 600) no le llegaba y se veía del tamaño del texto. Colores del modo en vez del blanco fijo. */
+#laboratorio > .ac-cabecera h1 { font-size: var(--t-2xl, 1.75rem); line-height: 1.2143; font-weight: 600; color: var(--e-texto); }
+#laboratorio > .ac-cabecera p { color: var(--e-texto-2); }
+
+/* Tablero por perfil (22/11): cajas vv-celda de vivo.css en grilla. */
+.lab-tablero { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.lab-tablero-datos { margin: 0.5rem 0 0; display: grid; gap: 0.25rem; }
+.lab-tablero-datos div { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.75rem; color: rgb(29 26 40 / 0.78); }
+.lab-tablero-datos dt { font-weight: 500; }
+.lab-tablero-datos dd { margin: 0; font-weight: 600; color: var(--vv-tinta); text-align: right; font-variant-numeric: tabular-nums; }
+
+/* 05/12 · Enlace de cada tarjeta del tablero al laboratorio de su perfil. */
+.lab-tablero-enlace { display: inline-flex; align-items: center; gap: 0.25rem; min-height: 44px; margin-top: 0.5rem; font-size: 0.875rem; font-weight: 600; color: var(--vv-tinta); text-decoration: underline; text-underline-offset: 3px; }
+
+/* 12/12: versiones y batería del perfil. Estado de una candidata o de un caso: pasó o no pasó (siempre con palabra). */
+.lab-pildora[data-tono="ok"] { border-color: var(--e-ok); color: var(--e-texto); }
+.lab-pildora[data-tono="mal"] { border-color: var(--e-aviso); color: var(--e-texto); }
+.lab-tabla { border-collapse: collapse; }
+.lab-tabla th, .lab-tabla td { text-align: left; vertical-align: top; padding: 0.75rem 0.5rem; border-top: 1px solid var(--lab-borde); }
+.lab-tabla thead th { color: var(--lab-t2); font-weight: 500; font-size: 0.75rem; border-top: 0; }
+.lab-tabla tbody th { font-weight: 600; min-width: 10rem; }
+
+/* 20/12: guía corta de 3 pasos y foco visible en los controles del laboratorio. */
+.lab-guia { display: grid; gap: 0.6rem; margin: 0; padding: 0; list-style: none; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.lab-guia-paso { display: flex; gap: 0.75rem; align-items: flex-start; min-height: 44px; padding: 0.75rem; border-radius: 0.75rem; border: 1px solid var(--lab-borde); background: var(--lab-fondo-2); color: var(--lab-t1); text-decoration: none; }
+.lab-guia-paso:hover { border-color: var(--lab-acento); }
+.lab-guia-n { display: inline-grid; place-items: center; flex: none; width: 1.75rem; height: 1.75rem; border-radius: 9999px; background: var(--e-oro); color: var(--e-tinta-oro); font-weight: 600; }
+.lab-boton:focus-visible, .lab-boton-sec:focus-visible, .lab-boton-peligro:focus-visible, .lab-chip:focus-visible, .lab-pestana:focus-visible, .lab-guia-paso:focus-visible,
+.lab-campo:focus-visible, .lab-area:focus-visible, .lab-select:focus-visible, .lab-casilla input:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; box-shadow: 0 0 0 5px #3b4fd8; }

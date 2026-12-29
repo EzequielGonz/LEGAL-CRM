@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { anotar } from "@/lib/base/resultado";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +15,8 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("cambiar el calendario de contacto");
+  if (freno) return freno;
   const body = await request.json().catch(() => ({}));
   if (body?.archive !== true) {
     return NextResponse.json({ error: "Solo se puede archivar una excepción." }, { status: 400 });
@@ -33,13 +37,16 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
   if (error) return respuestaErrorInterno(error, "calendario/[id]");
   if (!data) return NextResponse.json({ error: "La excepción no existe o ya estaba archivada." }, { status: 404 });
 
-  await supabase.from("ops_change_log").insert({
-    actor: "panel",
-    action: "calendario_excepcion_archivada",
-    target: `contact_calendar_exceptions.${data.id}`,
-    before: { day: data.day, closed: data.closed, start_hour: data.start_hour, end_hour: data.end_hour },
-    after: { archived_at: now },
-    note: reason,
-  });
+  await anotar(
+    supabase.from("ops_change_log").insert({
+      actor: "panel",
+      action: "calendario_excepcion_archivada",
+      target: `contact_calendar_exceptions.${data.id}`,
+      before: { day: data.day, closed: data.closed, start_hour: data.start_hour, end_hour: data.end_hour },
+      after: { archived_at: now },
+      note: reason,
+    }),
+    "calendario/[id] bitácora"
+  );
   return NextResponse.json({ ok: true, exception: data });
 }

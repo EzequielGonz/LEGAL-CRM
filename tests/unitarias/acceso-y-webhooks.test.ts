@@ -41,13 +41,13 @@ test("sesión: cookie alterada o con otra clave no vale", async () => {
 });
 
 test("PIN: formato de 6 números", () => {
-  for (const ok of ["909013", "000001", "482915"]) assert.ok(isValidPinFormat(ok), ok);
+  for (const ok of ["583027", "000001", "482915"]) assert.ok(isValidPinFormat(ok), ok);
   for (const no of ["12345", "1234567", "12a456", " 12345", "", null, 123456]) assert.ok(!isValidPinFormat(no as any), String(no));
 });
 
 test("PIN: rechaza los fáciles de adivinar", () => {
   for (const weak of ["000000", "111111", "123456", "654321", "890123", "121212", "123123"]) assert.ok(isWeakPin(weak), weak);
-  for (const strong of ["909013", "482915", "730194"]) assert.ok(!isWeakPin(strong), strong);
+  for (const strong of ["583027", "482915", "730194"]) assert.ok(!isWeakPin(strong), strong);
 });
 
 test("PIN: hash y verificación (scrypt)", async () => {
@@ -61,6 +61,28 @@ test("PIN: hash y verificación (scrypt)", async () => {
 test("redirección después de ingresar: solo rutas internas", () => {
   assert.equal(safeNextPath("/inbox/abc"), "/inbox/abc");
   for (const bad of ["https://otro.com", "//otro.com", "/api/x", "/login", null, 3]) assert.equal(safeNextPath(bad as any), "/inicio");
+});
+
+test("redirección después de ingresar: un enlace armado nunca lleva a otro sitio", () => {
+  const armados = [
+    "/\\ejemplo.invalid", "\\\\ejemplo.invalid", "/inbox\\..\\\\ejemplo.invalid",
+    "/\t/ejemplo.invalid", "/\n/ejemplo.invalid", "/\r/ejemplo.invalid", "/\t\\ejemplo.invalid",
+    "/.//ejemplo.invalid", "/inbox/..//ejemplo.invalid", "///ejemplo.invalid",
+    decodeURIComponent("/%5Cejemplo.invalid"), decodeURIComponent("%2F%2Fejemplo.invalid"), decodeURIComponent("/%09/ejemplo.invalid"),
+    "javascript:alert(1)", "http:ejemplo.invalid", " //ejemplo.invalid", "",
+  ];
+  for (const malo of armados) assert.equal(safeNextPath(malo), "/inicio", JSON.stringify(malo));
+});
+
+test("redirección después de ingresar: las rutas del panel llegan igual que salieron", () => {
+  const internas = [
+    "/", "/inicio", "/hoy?perfil=medico", "/ficha/abc?perfil=juridico&volver=%2Fcontactos%3Fpagina%3D2#notas",
+    "/contactos?q=a%0Ab", "/contactos?q=C:\\casos", "/contenido?enlace=https://ejemplo.invalid/a", "/hoy#ancla",
+  ];
+  for (const ruta of internas) {
+    assert.equal(safeNextPath(ruta), ruta);
+    assert.equal(new URL(ruta, "https://panel.invalid/login").origin, "https://panel.invalid");
+  }
 });
 
 test("origen: primera IP de x-forwarded-for y hash estable", async () => {

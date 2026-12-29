@@ -18,6 +18,8 @@ import { configuracionVertex, generadorVertex } from "@/lib/agentes/modelo";
 import { exportarCorpus } from "@/lib/agentes/servicio";
 import { crearTrabajoAjuste, estimarCostoAjuste, leerTrabajoAjuste, subirCorpus } from "@/lib/agentes/vertex";
 import { PLANTILLAS_PROPUESTAS } from "@/lib/plantillas/propuestas";
+import { chequearTopeGemini } from "@/lib/presupuesto/servidor";
+import { conTiempoMaximo } from "@/lib/presupuesto/tiempo";
 import { casosDesdeConversacion, EJEMPLOS_RECOMENDADOS } from "./corpus-real";
 import { ganadorPorVotos, requisitosGanador, verificarCandidatos, type Letra } from "./reglas";
 import { ExperimentoError, experimentoActual, limpiarCacheExperimento, limpiarCacheGanador, registrarTurno, type CandidatoFila, type ConfiguracionGanadora } from "./servicio";
@@ -327,13 +329,20 @@ function parsearEvaluacion(txt: string): { puntajes: Record<string, unknown>; co
   }
 }
 
+// 11/12 (auditoría B): cada evaluación tiene tiempo máximo. El gasto ya se anota con registrarTurno.
+const TIEMPO_EVALUACION_MS = 30_000;
+
 async function generarConCandidato(c: CandidatoFila, prompt: string): Promise<{ texto: string; entrada: number; salida: number; modeloRespuesta: string | null }> {
+  return conTiempoMaximo((senal) => generarConCandidatoSinTope(c, prompt, senal), TIEMPO_EVALUACION_MS);
+}
+
+async function generarConCandidatoSinTope(c: CandidatoFila, prompt: string, senal: AbortSignal): Promise<{ texto: string; entrada: number; salida: number; modeloRespuesta: string | null }> {
   if (c.proveedor === "vertex") {
     const r = await generadorVertex(c.modelo ?? "")({ contents: [{ role: "user", parts: [{ text: prompt }] }], systemInstruction: "Respondé solo JSON.", tools: [] });
     return { texto: r.parts.map((p) => p.text ?? "").join(""), entrada: r.tokensEntrada ?? 0, salida: r.tokensSalida ?? 0, modeloRespuesta: c.modelo };
   }
   const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-  const r: any = await ai.models.generateContent({ model: c.modelo ?? "", contents: [{ role: "user", parts: [{ text: prompt }] }] });
+  const r: any = await ai.models.generateContent({ model: c.modelo ?? "", contents: [{ role: "user", parts: [{ text: prompt }] }], config: { abortSignal: senal } });
   const u = r.usageMetadata ?? {};
   return {
     texto: (r.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? "").join(""),
@@ -360,6 +369,8 @@ export async function evaluarPlantillasPendientes(limite = 4): Promise<{ evaluad
   const { data: hechas } = await s.from("template_evaluations" as any).select("plantilla, candidato, modelo").eq("experiment_id", actual.exp.id).limit(5000);
   const ya = new Set(((hechas ?? []) as any[]).map((h) => `${h.plantilla}|${h.candidato}|${h.modelo}`));
   const pendientes = PLANTILLAS_PROPUESTAS.flatMap((p) => cands.map((c) => ({ p, c }))).filter(({ p, c }) => !ya.has(`${p.nombre}|${c.letra}|${c.modelo}`));
+  // 11/12 (auditoría B): con el tope de gasto del mes alcanzado no se evalúa; queda pendiente para cuando haya margen.
+  if (pendientes.length && (await chequearTopeGemini({ rubroId: null })).bloquea) return { evaluadas: 0, pendientes: pendientes.length };
   let evaluadas = 0;
   for (const { p, c } of pendientes.slice(0, limite)) {
     const t0 = Date.now();

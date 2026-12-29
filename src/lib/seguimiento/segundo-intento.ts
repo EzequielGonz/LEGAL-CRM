@@ -17,6 +17,10 @@
  * línea los aplica quien envía: esto solo dice si corresponde y desde cuándo.
  */
 
+import { PREFIJO_DIFERIDO } from "@/lib/campanas/reserva-telefono";
+import type { SendFailure } from "@/lib/envios/errores";
+import { leerSinVerificar } from "@/lib/envios/sin-verificar";
+
 const DIA_MS = 24 * 60 * 60 * 1000;
 
 export const SEGUNDO_INTENTO = { minDias: 5, maxDias: 7, venceDias: 10 } as const;
@@ -56,4 +60,40 @@ export function planSegundoIntento(
   if (ahora.getTime() > primero + SEGUNDO_INTENTO.venceDias * DIA_MS) return { accion: "nada", motivo: "vencido" };
   const desde = new Date(primero + diasDeEspera(d.semilla) * DIA_MS);
   return ahora.getTime() >= desde.getTime() ? { accion: "enviar", desde } : { accion: "esperar", desde };
+}
+
+/**
+ * 19/12 (antibucle, revisión): motivo con que la pausa general devuelve el registro a «pendiente» sin haber
+ * llamado a Wasender. Ese «pendiente» no gasta el reintento; el que deja una falla de envío, sí.
+ */
+export const MOTIVO_PAUSA_SIN_ENVIO = "Pausa general activa: no se envió.";
+
+/** ¿El registro previo quedó «pendiente» porque ya falló un envío real? Entonces este es su único reintento. */
+export function esReintentoDeEnvio(previo: { status: string; error: string | null } | undefined): boolean {
+  if (previo?.status !== "pendiente") return false;
+  // 25/12: «sin verificar» tampoco llamó a Wasender; vale lo que decía la nota de antes.
+  const { veces, antes } = leerSinVerificar(previo.error);
+  // 25/12: diferido por la reserva del teléfono o el tope tampoco.
+  if (veces > 0 && antes === null) return false;
+  return antes !== MOTIVO_PAUSA_SIN_ENVIO && !antes?.startsWith(PREFIJO_DIFERIDO);
+}
+
+/**
+ * 19/12 (antibucle): destino del segundo intento cuando el envío falló. Como máximo un reintento: una falla
+ * temporal o de la línea vuelve a «pendiente» una sola vez; si el reintento vuelve a fallar, queda «fallido» y
+ * no se intenta más. El destinatario inválido queda «fallido»; lo incierto o no clasificado, «a_revisar».
+ */
+export function destinoFallaSegundoIntento(
+  falla: SendFailure,
+  reintento: boolean,
+  nota: string
+): { status: "pendiente" | "fallido" | "a_revisar"; nota: string } {
+  if (!falla.certainNotSent) return { status: "a_revisar", nota };
+  if (falla.kind === "contacto") return { status: "fallido", nota };
+  if (falla.kind === "transitorio" || falla.kind === "cuenta") {
+    return reintento
+      ? { status: "fallido", nota: `${nota} Ya se reintentó una vez: no se vuelve a intentar.` }
+      : { status: "pendiente", nota: `${nota} Se reintenta una sola vez.` };
+  }
+  return { status: "a_revisar", nota };
 }

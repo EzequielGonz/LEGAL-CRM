@@ -121,9 +121,16 @@ export function resolveRowFields(rawRow: Record<string, unknown>, mapping?: Colu
     const v = rawRow[col];
     return v === undefined || v === null || String(v).trim() === "" ? null : String(v).trim();
   };
-  if (mapping?.phone) fields.phone_raw = pick(mapping.phone) ?? null;
-  if (mapping?.name) fields.full_name = pick(mapping.name) ?? null;
-  if (mapping?.dni) fields.dni_cuil = pick(mapping.dni) ?? null;
+  // 25/12: la pantalla manda siempre su propuesta. Si nadie la cambió y en esta fila está vacía, vale lo que se
+  // encontró en otra columna conocida (Teléfono y Celular). Una columna cambiada a mano se respeta tal cual.
+  const valor = (campo: keyof ColumnMapping, encontrado: string | null) => {
+    const col = mapping?.[campo];
+    if (!col) return encontrado;
+    return pick(col) ?? (encontrado && detectColumns([...Object.keys(rawRow), col])[campo] === col ? encontrado : null);
+  };
+  fields.phone_raw = valor("phone", fields.phone_raw);
+  fields.full_name = valor("name", fields.full_name);
+  fields.dni_cuil = valor("dni", fields.dni_cuil);
   return fields;
 }
 

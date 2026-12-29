@@ -4,6 +4,7 @@ import { useState, useId } from "react";
 import { useRouter } from "next/navigation";
 import type { ConversationStatus } from "@/lib/supabase/database.types";
 import { STATUS_LABEL } from "@/components/ui/badge";
+import { mensajeDeError } from "@/lib/errores-ui";
 
 export interface EditableContact {
   id: string;
@@ -44,26 +45,40 @@ export function ContactEditForm({
   const [studioId, setStudioId] = useState(contact.assigned_studio_id ?? "");
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   async function save() {
     setSaving(true);
     setSavedAt(null);
-    await fetch(`/api/contacts/${contact.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        full_name: fullName,
-        phone,
-        email,
-        dni_cuil: dniCuil,
-        notes,
-        ...(hideStatus ? {} : { status }),
-        assigned_studio_id: studioId,
-      }),
-    });
-    setSaving(false);
-    setSavedAt(Date.now());
-    router.refresh();
+    setError(null);
+    try {
+      const res = await fetch(`/api/contacts/${contact.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          full_name: fullName,
+          phone,
+          email,
+          dni_cuil: dniCuil,
+          notes,
+          ...(hideStatus ? {} : { status }),
+          assigned_studio_id: studioId,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error ?? "No se guardó nada. Probá de nuevo.");
+        return;
+      }
+      // El teléfono queda como se guardó (formato de WhatsApp).
+      if (data.contact) setPhone(data.contact.phone ?? "");
+      setSavedAt(Date.now());
+      router.refresh();
+    } catch (e) {
+      setError(mensajeDeError(e, "No se pudo confirmar si se guardó. Probá de nuevo."));
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -155,7 +170,8 @@ export function ContactEditForm({
         >
           {saving ? "Guardando..." : "Guardar cambios"}
         </button>
-        {savedAt && <span className="text-xs text-green-600">Guardado ✓</span>}
+        {savedAt && <span role="status" className="text-xs text-green-600">Guardado ✓</span>}
+        {error && <p role="alert" className="min-w-0 text-xs text-red-600">{error}</p>}
       </div>
     </div>
   );

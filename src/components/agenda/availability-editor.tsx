@@ -28,6 +28,7 @@ export function AvailabilityEditor({
     }))
   );
   const [saving, setSaving] = useState(false);
+  // 10/12 (orden 18): Penal no se archiva; cada área tiene su horario.
   const nombreArea = area === "civil" ? "Civil" : "Penal";
   const [resultado, setResultado] = useState<{ ok: boolean; texto: string } | null>(null);
 
@@ -52,10 +53,11 @@ export function AvailabilityEditor({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ area, rules: rows }),
       });
+      const { error } = await res.json().catch(() => ({ error: null }));
       setResultado(
         res.ok
           ? { ok: true, texto: `Disponibilidad de ${nombreArea} guardada.` }
-          : { ok: false, texto: `No se pudo guardar la disponibilidad de ${nombreArea}. Reintentá.` }
+          : { ok: false, texto: error || `No se pudo guardar la disponibilidad de ${nombreArea}. Reintentá.` }
       );
     } catch {
       setResultado({ ok: false, texto: `No se pudo guardar la disponibilidad de ${nombreArea} (sin conexión). Reintentá.` });

@@ -1,0 +1,168 @@
+.habitacion {
+  position: fixed;
+  inset: 0;
+  background: #0d1016;
+  visibility: hidden;
+}
+
+.habitacion[data-visible] {
+  visibility: visible;
+  animation: entrar 200ms ease-out both;
+}
+
+.habitacion canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes entrar {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.campo {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+  font-size: 16px;
+}
+
+/* Versión ligera: el lugar del aviso más largo, el de bloqueo, está siempre reservado y el botón no se corre. */
+.avisos {
+  min-height: 48px;
+  margin: -8px 0 16px;
+  font-size: var(--t-sm);
+  line-height: 20px;
+  color: var(--e-texto-2);
+}
+
+.avisos p { margin: 0; }
+
+@media (max-width: 480px) { .avisos { min-height: 80px; } }
+@media (max-width: 340px) { .avisos { min-height: 100px; } }
+
+.acciones {
+  position: fixed;
+  inset-inline: 0;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  width: max-content;
+  margin-inline: auto;
+}
+
+.acciones button {
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid #80766b;
+  border-radius: 6px;
+  background: #1b2028;
+  color: #f6f1e9;
+  font: 600 16px/1 system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 120ms ease-out, opacity 120ms ease-out;
+}
+
+.acciones button:active:not(:disabled) {
+  transform: scale(0.96);
+  opacity: 0.85;
+}
+
+/* El lugar del indicador está reservado a los dos lados: el texto no se corre al empezar a esperar. */
+.acciones .ingresar {
+  position: relative;
+  min-width: 144px;
+  padding-inline: 36px;
+  background: #f0cd8c;
+  border-color: #f0cd8c;
+  color: #191a1d;
+}
+
+.ingresar[data-ocupado]::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 8px);
+  right: 12px;
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: girar 700ms linear infinite;
+}
+
+@keyframes girar {
+  to { transform: rotate(1turn); }
+}
+
+.acciones button:focus-visible {
+  outline: 2px solid #f6f1e9;
+  outline-offset: 3px;
+}
+
+.acciones button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.acciones .ingresar[data-ocupado] { opacity: 1; }
+
+.tecla { display: none; }
+
+/* Teclado: tres columnas y «Ingresar» en su propia fila. Con separación de 4 px entra entero en 280 px de alto. */
+@media (any-pointer: coarse) {
+  .teclado {
+    bottom: max(8px, env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-columns: repeat(3, minmax(48px, 1fr));
+    gap: 4px;
+    width: min(320px, calc(100% - 32px));
+    padding: 4px;
+    border-radius: 10px;
+    background: #101820;
+  }
+
+  .acciones .tecla {
+    display: block;
+    padding: 0;
+    font-size: 18px;
+  }
+
+  .acciones .ingresar { grid-column: 1 / -1; }
+}
+
+/* Parado y con alto de sobra, más aire entre teclas. */
+@media (any-pointer: coarse) and (orientation: portrait) and (min-height: 600px) {
+  .teclado {
+    gap: 8px;
+    padding: 8px;
+  }
+}
+
+/* Acostado, a un costado: el monitor queda a la vista. */
+@media (any-pointer: coarse) and (orientation: landscape) {
+  .teclado {
+    inset-inline: auto max(8px, env(safe-area-inset-right));
+    width: min(230px, 29%);
+    min-width: min-content;
+  }
+
+  .acciones .ingresar {
+    min-width: 0;
+    padding-inline: 34px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .habitacion[data-visible] { animation-duration: 100ms; }
+  .acciones button { transition: none; }
+  .acciones button:active:not(:disabled) { transform: none; }
+  /* Sin giro: el indicador queda como un punto lleno y el estado se lee en el monitor. */
+  .ingresar[data-ocupado]::after { animation: none; background: currentColor; }
+}

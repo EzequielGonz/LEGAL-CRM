@@ -12,9 +12,12 @@ import { BaseQualityPanel } from "@/components/bases/base-quality-panel";
 import { ImportSummaryCard } from "@/components/bases/import-flow";
 import { Pager, pageFromParam } from "@/components/ui/pager";
 import { getBaseQuality } from "@/lib/bases/quality";
+import { repescaIncompleta, textoRepescaIncompleta } from "@/lib/seguimiento/repesca-base";
+import { MOTIVO_BASE, motivoBaseNoUsable, motivoDeLaBase } from "@/lib/bases/utilizable";
 import { MATCH_KIND_LABEL, type MatchKind } from "@/lib/bases/import";
 import { DETENTION_LABEL, type DetentionMotive } from "@/lib/detention";
-import { AREA_TO_RUBRO_ID } from "@/lib/rubros";
+import { AREA_TO_RUBRO_ID, slugDeRubro } from "@/lib/rubros";
+import { fechaAR, fechaHoraAR } from "@/lib/fecha-ar";
 
 const PAGE_SIZE = 100;
 
@@ -34,7 +37,7 @@ const FILTERS: { key: string; label: string }[] = [
 function previousLabel(p: any): string | null {
   if (!p) return null;
   const parts: string[] = [];
-  if (p.fecha) parts.push(new Date(p.fecha).toLocaleDateString("es-AR"));
+  if (p.fecha) parts.push(fechaAR(p.fecha));
   if (p.campana) parts.push(`campaña «${p.campana}»`);
   if (p.linea) parts.push(`línea ${p.linea}`);
   if (p.estado === "respondio") parts.push("respondió");
@@ -76,6 +79,27 @@ export async function BaseDetailView({
     .in("area", areas)
     .maybeSingle();
   if (!base) notFound();
+
+  // 25/12: una base de seguimiento sin terminar no se recupera ni sirve para una campaña: solo se dice qué pasó.
+  if (repescaIncompleta(base.import_summary)) {
+    return (
+      <div>
+        <Link prefetch={false} href={basesPath} className="mb-4 inline-block text-sm text-slate-500 hover:underline">
+          {backLabel}
+        </Link>
+        <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-semibold text-slate-900">{base.name}</h1>
+            <p className="text-sm text-slate-500">
+              {base.source_label} · {fechaHoraAR(base.created_at)}
+            </p>
+          </div>
+          <AreaBadge area={base.area} />
+        </div>
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{textoRepescaIncompleta(base, new Date())}</p>
+      </div>
+    );
+  }
 
   const filter = FILTERS.find((f) => f.key === searchParams.filtro) ?? FILTERS[0];
   const page = pageFromParam(searchParams.pagina);
@@ -165,9 +189,14 @@ export async function BaseDetailView({
   }
 
   const rawSummary = base.import_summary as any;
-  const incompleta = rawSummary?.incompleta === true || (!rawSummary && (savedRows ?? 0) < base.total_rows);
+  // El mismo criterio que decide si la base sirve: si todavía se está importando no está cortada.
+  const motivoImportacion = motivoBaseNoUsable({ ...base, archived_at: null }, savedRows);
+  const importando = !base.archived_at && motivoImportacion === MOTIVO_BASE.importando;
+  const incompleta = !!motivoImportacion && !importando;
   const summary = rawSummary && !rawSummary.incompleta ? rawSummary : null;
   const detailPath = `${basesPath}/${baseId}`;
+  // 25/12 (B1): la misma regla que aplica el servidor; si no se puede usar, la ficha no ofrece preparar campaña.
+  const motivoSinCampana = await motivoDeLaBase(supabase, base).catch(() => "No se pudo comprobar la base. Recargá la página.");
 
   return (
     <div>
@@ -179,8 +208,8 @@ export async function BaseDetailView({
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">{base.name}</h1>
           <p className="text-sm text-slate-500">
-            {base.source_label} · {base.file_name ?? "sin archivo"} · {new Date(base.created_at).toLocaleString("es-AR")}
-            {base.archived_at ? ` · archivada el ${new Date(base.archived_at).toLocaleDateString("es-AR")}` : ""}
+            {base.source_label} · {base.file_name ?? "sin archivo"} · {fechaHoraAR(base.created_at)}
+            {base.archived_at ? ` · archivada el ${fechaAR(base.archived_at)}` : ""}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -194,6 +223,13 @@ export async function BaseDetailView({
           <DeleteBaseButton baseId={base.id} baseName={base.name} redirectTo={basesPath} archived={!!base.archived_at} />
         </div>
       </div>
+
+      {importando && (
+        <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          Todavía se está importando: van {savedRows ?? 0} de {base.total_rows} filas. No vuelvas a cargar el archivo: esperá
+          unos minutos y recargá la página. Si sigue igual, archivala y volvé a cargarla.
+        </p>
+      )}
 
       {incompleta && (
         <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
@@ -252,6 +288,8 @@ export async function BaseDetailView({
         gridView={<BaseRawGrid rows={rawRows} />}
         contactsView={
           <BaseRowsTable
+            motivoSinCampana={motivoSinCampana}
+            perfil={rubroId ? slugDeRubro(rubroId) : undefined}
             rows={items}
             baseId={base.id}
             baseContactCount={quality?.contactos ?? 0}

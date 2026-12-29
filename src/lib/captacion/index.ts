@@ -17,8 +17,11 @@
  */
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { exigir } from "@/lib/base/resultado";
+import { crearLlamadaDeCaptado } from "@/lib/citas/llamada";
 import { createDetention, type DetentionMotive } from "@/lib/detention";
-import { ensureOpportunity, logOpportunityEvent, setOpportunityState, type Actor } from "@/lib/opportunities";
+import { cancelarLlamadaAbierta, ensureOpportunity, logOpportunityEvent, setOpportunityState, type Actor } from "@/lib/opportunities";
+import { interesBloqueadoPorCierre } from "@/lib/hoy/descartes";
 import { AREA_TO_RUBRO_ID, RUBRO_IDS } from "@/lib/rubros";
 import {
   clasificarAtencion,
@@ -31,6 +34,7 @@ import {
   type TratamientoAtencion,
   type Zona,
 } from "@/lib/captacion/reglas";
+import { eventoVigente, faltaFuncionRpc } from "@/lib/captacion/lista-reglas";
 
 export class CaptacionError extends Error {
   constructor(message: string, public status = 400) {
@@ -67,16 +71,26 @@ export async function registrarCaptacion(input: {
   actor: Actor;
   aceptacion: boolean;
   evidencia: string;
+  /** 22/11: id del mensaje real de la persona que respalda la captación (se guarda en el evento). */
+  evidenciaMensajeId?: string | null;
   datos?: Record<string, unknown>;
   zona?: unknown;
   soloPrecio?: boolean;
+  /**
+   * A6 (06/12): prueba de la captación. `cita_textual` = frase validada del mensaje de la persona
+   * (`validarPruebaDeCaptacion`); `operador` = lo anotó una persona del equipo. Se guarda en el evento.
+   */
+  prueba?: { cita: string | null; basis: "cita_textual" | "operador" };
 }): Promise<ResultadoCaptacion> {
   const supabase = createAdminClient();
-  const { data: opp } = await supabase
-    .from("opportunities")
-    .select("id, rubro_id, area, contact_id, conversation_id, capture_state, location_zone")
-    .eq("id", input.opportunityId)
-    .maybeSingle();
+  // 25/12: el estado, su evento y su llamada se leen juntos, para no tomar por vieja a una captación simultánea.
+  const opp = exigir(
+    await (supabase.from("opportunities") as any)
+      .select("id, rubro_id, area, contact_id, conversation_id, capture_state, location_zone, derivation_state, derived_at, derivation_recipient, post_derivation_state, post_derivation_at, post_derivation_reason, post_derivation_note, capture_events(*), appointments(id, kind, status)")
+      .eq("id", input.opportunityId)
+      .maybeSingle(),
+    "leer la oportunidad a captar"
+  ) as any;
   if (!opp) throw new CaptacionError("Oportunidad no encontrada", 404);
 
   let datos = input.datos;
@@ -107,16 +121,149 @@ export async function registrarCaptacion(input: {
     return { captado: false, nuevo: false, eventId: null, evaluacion };
   }
 
-  const { data, error } = await supabase.rpc("capture_register", {
+  // 25/12: al cerrarse como perdida, su captación anterior queda vigente y la base no registra otra. Si no está captada,
+  // ese evento es viejo: se revoca (queda en el historial) y se cierra la llamada vieja. Vale para los casos ya guardados.
+  const eventoViejo = opp.capture_state === "captado" ? null : eventoVigente(opp.capture_events);
+  if (eventoViejo) {
+    // Primero la llamada que quedó abierta (la base admite una sola) y después el evento: siempre por su id.
+    for (const c of (opp.appointments ?? []) as { id: string; kind: string | null; status: string | null }[]) {
+      if (c.kind === "llamada" && (c.status === "pendiente" || c.status === "confirmada")) {
+        // Si no se cerró, no se sigue: quedaría captado con la llamada vieja y sin una nueva.
+        const cerrada = await cancelarLlamadaAbierta(opp.id, input.actor, "Vuelve a captarse: se agenda una llamada nueva", c.id);
+        if (!cerrada) throw new CaptacionError("No se pudo registrar la captación: la llamada anterior sigue abierta. Probá de nuevo.", 500);
+      }
+    }
+    // La fecha cuenta desde ahora, no desde la primera vez.
+    exigir(await (supabase.from("opportunities") as any).update({ captured_at: null }).eq("id", opp.id).neq("capture_state", "captado"), "captar de nuevo: limpiar la fecha anterior");
+    const { error: errViejo } = await (supabase.from("capture_events") as any)
+      .update({ revoked_at: new Date().toISOString(), revoked_by: input.actor, revoked_reason: "Se había cerrado sin concretar y vuelve a captarse" })
+      .eq("id", eventoViejo.id)
+      .is("revoked_at", null);
+    if (errViejo) throw new CaptacionError(`No se pudo registrar la captación: ${errViejo.message}`, 500);
+  }
+
+  // 25/12: si ya se había derivado, vuelve a «No derivado» (como «Deshacer la derivación») para que aparezca entre los que
+  // hay que derivar. A quién, cuándo y con qué resultado queda en el historial; ese resultado no es el de la nueva.
+  if (opp.capture_state !== "captado" && opp.derivation_state === "derivado") {
+    await setOpportunityState({
+      opportunityId: opp.id,
+      dimension: "derivacion",
+      field: "derivation_state",
+      value: "no_derivado",
+      actor: input.actor,
+      reason: "Vuelve a captarse: hay que derivarlo de nuevo",
+      extra: { post_derivation_state: null, post_derivation_at: null, post_derivation_source: null, post_derivation_reason: null, post_derivation_note: null, post_derivation_contact_expected_at: null },
+      detail: { destinatario: opp.derivation_recipient, derivado_at: opp.derived_at, resultado: opp.post_derivation_state, resultado_at: opp.post_derivation_at, motivo: opp.post_derivation_reason, nota: opp.post_derivation_note },
+    });
+  }
+
+  const base = {
     p_opportunity: opp.id,
     p_actor: input.actor,
     p_evidence: input.evidencia,
     p_warnings: evaluacion.advertencias,
     p_zone: evaluacion.zona,
-  });
+  };
+  const cita = input.prueba?.cita ? input.prueba.cita.slice(0, 600) : null;
+  // A6: la prueba viaja en la misma llamada que crea el evento (0670). Así nunca queda un
+  // captado nuevo sin su cita aunque se corte después. Si la base todavía no tiene 0670,
+  // se registra igual con la versión anterior y la prueba se guarda aparte (abajo).
+  let pruebaEnElEvento = false;
+  let { data, error } = input.prueba
+    ? await supabase.rpc("capture_register", { ...base, p_basis: input.prueba.basis, p_call_quote: cita } as any)
+    : await supabase.rpc("capture_register", base);
+  if (input.prueba && !error) pruebaEnElEvento = true;
+  if (input.prueba && error && faltaFuncionRpc(error)) {
+    console.warn("[captacion] La base no tiene capture_register con la prueba (0670): se registra sin ella y se guarda aparte.");
+    ({ data, error } = await supabase.rpc("capture_register", base));
+  }
   if (error) throw new CaptacionError(`No se pudo registrar la captación: ${error.message}`, 500);
   const row = Array.isArray(data) ? data[0] : data;
+  if (!row?.created) {
+    // 25/12: repetir una captación no crea otra, pero solo se informa «captado» si de verdad quedó así.
+    const queda = exigir(await supabase.from("opportunities").select("capture_state").eq("id", opp.id).maybeSingle(), "comprobar la captación");
+    if (queda?.capture_state !== "captado") throw new CaptacionError("No quedó como captado: ya tenía una captación anterior. Actualizá la ficha y probá de nuevo.", 409);
+  }
+  if (row?.created && row?.event_id && input.evidenciaMensajeId) {
+    // Columna agregada en la migración 0637; si todavía no está aplicada, la captación igual queda registrada.
+    const { error: errId } = await (supabase.from("capture_events") as any).update({ evidence_message_id: input.evidenciaMensajeId }).eq("id", row.event_id);
+    if (errId) console.warn("[captacion] No se guardó el id del mensaje de evidencia:", errId.message);
+  }
+  if (row?.created && row?.event_id && input.prueba && !pruebaEnElEvento) {
+    // Solo sin 0670: se intenta guardar aparte y, si las columnas tampoco están, la prueba
+    // queda en el registro de la oportunidad para que el paso 4b de 0670 la complete.
+    const { error: errPrueba } = await (supabase.from("capture_events") as any)
+      .update({ call_quote: cita, basis: input.prueba.basis })
+      .eq("id", row.event_id);
+    if (errPrueba) {
+      console.warn("[captacion] No se guardó la prueba en el evento; queda en el registro:", errPrueba.message);
+      try {
+        await logOpportunityEvent({
+          opportunityId: opp.id,
+          actor: input.actor,
+          dimension: "captacion",
+          from: null,
+          to: "prueba",
+          reason: "Prueba de la captación (pendiente de guardar en el evento)",
+          detail: { evento: row.event_id, prueba: { basis: input.prueba.basis, cita } },
+        });
+      } catch (err) {
+        console.error("[captacion] Tampoco se pudo anotar la prueba en el registro:", err);
+      }
+    }
+  }
+  if (row?.created) {
+    // 05/12: apenas queda captado se crea la llamada con sus recordatorios (los 4 rubros).
+    // Nunca frena la captación: si falla, queda en el registro y el equipo agenda a mano.
+    try {
+      // 26/12: con el mensaje real de la persona, por si ya dijo qué día. Si la anota alguien del equipo, no hay mensaje.
+      await crearLlamadaDeCaptado({ opportunityId: opp.id, aceptoEn: input.evidenciaMensajeId });
+    } catch (err) {
+      console.error("[captacion] No se pudo crear la llamada del captado:", err);
+    }
+  }
   return { captado: true, nuevo: !!row?.created, eventId: row?.event_id ?? null, evaluacion };
+}
+
+export type MotivoInteres = "pidio_presupuesto" | "sin_prueba_de_llamada" | "operador";
+
+/**
+ * A6 (06/12): estado «Interesado», separado de la captación. Mostró interés (o, en Marketing, pidió
+ * presupuesto) pero no pidió ni aceptó la llamada. Nunca toca a un captado. El pedido de presupuesto
+ * pisa un interés anterior más débil. Si la migración 0670 no está aplicada, no frena al bot.
+ */
+export async function marcarInteresado(input: { opportunityId: string; motivo: MotivoInteres; actor: Actor; nota?: string | null; ultimoEntrante?: string | null }): Promise<boolean> {
+  // 11/12 (pedido del dueño): si lo último que escribió fue un cierre («ya lo resolví», «no me escriban más»), no es Interesado.
+  if (interesBloqueadoPorCierre(input.ultimoEntrante)) return false;
+  const supabase = createAdminClient();
+  const { data: opp, error } = await (supabase.from("opportunities") as any)
+    .select("id, capture_state, interest_state, interest_state_reason")
+    .eq("id", input.opportunityId)
+    .maybeSingle();
+  if (error) {
+    console.warn("[captacion] No se pudo leer el interés:", error.message);
+    return false;
+  }
+  if (!opp || opp.capture_state === "captado" || opp.capture_state === "perdido") return false;
+  if (opp.interest_state === "interesado" && (opp.interest_state_reason === input.motivo || input.motivo !== "pidio_presupuesto")) return false;
+  const now = new Date().toISOString();
+  const { error: errUp } = await (supabase.from("opportunities") as any)
+    .update({ interest_state: "interesado", interest_state_reason: input.motivo, interest_at: now, updated_at: now })
+    .eq("id", opp.id);
+  if (errUp) {
+    console.warn("[captacion] No se pudo marcar Interesado:", errUp.message);
+    return false;
+  }
+  await logOpportunityEvent({
+    opportunityId: opp.id,
+    actor: input.actor,
+    dimension: "captacion",
+    from: opp.capture_state,
+    to: "interesado",
+    reason: input.nota ?? (input.motivo === "pidio_presupuesto" ? "Pidió presupuesto (Interesado, no captado)" : "Mostró interés sin pedir la llamada"),
+    detail: { motivo: input.motivo },
+  });
+  return true;
 }
 
 /** Zona explícita en tres valores (nunca se infiere AMBA). */
@@ -224,8 +371,8 @@ export async function solicitarAtencion(input: {
 
   let opp: any = null;
   if (input.opportunityId) {
-    const { data } = await supabase.from("opportunities").select("*").eq("id", input.opportunityId).maybeSingle();
-    opp = data;
+    // 19/12 (tanda T3): con error se lanza antes de pausar el chat o marcar la atención; null sigue siendo «no hay fila».
+    opp = exigir(await supabase.from("opportunities").select("*").eq("id", input.opportunityId).maybeSingle(), "solicitarAtencion: leer la oportunidad");
   } else if (input.contactId) {
     opp = (await ensureOpportunity({ contactId: input.contactId, conversationId: input.conversationId ?? null })).row;
   }
@@ -233,16 +380,20 @@ export async function solicitarAtencion(input: {
   const contactId = input.contactId ?? opp?.contact_id ?? null;
 
   // Pausa del chat: la IA deja de responder en esa conversación.
+  // 19/12 (tanda T3): si no se pudo pausar, se lanza: no se da la atención por tomada con la IA respondiendo.
   if (t.pausarChat && conversationId && !input.chatYaPausado) {
-    await supabase
-      .from("conversations")
-      .update({
-        ai_enabled: false,
-        ai_ack_token: null,
-        ai_ack_expires_at: null,
-        ...(t.principal ? { status: "requiere_atencion_humana" } : {}),
-      })
-      .eq("id", conversationId);
+    exigir(
+      await supabase
+        .from("conversations")
+        .update({
+          ai_enabled: false,
+          ai_ack_token: null,
+          ai_ack_expires_at: null,
+          ...(t.principal ? { status: "requiere_atencion_humana" } : {}),
+        })
+        .eq("id", conversationId),
+      "solicitarAtencion: pausar el chat"
+    );
   }
 
   if (opp) {
@@ -297,8 +448,11 @@ export async function solicitarAtencion(input: {
           title: t.motivo === "amenaza_legal" ? "Reclamo serio: amenaza legal o denuncia" : "Reclamo serio: queja de un cliente captado",
           body: "Entró recién. El bot dejó de contestarle: abrí Incidencias para verlo.",
           url: slug ? `/incidencias?perfil=${slug}` : "/perfiles",
-          tag: "incidencia-reclamo",
+          tag: `incidencia-reclamo:${opp.id}`,
           kind: "aviso",
+          rubroId: opp.rubro_id,
+          // 25/12: si ningún teléfono recibe este negocio, suena en los demás: antes de separar los avisos llegaba a todos.
+          urgente: true,
           eventKey: `incidencia:${opp.id}:${t.motivo}`,
         });
       } catch (err) {

@@ -5,6 +5,12 @@ import { setOpportunityState } from "@/lib/opportunities";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { CaptacionError, registrarCaptacion, registrarResultadoPosterior, registrarZona, solicitarAtencion } from "@/lib/captacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { conOlvido } from "@/lib/cifras/servidor";
+import { taparClaves } from "@/lib/seguridad/claves";
+import { cambiarAtencionDelChat } from "@/lib/atencion/chat";
+import { anotar } from "@/lib/base/resultado";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
+import { rechazoDeOtroPerfil } from "@/lib/separacion-perfiles";
 
 export const dynamic = "force-dynamic";
 // 13/11: «Devolver al bot» puede incluir una respuesta del bot en el mismo pedido.
@@ -31,16 +37,23 @@ export const maxDuration = 60;
  *  - "zona": { zona: "amba" | "fuera" | "sin_confirmar" }
  *  - "no_es_captacion": { nota? } → quita la marca «Posible captación a revisar»
  */
-export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+async function postSinOlvido(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => ({}));
   const accion = body?.accion as string;
-  const nota = typeof body?.nota === "string" ? body.nota.trim().slice(0, 1000) : "";
+  if (accion === "captar" || (accion === "atencion" && body?.estado === "ia")) {
+    const freno = respuestaDiferidoFrenado("captar o devolver el chat al bot");
+    if (freno) return freno;
+  }
+  // 12/12: una clave pegada en una nota no se guarda en texto (ORDENES 12).
+  const nota = typeof body?.nota === "string" ? taparClaves(body.nota.trim()).slice(0, 1000) : "";
   const supabase = createAdminClient();
   const { data: opp } = await supabase.from("opportunities").select("*").eq("id", params.id).maybeSingle();
   if (!opp) return NextResponse.json({ error: "Oportunidad no encontrada" }, { status: 404 });
+  const ajeno = rechazoDeOtroPerfil(request, { area: opp.area, rubroId: opp.rubro_id }, body);
+  if (ajeno) return ajeno;
   const now = new Date().toISOString();
 
   try {
@@ -79,11 +92,12 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
       case "captar": {
         if (opp.capture_state === "captado") return NextResponse.json({ ok: true, sin_cambios: true });
         if (!nota) {
-          return NextResponse.json({ error: "Anotá qué aceptó la persona (la evidencia de la captación)." }, { status: 400 });
+          return NextResponse.json({ error: "Pegá el mensaje donde la persona pidió o aceptó la llamada (la prueba de la captación)." }, { status: 400 });
         }
         // Evento único con evidencia, advertencias y avisos internos pendientes.
-        await registrarCaptacion({ opportunityId: opp.id, actor: "operador", aceptacion: true, evidencia: nota, zona: body?.zona });
-        if ((opp as any).posible_captacion) await (supabase.from("opportunities") as any).update({ posible_captacion: false }).eq("id", opp.id);
+        await registrarCaptacion({ opportunityId: opp.id, actor: "operador", aceptacion: true, evidencia: nota, zona: body?.zona, prueba: { cita: nota, basis: "operador" } });
+        // 19/12 (tanda T3): es una marca de revisión; la captación ya quedó registrada. Si falla, queda en el registro.
+        if ((opp as any).posible_captacion) await anotar((supabase.from("opportunities") as any).update({ posible_captacion: false }).eq("id", opp.id), "captar: quitar la marca de posible captación");
         break;
       }
       // 13/11 · «Posible captación a revisar»: la persona miró el chat y no era una captación.
@@ -121,28 +135,25 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
           reason: nota || null,
         });
         // La conversación acompaña: con atención humana la IA no responde en esa conversación.
+        // Tomar el chat anula cualquier acuse final pendiente de la IA. 19/12 (tanda T3): si falla, lanza y se responde 500.
         if (opp.conversation_id) {
-          await supabase
-            .from("conversations")
-            .update(
-              estado === "ia"
-                ? { ai_enabled: true }
-                : // Tomar el chat anula cualquier acuse final pendiente de la IA.
-                  { ai_enabled: false, ai_ack_token: null, ai_ack_expires_at: null, human_takeover_at: new Date().toISOString() }
-            )
-            .eq("id", opp.conversation_id);
+          await cambiarAtencionDelChat(supabase, opp.conversation_id, estado === "ia" ? "ia" : "persona");
           if (estado === "ia") {
-            // 13/11: al devolver el chat al bot, la conversación deja de figurar como «espera a una persona»…
-            await supabase.from("conversations").update({ status: "en_conversacion" }).eq("id", opp.conversation_id).eq("status", "requiere_atencion_humana");
-            // …y si la persona había escrito y quedó sin respuesta (últimas 23 h), el bot le contesta
+            // 13/11: al devolver el chat al bot, si la persona había escrito y quedó sin respuesta (últimas 23 h), el bot le contesta
             // ahora, con la compuerta de siempre (pausa, detención, captado, agente activo y horario).
             let respondio = false;
             try {
-              respondio = !!(await rescatarConversacion(opp.conversation_id, new Date(), { minMin: 0, maxMin: 23 * 60 }));
+              respondio = !!(await rescatarConversacion(opp.conversation_id, new Date(), { minMin: 0, maxMin: 23 * 60, sinAviso: true }));
             } catch (err) {
               console.error("[ficha] devolver al bot:", err);
             }
-            return NextResponse.json({ ok: true, respondio });
+            // 25/12: la pantalla dice cómo quedó de verdad. Si el bot falló, el chat ya volvió a una persona; si no
+            // correspondía contestar (horario, pausa, contestador), puede quedar un mensaje esperando.
+            const [chat, ultimo] = await Promise.all([
+              supabase.from("conversations").select("ai_enabled").eq("id", opp.conversation_id).maybeSingle(),
+              supabase.from("messages").select("direction").eq("conversation_id", opp.conversation_id).is("duplicate_of", null).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+            ]);
+            return NextResponse.json({ ok: true, respondio, sigue_con_persona: chat.data?.ai_enabled === false, sin_contestar: !respondio && (!!ultimo.error || ultimo.data?.direction === "entrante") });
           }
         }
         break;
@@ -185,7 +196,7 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
           resultado: body?.resultado,
           fuente: body?.fuente,
           motivo: body?.motivo,
-          nota: body?.nota,
+          nota: typeof body?.nota === "string" ? taparClaves(body.nota) : body?.nota,
           contactoPrevistoAt: body?.contacto_previsto,
           actor: "operador",
         });
@@ -207,4 +218,9 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     return respuestaErrorInterno(err, "oportunidades/[id]", 500);
   }
   return NextResponse.json({ ok: true });
+}
+
+// 06/12 (revisión de Ingeniería): si sale bien, las cifras de «Esperan respuesta» (y Perfiles) se vuelven a leer.
+export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
+  return conOlvido(postSinOlvido)(request, props);
 }

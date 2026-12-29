@@ -1,0 +1,360 @@
+{
+ "zona": "accesibilidad-modo-claro",
+ "auditoria": {
+  "zona": "accesibilidad-modo-claro",
+  "cobertura": "Navegador real (Playwright con nav.js), axe-core 4 del repo inyectado, contraste medido por píxeles con sharp, recorrido con Tab, apertura y cierre de diálogos, movimiento reducido y reflow. Informe: /tmp/claude-0/-home-user/8c59649c-cc60-5c57-bbe5-216901928a02/scratchpad/aud-web/accesibilidad-modo-claro/informe.md\n\nAVISO PARA TODA LA AUDITORÍA: abrir({claro:true}) NO activa el modo claro. El panel ignora la preferencia del sistema; el modo vive en localStorage[\"panel-modo\"] (src/lib/modo.ts). Acá se forzó con un script de inicio del contexto, sin tocar nav.js. Quien usó solo claro:true vio modo oscuro.\n\nABIERTO CON AXE, MODO CLARO, 4 rubros (119 cargas): /hoy, /resultados, estadisticas, /salud, /conversaciones, /inbox (Jurídico) o chats, /descartados, /incidencias, /contactos, agenda, seguimiento, casos-cerrados (redirige a Chats › captados), /prospectos-por-base, /oportunidades, campanas, bases, /redes/accesos, /redes, /contenido, /redes/publicidad, /meta/lineas, /redes/plantillas, /redes/perfiles, /wasender, /wasender/plantillas, agentes, configuracion; Marketing además consultas-directas, prospectos, presupuestos, extraer; Jurídico además /prospectos. Generales: /perfiles, /cerebro, /oficina, /laboratorio, /asistente, /resumen.\nMODO OSCURO CON AXE: Jurídico y Marketing completos más las generales (65 cargas). Coberturas y Autos en oscuro solo con medición por píxeles en 11 rutas principales.\nCONTRASTE POR PÍXELES (claro y oscuro): Jurídico 27 rutas; Coberturas, Autos y Marketing 11 a 14 rutas cada uno.\nTECLADO (40 Tab por pantalla, claro y oscuro, Jurídico): /hoy, /contactos, /conversaciones, /campanas, /perfiles.\nDIÁLOGOS Y MENÚS (oscuro Jurídico; «Más» y Jarvis también en claro Coberturas): hoja «Más», Jarvis desde el botón y desde el orbe, «Nueva cita» (abrir y Escape), menú de tres puntos de /perfiles.\nMOVIMIENTO REDUCIDO: 11 pantallas. REFLOW a 640 y 320 px: 14 pantallas. /login sin sesión en los dos modos.\nSin errores de JS, consola ni 4xx/5xx en toda la recorrida.\n\nNO CUBIERTO: lector de pantalla real (NVDA/VoiceOver); mensajes de error y avisos al guardar (requieren enviar); asistentes de campañas (solo mirar); teléfono en modo claro; la medición por píxeles solo ve la parte visible sin desplazar (el panel desplaza dentro de main), el resto quedó cubierto por axe solo donde el fondo es liso (axe dejó unos 5.000 textos sobre degradado o vidrio como indeterminados); ficha de contacto como panel (el clic de prueba cayó en un filtro de etapa, no en una ficha); pestañas internas de /oficina; Coberturas y Autos en oscuro con axe.",
+  "hallazgos": [
+   {
+    "titulo": "/perfiles en modo claro: el título principal no se lee",
+    "gravedad": "alto",
+    "ruta": "/perfiles",
+    "rubro": "todos (pantalla general)",
+    "que_pasa": "Con modo claro activado abrí /perfiles. Esperaba leer el título «¿Con qué perfil trabajás?». La pantalla sigue con fondo azul oscuro y el título toma el color oscuro del modo claro: contraste medido 1,1:1 (texto rgb 10,20,51 sobre fondo 20,28,60). Es la primera pantalla después de ingresar.",
+    "certeza": "reproducido",
+    "archivo": "src/app/vivo.css:42 (color: var(--d-texto)) dentro de .escena-oscura, src/app/perfiles/page.tsx:39,55",
+    "arreglo": "Dentro de .escena-oscura fijar el color claro del cartel (.escena-oscura .vv-cartel__titulo { color:#f6f5fb }) o darle modo claro real a la escena."
+   },
+   {
+    "titulo": "/resumen en modo claro: el antetítulo queda invisible",
+    "gravedad": "medio",
+    "ruta": "/resumen",
+    "rubro": "todos (pantalla general)",
+    "que_pasa": "En modo claro, el texto «Los cuatro perfiles,» arriba de «Resumen de todo» queda oscuro sobre fondo oscuro: 1,06:1. Esperaba que se leyera como en oscuro.",
+    "certeza": "reproducido",
+    "archivo": "src/app/vivo.css:39 (regla html:not([data-modo=oscuro]) .vv-cartel__ante), src/app/resumen/page.tsx:33,38",
+    "arreglo": "No aplicar la regla de modo claro del antetítulo cuando el cartel está dentro de .escena-oscura."
+   },
+   {
+    "titulo": "/asistente en modo claro: el título «Charlas recientes» no se lee",
+    "gravedad": "medio",
+    "ruta": "/asistente",
+    "rubro": "todos (pantalla general)",
+    "que_pasa": "En modo claro el encabezado de la lista de charlas queda azul marino sobre el escenario oscuro de Jarvis: 1,17:1 (axe lo confirma: #112250 sobre #151621). Esperaba leerlo.",
+    "certeza": "reproducido",
+    "archivo": "src/components/asistente/charlas-anteriores.tsx:75 (text-slate-900 sobre .jv-escenario)",
+    "arreglo": "Usar el color de texto de Jarvis (var(--jv-texto)) en vez de text-slate-900 dentro del escenario."
+   },
+   {
+    "titulo": "Seguimiento en modo oscuro: cuadro claro con letra clara",
+    "gravedad": "alto",
+    "ruta": "/seguimiento y /panel/<rubro>/seguimiento",
+    "rubro": "los 4",
+    "que_pasa": "En modo oscuro (el predeterminado) abrí Contactos › Seguimiento. El cuadro «El seguimiento funciona solo» queda con fondo gris verdoso claro y texto claro: el párrafo que explica cómo funciona mide 1,68:1 y el título 2,57:1. Esperaba un cuadro oscuro como el resto. Se repite igual en los 4 rubros.",
+    "certeza": "reproducido",
+    "archivo": "src/components/seguimiento/followup-panel.tsx:76 (bg-emerald-50/60); src/app/tema-premium.css:194 solo oscurece .bg-emerald-50 y .bg-emerald-100",
+    "arreglo": "Agregar la variante con opacidad a la regla de modo oscuro (o usar bg-emerald-50 sin /60). Revisar otras clases con /NN que escapan al tema."
+   },
+   {
+    "titulo": "Siete pantallas no tienen modo claro aunque el botón diga que está activado",
+    "gravedad": "medio",
+    "ruta": "/perfiles, /resumen, /laboratorio, /asistente, /cerebro, /oficina, /login y la ventana de Jarvis",
+    "rubro": "todos",
+    "que_pasa": "Con modo claro elegido, estas pantallas siguen totalmente oscuras; la ventana de Jarvis también se abre oscura encima del panel claro. Esperaba que el modo elegido valiera en todo el panel o que quedara claro que esas pantallas son siempre oscuras. De esta mezcla salen los tres textos invisibles.",
+    "certeza": "reproducido",
+    "archivo": "src/app/panel.css:384 (.escena-oscura.sala-perfil), src/components/jarvis/jarvis-vivo.css:17, src/app/cerebro/centro.css, src/components/laboratorio/laboratorio.css",
+    "arreglo": "Decidir: o se les da modo claro, o se declaran escenas siempre oscuras y se blindan sus textos contra los colores del modo claro."
+   },
+   {
+    "titulo": "Cajitas en colores pastel (lila, rosa, menta, arena, celeste) en todo el panel",
+    "gravedad": "medio",
+    "ruta": "/hoy, /conversaciones, /resultados, /resumen, /asistente, /laboratorio, /cerebro",
+    "rubro": "los 4",
+    "que_pasa": "En los dos modos, los bloques de cifras usan fondos pastel lavados (#bcb9d2, #d6c4cc, #bdd1cb, #d9d1ba, #c0ceda). Son los «pastel de colegio» que el dueño pidió no usar, y en modo claro se ven todavía más lavados. El texto adentro cumple contraste; el problema es de estilo y de que no toman el color del rubro.",
+    "certeza": "reproducido",
+    "archivo": "src/app/vivo.css:16-23 y 136-142 (.vv-celda--violeta, --rosa, --agua…)",
+    "arreglo": "Reemplazar la paleta por superficies neutras del panel con el acento del rubro (un solo color por perfil) y dejar el color solo en el anillo o la cifra."
+   },
+   {
+    "titulo": "Modo claro en Coberturas y Autos: el botón principal no llega al contraste mínimo",
+    "gravedad": "medio",
+    "ruta": "/hoy, /conversaciones (botones «Ver qué hacer», «Ver N cosas para decidir»)",
+    "rubro": "Coberturas médicas y Autos 0 km",
+    "que_pasa": "En modo claro medí el texto de los botones principales: casi negro sobre verde 3,5 a 4,2:1 (Coberturas) y sobre azul 3,3 a 4,4:1 (Autos). Se pide 4,5:1. En Jurídico (dorado) y Marketing cumple, y en modo oscuro cumple en los 4.",
+    "certeza": "reproducido",
+    "archivo": "src/app/premium.css:553-555 (color: var(--pm-sobre-acento)); src/app/panel-premium.css:375 cambia el acento en claro",
+    "arreglo": "En modo claro usar texto blanco sobre el verde y el azul oscuros, o calcular --pm-sobre-acento por rubro y modo."
+   },
+   {
+    "titulo": "Líneas de Meta: la línea inactiva se atenúa entera, con su aviso y su botón",
+    "gravedad": "medio",
+    "ruta": "/meta/lineas?perfil=<rubro>",
+    "rubro": "visto en Jurídico y Marketing",
+    "que_pasa": "La fila de una línea inactiva se muestra al 60 % de opacidad. El aviso rojo de que faltan variables queda en 3,06:1 (2,87 según axe) y el botón «Activar» queda gris como si estuviera deshabilitado, aunque es la acción disponible (3,26:1). Esperaba que el aviso y la acción se leyeran bien.",
+    "certeza": "reproducido",
+    "archivo": "src/components/perfiles/profile-settings.tsx:169 (opacity-60 en toda la fila)",
+    "arreglo": "Atenuar solo el nombre de la línea; dejar el aviso y el botón a opacidad completa, con una etiqueta «Inactiva»."
+   },
+   {
+    "titulo": "Hoy: «N urgentes, primero» sobre el vidrio de colores no llega a AA",
+    "gravedad": "bajo",
+    "ruta": "/hoy?perfil=<rubro>",
+    "rubro": "los 4, ambos modos",
+    "que_pasa": "El texto chico (12 px) bajo «Para decidir hoy» va en blanco al 72 % sobre el degradado rosa y violeta: 3,5 a 3,6:1. Es justo el dato que dice cuántas cosas son urgentes.",
+    "certeza": "reproducido",
+    "archivo": "src/app/vivo.css:217",
+    "arreglo": "Subir a blanco pleno y 13 px, u oscurecer el panel de vidrio detrás del texto."
+   },
+   {
+    "titulo": "/perfiles: la bajada de cada tarjeta de perfil tiene bajo contraste",
+    "gravedad": "bajo",
+    "ruta": "/perfiles",
+    "rubro": "todos",
+    "que_pasa": "El rubro debajo del nombre de cada marca (13 px, blanco al 88 %) sobre el degradado de la tarjeta mide 3,1:1 en los dos modos.",
+    "certeza": "reproducido",
+    "archivo": "src/app/vivo.css:252 (.vv-mesh__bajada)",
+    "arreglo": "Oscurecer la base del degradado bajo el texto o poner el texto en blanco pleno con peso 600."
+   },
+   {
+    "titulo": "Laboratorio: pestañas de perfil mal armadas para lector de pantalla",
+    "gravedad": "medio",
+    "ruta": "/laboratorio",
+    "rubro": "todos (pantalla general)",
+    "que_pasa": "axe marca 6 fallas: la lista tiene role=\"tablist\" pero sus hijos son <li> comunes, así que las 4 pestañas quedan sin padre válido y la lista sin hijos válidos. Un lector de pantalla no anuncia «pestaña 1 de 4». En /oficina las pestañas están bien.",
+    "certeza": "reproducido",
+    "archivo": "src/components/laboratorio/laboratorio-simple.tsx:125-130",
+    "arreglo": "Poner role=\"presentation\" en los <li> o usar un <div role=\"tablist\"> con los botones directos."
+   },
+   {
+    "titulo": "Contactos: 26 casillas de selección con rol inválido",
+    "gravedad": "bajo",
+    "ruta": "/contactos?perfil=<rubro>",
+    "rubro": "los 4",
+    "que_pasa": "Cada casilla de la tabla está envuelta en un <label> con role=\"cell\" o \"columnheader\". axe lo marca como rol no permitido (26 por pantalla): el lector puede dejar de asociar la etiqueta con la casilla.",
+    "certeza": "reproducido",
+    "archivo": "src/components/contactos/tabla-contactos.tsx:101,116",
+    "arreglo": "Mover el rol a un <div> contenedor y dejar el <label> sin rol."
+   },
+   {
+    "titulo": "Jarvis: etiqueta de perfil blanca sobre rosa, muy chica",
+    "gravedad": "bajo",
+    "ruta": "/asistente",
+    "rubro": "todos (pantalla general)",
+    "que_pasa": "La etiqueta con el nombre del perfil en los grupos de Jarvis mide 10,9 px en blanco sobre rosa: 2,88:1 (axe y píxeles coinciden).",
+    "certeza": "reproducido",
+    "archivo": "src/components/jarvis/jarvis-vivo.css:494",
+    "arreglo": "Texto oscuro sobre el rosa o fondo más oscuro; subir a 12 px."
+   },
+   {
+    "titulo": "Textos grises chicos entre 3,4 y 4,4:1 en varias pantallas",
+    "gravedad": "bajo",
+    "ruta": "/hoy, /conversaciones, agentes (claro); /perfiles (oscuro); /oficina, /cerebro; /panel/marketing/prospectos (claro)",
+    "rubro": "los 4",
+    "que_pasa": "Medidos: antetítulo «Tu semana,» en claro 3,9; contador junto al título de Chats en claro 4,05; cifras de Bot IA en claro 4,42; bajada y «Cerrar sesión» de /perfiles en oscuro 3,5 y 3,8; notas de /oficina y /cerebro 3,4 a 3,8; etiqueta verde de Marketing › Prioritarios 4,02. Se pide 4,5.",
+    "certeza": "reproducido",
+    "archivo": "src/app/vivo.css:39; clases text-slate-400/500 sobre fondos teñidos",
+    "arreglo": "Subir un escalón el gris (slate-600 en claro, slate-300 en oscuro) en textos de 12 a 14 px."
+   },
+   {
+    "titulo": "Salto de encabezados en Bases y en Líneas de Meta",
+    "gravedad": "bajo",
+    "ruta": "bases y /meta/lineas",
+    "rubro": "los 4",
+    "que_pasa": "axe marca heading-order: se pasa de h1 a h3 sin h2. Quien navega por encabezados con lector pierde la estructura. El resto de las pantallas tiene un solo h1 y orden correcto.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Cambiar esos h3 a h2."
+   },
+   {
+    "titulo": "/login sin región principal; aviso de error sin comprobar",
+    "gravedad": "bajo",
+    "ruta": "/login",
+    "rubro": "sin sesión",
+    "que_pasa": "axe marca que la pantalla no tiene <main> y que el título, la etiqueta y el campo quedan fuera de toda región. El campo sí tiene etiqueta, autocompletado y teclado numérico. En reposo no hay zona de aviso (role=\"alert\"); si el error de código incorrecto se anuncia o no, no se pudo comprobar sin enviar.",
+    "certeza": "sin comprobar: requiere acción",
+    "archivo": "src/components/acceso/lampara-ingreso.tsx:136",
+    "arreglo": "Envolver en <main> y confirmar que el error del código se muestra en un role=\"alert\" asociado al campo."
+   },
+   {
+    "titulo": "El panel no respeta la preferencia de color del sistema",
+    "gravedad": "bajo",
+    "ruta": "todas",
+    "rubro": "todos",
+    "que_pasa": "Con el sistema en claro, el panel abre igual en oscuro hasta que se cambia a mano en el menú. Es coherente con la orden de oscuro por defecto; se anota porque quien tiene baja visión y usa el sistema en claro lo recibe en oscuro, y porque afecta cómo se prueba el modo claro.",
+    "certeza": "reproducido",
+    "archivo": "src/lib/modo.ts:6",
+    "arreglo": "Opcional: si no hay elección guardada, tomar prefers-color-scheme."
+   },
+   {
+    "titulo": "Foco dorado poco contrastado sobre superficies claras del modo oscuro",
+    "gravedad": "bajo",
+    "ruta": "/hoy (atajos Chats, Contactos, Citas, Seguimiento), cajitas de /conversaciones",
+    "rubro": "los 4",
+    "que_pasa": "Recorrí con Tab: todos los controles muestran foco (200 paradas, ninguna sin indicador). En los atajos y cajitas claras el anillo dorado de 2 px mide 1,2 a 1,9:1 contra la superficie propia; se distingue por el borde oscuro de alrededor, pero es justo. En modo claro el anillo mide 3,4:1 sobre blanco y 2,8:1 sobre el gris de los atajos.",
+    "certeza": "reproducido",
+    "archivo": "src/app/motion.css:39-42 (--m-foco), src/app/vivo.css:146,318",
+    "arreglo": "Anillo doble (oscuro + claro) o color de foco oscuro en superficies claras."
+   },
+   {
+    "titulo": "Animaciones de fondo que no paran, sin pausa propia",
+    "gravedad": "bajo",
+    "ruta": "/hoy, /perfiles, /cerebro, /asistente, /oficina y fondo de todo el panel",
+    "rubro": "todos",
+    "que_pasa": "Hay de 3 a 72 animaciones infinitas por pantalla (manchas de fondo, nubes, estrellas). Con «reducir movimiento» del sistema se detienen todas (comprobado en 11 pantallas, cero animaciones). No hay un botón de pausa dentro del panel para quien no usa esa preferencia.",
+    "certeza": "reproducido",
+    "archivo": "src/app/vivo.css, src/app/cerebro/centro.css",
+    "arreglo": "Opcional: interruptor «Menos movimiento» junto a «Modo oscuro»."
+   }
+  ],
+  "propuesta": "Orden sugerido: (1) blindar las escenas siempre oscuras contra los colores del modo claro (arregla los tres textos invisibles de /perfiles, /resumen y /asistente con tres reglas de CSS); (2) sumar la variante bg-emerald-50/60 al tema oscuro para Seguimiento y buscar otras clases con opacidad que escapan al tema; (3) texto blanco en el botón principal de Coberturas y Autos en modo claro; (4) cambiar la paleta pastel de las cajitas por superficies neutras con el acento del rubro; (5) roles de pestañas del Laboratorio y de las casillas de Contactos. Después, una pasada con lector de pantalla real en Chats y la ficha, que es lo único que no se puede medir con herramientas."
+ },
+ "verificacion": {
+  "zona": "accesibilidad-modo-claro",
+  "veredictos": [
+   {
+    "titulo": "/perfiles en modo claro: el título principal no se lee",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/app/vivo.css:42",
+    "motivo": "Intenté refutarlo buscando una regla posterior que pinte el título y no existe para /perfiles. vivo.css:42 pone color: var(--d-texto); en claro vale rgb(var(--c-slate-950)) = 10 20 51 (diseno.css:73, globals.css:23), justo el color medido. El único blindaje es html[data-modo=\"oscuro\"] (vivo.css:43), que no aplica en claro. En /resumen sí lo salva .rs h1 { color:#fff } (resumen.css:7) y en la cabecera .ac-cabecera h1 (accesos-centrales.css:114); /perfiles usa .vv-encabezado-centro, que no fija color (vivo.css:490). La captura claro-juridico-_perfiles lo muestra casi invisible. Bajo la gravedad a medio: solo pasa en modo claro (no es el predeterminado), el título es de bienvenida y la pantalla se usa igual."
+   },
+   {
+    "titulo": "/resumen en modo claro: el antetítulo queda invisible",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/app/vivo.css:39",
+    "motivo": "vivo.css:39 y :41 pasan el antetítulo a rgb(15 23 42 / .55 y .95) cuando el modo no es oscuro, y la página sigue siendo .escena-oscura (resumen/page.tsx:33,38). No hay regla que lo pise: resumen.css:7 solo cubre el h1 y las reglas con !important son de .vv-paralaje (vivo.css:285-287), que acá no envuelve al cartel. La captura claro-juridico-_resumen lo confirma. Es un texto decorativo de cuatro palabras sobre el título, que sí se lee: bajo."
+   },
+   {
+    "titulo": "/asistente en modo claro: el título «Charlas recientes» no se lee",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/asistente/charlas-anteriores.tsx:75",
+    "motivo": "El h3 lleva text-slate-900 (línea 75) y se monta dentro de main.jv-escenario (asistente/page.tsx:57), que es oscuro siempre (jarvis-vivo.css:11-12 y 17-22). En claro slate-900 es 17 34 80 = #112250, el color que reportó axe. No encontré regla en jarvis.css ni jarvis-vivo.css que pise text-slate-* dentro del escenario. Corrección: en el código el título dice «Charlas anteriores», no «recientes» («recientes» es el nombre del modo). El hallazgo queda corto: en el mismo archivo hay más texto con el mismo problema (text-slate-600 del aviso «Buscando charlas…», text-slate-700 de «Volver a la charla», text-slate-800). La captura no llega a esa parte de la pantalla; se sostiene por código y axe."
+   },
+   {
+    "titulo": "Seguimiento en modo oscuro: cuadro claro con letra clara",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "archivo": "src/components/seguimiento/followup-panel.tsx:76",
+    "motivo": "followup-panel.tsx:76 usa bg-emerald-50/60 en el estado normal (seguimiento encendido y sin pausa). La regla del tema oscuro (tema-premium.css:194) apunta a .bg-emerald-50 y .bg-emerald-100; la clase con opacidad compila a otro selector y no hay ninguna regla por atributo que la alcance. El título usa text-slate-950 (línea 77) y el párrafo text-slate-700 (79), que en oscuro son claros porque la escala se invierte (tema-premium.css:20). La captura oscuro-seguimiento lo muestra: párrafo casi ilegible. Mantengo alto: es el modo predeterminado y pasa en los 4 rubros; las cuatro cifras de adentro se leen bien. Busqué otras clases de color 50/100 con opacidad en todo src: es la única."
+   },
+   {
+    "titulo": "Siete pantallas no tienen modo claro aunque el botón diga que está activado",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/jarvis/jarvis-vivo.css:11",
+    "motivo": "El hecho es cierto, pero no es un defecto: es decisión de diseño escrita. Jarvis: «escenario oscuro propio… igual en modo claro y oscuro del panel» (jarvis-vivo.css:11-12). /perfiles, /resumen y /laboratorio usan la clase .escena-oscura (panel.css:86 y 384). /cerebro y Laboratorio no tienen ninguna regla data-modo (centro.css y laboratorio.css: 0). El propio informe del auditor llama «intencional» a la escena de bienvenida, y además se contradice en la cuenta (seis en el informe, siete en el JSON). El daño real son las tres fugas de color ya listadas aparte, así que como hallazgo propio duplica. Queda como pregunta para el dueño, no como falla. Matiz que el auditor no anotó: en /perfiles claro las tarjetas sí pasan a blanco sobre la escena oscura (captura), o sea que la pantalla queda mezclada."
+   },
+   {
+    "titulo": "Cajitas en colores pastel (lila, rosa, menta, arena, celeste) en todo el panel",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "archivo": "src/app/vivo.css:15",
+    "motivo": "Los tokens están en vivo.css:15-22 (la cita 16-23 está corrida una línea) y se aplican en :136-142. La misma paleta está duplicada en jarvis-vivo.css:34-40, que el auditor no citó: si se arregla solo vivo.css, Jarvis queda pastel. Las capturas de /resumen y /asistente las muestran. Subo a alto: es una orden expresa y vigente del dueño del 27/11 (cerebro/02-ordenes-vigentes.md:338, «re contra infantiles y de colegio») y están en la pantalla principal de los 4 rubros. No es novedad: ya figura como paso 9 del plan (cerebro/22-plan-panel-2711.md:31, «Cajas sin pastel»); el hallazgo confirma que al 28/11 seguía sin aplicarse."
+   },
+   {
+    "titulo": "Modo claro en Coberturas y Autos: el botón principal no llega al contraste mínimo",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/app/premium.css:555",
+    "motivo": "El botón toma color: var(--pm-sobre-acento) (premium.css:555), fijo en #0b0d12 (premium.css:46, panel-premium.css:27, chats-campanas.css:18). Busqué una regla que cambie el color del texto en claro y no hay. El fondo es un degradado que oscurece el acento un 20 % (premium.css:554), y en claro el acento pasa a gold-600 (panel-premium.css:375): verde 47 154 107 en Coberturas y azul 32 120 207 en Autos (globals.css:54 y 78). La medición del auditor (px-claro-*.txt) da 3,33 a 4,44 sobre a.pm-boton--primario; mi cálculo sobre el tramo oscuro del degradado da valores parecidos. Precisión: el «Ver qué hacer» medido es el de la franja de Hoy (section.hy-franja); el enlace con el mismo texto de la barra de salud (barra-salud.tsx:53) es otro elemento y no es botón primario. En /conversaciones de Autos no falló."
+   },
+   {
+    "titulo": "Líneas de Meta: la línea inactiva se atenúa entera, con su aviso y su botón",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/perfiles/profile-settings.tsx:169",
+    "motivo": "profile-settings.tsx:169 pone opacity-60 en todo el <li> cuando la línea no está activa. Adentro quedan el aviso text-red-700 «faltan variables…» (línea 176) y el botón Activar/Desactivar (línea 201). La opacidad del padre no se puede anular desde un hijo, así que ninguna regla posterior lo arregla. Los valores 3,06 y 3,26 son medición del auditor, coherentes con el 60 %."
+   },
+   {
+    "titulo": "Hoy: «N urgentes, primero» sobre el vidrio de colores no llega a AA",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/app/vivo.css:217",
+    "motivo": "vivo.css:217: .vv-vidrio__nota a 12 px con rgb(255 255 255 / .72). Sin regla posterior que lo pise. La medición por píxeles da 3,5 a 3,59 en Coberturas y Autos (px-claro-*.txt). Atenuante: el panel tiene sombra de texto (vivo.css:214) y el fondo son manchas animadas, así que el valor cambia según el momento."
+   },
+   {
+    "titulo": "/perfiles: la bajada de cada tarjeta de perfil tiene bajo contraste",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/app/vivo.css:252",
+    "motivo": "vivo.css:252: 13 px, blanco al 88 %, sobre el degradado animado de la tarjeta. Tiene sombra de texto (vivo.css:250) y un velo oscuro abajo (vivo.css:249). En la captura de /perfiles se lee, justo. El 3,1:1 depende del instante de la animación y del color de marca; el nombre de la marca, que es lo que importa, se lee bien."
+   },
+   {
+    "titulo": "Laboratorio: pestañas de perfil mal armadas para lector de pantalla",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/laboratorio/laboratorio-simple.tsx:125",
+    "motivo": "laboratorio-simple.tsx:125-130: <ul role=\"tablist\"> con <li> sin rol y adentro <button role=\"tab\">. Es la falla que marca axe. Bajo a bajo: los botones tienen role=tab, aria-selected, aria-controls y tabIndex alternado, así que con teclado funciona y el lector igual anuncia «pestaña, seleccionada»; lo que se pierde es la cuenta «1 de 4». Pantalla interna de un solo usuario."
+   },
+   {
+    "titulo": "Contactos: 26 casillas de selección con rol inválido",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/contactos/tabla-contactos.tsx:101",
+    "motivo": "tabla-contactos.tsx:101 (<label role=\"columnheader\">) y :116 (<label role=\"cell\">). La consecuencia que describe el auditor está exagerada: cada casilla tiene su propio aria-label («Seleccionar a …», líneas 102 y 117), así que el nombre no depende del label. Es una falla de validación sin efecto práctico para quien usa lector."
+   },
+   {
+    "titulo": "Jarvis: etiqueta de perfil blanca sobre rosa, muy chica",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/jarvis/jarvis-vivo.css:494",
+    "motivo": "jarvis-vivo.css:494: 0,68rem (10,9 px), blanco sobre rgb(255 255 255 / .18). El «rosa» no sale de esa regla: es el círculo de color que queda detrás del vidrio. Se usa en jv-pantalla.tsx:90 y solo aparece cuando hay propuestas esperando decisión, así que el contraste cambia según dónde caiga la etiqueta. El tamaño y el color se confirman en código; el 2,88 es medición del auditor."
+   },
+   {
+    "titulo": "Textos grises chicos entre 3,4 y 4,4:1 en varias pantallas",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/app/vivo.css:39",
+    "motivo": "Es un hallazgo bolsa. Por código y medición confirmo dos: el antetítulo de Hoy en claro (vivo.css:39, alfa .55; 3,94 en px-claro-*.txt) y las cifras de Bot IA (span.tabular-nums.text-slate-500, 4,42). «Cerrar sesión» y la bajada de /perfiles usan text-slate-400 (perfiles/page.tsx:57 y 64). El resto (/oficina, /cerebro, Marketing › Prioritarios) no tiene archivo ni línea: vale como medición, sin confirmar en código. Conviene partirlo por pantalla antes de mandarlo a arreglar."
+   },
+   {
+    "titulo": "Salto de encabezados en Bases y en Líneas de Meta",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/bases/bases-list-view.tsx:67",
+    "motivo": "El auditor no dio archivo; los encontré. Bases: h1 en bases-list-view.tsx:43 y h3 por cada base en :67, sin h2. Líneas de Meta: h1 en src/app/meta/lineas/page.tsx:21 y h3 en src/components/perfiles/profile-settings.tsx:162. Los selectores que guardó axe coinciden con esas clases. Extra: en Líneas de Meta el h3 repite el mismo texto del h1 («Líneas de WhatsApp oficial (Meta)»)."
+   },
+   {
+    "titulo": "/login sin región principal; aviso de error sin comprobar",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/acceso/lampara-ingreso.tsx:136",
+    "motivo": "Primera mitad confirmada: no hay <main> en src/app/login ni en src/components/acceso; el contenedor es un div (lampara-ingreso.tsx:136). Segunda mitad resuelta por código: el error sí está bien armado. pin-login-form.tsx:103 lo muestra en <p id=\"pin-error\" role=\"alert\"> y el campo lleva aria-invalid y aria-describedby=\"pin-error\" (líneas 98-99). No se ve en reposo porque solo se monta cuando hay error. Queda solo lo del <main>."
+   },
+   {
+    "titulo": "El panel no respeta la preferencia de color del sistema",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/modo.ts:6",
+    "motivo": "modo.ts:6: el script lee localStorage[\"panel-modo\"] y si no dice «claro» pone oscuro; nunca consulta prefers-color-scheme. Es decisión del dueño (oscuro por defecto), no una falla. Lo que sí importa para la auditoría entera: abrir({claro:true}) no cambia nada, así que cualquier otra zona que diga haber revisado el modo claro con ese parámetro en realidad vio el oscuro."
+   },
+   {
+    "titulo": "Foco dorado poco contrastado sobre superficies claras del modo oscuro",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/app/motion.css:39",
+    "motivo": "Acá miré las reglas que se pisan, por el falso positivo anterior. La regla general (motion.css:39-42) tiene más peso (0,3,0) que .vv-neu:focus-visible (vivo.css:318, 0,2,0) y que el outline:none de .vv-celda__enlace (vivo.css:145), así que el anillo dorado de 2 px gana en los atajos y en las cajitas. La captura foco-oscuro-atajo lo muestra, con borde oscuro alrededor: se ve. El auditor se quedó corto en un punto a favor: las cajitas suman un anillo doble blanco y lila por box-shadow (vivo.css:146), así que ahí el foco es más fuerte de lo que describe. No hay ningún control sin indicador."
+   },
+   {
+    "titulo": "Animaciones de fondo que no paran, sin pausa propia",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/app/motion.css:165",
+    "motivo": "El respeto a «reducir movimiento» está en el código: 110 bloques prefers-reduced-motion en src, con el corte general en motion.css:165 y 288. No hay interruptor propio. La cantidad de animaciones (3 a 72) es medición del auditor, no la conté. Va contra el gusto expreso del dueño tocar esto («las animaciones… me encantan», cerebro/02-ordenes-vigentes.md:337): queda como opcional."
+   }
+  ],
+  "faltantes": [
+   "Aviso para las otras zonas: abrir({claro:true}) no activa el modo claro (src/lib/modo.ts:6 solo mira localStorage). Hay que revisar qué otras zonas dicen haber visto el modo claro con ese parámetro: vieron el oscuro.",
+   "Teléfono (.modo-telefono): barra inferior, hoja «Más», cabecera y orbe de Jarvis, en claro y en oscuro. No se abrió en ningún modo.",
+   "Ficha de contacto (/ficha/[id]) y un chat abierto (burbujas, caja de escribir, botón .cc-enviar, adjuntar). El clic de prueba cayó en un filtro y no se repitió.",
+   "Resto de src/components/asistente/charlas-anteriores.tsx en modo claro: además del título hay text-slate-600, 700 y 800 y filas bg-white dentro del escenario oscuro de Jarvis. Solo se reportó el h3.",
+   "Barrido por código de clases text-slate-* y bg-white dentro de .jv-escenario, .jv-modo (ventana de Jarvis) y .escena-oscura en modo claro: las tres fugas encontradas salieron de lo visible sin desplazar; puede haber más abajo.",
+   "/perfiles en modo claro: las tarjetas pasan a blanco sobre la escena oscura (se ve en la captura). No se midió el contraste de las etiquetas doradas («Esta semana», «Captados») ni de las píldoras sobre blanco.",
+   "Los otros estados del cuadro de Seguimiento (followup-panel.tsx:76): apagado y pausa general usan bg-amber-50. Solo se vio el estado encendido.",
+   "Barra de salud en estado amarillo y en modo claro (barra-salud.tsx:44 y el enlace bg-white/70 de la línea 53). Solo se vio la roja en oscuro.",
+   "Paleta pastel duplicada en src/components/jarvis/jarvis-vivo.css:34-40: el hallazgo solo cita vivo.css.",
+   "Formularios con envío: nueva campaña (asistente de pasos), carga de base, Ajustes, nueva cita. Faltan etiquetas, mensajes de error, avisos al guardar (aria-live) y foco después del error.",
+   "Diálogos y menús en modo claro y en los otros rubros: se probaron en oscuro Jurídico. Faltan confirmaciones de acciones destructivas y el menú de tres puntos en claro.",
+   "Teclado fuera de Jurídico y de las 5 pantallas probadas: flechas en las pestañas del Laboratorio y de la Oficina, tabla de Contactos (selección múltiple), Campañas.",
+   "Foco tapado por elementos fijos (WCAG 2.4.11): el orbe flotante de Jarvis (jarvis-vivo.css:45-49, fixed abajo a la derecha) y la barra inferior del teléfono.",
+   "Tamaño de los objetivos táctiles (WCAG 2.5.8, 24 px): casillas h-4 w-4 de Líneas de Meta (profile-settings.tsx:192,196), íconos de editar y tres puntos de /perfiles.",
+   "Estados que no son el de reposo: hover, deshabilitado, seleccionado, vacío, cargando (esqueletos) y error de carga, en los dos modos.",
+   "Contraste por píxeles debajo del primer pantallazo: el panel desplaza dentro de main y axe dejó unos 5.000 textos sin determinar.",
+   "Coberturas y Autos en oscuro con axe, y lector de pantalla real en Chats y la ficha.",
+   "Tabla de Contactos con role=\"table\": columnas que se ocultan en teléfono (.ct-oculta-m) siguen con role=\"columnheader\"; no se comprobó que filas y encabezados coincidan para el lector.",
+   "Dos puntos del informe.md que no pasaron al JSON y quedaron sin veredicto: aria-label en un <p> sin rol en /cerebro (punto 17) y nombres desparejos «Editar <marca>» / «Más acciones de <rubro>» en /perfiles (punto 21).",
+   "Nota de cierre: revisión hecha solo con lectura de código (grep y lectura de archivos en /home/user/crm-main), los archivos de medición del auditor y 5 capturas (/perfiles, /resumen y /asistente en claro; Seguimiento y foco en oscuro). Leí cerebro/00-arranque-para-agentes.md y las órdenes del 27/11. No navegué producción ni edité nada."
+  ]
+ }
+}

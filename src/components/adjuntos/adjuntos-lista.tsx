@@ -53,7 +53,7 @@ export function AdjuntosLista({ rows, showConversation = false }: { rows: Attach
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-3">
               {canOpen && (
-                <a href={`/api/adjuntos/${a.id}`} target="_blank" rel="noopener noreferrer" className="font-medium text-slate-700 underline">
+                <a href={`/api/adjuntos/${a.id}`} target="_blank" rel="noopener" className="font-medium text-slate-700 underline">
                   Abrir
                 </a>
               )}

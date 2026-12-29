@@ -1,12 +1,38 @@
 import { createClient } from "@/lib/supabase/server";
 import { StatCard } from "@/components/ui/stat-card";
 import { EstadisticasPerfil } from "@/components/estadisticas/estadisticas-perfil";
+import { enTandas, leerTodasLasPaginas } from "@/lib/cifras/paginar";
+import { resumenSeguimientos } from "@/lib/marketing/venta";
+import { RUBRO_IDS } from "@/lib/rubros";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Estadísticas" };
 
 function pct(part: number, total: number) {
   return total > 0 ? `${Math.round((part / total) * 100)}%` : "—";
+}
+
+/**
+ * 25/12: seguimientos a negocios encontrados, desde `followup_tasks` (el circuito vigente). null = no se pudo leer
+ * completo: se muestra «—», nunca un 0.
+ */
+async function leerSeguimientos(supabase: ReturnType<typeof createClient>) {
+  try {
+    const envios = await leerTodasLasPaginas<{ contact_id: string; sent_at: string | null }>((desde, hasta) =>
+      supabase.from("followup_tasks").select("contact_id, sent_at").eq("rubro_id", RUBRO_IDS.marketing).eq("status", "enviada").order("id").range(desde, hasta)
+    );
+    if (!envios.completa) return null;
+    const personas: { contact_id: string; last_inbound_at: string | null }[] = [];
+    for (const ids of enTandas([...new Set(envios.filas.map((e) => e.contact_id))])) {
+      const { data, error } = await supabase.from("marketing_leads").select("contact_id, last_inbound_at").eq("source_kind", "scraper").in("contact_id", ids);
+      if (error) throw error;
+      personas.push(...(data ?? []));
+    }
+    return resumenSeguimientos(envios.filas, personas);
+  } catch (e) {
+    console.error("Estadísticas de Marketing: no se pudieron leer los seguimientos", (e as { message?: string })?.message);
+    return null;
+  }
 }
 
 /**
@@ -17,8 +43,6 @@ export default async function EstadisticasMarketingPage() {
   const supabase = createClient();
 
   const leads = () => supabase.from("marketing_leads").select("*", { count: "exact", head: true });
-  const events = (type: string) =>
-    supabase.from("marketing_events").select("*", { count: "exact", head: true }).eq("event_type", type);
 
   const [
     total,
@@ -35,8 +59,7 @@ export default async function EstadisticasMarketingPage() {
     directasTotal,
     directasAprobadas,
     directasNoInteresadas,
-    repescasEnviadas,
-    respuestasTrasRepesca,
+    seguimientos,
     escalados,
   ] = await Promise.all([
     leads().eq("source_kind", "scraper"),
@@ -53,13 +76,13 @@ export default async function EstadisticasMarketingPage() {
     leads().eq("source_kind", "directa"),
     leads().eq("source_kind", "directa").eq("outreach_status", "cerrado"),
     leads().eq("source_kind", "directa").eq("outreach_status", "no_interesado"),
-    events("repesca_enviada"),
+    leerSeguimientos(supabase),
+    // 25/12: solo de los datos fríos, que es la sección donde se muestra.
     supabase
       .from("marketing_events")
-      .select("*", { count: "exact", head: true })
-      .eq("event_type", "respondio")
-      .eq("detail->>estado_previo", "repesca"),
-    events("escalado_a_humano"),
+      .select("id, marketing_leads!inner(source_kind)", { count: "exact", head: true })
+      .eq("event_type", "escalado_a_humano")
+      .eq("marketing_leads.source_kind", "scraper"),
   ]);
 
   const n = (r: { count: number | null }) => r.count ?? 0;
@@ -113,11 +136,11 @@ export default async function EstadisticasMarketingPage() {
           <StatCard label="No interesados" value={n(noInteresadosFrios)} />
           <StatCard label="En seguimiento ahora" value={n(enSeguimiento)} />
           <StatCard label="Dados de baja" value={n(dadosDeBaja)} />
-          <StatCard label="Seguimientos enviados" value={n(repescasEnviadas)} />
+          <StatCard label="Seguimientos enviados" value={seguimientos?.enviados ?? "—"} />
           <StatCard
             label="Respondieron a un seguimiento"
-            value={n(respuestasTrasRepesca)}
-            hint={`${pct(n(respuestasTrasRepesca), n(repescasEnviadas))} de los seguimientos`}
+            value={seguimientos?.respondieron ?? "—"}
+            hint={seguimientos ? `${pct(seguimientos.respondieron, seguimientos.personas)} de las personas con seguimiento` : undefined}
           />
         </div>
       </section>

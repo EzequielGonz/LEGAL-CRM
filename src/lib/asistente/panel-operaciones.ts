@@ -6,6 +6,7 @@
  */
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AREAS_DE_PERFIL } from "@/lib/cartera-servidor";
+import { esSlugPerfil } from "@/lib/marca";
 import { CATALOGO, operacionPorClave } from "@/lib/asistente/catalogo";
 import {
   buscarOperaciones,
@@ -83,7 +84,7 @@ export async function resolverRecurso(s: Db, r: RecursoOperacion, pedido: unknow
   const t = TABLAS[r.tabla];
   if (t.perfil === "es_el_perfil") return { uno: { id: ctx.rubroId, nombre: "este perfil" } };
   if (t.perfil === "es_un_area") {
-    // Jurídico tiene dos áreas (civil y penal); los demás perfiles, una sola.
+    // Jurídico tiene dos áreas (civil y penal; 10/12, orden 18: Penal no se archiva); los demás perfiles, una sola.
     const lista = areasDe(ctx.slug);
     const pedida = limpio(pedido).toLowerCase();
     if (!pedida && lista.length === 1) return { uno: { id: lista[0], nombre: lista[0] } };
@@ -292,6 +293,8 @@ export async function ejecutarOperacionPanel(a: { rubro_id: string; payload: any
   if (op.soloPerfil && op.soloPerfil !== slug) throw new Error("Esa operación no es de este perfil.");
   let body: BodyInit | undefined;
   const headers: Record<string, string> = { ...(http.cookie ? { cookie: http.cookie } : {}), "x-origen-asistente": "1" };
+  // 25/12: este pedido no sale de ninguna pantalla: se dice de qué perfil es, para que la ruta no lo adivine.
+  if (esSlugPerfil(slug)) headers.referer = new URL(`/panel/${slug}`, http.origen).href;
   if (op.comoFormulario) {
     const f = new FormData();
     for (const [k, val] of Object.entries(cuerpo)) if (val !== undefined && val !== null) f.set(k, String(val));

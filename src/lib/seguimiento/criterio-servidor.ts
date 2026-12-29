@@ -5,8 +5,12 @@
  * corresponde insistir. Las reglas y el formato están en ./criterio (puras).
  *
  * Devuelve null si no se pudo decidir (agente apagado, sin clave, respuesta
- * ilegible, error del proveedor): en ese caso quien llama sigue con la regla
+ * ilegible, error del proveedor). Si falla la base, lanza `FallaDeBase`: en ese caso quien llama sigue con la regla
  * de siempre, que ya limita plazos y cantidad de contactos. Solo lee.
+ *
+ * 11/12 (auditoría B, C1): la llamada pasa por `llamarGemini` (tope de gasto
+ * del mes, tiempo máximo y gasto anotado en agent_turn_logs). Si el tope
+ * frena, devuelve null y sale la plantilla de respaldo, sin IA.
  */
 import { GoogleGenAI, type Content } from "@google/genai";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -19,9 +23,14 @@ import { historialConPlantillas } from "@/lib/agentes/historial-servidor";
 import { GUIA_CAPTACION_Y_CIERRE } from "@/lib/agentes/guia-cierre";
 import { buildSystemPrompt, criterioDelRubro } from "@/lib/ai-agent/prompt";
 import type { Area } from "@/lib/supabase/database.types";
+import { llamarGemini } from "@/lib/presupuesto/llamada";
+import { esFallaDeBase, exigir } from "@/lib/base/resultado";
 import { instruccionSeguimiento, leerCriterio, type CriterioSeguimiento } from "./criterio";
 
 type Db = ReturnType<typeof createAdminClient>;
+
+/** El latido corre varios seguimientos por vuelta: cada consulta tiene, como mucho, 12 s. */
+const TIEMPO_CRITERIO_MS = 12_000;
 
 let _cliente: GoogleGenAI | null = null;
 function gemini() {
@@ -48,7 +57,9 @@ export async function consultarCriterio(
 ): Promise<CriterioSeguimiento | null> {
   if (!process.env.GEMINI_API_KEY) return null;
   try {
-    const [{ data: agente }, listo, { data: contacto }, { data: msgs }, { data: ultimaCampana }] = await Promise.all([
+    // 19/12 (plan de errores, T4): el contacto y su última campaña arman el prompt y el criterio. Si no se
+    // pueden leer, lanza: el catch devuelve null y no se llama a Gemini con un contexto vacío.
+    const [rAgente, listo, rContacto, rMsgs, rCampana] = await Promise.all([
       supabase.from("ai_agents").select("*").eq("area", d.area).maybeSingle(),
       agentReadiness(d.area),
       supabase.from("contacts").select("*").eq("id", d.contactId).maybeSingle(),
@@ -66,6 +77,10 @@ export async function consultarCriterio(
         .limit(1)
         .maybeSingle(),
     ]);
+    const agente = exigir(rAgente, "leer el agente del seguimiento");
+    const msgs = exigir(rMsgs, "leer los mensajes del seguimiento");
+    const contacto = exigir(rContacto, "leer el contacto del seguimiento");
+    const ultimaCampana = exigir(rCampana, "leer la última campaña del contacto");
     if (!agente || !(agente as any).active || !listo.ready) return null;
     const lista = (msgs ?? []) as any[];
     if (!lista.length) return null;
@@ -89,11 +104,15 @@ export async function consultarCriterio(
     const contents = historial(filas);
     const horas = (d.ahora.getTime() - new Date(lista[0].created_at).getTime()) / 3_600_000;
     contents.push({ role: "user", parts: [{ text: instruccionSeguimiento(d.paso, horas, d.textoLibre) }] });
-    const resp = await gemini().models.generateContent({
-      model: identificadorModelo(),
-      contents,
-      config: { systemInstruction: system, responseMimeType: "application/json" },
-    });
+    const r = await llamarGemini({ quien: { area: d.area, rubroId: c.rubro_id ?? null }, uso: "analisis", herramientas: ["seguimiento", "criterio"], tiempoMaximoMs: TIEMPO_CRITERIO_MS }, (abortSignal) =>
+      gemini().models.generateContent({
+        model: identificadorModelo(),
+        contents,
+        config: { systemInstruction: system, responseMimeType: "application/json", abortSignal },
+      })
+    );
+    if (r.frenada) return null;
+    const resp = r.respuesta;
     const crudo = (resp.candidates?.[0]?.content?.parts ?? []).map((p: any) => (typeof p.text === "string" ? p.text : "")).join("");
     const criterio = leerCriterio(crudo, d.textoLibre);
     if (!criterio) return null;
@@ -102,6 +121,9 @@ export async function consultarCriterio(
     return criterio;
   } catch (err: any) {
     console.error(`[seguimiento] criterio ${d.conversationId}:`, err?.message ?? err);
+    // Una falla de la base no es una falla del modelo: se relanza para que el llamador deje la tarea pendiente
+    // en vez de mandar sin haber evaluado el criterio de «no insistir».
+    if (esFallaDeBase(err)) throw err;
     return null;
   }
 }

@@ -1,5 +1,6 @@
 /** Estadísticas por personas: lectura en el servidor (reglas en estadisticas-personas-reglas.ts). */
 import { createAdminClient } from "@/lib/supabase/admin";
+import { esFuncionFaltante } from "@/lib/base/falta-tabla";
 import { esTrabaReal, grupoPorMotivo, type GrupoPersonas } from "./estadisticas-personas-reglas";
 import { indicadorPorClave, listarIndicador } from "@/lib/indicadores";
 
@@ -135,15 +136,17 @@ export async function resumenPersonas(rubroId: string, areas: string[], ahora = 
  *
  * 15/11: cuenta en la base con `personas_que_escribieron` (migración 0619),
  * una sola consulta en lugar de traer los mensajes de a 1000 en serie. Si la
- * función todavía no está aplicada (o falla), usa la lectura anterior.
+ * función todavía no está aplicada, usa la lectura anterior; ante otro error, null (sin repetir la consulta).
  */
 export async function personasQueEscribieron(areas: string[], desde: string): Promise<number | null> {
   try {
     const s = createAdminClient();
     const { data, error } = await (s.rpc as any)("personas_que_escribieron", { p_areas: areas, p_desde: desde });
-    if (!error && data !== null && data !== undefined && Number.isFinite(Number(data))) return Number(data);
-  } catch {
-    /* sin la función: sigue con la lectura anterior */
+    if (!error) return data !== null && data !== undefined && Number.isFinite(Number(data)) ? Number(data) : null;
+    if (!esFuncionFaltante(error)) throw error;
+  } catch (err) {
+    console.error("[personas] No se pudo contar quiénes escribieron:", err);
+    return null;
   }
   return personasQueEscribieronPorLotes(areas, desde);
 }

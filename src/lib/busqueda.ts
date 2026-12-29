@@ -20,3 +20,12 @@ export function textoBusquedaSeguro(valor: unknown, maximo = 80): string {
 export function soloDigitos(valor: string): string {
   return valor.replace(/\D/g, "");
 }
+
+/**
+ * Lo que se busca en la columna del teléfono, que guarda solo números (25/12). Pura. Un teléfono se escribe con «+»,
+ * espacios o guiones: con tres números o más y sin letras se buscan solo los números; si no, el texto tal cual.
+ */
+export function textoParaTelefono(texto: string): string {
+  const digitos = soloDigitos(texto);
+  return digitos.length >= 3 && !/\p{L}/u.test(texto) ? digitos : texto;
+}

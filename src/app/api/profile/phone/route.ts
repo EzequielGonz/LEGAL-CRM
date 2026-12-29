@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { leerTelefonoPrincipal } from "@/lib/rutas/comprobar";
 import { respuestaErrorInterno } from "@/lib/error-publico";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 /**
  * Teléfono principal de avisos. Con el acceso por PIN general ya no hay
@@ -12,6 +13,8 @@ import { respuestaErrorInterno } from "@/lib/error-publico";
 export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
+  const freno = respuestaDiferidoFrenado("cambiar los teléfonos de avisos");
+  if (freno) return freno;
   // 13/11: un pedido mal formado ya no borra el teléfono; solo se quita si se pide a propósito.
   const leido = leerTelefonoPrincipal(await request.json().catch(() => undefined));
   if (!leido.ok) return NextResponse.json({ error: leido.error }, { status: 400 });

@@ -1,10 +1,13 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { findOrCreateContact, findOrCreateConversation } from "@/lib/contacts";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { originHash } from "@/lib/acceso/pin";
-import { normalizarLead, origenPermitido } from "@/lib/landing-lead";
-import { ensureOpportunity } from "@/lib/opportunities";
-import { normalizePhoneAR } from "@/lib/phone";
+import { dejarFormularioALaVista } from "@/lib/landing-existente";
+import { normalizarLead, origenPermitido, planFormulario } from "@/lib/landing-lead";
+import { ensureOpportunity, logOpportunityEvent } from "@/lib/opportunities";
+import { telefonoDeFormulario } from "@/lib/phone";
+import { motivoDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -26,8 +29,15 @@ export async function OPTIONS(request: Request) {
   return new NextResponse(null, { status: 204, headers: corsHeaders(request) });
 }
 
+/** Identidad de quien dejó un teléfono que no se entiende: si vuelve a apretar «Enviar», cae en la misma ficha, y dos personas distintas no se mezclan. */
+function identidadSinTelefono(escrito: string, nombre: string): string {
+  const cifras = escrito.replace(/\D/g, "") || escrito.toLowerCase();
+  return `sin-telefono:${createHash("sha256").update(`${cifras}|${nombre.trim().toLowerCase()}`).digest("hex").slice(0, 32)}`;
+}
+
 /** Formulario público: como máximo 5 envíos por origen por hora. */
 const MAX_PER_HOUR = 5;
+const NO_SE_PUDO = "No pudimos recibir tu consulta. Probá de nuevo en unos minutos.";
 
 export async function POST(request: Request) {
   const cors = corsHeaders(request);
@@ -36,11 +46,18 @@ export async function POST(request: Request) {
   const perfilParam = new URL(request.url).searchParams.get("perfil");
   const lead = normalizarLead(body as Record<string, unknown> | null, perfilParam);
   if ("error" in lead) return json({ error: lead.error }, 400);
+  const motivo = motivoDiferidoFrenado("registrar la consulta");
+  if (motivo) return json({ error: motivo }, 409);
   const { area, nombre: full_name, email, pagina } = lead;
   // 21/10: el teléfono queda en el formato de WhatsApp (549…), así la respuesta
   // por WhatsApp cae en la misma ficha y el primer mensaje a los 5 min sale bien.
-  const phone = normalizePhoneAR(lead.telefono).phone ?? lead.telefono;
-  const consulta = pagina ? `Consulta desde la web (${pagina}):\n${lead.consulta}` : lead.consulta;
+  // 26/12: si no se entiende, la consulta se guarda igual, sin teléfono (nada sale solo a un número inventado) y con lo
+  // que escribió a la vista del equipo. Las páginas de las marcas no muestran por qué se rechazó: la persona leía
+  // «intentá nuevamente» y se perdía. Solo se pide de nuevo si la página avisa que sabe mostrar el motivo.
+  const telefono = telefonoDeFormulario(lead.telefono);
+  if ("error" in telefono && body?.puede_corregir === true) return json({ error: telefono.error }, 400);
+  const phone = "phone" in telefono ? telefono.phone : null;
+  const telefonoDudoso = phone ? null : lead.telefono;
 
   const supabase = createAdminClient();
 
@@ -63,10 +80,10 @@ export async function POST(request: Request) {
     .eq("type", "landing")
     .single();
 
-  const { contact } = await findOrCreateContact({
+  const { contact, created } = await findOrCreateContact({
     area,
     channelType: "landing",
-    externalUserId: phone, // dedup por teléfono como identidad de landing
+    externalUserId: phone ?? identidadSinTelefono(lead.telefono, full_name), // dedup por teléfono como identidad de landing
     phone,
     email,
     fullName: full_name,
@@ -74,14 +91,29 @@ export async function POST(request: Request) {
     channelId: channel?.id ?? null,
   });
 
-  await supabase
-    .from("contacts")
-    .update({
-      notes: contact.notes ? `${contact.notes}\n\n[Landing] ${consulta}` : `[Landing] ${consulta}`,
-    })
-    .eq("id", contact.id);
+  // 11/12 (auditoría B, C3): el teléfono no se verifica. Si la persona ya existía, el formulario no
+  // escribe en sus notas ni le mete un mensaje en el chat: deja un evento aparte en su oportunidad.
+  // 25/12: además queda un recordatorio en «Hoy» y un aviso al equipo. Si no quedó nada a la vista, no se dice que salió bien.
+  const plan = planFormulario({ contactoNuevo: created, consulta: lead.consulta, pagina, llegada: lead.llegada, telefonoDudoso });
 
-  if (channel) {
+  if (plan.evento) {
+    try {
+      const opp = await ensureOpportunity({ contactId: contact.id, actor: "sistema" });
+      const guardada = await logOpportunityEvent({ opportunityId: opp.id, actor: "sistema", dimension: "contacto", reason: plan.evento.reason, detail: plan.evento.detail });
+      if (guardada && (await dejarFormularioALaVista({ contactId: contact.id, oportunidad: opp.row, area, telefonoDudoso: !!telefonoDudoso }))) return json({ ok: true });
+    } catch (err) {
+      console.error("[landing] No se pudo registrar el formulario de un contacto existente:", (err as Error)?.message ?? err);
+    }
+    return json({ error: NO_SE_PUDO }, 503);
+  }
+
+  if (plan.notas) {
+    const { error } = await supabase.from("contacts").update({ notes: plan.notas }).eq("id", contact.id);
+    // Lo que escribió como teléfono queda en las notas: si no se guardaron, que pueda reintentar (ahí va al historial).
+    if (error && telefonoDudoso) return json({ error: NO_SE_PUDO }, 503);
+  }
+
+  if (channel && plan.mensaje) {
     const conversation = await findOrCreateConversation({
       contactId: contact.id,
       channelId: channel.id,
@@ -92,7 +124,8 @@ export async function POST(request: Request) {
       conversation_id: conversation.id,
       sender_type: "prospecto",
       direction: "entrante",
-      body: consulta,
+      body: plan.mensaje.body,
+      metadata: plan.mensaje.metadata as any,
     });
 
     await supabase
@@ -101,15 +134,28 @@ export async function POST(request: Request) {
       .eq("id", conversation.id);
 
     // Fuente acreditada: el formulario del sitio (nunca pisa una fuente anterior).
+    if (plan.acreditarFuente) {
+      try {
+        const opp = await ensureOpportunity({ contactId: contact.id, conversationId: conversation.id });
+        await supabase
+          .from("opportunities")
+          .update({ first_source: "landing", first_source_detail: [pagina ? `formulario ${pagina}` : "formulario", lead.llegada ? `llegó desde ${lead.llegada}` : null].filter(Boolean).join(" · "), first_source_at: new Date().toISOString() })
+          .eq("id", opp.id)
+          .is("first_source", null);
+      } catch (err) {
+        console.error("[landing] No se pudo registrar la fuente:", err);
+      }
+    }
+  }
+
+  // Sin un teléfono que sirva no hay primer mensaje automático: tiene que verlo una persona.
+  if (telefonoDudoso) {
     try {
-      const opp = await ensureOpportunity({ contactId: contact.id, conversationId: conversation.id });
-      await supabase
-        .from("opportunities")
-        .update({ first_source: "landing", first_source_detail: [pagina ? `formulario ${pagina}` : "formulario", lead.llegada ? `llegó desde ${lead.llegada}` : null].filter(Boolean).join(" · "), first_source_at: new Date().toISOString() })
-        .eq("id", opp.id)
-        .is("first_source", null);
+      const opp = await ensureOpportunity({ contactId: contact.id, actor: "sistema" });
+      if (!(await dejarFormularioALaVista({ contactId: contact.id, oportunidad: opp.row, area, telefonoDudoso: true }))) return json({ error: NO_SE_PUDO }, 503);
     } catch (err) {
-      console.error("[landing] No se pudo registrar la fuente:", err);
+      console.error("[landing] No se pudo dejar a la vista una consulta con el teléfono incompleto:", (err as Error)?.message ?? err);
+      return json({ error: NO_SE_PUDO }, 503);
     }
   }
 

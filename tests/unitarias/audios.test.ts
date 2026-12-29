@@ -17,6 +17,7 @@ import {
   vistaPreviaDeMensaje,
 } from "../../src/lib/audios/reglas";
 import { transcribirBytes, usarTranscriptor } from "../../src/lib/audios/transcribir";
+import { IAFrenadaPorTopeError } from "../../src/lib/presupuesto/llamada";
 import { mergeAudios } from "../../src/lib/inbox/estados";
 import { reclamoEnMensaje } from "../../src/lib/atencion/reclamos";
 import { pideOrigenOBajaDeDatos } from "../../src/lib/agentes/automaticos";
@@ -161,6 +162,17 @@ test("transcripción completa con un modelo de mentira: reglas, lectura y tope d
     });
     const caido = await transcribirBytes({ bytes: oggOpus(20), mime: "audio/ogg" });
     assert.equal(caido.estado, "error", "si el proveedor falla, no se cae la entrada del mensaje");
+
+    // 11/12 (auditoría B): con el tope de gasto alcanzado el audio queda sin texto y el motivo lo dice.
+    let rubroPedido: string | null | undefined;
+    usarTranscriptor(async ({ rubroId }) => {
+      rubroPedido = rubroId;
+      throw new IAFrenadaPorTopeError({ estado: "tope_mes", bloquea: true, gastoMesUsd: 30, gastoDiaPerfilUsd: 0, porcentajeMes: 100, motivo: "tope" });
+    });
+    const frenado = await transcribirBytes({ bytes: oggOpus(20), mime: "audio/ogg" }, { rubroId: "rubro-1" });
+    assert.equal(frenado.estado, "error");
+    assert.match(frenado.detalle ?? "", /tope de gasto/);
+    assert.equal(rubroPedido, "rubro-1", "el perfil viaja hasta la llamada para anotar el gasto");
   } finally {
     usarTranscriptor(null);
   }

@@ -53,9 +53,9 @@ test("2.0: el panel carga excepciones válidas y rechaza las que amplían el hor
   assert.ok(lista.upcoming.some((e: any) => e.id === creada.id));
 
   // Archivar (no se borra) y volver a cargar ese día con otro horario.
-  const a = await archivar(json({ archive: true, reason: "Prueba" }, "PATCH"), { params: { id: creada.id } });
+  const a = await archivar(json({ archive: true, reason: "Prueba" }, "PATCH"), { params: Promise.resolve({ id: creada.id }) });
   assert.equal(a.status, 200);
-  const otra = await archivar(json({ archive: true }, "PATCH"), { params: { id: creada.id } });
+  const otra = await archivar(json({ archive: true }, "PATCH"), { params: Promise.resolve({ id: creada.id }) });
   assert.equal(otra.status, 404, "ya estaba archivada");
   const nueva = await agregar(json({ day: dia, closed: false, start_hour: 9, end_hour: 12 }));
   assert.equal(nueva.status, 200);

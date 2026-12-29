@@ -1,5 +1,6 @@
 "use client";
 
+import { clasesBoton } from "@/components/premium/boton";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -11,6 +12,7 @@ import {
   VARIABLE_SOURCES,
   type TemplateAnalysis,
 } from "@/lib/plantillas/catalogo";
+import { cantidad } from "@/lib/textos/pantalla";
 
 interface LineView {
   id: string;
@@ -59,6 +61,8 @@ interface TemplateView {
   campaigns: { id: string; name: string; status: string }[];
   legacy_campaigns: { id: string; name: string }[];
   usage: { mensajes: number; ultimo: string | null };
+  /** 05/12: motivo para revisarla (no se borra ni se bloquea: se avisa). */
+  revision?: string | null;
 }
 
 const fmt = (iso: string | null | undefined) =>
@@ -106,7 +110,7 @@ export function TemplatesManager({
       if (res.ok && d.ok) {
         setMsg({
           ok: true,
-          text: `Catálogo actualizado: ${d.total} plantilla(s) (${d.nuevas} nuevas, ${d.cambiaron} con cambios, ${d.ya_no_figuran} que ya no figuran). No se envió nada.`,
+          text: `Catálogo actualizado: ${cantidad(d.total, "plantilla")} (${d.nuevas} nuevas, ${d.cambiaron} con cambios, ${d.ya_no_figuran} que ya no figuran). No se envió nada.`,
         });
       } else {
         setMsg({ ok: false, text: d.error ?? (d.faltantes ? `Falta: ${d.faltantes.join(", ")}` : "No se pudo leer el catálogo.") });
@@ -142,11 +146,11 @@ export function TemplatesManager({
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <p className="font-medium text-slate-800">
-                    {l.label} <span className="font-normal text-slate-400">· {l.credential_key}</span>
-                    {!l.active && <span className="ml-1 text-xs text-slate-400">(desactivada)</span>}
+                    {l.label} <span className="solo-avanzado font-mono text-xs font-normal text-slate-500">· {l.credential_key}</span>
+                    {!l.active && <span className="ml-1 text-xs text-slate-500">(desactivada)</span>}
                   </p>
                   <p className="text-xs text-slate-500">
-                    Cuenta de WhatsApp Business ({l.access.wabaEnv}):{" "}
+                    Cuenta de WhatsApp Business<span className="solo-avanzado font-mono"> ({l.access.wabaEnv})</span>:{" "}
                     {l.access.wabaHint ? <span className="text-green-700">cargada {l.access.wabaHint}</span> : <span className="text-amber-700">falta</span>}
                     {" · "}Token: {l.access.missing.includes(`${l.credential_key}_ACCESS_TOKEN`) ? <span className="text-amber-700">falta</span> : <span className="text-green-700">cargado</span>}
                   </p>
@@ -155,7 +159,7 @@ export function TemplatesManager({
                       Última lectura: {fmt(l.last_sync.started_at)} —{" "}
                       {l.last_sync.status === "ok" ? (
                         <>
-                          {l.last_sync.total} plantilla(s)
+                          {cantidad(l.last_sync.total, "plantilla")}
                           {l.last_sync.line_verified === true && " · la línea figura en la cuenta"}
                           {l.last_sync.line_verified === false && <span className="text-red-600"> · la línea NO figura en esa cuenta</span>}
                           {l.last_sync.line_verified === null && l.last_sync.line_check_note && ` · ${l.last_sync.line_check_note}`}
@@ -174,8 +178,9 @@ export function TemplatesManager({
                   type="button"
                   onClick={() => sync(l.id)}
                   disabled={!l.access.ok || syncing !== null}
+                  aria-busy={syncing === l.id}
                   title={l.access.ok ? "" : `Falta en la configuración privada: ${l.access.missing.join(", ")}`}
-                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  className={clasesBoton("secundario", "sm")}
                 >
                   {syncing === l.id ? "Leyendo…" : "Leer plantillas de Meta"}
                 </button>
@@ -213,7 +218,11 @@ export function TemplatesManager({
                 <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${statusClass(t.status, !!t.missing_since)}`}>
                   {t.missing_since ? `Ya no figura en Meta desde ${fmt(t.missing_since)}` : statusLabel(t.status)}
                 </span>
+                {t.revision && (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">En revisión</span>
+                )}
               </div>
+              {t.revision && <p className="mt-1 text-xs text-amber-800">{t.revision}</p>}
               <p className="mt-1 text-xs text-slate-500">
                 Variables del cuerpo:{" "}
                 {t.variables?.bodyVariables?.length ? t.variables.bodyVariables.map((v) => `{{${v}}}`).join(", ") : "ninguna"}
@@ -224,11 +233,11 @@ export function TemplatesManager({
                 Uso:{" "}
                 {[
                   ...t.assignments.map((a) => `asignada a «${lineLabel(a.line_id)}» · ${purposeLabel(a.purpose)}`),
-                  t.campaigns.length ? `${t.campaigns.length} campaña(s): ${t.campaigns.map((c) => c.name).join(", ")}` : null,
+                  t.campaigns.length ? `${cantidad(t.campaigns.length, "campaña")}: ${t.campaigns.map((c) => c.name).join(", ")}` : null,
                   t.legacy_campaigns.length
                     ? `escrita a mano en ${t.legacy_campaigns.map((c) => `«${c.name}»`).join(", ")} (sin elegir del catálogo)`
                     : null,
-                  t.usage.mensajes ? `${t.usage.mensajes.toLocaleString("es-AR")} envío(s) registrados con este nombre (último ${fmt(t.usage.ultimo)})` : null,
+                  t.usage.mensajes ? `${cantidad(t.usage.mensajes, "envío")} registrados con este nombre (último ${fmt(t.usage.ultimo)})` : null,
                 ]
                   .filter(Boolean)
                   .join(" · ") || "sin uso registrado"}
@@ -236,7 +245,7 @@ export function TemplatesManager({
               <button
                 type="button"
                 onClick={() => setOpen(open === t.id ? null : t.id)}
-                className="mt-1 text-xs font-medium text-slate-700 underline"
+                className={clasesBoton("fantasma", "sm")}
               >
                 {open === t.id ? "Ocultar" : "Ver texto y asignar"}
               </button>
@@ -373,15 +382,15 @@ function TemplateDetail({
                 {confirming === a.id ? (
                   <span className="flex items-center gap-1">
                     ¿Desactivar?
-                    <button type="button" onClick={() => deactivate(a.id)} disabled={busy} className="font-medium text-red-600 underline">
+                    <button type="button" onClick={() => deactivate(a.id)} disabled={busy} aria-busy={busy} className={clasesBoton("peligro", "sm")}>
                       Sí
                     </button>
-                    <button type="button" onClick={() => setConfirming(null)} className="underline">
+                    <button type="button" onClick={() => setConfirming(null)} className={clasesBoton("fantasma", "sm")}>
                       No
                     </button>
                   </span>
                 ) : (
-                  <button type="button" onClick={() => setConfirming(a.id)} className="underline">
+                  <button type="button" onClick={() => setConfirming(a.id)} className={clasesBoton("fantasma", "sm")}>
                     Desactivar
                   </button>
                 )}
@@ -439,7 +448,7 @@ function TemplateDetail({
               type="button"
               onClick={assign}
               disabled={busy || !lineId || sources.some((s) => !s)}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              aria-busy={busy} className={clasesBoton("secundario", "sm")}
             >
               {busy ? "Guardando…" : "Asignar (no envía)"}
             </button>

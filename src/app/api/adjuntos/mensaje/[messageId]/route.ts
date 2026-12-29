@@ -1,7 +1,8 @@
-import { attachmentIdForMessage, openAttachment } from "@/lib/adjuntos/guardar";
+import { abrirSaliente, attachmentIdForMessage, openAttachment } from "@/lib/adjuntos/guardar";
 import { NextResponse } from "next/server";
 import { isUuid, notSavedResponse } from "@/lib/adjuntos/respuesta";
 import { requireSession } from "@/lib/acceso/autorizacion";
+import { rechazoPorFila } from "@/lib/separacion-personas";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -16,6 +17,10 @@ export async function GET(request: Request, props: { params: Promise<{ messageId
  const auth = await requireSession(request);
  if (!auth.ok) return auth.response;
  if (!isUuid(params.messageId)) return notSavedResponse(400, "Identificador inválido.");
+ const ajeno = await rechazoPorFila(request, "messages", params.messageId);
+ if (ajeno) return ajeno;
+ const saliente = await abrirSaliente(params.messageId);
+ if (saliente) return saliente.ok ? NextResponse.redirect(saliente.url, { status: 302, headers: { "Cache-Control": "no-store" } }) : notSavedResponse(saliente.httpStatus, saliente.message);
  const n = Number(new URL(request.url).searchParams.get("n") ?? "0");
  const position = Number.isInteger(n) && n >= 0 && n < 20 ? n : 0;
  const id = await attachmentIdForMessage(params.messageId, position);

@@ -1,0 +1,27 @@
+// Animaciones sacadas de tailwind.config.ts el 20/12/2026 (una sola capa, guía única cerebro/diseno-panel.md §5:
+// sin loops decorativos y nada de 500 ms). Ninguna pantalla las usaba (búsqueda de animate-fade-in-up,
+// animate-shimmer, animate-float y animate-glow en src: cero). Se guardan tal cual (orden 9: nada se borra).
+keyframes: {
+  fadeInUp: {
+    "0%": { opacity: "0", transform: "translateY(10px)" },
+    "100%": { opacity: "1", transform: "translateY(0)" },
+  },
+  shimmer: {
+    "0%": { backgroundPosition: "-200% 0" },
+    "100%": { backgroundPosition: "200% 0" },
+  },
+  float: {
+    "0%, 100%": { transform: "translateY(0)" },
+    "50%": { transform: "translateY(-4px)" },
+  },
+  glow: {
+    "0%, 100%": { boxShadow: "0 0 0 0 rgb(var(--c-gold-500) / 0.35)" },
+    "50%": { boxShadow: "0 0 0 6px rgb(var(--c-gold-500) / 0)" },
+  },
+},
+animation: {
+  "fade-in-up": "fadeInUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) both",
+  shimmer: "shimmer 2.5s linear infinite",
+  float: "float 3s ease-in-out infinite",
+  glow: "glow 2.4s ease-in-out infinite",
+},

@@ -62,6 +62,15 @@ const cargarPapa = async () => {
   return (m.parse ? m : m.default) as typeof import("papaparse");
 };
 
+/** Texto de un CSV: UTF-8 y, si no lo es, Windows-1252, que es como lo guarda Excel en Windows (25/12). Pura. */
+export function textoDeCsv(bytes: ArrayBuffer): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+}
+
 /**
  * Convierte un CSV o Excel (.xlsx) subido por el usuario en un array de
  * objetos planos, usando la primera fila como headers. Corre en el browser
@@ -108,9 +117,10 @@ export async function parseSpreadsheetFile(file: File): Promise<Record<string, u
   const isCsv = file.name.toLowerCase().endsWith(".csv");
 
   if (isCsv) {
-    const Papa = await cargarPapa();
+    const [Papa, bytes] = await Promise.all([cargarPapa(), file.arrayBuffer()]);
+    const texto = textoDeCsv(bytes);
     return new Promise((resolve, reject) => {
-      Papa.parse(file, {
+      Papa.parse(texto, {
         header: true,
         skipEmptyLines: true,
         complete: (results) => resolve(results.data as Record<string, unknown>[]),

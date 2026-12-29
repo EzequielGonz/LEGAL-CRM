@@ -2,6 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { cantidad } from "@/lib/textos/pantalla";
+import { limpiarPin, pinValido } from "@/components/acceso/usar-ingreso-pin";
 
 /**
  * Etapa 2 · Bloque 2.3 — Activar o apagar el seguimiento automático de un
@@ -88,17 +90,17 @@ export function FollowupConfigControl({
             <input
               type="password"
               inputMode="numeric"
-              maxLength={6}
+              maxLength={8}
               placeholder="PIN"
               aria-label="PIN de confirmación"
               autoComplete="off"
               value={pin}
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+              onChange={(e) => setPin(limpiarPin(e.target.value))}
               className="w-28 rounded border border-slate-300 bg-white px-2 py-1 font-mono text-sm"
             />
             <button
               type="button"
-              disabled={busy || pin.length !== 6}
+              disabled={busy || !pinValido(pin)}
               onClick={() => send({ enabled: !enabled, pin }, enabled ? "Seguimiento apagado." : "Seguimiento activado.")}
               className="rounded bg-slate-900 px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
             >
@@ -202,17 +204,23 @@ export function RepescaBaseButton({ rubroId, count }: { rubroId: string; count: 
   async function generate() {
     setBusy(true);
     setMsg(null);
-    const res = await fetch("/api/seguimiento/repesca", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rubro_id: rubroId }),
-    });
-    const data = await res.json().catch(() => ({}));
-    setBusy(false);
-    if (!res.ok) setMsg({ ok: false, text: data.error ?? "No se pudo generar." });
-    else {
-      const total = (data.bases ?? []).reduce((n: number, b: any) => n + (b.filas ?? 0), 0);
-      setMsg({ ok: true, text: `Base generada con ${total} contacto(s). Está en Bases; la campaña se arma aparte, a mano.` });
+    try {
+      const res = await fetch("/api/seguimiento/repesca", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rubro_id: rubroId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) setMsg({ ok: false, text: data.error ?? "No se pudo generar." });
+      else {
+        const total = (data.bases ?? []).reduce((n: number, b: any) => n + (b.filas ?? 0), 0);
+        setMsg({ ok: true, text: `Base generada con ${cantidad(total, "contacto")}. Está en Bases; la campaña se arma aparte, a mano.` });
+      }
+    } catch {
+      setMsg({ ok: false, text: "Se cortó la conexión y no se sabe si la base se generó. Fijate en Bases antes de repetirlo." });
+    } finally {
+      setBusy(false);
+      // También si falló: pudo quedar lista una parte.
       router.refresh();
     }
   }

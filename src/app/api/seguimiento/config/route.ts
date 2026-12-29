@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { confirmPin } from "@/lib/acceso/confirmar-pin";
 import { FollowupError, setFollowupConfig } from "@/lib/seguimiento/panel";
 import { requireSession } from "@/lib/acceso/autorizacion";
+import { respuestaDiferidoFrenado } from "@/lib/entorno/diferidos";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,11 @@ export async function POST(request: Request) {
   const auth = await requireSession(request);
   if (!auth.ok) return auth.response;
   const body = await request.json().catch(() => ({}));
+  // En la preview se puede apagar; activar o cambiar las horas, no.
+  if (body?.enabled === true || body?.target_hours !== undefined) {
+    const freno = respuestaDiferidoFrenado("cambiar el seguimiento automático");
+    if (freno) return freno;
+  }
   const rubroId = typeof body?.rubro_id === "string" ? body.rubro_id : "";
   if (!/^[0-9a-f-]{36}$/i.test(rubroId)) return NextResponse.json({ error: "Perfil no válido." }, { status: 400 });
   const enabled = typeof body?.enabled === "boolean" ? body.enabled : undefined;

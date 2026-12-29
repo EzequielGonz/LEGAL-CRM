@@ -100,7 +100,7 @@ export async function CircuitosMarketing() {
         <Circuito
           id="mkt-entrante"
           titulo="Consultas que llegan"
-          descripcion="Gente que nos escribe: se responde, se pide el presupuesto (captado) y se cierra cuando lo aprueban."
+          descripcion="Gente que nos escribe: se responde, se pide el presupuesto (queda como Interesado; captado es quien pide o acepta una llamada o reunión) y se cierra cuando lo aprueban."
           pasos={[
             { titulo: "Consultas directas", href: "/panel/marketing/consultas-directas", efecto: "guarda", estado: cifra(n(directas), "abiertas") },
             {

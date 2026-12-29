@@ -91,7 +91,7 @@ export function GraficoVersiones({ cifras, vigente, nombres }: { cifras: CifrasV
               {m.barras.map((b) => (
                 <li key={b.version}>
                   <div className="flex items-baseline justify-between gap-2 text-xs text-slate-700">
-                    <span className="min-w-0 truncate">{b.etiqueta}</span>
+                    <span title={b.etiqueta} className="min-w-0 truncate">{b.etiqueta}</span>
                     <span className="shrink-0 font-semibold tabular-nums text-slate-900">
                       {b.valor.toLocaleString("es-AR")} de cada 100
                     </span>
@@ -161,7 +161,7 @@ export function useSimulacion() {
       setEstado("error");
     }
   }
-  return { estado, resumen, error, correr };
+  return { estado, resumen, error, correr, id };
 }
 
 export function ResultadoPrueba({ estado, resumen, error }: { estado: string; resumen: ResumenPrueba | null; error: string | null }) {

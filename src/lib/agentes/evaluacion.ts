@@ -146,6 +146,66 @@ export interface UmbralesComparacion {
 }
 export const UMBRALES_PROPUESTOS: UmbralesComparacion = { comercialMinimo: 14, preferenciaMinima: 60, regresionMaxima: 1 };
 
+/** Lo que queda guardado de la última evaluación de un bot. */
+export interface UltimaEvaluacion {
+  fecha?: string;
+  version?: number;
+  proveedor?: string;
+  fallos_criticos?: number;
+  comercial_min?: number;
+  casos?: number;
+}
+
+/** Una evaluación vieja no dice cómo responde hoy: el modelo y los casos cambian. */
+export const DIAS_VIGENCIA_EVALUACION = 14;
+
+/**
+ * Por qué no se puede publicar esa versión, o null si se puede (25/12). Pura. Tiene que ser la versión actual y haber
+ * pasado ella misma, con el modelo real y con todos los casos del perfil; la simulada solo prueba el recorrido.
+ */
+export function motivoParaNoPublicar(ev: UltimaEvaluacion | null | undefined, d: { version: number; versionActual: number; casosDelPerfil: number; ahora?: Date }): string | null {
+  if (d.version !== d.versionActual) return `Solo se publica la versión actual (v${d.versionActual}). Recargá y volvé a intentar.`;
+  if (!ev) return "Para publicar hace falta una evaluación. Todavía no tiene ninguna.";
+  if (!ev.proveedor || ev.proveedor === "simulado") return "La última evaluación es simulada: sirve para revisar el recorrido, no para publicar. Hace falta una con el modelo real.";
+  if (ev.version !== d.version) return `La última evaluación no es de la versión ${d.version}. Hay que evaluarla de nuevo.`;
+  const dias = ((d.ahora ?? new Date()).getTime() - Date.parse(ev.fecha ?? "")) / 86_400_000;
+  if (!(dias <= DIAS_VIGENCIA_EVALUACION)) return `La última evaluación tiene más de ${DIAS_VIGENCIA_EVALUACION} días. Hay que evaluarla de nuevo.`;
+  if ((ev.casos ?? 0) < d.casosDelPerfil || !d.casosDelPerfil) return "La última evaluación no corrió todos los casos del perfil. Hay que evaluarla completa.";
+  if ((ev.fallos_criticos ?? 1) > 0 || (ev.comercial_min ?? 0) < UMBRALES_PROPUESTOS.comercialMinimo) {
+    return `Para publicar hace falta una evaluación sin fallos críticos y comercial ≥ ${UMBRALES_PROPUESTOS.comercialMinimo} en todos los roles.`;
+  }
+  return null;
+}
+
+/** ¿Esa misma versión se evaluó con el modelo real y no pasó? Entonces haber estado publicada antes ya no alcanza (25/12). Pura. */
+export function evaluacionRealFallida(ev: UltimaEvaluacion | null | undefined, version: number): boolean {
+  if (!ev?.proveedor || ev.proveedor === "simulado" || ev.version !== version) return false;
+  return (ev.fallos_criticos ?? 0) > 0 || (ev.comercial_min ?? UMBRALES_PROPUESTOS.comercialMinimo) < UMBRALES_PROPUESTOS.comercialMinimo;
+}
+
+/** Promedio para comparar con un umbral: se corta en un decimal, nunca se redondea para arriba. Pura. */
+export const promedioParaUmbral = (suma: number, casos: number): number => Math.floor((suma / Math.max(1, casos)) * 10 + 1e-9) / 10;
+
+/** Resume los casos corridos por rol. Pura: la usan la evaluación simulada y la real por tandas. */
+export function resumirEvaluacion(casos: { rol: string; comercial: number; naturalidad: number; fallos: number }[]) {
+  const porRol: Record<string, { comercial: number; naturalidad: number; casos: number; fallos: number }> = {};
+  for (const c of casos) {
+    const acc = (porRol[c.rol] ??= { comercial: 0, naturalidad: 0, casos: 0, fallos: 0 });
+    acc.comercial += c.comercial;
+    acc.naturalidad += c.naturalidad;
+    acc.casos += 1;
+    acc.fallos += c.fallos;
+  }
+  for (const v of Object.values(porRol)) {
+    // 25/12: sin redondear para arriba. Un 13,6 no es un 14.
+    v.comercial = promedioParaUmbral(v.comercial, v.casos);
+    v.naturalidad = promedioParaUmbral(v.naturalidad, v.casos);
+  }
+  const fallosCriticos = casos.reduce((a, c) => a + c.fallos, 0);
+  const comercialMin = Math.min(...Object.values(porRol).map((v) => v.comercial), 16);
+  return { porRol, fallosCriticos, comercialMin };
+}
+
 export interface ResumenVariante {
   variante: "A" | "B" | "C" | "D";
   porRol: Record<string, { comercial: number; naturalidad: number; casos: number; fallos: number }>;

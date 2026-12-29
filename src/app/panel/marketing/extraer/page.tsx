@@ -26,6 +26,13 @@ export default async function ExtraerNegociosPage() {
         <p className="text-sm text-slate-600">Busca negocios en Google Maps (Outscraper) y arma una base nueva. El análisis profundo se hace recién cuando el negocio acepta escuchar la propuesta.</p>
       </header>
       <ExtraerNegocios limites={limites} usadosHoy={usados} faltan={req.faltan} avisos={req.avisos} />
+      {/* 10/12 (B1): el buscador viejo de Google Maps quedaba huérfano (pestaña oculta). Se enlaza desde acá, no se borra. */}
+      <p className="text-sm text-slate-600">
+        ¿Buscás una búsqueda hecha con el buscador anterior?{" "}
+        <Link prefetch={false} href="/panel/marketing/captacion" className="text-slate-800 underline">
+          Ver búsquedas anteriores
+        </Link>
+      </p>
       {recientes.length > 0 && (
         <section className="rounded-xl border border-slate-200 bg-white p-4">
           <h2 className="mb-2 text-lg font-semibold text-slate-900">Extracciones recientes</h2>

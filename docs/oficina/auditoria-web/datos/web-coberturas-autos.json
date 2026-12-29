@@ -1,0 +1,609 @@
+{
+ "zona": "coberturas-autos",
+ "auditoria": {
+  "zona": "coberturas-autos (Coberturas médicas y Autos 0 km: /panel/coberturas_medicas y /panel/agencia_0km con todas sus subrutas)",
+  "cobertura": "Producción, 28/11/2026 de madrugada (hora de Argentina), en navegador real, solo lectura. Informe completo: /tmp/claude-0/-home-user/8c59649c-cc60-5c57-bbe5-216901928a02/scratchpad/aud-web/coberturas-autos/informe.md\n\nABIERTO EN LOS DOS RUBROS (1440x900; las principales también a 1024x768 y en modo claro con el botón del panel):\n- /panel/<rubro> (redirige a /hoy?perfil=) y /hoy con «ver todo».\n- agenda: semana, día, canceladas, diálogo «Nueva cita» (abierto y cerrado con Escape), «Otros pendientes» y su pestaña Seguimientos.\n- agentes (Bot IA): pantalla completa, «Más opciones», «Nuevo rol», «Editar», «Informes anteriores», «Pedir un cambio al bot».\n- bases: lista, archivadas, formulario de carga abierto y cancelado, y TODAS las bases (4 de Coberturas, 2 de Autos) con filtros y las dos vistas.\n- campanas: lista, filtros por método, archivadas, «Preparar una campaña» y «Preparar con IA» abiertos sin enviar; 2 campañas por rubro con cifras, filtros de destinatarios y «Seguimiento en vivo».\n- casos-cerrados (redirige a /conversaciones?grupo=captados, «Activos»).\n- chats: filtros rápidos, «Más filtros», búsqueda sin resultados, página 2 y un chat por rubro.\n- configuracion: todos los grupos abiertos y el buscador.\n- estadisticas: todas las cifras y las 5 listas de oportunidades que enlaza.\n- seguimiento: las cuatro secciones y «Ajustes del seguimiento».\n- Cruces por dirección: chat, base y campaña del otro rubro, ids inexistentes y una subruta inventada.\n\nRESULTADO GENERAL: ningún error de JS ni de consola y ningún 4xx/5xx en las rutas de la zona (el único 404 fue la subruta inventada). Sin desbordes horizontales a 1440 ni a 1024.\n\nCOMPARACIÓN: las dos secciones son la misma herramienta, con las mismas pantallas, pestañas y botones. No hay nada que una tenga y la otra no; las diferencias salen de los datos (Autos tiene la línea caída, restos de prueba y hello_world asignada). Los textos ajenos que aparecen en las dos son de Jurídico («profesional», «Fase 2»).\n\nNO CUBIERTO:\n- Todo lo que escribe (sin comprobar: requiere acción): probar el bot real, generar informe, guardar ficha o rol, sumar propuestas, enviar un mensaje, tomar el chat, marcar captado/derivado/perdido, reanudar o lanzar, pasar a entrenamiento, guardar ajustes, archivar/recuperar, agendar cita, reintentar/descartar un seguimiento, apagar el seguimiento, subir un archivo, mandar un pedido a la IA de campañas, «Volver a comprobar con Meta» y «Leer plantillas de Meta».\n- Modo teléfono: no se probó (la zona pedía 1440 y 1024).\n- Un solo chat por rubro abierto a fondo; de las 4 campañas de Coberturas se abrieron 2.\n- Contraste medido: mi medición automática no sirvió; lo de contraste es a ojo sobre capturas.\n- Salud, Resultados, Contactos, Jarvis y las pantallas del menú Más que no son subrutas de la zona: solo se miraron cuando un enlace de la zona llevaba ahí.\n\nFALSOS POSITIVOS DESCARTADOS: «Cargar una base» sí abre el formulario (falló mi selector); la hora de «Actualizado» es de Argentina; el modo claro funciona con el botón del panel.\n\nHERRAMIENTAS: Playwright con el ayudante nav.js, lectura de capturas y grep sobre el código para ubicar el origen. Leídos cerebro/00 y 02 y las reglas de captación del proyecto. No se usó ningún conector.",
+  "hallazgos": [
+   {
+    "titulo": "Autos: la plantilla aprobada de campaña promete «financiación y entrega rápida»",
+    "gravedad": "alto",
+    "ruta": "/panel/agencia_0km/campanas/<id> y /panel/agencia_0km/configuracion (Plantillas)",
+    "rubro": "Autos 0 km",
+    "que_pasa": "Abrí la campaña pausada «24/10 0km» y miré el texto de su plantilla autos_base_fria_a. Esperaba un primer mensaje sin cuotas, créditos ni entrega. Dice: «Ayudamos a conseguir 0 km con financiación y entrega rápida». Es la plantilla asignada a una campaña con 1.265 destinatarios todavía pendientes y figura como «Primer contacto de campaña» en Ajustes.",
+    "certeza": "reproducido",
+    "archivo": "src/lib/plantillas/propuestas.ts:54",
+    "arreglo": "Reescribir la propuesta sin financiación ni entrega, mandarla a Meta con otro nombre y sacar la actual de «Primer contacto» antes de que alguien reanude la campaña."
+   },
+   {
+    "titulo": "Autos: Activos dice «Nadie te está esperando. Todo contestado» con personas esperando",
+    "gravedad": "alto",
+    "ruta": "/conversaciones?perfil=agencia_0km (adonde lleva /panel/agencia_0km/casos-cerrados)",
+    "rubro": "Autos 0 km",
+    "que_pasa": "Abrí Activos. El anillo grande dice «0 de 5 · Nadie te está esperando · Todo contestado». En la misma pantalla hay 3 tarjetas con la etiqueta «Espera a una persona» y un grupo «Oportunidades reales 1» («Esperan a una persona y tienen interés»). Hoy, para el mismo rubro, dice «Una persona te espera para que le respondas» (una oportunidad real que preguntó condiciones hace más de un mes). Esperaba el mismo número en las dos pantallas.",
+    "certeza": "reproducido",
+    "archivo": "src/components/cartera/vista-cartera.tsx:136 (cuenta solo colasDeHoy().esperan, o sea «te escribieron») y :205",
+    "arreglo": "Que el anillo sume también a quienes piden una persona, o que el título diga exactamente qué cuenta. Y que el .catch no devuelva 0 en silencio si la consulta falla."
+   },
+   {
+    "titulo": "«Cuántos esperan»: cinco números distintos con casi las mismas palabras",
+    "gravedad": "alto",
+    "ruta": "/hoy, /conversaciones, /panel/<rubro>/chats, /panel/<rubro>/estadisticas y el panel de Jarvis",
+    "rubro": "Autos 0 km y Coberturas médicas",
+    "que_pasa": "Comparé el número de personas que esperan a alguien del equipo. Autos: Activos 0, Hoy 1, filtro «Esperan tu respuesta» de chats 2, Estadísticas «Esperan a una persona» 4, Jarvis «Responder a 4 personas». Coberturas: 1, 1, 2, 2 y 2. Cada pantalla usa otra definición con un rótulo casi igual, así que no se sabe a cuántos hay que responder.",
+    "certeza": "reproducido",
+    "archivo": "src/lib/hoy/colas.ts:69 y src/lib/indicadores.ts (te_escribio, piden_persona, requiere_humano)",
+    "arreglo": "Una sola definición de «te esperan» para Hoy, Activos, el filtro de chats y Jarvis; si Estadísticas mide otra cosa, que se llame distinto."
+   },
+   {
+    "titulo": "Autos: Bot IA dice en verde «El agente responde los mensajes que entran» con la línea caída",
+    "gravedad": "alto",
+    "ruta": "/panel/agencia_0km/agentes",
+    "rubro": "Autos 0 km",
+    "que_pasa": "Al pie de Bot IA, «Quién responde hoy» muestra punto verde, «El agente responde los mensajes que entran» y «Autos 0 km: responde la IA». Arriba, la franja roja de la misma pantalla dice que la línea «no recibe ni contesta mensajes» (token rechazado por Meta; el último mensaje del bot en un chat figura «No entregado · Cuenta de WhatsApp bloqueada» el 26/10). Esperaba que el resumen dijera que hoy no responde nadie.",
+    "certeza": "reproducido",
+    "archivo": "src/components/agentes/agentes-perfil-view.tsx:71 (solo mira si el agente está activo, no el estado de la línea)",
+    "arreglo": "Cruzar el resumen con el estado real de la línea: si no puede recibir ni enviar, tono de alerta y «El bot está encendido pero la línea no funciona»."
+   },
+   {
+    "titulo": "Autos: Ajustes muestra el WhatsApp como «Conectado» y «2 de 4 canales conectados» con el token rechazado",
+    "gravedad": "alto",
+    "ruta": "/panel/agencia_0km/configuracion (Canales, líneas y plantillas)",
+    "rubro": "Autos 0 km",
+    "que_pasa": "Abrí el grupo de canales. El WhatsApp del rubro figura «Conectado» y el resumen dice «2 de 4 canales conectados». Un bloque más arriba, la línea dice «Token inválido o vencido» y la última lectura de Meta respondió «Application has been deleted (código 190)». La leyenda aclara en chico que «Conectado» quiere decir que las credenciales están cargadas. En Coberturas el mismo rótulo sí coincide con la realidad.",
+    "certeza": "reproducido",
+    "archivo": "src/components/configuracion/configuracion-perfil.tsx:27-30 y :62",
+    "arreglo": "Que «Conectado» salga del estado comprobado con Meta; si solo hay variables cargadas, decir «Credenciales cargadas, sin conexión»."
+   },
+   {
+    "titulo": "El chat no se puede usar a 1024 de ancho",
+    "gravedad": "alto",
+    "ruta": "/panel/<rubro>/chats/<id>",
+    "rubro": "Autos 0 km y Coberturas médicas",
+    "que_pasa": "Abrí un chat a 1024x768 en los dos rubros. La columna de la conversación queda de unos 160 px de ancho y el hilo de unos 40 px de alto: no se lee ningún mensaje. Las etiquetas del encabezado («Atiende el agente IA», «Responde una persona») se salen de su columna y se pisan con el panel de la derecha. Esperaba poder leer y contestar.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "A menos de ~1200 px, pasar a dos columnas (lista o chat, con la ficha plegable) y sacar las franjas de aviso de la altura del chat."
+   },
+   {
+    "titulo": "Detalle de campaña marca «✓ Línea que envía» con la línea sin token",
+    "gravedad": "medio",
+    "ruta": "/panel/agencia_0km/campanas/<id>",
+    "rubro": "Autos 0 km",
+    "que_pasa": "En la campaña pausada, la lista de requisitos muestra tilde verde (leída como «Listo») en «Línea que envía: AGENCIA 0KM». Unos renglones más abajo, «Falta antes de lanzar: la línea no está lista en Meta: token inválido». El botón «Reanudar envíos…» sí queda apagado.",
+    "certeza": "reproducido",
+    "archivo": "src/components/campanas/campaign-detail-view.tsx:164 (ok={!!line}: alcanza con que haya una línea asignada)",
+    "arreglo": "Tildar solo si la línea está conectada; si no, cruz y el motivo en el mismo renglón."
+   },
+   {
+    "titulo": "Estadísticas: «Error de contacto 0» y «Atención humana en curso 0» no coinciden con campañas ni con chats",
+    "gravedad": "medio",
+    "ruta": "/panel/<rubro>/estadisticas («Ver todas las cifras»)",
+    "rubro": "Autos 0 km y Coberturas médicas",
+    "que_pasa": "Abrí todas las cifras. «Error de contacto» dice 0 en los dos rubros, pero las tarjetas de campañas suman al menos 266 envíos fallidos en Coberturas y 115 en Autos. «Atención humana en curso» dice 0, y el filtro «Los atiende una persona» de chats trae 24 conversaciones en Coberturas y 7 en Autos. Además «0 retenidos para revisión» convive con la franja «1 mensaje retenido sin revisar» en Coberturas.",
+    "certeza": "reproducido",
+    "archivo": "src/lib/indicadores.ts:53 y :65; src/components/ui/metrics-panel.tsx:60 y :73",
+    "arreglo": "Que «Error de contacto» cuente los destinatarios con envío fallido y «Atención humana en curso» use el mismo criterio que el filtro de chats, o renombrarlos."
+   },
+   {
+    "titulo": "Chat a 1440x900: para escribir hay que bajar la página",
+    "gravedad": "medio",
+    "ruta": "/panel/<rubro>/chats/<id>",
+    "rubro": "Autos 0 km y Coberturas médicas",
+    "que_pasa": "Abrí un chat a 1440x900. Las dos franjas de aviso, «Más opciones» y las pestañas ocupan la mitad de arriba; el botón «Enviar» queda en y=898 en Coberturas y y=942 en Autos, con 900 de alto. El hilo visible es de unos 400 px. Bajando la página aparece (queda en y=788). Esperaba ver la conversación y el cuadro de escritura sin desplazar.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Calcular la altura del chat descontando las franjas, o plegarlas a una línea dentro de Chats."
+   },
+   {
+    "titulo": "Chat de Autos: se puede escribir y «Enviar» sin ningún aviso, con la línea caída y la ventana de 24 h cerrada",
+    "gravedad": "medio",
+    "ruta": "/panel/agencia_0km/chats/<id>",
+    "rubro": "Autos 0 km",
+    "que_pasa": "En un chat cuyo último mensaje es del 26/10 y figura «No entregado · Error 131031 · Cuenta de WhatsApp bloqueada», el campo de texto y «Enviar» están habilitados y no hay ningún aviso al lado de que la ventana de 24 h está cerrada ni de que la línea no puede enviar. No hice clic en Enviar: qué pasa al enviar queda sin comprobar.",
+    "certeza": "sin comprobar: requiere acción",
+    "archivo": "",
+    "arreglo": "Mostrar junto al cuadro «Ventana cerrada: solo se puede mandar una plantilla» y «La línea no puede enviar», y ofrecer ahí el envío con plantilla que pidió el dueño el 27/11."
+   },
+   {
+    "titulo": "Coberturas: la base «oss» muestra 998 columnas llamadas __EMPTY",
+    "gravedad": "medio",
+    "ruta": "/panel/coberturas_medicas/bases/<id> (Vista de planilla)",
+    "rubro": "Coberturas médicas",
+    "que_pasa": "Abrí las 4 bases. En «oss» la planilla tiene 1.004 columnas, 998 con nombre «__EMPTY», «__EMPTY_1»… y la tabla mide 115.670 px de ancho dentro de un marco de 1.110. En «obrasociaal» hay 2 columnas «__EMPTY». Las otras dos y las de Autos están bien.",
+    "certeza": "reproducido",
+    "archivo": "src/lib/bases/parse-file.ts:38",
+    "arreglo": "No mostrar (ni guardar como columna) las que no tienen título ni ningún dato; a las vacías con datos, ponerles «Columna sin título N»."
+   },
+   {
+    "titulo": "Textos de Jurídico en Coberturas y Autos: «profesional» y «Fase 2»",
+    "gravedad": "medio",
+    "ruta": "/conversaciones?perfil=, /panel/<rubro>/chats/<id>, /panel/<rubro>/agenda",
+    "rubro": "Autos 0 km y Coberturas médicas",
+    "que_pasa": "Activos dice «Captados: aceptaron el siguiente paso. Pasalos al profesional». El panel del chat dice «Captado: falta derivarlo al profesional». Citas dice «incluidas las de Fase 2 con la IA». En estos rubros quien atiende es un asesor o un vendedor y no existe la Fase 2 (es del laboral frío de Jurídico). Hoy sí usa la forma neutra «pasalos a quien los atiende».",
+    "certeza": "reproducido",
+    "archivo": "src/lib/cartera.ts:42 y :56; src/lib/inicio.ts:17 y :58; src/components/agenda/pagina-citas.tsx:22",
+    "arreglo": "Usar el texto según el rubro («asesor», «vendedor») y mostrar la mención a Fase 2 solo en Jurídico."
+   },
+   {
+    "titulo": "Autos: el informe y el rol del bot dan por bueno hablar de crédito, financiación y usados",
+    "gravedad": "medio",
+    "ruta": "/panel/agencia_0km/agentes y /panel/agencia_0km/chats/<id>",
+    "rubro": "Autos 0 km",
+    "que_pasa": "En «Informe de mejoras del bot», bajo «Lo que funciona», figura que el bot «confirma rápidamente la existencia de opciones de crédito solo con DNI» y la «toma de usados». El rol guardado «0 km asesoramiento» le pide averiguar si paga «contado, financiado, plan de ahorro o entregando un usado». En un chat (visto una vez) el bot escribió «trabajamos con todas las marcas y varias alternativas de pago y financiación». La regla del rubro es no hablar de cuotas, créditos ni permutas.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Corregir el rol y pasarle al informe las reglas del rubro, para que marque como falla lo que hoy cuenta como acierto."
+   },
+   {
+    "titulo": "Autos: la plantilla de prueba en inglés hello_world está asignada como primer contacto",
+    "gravedad": "medio",
+    "ruta": "/panel/agencia_0km/configuracion (Plantillas) y /panel/agencia_0km/campanas («Preparar una campaña»)",
+    "rubro": "Autos 0 km",
+    "que_pasa": "En el catálogo, hello_world (en_US) figura «asignada a AGENCIA 0KM · Primer contacto de campaña» y aparece primera en el selector de plantilla al preparar o editar una campaña. En Coberturas existe pero «sin uso registrado» y no se ofrece.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Quitarle la asignación (queda en el catálogo, no se borra) y no ofrecer plantillas de otro idioma."
+   },
+   {
+    "titulo": "«Seguimiento en vivo» de una campaña pausada dice que los envíos siguen solos",
+    "gravedad": "medio",
+    "ruta": "/panel/<rubro>/campanas/<id> (botón «Ver seguimiento en vivo»)",
+    "rubro": "Autos 0 km y Coberturas médicas",
+    "que_pasa": "Abrí la ventana en una campaña pausada de cada rubro. Dice «La campaña no está en curso» y a la vez muestra «Próximo en la fila» con una persona, «Lote actual 8/10», «Ritmo 50-200s» y al pie «Los envíos siguen solos en segundo plano aunque cierres esta ventana». En Autos, arriba dice «383 / 1763» y abajo «Enviados 320». Se cierra bien con Escape.",
+    "certeza": "reproducido",
+    "archivo": "src/components/campanas/campaign-live-modal.tsx:398",
+    "arreglo": "Si no está en curso, ocultar próximo, lote y ritmo y cambiar el pie por «Pausada: no sale nada». Usar un solo número de enviados."
+   },
+   {
+    "titulo": "Coberturas: Citas muestra 3 seguimientos «programados» y Seguimiento dice 0",
+    "gravedad": "medio",
+    "ruta": "/panel/coberturas_medicas/agenda?tab=seguimientos y /panel/coberturas_medicas/seguimiento",
+    "rubro": "Coberturas médicas",
+    "que_pasa": "En Citas › Otros pendientes, «Seguimientos (30)»: 27 caídos y 3 «Seguimiento activo · Contacto 2 programado». La pantalla Seguimiento dice «Contactos programados 0 · Nadie tiene un mensaje programado ahora», «Soltados 27», «Para revisar 1». En Autos coinciden (39 y 39).",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Una sola fuente para las dos listas; si esos 3 ya no van a salir, que no figuren como programados."
+   },
+   {
+    "titulo": "Jerga técnica e inglés en Ajustes y Campañas",
+    "gravedad": "medio",
+    "ruta": "/panel/<rubro>/configuracion y /panel/<rubro>/campanas/<id>",
+    "rubro": "Autos 0 km y Coberturas médicas",
+    "que_pasa": "Textos a la vista: «generar uno nuevo y cargarlo en Vercel», «WHATSAPP_AGENCIA_0KM_*», «PREFIJO_PHONE_NUMBER_ID», «faltan VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY», «GCP_PROJECT_ID», «Aprobada (APPROVED)», «MARKETING / UTILITY», «gemini-3.8-flash (gemini_api)», «Se habilita en la Etapa 2 (bloque 2.2)», «pregunta 34», «El latido campaigns-tick», «Perfil: agencia_0km», «Detenidos (vista secundaria)», «Denominador: …».",
+    "certeza": "reproducido",
+    "archivo": "src/lib/plantillas/catalogo.ts:219-221; src/components/configuracion/conexiones.tsx:40; src/lib/whatsapp/estado-linea.ts:79",
+    "arreglo": "Dejar en la pantalla qué pasa y qué hacer en palabras comunes, y mover nombres de variables y etapas internas a «Más opciones»."
+   },
+   {
+    "titulo": "Avisos web: sección entera sin funcionar, con «llegan con la Etapa 2»",
+    "gravedad": "medio",
+    "ruta": "/panel/<rubro>/configuracion (Notificaciones y dispositivos)",
+    "rubro": "Autos 0 km y Coberturas médicas",
+    "que_pasa": "La sección «Avisos web en este dispositivo» dice «Por ahora solo se envían avisos de prueba; los avisos de cierre llegan con la Etapa 2», «Pendiente de configuración: faltan VAPID…» y «Todavía no hay dispositivos». Ofrece el botón «Generar claves para avisos web». Es una función anunciada que hoy no avisa nada.",
+    "certeza": "reproducido",
+    "archivo": "src/components/configuracion/push-settings-section.tsx:17",
+    "arreglo": "Configurarla o pasarla a «Más opciones» con un solo renglón «Todavía no disponible»."
+   },
+   {
+    "titulo": "Bot IA › Más opciones: un segundo agente «Preparado» que «no responde»",
+    "gravedad": "medio",
+    "ruta": "/panel/<rubro>/agentes («Más opciones»)",
+    "rubro": "Autos 0 km y Coberturas médicas",
+    "que_pasa": "Al abrir «Más opciones» aparece «Agente <rubro> · v1 · Preparado · Sin evaluación todavía. Sin asignación: no responde», con los botones Probar conversación, Ver resultados, Pedir mejora, Crear agente y Asignar versión. Al lado, «Configuración que responde hoy · Asistente … · Activo». Son dos sistemas para lo mismo y el primero no hace nada en producción.",
+    "certeza": "reproducido",
+    "archivo": "src/components/agentes/agentes-etapa3.tsx:103",
+    "arreglo": "Mostrar solo lo que responde hoy; lo otro, fuera de la pantalla del perfil hasta que se use."
+   },
+   {
+    "titulo": "Lento: el parte de Jarvis tarda unos 9 segundos en Hoy",
+    "gravedad": "medio",
+    "ruta": "/hoy?perfil=<rubro> (adonde redirige /panel/<rubro>)",
+    "rubro": "Autos 0 km y Coberturas médicas",
+    "que_pasa": "Medí los pedidos que hace la página. El documento llega en menos de 1 s, pero /api/jarvis/parte?perfil= tarda 9,25 s hasta el primer byte en los dos rubros, y la página no queda quieta hasta los 12–13 s. Se repitió en todas las cargas de Hoy. El resto de las pantallas de la zona responde en 0,4–1 s.",
+    "certeza": "reproducido",
+    "archivo": "src/app/api/jarvis/parte/route.ts:24-26 (lee datos y redacta con el modelo en el mismo pedido)",
+    "arreglo": "Guardar el parte unos minutos por perfil y mostrar primero los números; el texto redactado, cuando llegue."
+   },
+   {
+    "titulo": "Un chat de otro rubro se abre cambiando de perfil sin avisar",
+    "gravedad": "medio",
+    "ruta": "/panel/agencia_0km/chats/<id de un chat de Coberturas>",
+    "rubro": "Autos 0 km y Coberturas médicas",
+    "que_pasa": "Con el perfil Autos activo pedí, por la dirección, un chat de Coberturas bajo la ruta de Autos. Esperaba «No encontramos esta página», como pasa con bases y campañas del otro rubro. Redirigió a /panel/coberturas_medicas/chats/<id> y mostró el chat, con el menú ya en Coberturas y sin ningún aviso. Lo mismo con /conversacion/<id>. No se mezclan datos en pantalla, pero se entra a otro rubro sin elegirlo.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Tratar el chat igual que bases y campañas: si no es del rubro de la ruta, página no encontrada."
+   },
+   {
+    "titulo": "«Contactos» de una base significa tres números distintos",
+    "gravedad": "medio",
+    "ruta": "/panel/<rubro>/bases, /panel/<rubro>/bases/<id>, /panel/<rubro>/campanas/<id>, /panel/<rubro>/agentes",
+    "rubro": "Autos 0 km y Coberturas médicas",
+    "que_pasa": "Para la base «0km»: el selector de base de una campaña dice «2171 contactos» (son filas), la lista de bases y Bot IA dicen «1.762 contactos» (nuevos) y «Calidad de la base» dice «1.891 contactos». En Coberturas, «social» figura con 420, 237 y 273.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Decir siempre «filas», «contactos nuevos» o «contactos de la base» según corresponda."
+   },
+   {
+    "titulo": "Activos y Hoy siguen con las cajas pastel que el dueño rechazó",
+    "gravedad": "medio",
+    "ruta": "/conversaciones?perfil= y /hoy?perfil=",
+    "rubro": "Autos 0 km y Coberturas médicas",
+    "que_pasa": "Activos abre con tres cajas grandes lila, rosa y beige, y Hoy con «Tu semana, en cajitas» en los mismos tonos. El 27/11 el dueño pidió sacar ese color («infantiles y de colegio») y pasar a tonos profundos.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Aplicar el plan del 27/11: mismas cifras sobre superficies oscuras del panel."
+   },
+   {
+    "titulo": "Autos: la franja de aviso cambia de diagnóstico entre una carga y otra",
+    "gravedad": "bajo",
+    "ruta": "/panel/agencia_0km/campanas",
+    "rubro": "Autos 0 km",
+    "que_pasa": "En casi todas las cargas la franja dijo «Un problema frena la operación… el token de acceso de Meta no sirve». En una carga dijo «Un punto para revisar… no se pudo comprobar el acceso de la línea… No se da por en orden». Mismo problema, dos gravedades.",
+    "certeza": "visto una vez",
+    "archivo": "",
+    "arreglo": "Si la comprobación falla, mantener el último diagnóstico confirmado."
+   },
+   {
+    "titulo": "Seguimiento: textos viejos o internos",
+    "gravedad": "bajo",
+    "ruta": "/panel/<rubro>/seguimiento y /panel/<rubro>/agenda?tab=seguimientos",
+    "rubro": "Autos 0 km y Coberturas médicas",
+    "que_pasa": "La ruta dice «después de este, pasa a «Para recuperar»», una lista que se retiró el 13/11 (hoy van a Caídos). En Ajustes, «Valor objetivo entre contactos: horas». En la lista, el estado «Dejó de responder (limpieza del 13/11)». En Autos el título «El seguimiento funciona solo» no aclara que con la línea caída no sale nada.",
+    "certeza": "reproducido",
+    "archivo": "src/lib/seguimiento/criterio.ts:97; src/components/seguimiento/followup-controls.tsx:116; src/lib/limpieza/servidor.ts:169",
+    "arreglo": "Cambiar a «pasa a Caídos», «Horas entre un mensaje y el siguiente» y sacar la referencia a la limpieza."
+   },
+   {
+    "titulo": "Seguimiento en modo oscuro: tarjeta de arriba con poco contraste",
+    "gravedad": "bajo",
+    "ruta": "/panel/<rubro>/seguimiento",
+    "rubro": "Autos 0 km y Coberturas médicas",
+    "que_pasa": "La tarjeta «El seguimiento funciona solo» queda con fondo gris verdoso claro y el párrafo en gris claro: cuesta leerlo. En modo claro se lee bien. Juzgado a ojo sobre la captura.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Darle a la tarjeta la superficie oscura del resto del panel."
+   },
+   {
+    "titulo": "Una misma pantalla con varios nombres",
+    "gravedad": "bajo",
+    "ruta": "/panel/<rubro>/estadisticas, /agentes, /agenda, /configuracion",
+    "rubro": "Autos 0 km y Coberturas médicas",
+    "que_pasa": "Estadísticas: la pestaña del navegador dice «Historial», el título «Estadísticas», la ruta de arriba «Resultados». Bot IA: arriba «AGENTES IA», en Ajustes «desde Agentes IA», adentro «Asistente …». Citas: ruta «Contactos», menú «Más». Ingreso: la franja dice «código de ingreso» y Ajustes «PIN».",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Un nombre por pantalla, igual en menú, título y pestaña."
+   },
+   {
+    "titulo": "Detalle de campaña: botones que no aplican, motivo repetido y formulario desalineado",
+    "gravedad": "bajo",
+    "ruta": "/panel/<rubro>/campanas/<id>",
+    "rubro": "Autos 0 km y Coberturas médicas",
+    "que_pasa": "Una campaña «Finalizada» muestra «Lanzar campaña…» apagado, «Pasar a entrenamiento» y todo el formulario de método, línea, plantilla y base. En las pausadas el «Motivo de la pausa» aparece dos veces. El bloque de método, línea, días y máximo por día queda con cada campo a distinta altura.",
+    "certeza": "reproducido",
+    "archivo": "src/components/campanas/campaign-detail-view.tsx",
+    "arreglo": "En finalizadas, dejar solo resultados; mostrar el motivo una vez; alinear el formulario en una grilla."
+   },
+   {
+    "titulo": "El primer mensaje de campaña se ve en el chat como un rótulo interno",
+    "gravedad": "bajo",
+    "ruta": "/panel/<rubro>/chats/<id>",
+    "rubro": "Autos 0 km y Coberturas médicas",
+    "que_pasa": "El primer globo del chat dice «[Plantilla de campaña \"…\": nombre_de_plantilla] Primer contacto automático a …» en lugar del texto que recibió la persona. Para saber qué se le mandó hay que ir a la campaña o a Ajustes.",
+    "certeza": "reproducido",
+    "archivo": "src/lib/campaigns.ts:663",
+    "arreglo": "Guardar y mostrar el texto de la plantilla con las variables ya reemplazadas."
+   },
+   {
+    "titulo": "«Abrir el chat» dentro del chat vuelve a cargar la misma pantalla",
+    "gravedad": "bajo",
+    "ruta": "/panel/<rubro>/chats/<id>",
+    "rubro": "Autos 0 km y Coberturas médicas",
+    "que_pasa": "En el panel «Quién atiende este chat» hay un botón «Abrir el chat» que apunta a /conversacion/<id>, que redirige a la misma pantalla en la que ya se está.",
+    "certeza": "reproducido",
+    "archivo": "src/components/ficha/ficha-actions.tsx:180",
+    "arreglo": "No mostrarlo cuando el panel se ve dentro del chat."
+   },
+   {
+    "titulo": "Plurales y mayúsculas",
+    "gravedad": "bajo",
+    "ruta": "/panel/<rubro>/campanas, /configuracion, /bases, /agenda",
+    "rubro": "Autos 0 km y Coberturas médicas",
+    "que_pasa": "«Ver las otras 1 campañas», «1 eventos retenidos sin revisar», «1 filas · 1 contactos nuevos», «coincide con las 1 filas», «Semana Del 23 Nov Al 29 Nov», «Sábado, 28 De Noviembre».",
+    "certeza": "reproducido",
+    "archivo": "src/components/campanas/campanas-list-view.tsx:321; src/components/configuracion/ajustes-generales.tsx:44",
+    "arreglo": "Singular cuando es 1 y no forzar mayúscula inicial en cada palabra de las fechas."
+   },
+   {
+    "titulo": "Restos de prueba a la vista",
+    "gravedad": "bajo",
+    "ruta": "/panel/agencia_0km/bases, /panel/agencia_0km/agentes, /panel/<rubro>/configuracion",
+    "rubro": "Autos 0 km y Coberturas médicas",
+    "que_pasa": "En Autos hay una base de 1 fila con el nombre del estudio jurídico, que también aparece en los selectores de Bot IA, de chats y de campañas. En Ajustes hay una excepción archivada «prueba del asistente». La «Calidad de la base» deja entre 84 % y 100 % de las respuestas como «desconocido (sin clasificar)», así que casi no informa nada.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Archivar la base de prueba (no se borra) y ocultar el desglose de calidad mientras casi todo quede sin clasificar."
+   },
+   {
+    "titulo": "Menú Más: enlaces repetidos",
+    "gravedad": "bajo",
+    "ruta": "menú lateral «Más»",
+    "rubro": "Autos 0 km y Coberturas médicas",
+    "que_pasa": "Al abrir «Más», cuatro pares llevan al mismo lugar: Contactos y Etapas; WhatsApp oficial (Meta) y Líneas de Meta; WhatsApp por QR (Wasender) y Líneas de Wasender; Redes y Accesos.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Que el título del grupo no sea un enlace, o sacar el hijo repetido."
+   },
+   {
+    "titulo": "La burbuja de Jarvis pisa botones del chat",
+    "gravedad": "bajo",
+    "ruta": "/panel/<rubro>/chats/<id>",
+    "rubro": "Autos 0 km y Coberturas médicas",
+    "que_pasa": "A 1440x900 la burbuja flotante tapa en parte «No escribirle más…»; a 1024 tapa parte de «Tomar el chat». El centro del botón sigue respondiendo al clic.",
+    "certeza": "reproducido",
+    "archivo": "",
+    "arreglo": "Dejar margen inferior derecho en el panel del chat o correr la burbuja en esa pantalla."
+   }
+  ],
+  "propuesta": ""
+ },
+ "verificacion": {
+  "zona": "coberturas-autos (revisión escéptica, solo lectura de código en /home/user/crm-main y de 8 capturas de la zona; leído cerebro/00; sin conectores ni navegación a producción; herramientas: grep/lectura de archivos y lectura de capturas)",
+  "veredictos": [
+   {
+    "titulo": "Autos: la plantilla aprobada de campaña promete «financiación y entrega rápida»",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "archivo": "src/lib/plantillas/propuestas.ts:54",
+    "motivo": "El texto está literal en propuestas.ts:54 («Ayudamos a conseguir 0 km con financiación y entrega rápida»). La regla escrita del proyecto (.claude/referencias/reglas-comunes.md:25 y cerebro/03-crm-y-bots.md:105) es «sin stock, cuotas, financiación ni entrega inventados». Además src/lib/plantillas/auto-reglas.ts:21-26 asigna SOLA como «campaña» cualquier plantilla autos_base_fria_* al aprobarse en Meta, lo que explica que figure como primer contacto. Lo que no pude comprobar desde el código es el estado «aprobada» ni los 1.265 pendientes (son datos de la base). El auditor se quedó corto: ver faltantes (líneas 62 y 63 del mismo archivo)."
+   },
+   {
+    "titulo": "Autos: Activos dice «Nadie te está esperando. Todo contestado» con personas esperando",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "archivo": "src/components/cartera/vista-cartera.tsx:136 y :205-209",
+    "motivo": "Confirmado por código y por la captura agencia_0km_casos-cerrados (anillo «0 de 5 · Nadie te está esperando», al lado «Con interés real 1» y «Oportunidades reales 1»). El anillo cuenta solo colasDeHoy().esperan (indicador te_escribio, últimos 7 días: indicadores.ts:73), mientras Hoy cuenta atender.length = te_escribio + piden_persona + posible_captacion (src/components/inicio/tablero-hoy.tsx:211-223 y :368). También es cierto que el .catch de la línea 136 devuelve n:0 en silencio: si la consulta falla, la pantalla afirma «Todo contestado». Misma raíz que el hallazgo siguiente: un solo arreglo."
+   },
+   {
+    "titulo": "«Cuántos esperan»: cinco números distintos con casi las mismas palabras",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/lib/hoy/colas.ts:69-76; src/components/inicio/tablero-hoy.tsx:368; src/app/api/inbox/route.ts:60-99; src/lib/jarvis/servidor.ts:111; src/lib/indicadores.ts:64",
+    "motivo": "Las definiciones distintas existen, pero son cuatro, no cinco: Jarvis y Estadísticas usan la misma (atencion.requiere_humano, servidor.ts:111 e indicadores.ts:64), y los números del propio auditor lo muestran (Autos 4 y 4; Coberturas 2 y 2). Activos = te_escribio; Hoy = cola unificada; filtro de chats = último mensaje entrante calculado en api/inbox. Título inflado («cinco») y duplica en buena parte al hallazgo anterior; bajo a medio porque el caso grave ya está contado ahí."
+   },
+   {
+    "titulo": "Autos: Bot IA dice en verde «El agente responde los mensajes que entran» con la línea caída",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/agentes/agentes-perfil-view.tsx:66-82",
+    "motivo": "El estado y el tono salen solo de ai_agents.active (líneas 69-77); no se consulta el estado de la línea. Bajo a medio: la misma pantalla lleva arriba la franja roja «no recibe ni contesta mensajes» (captura agencia_0km_agentes), así que la contradicción engaña pero no oculta el problema."
+   },
+   {
+    "titulo": "Autos: Ajustes muestra el WhatsApp como «Conectado» y «2 de 4 canales conectados» con el token rechazado",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/lib/canales-estado.ts:9-14; src/components/configuracion/configuracion-perfil.tsx:26-30 y :62-73",
+    "motivo": "Busqué una regla posterior que lo pisara y no la hay: conEstadoReal() calcula is_connected solo con la existencia de las variables WHATSAPP_<AREA>_ACCESS_TOKEN y _PHONE_NUMBER_ID (canales-estado.ts:14), nunca con Meta. La captura agencia_0km_configuracion muestra «2 de 4 canales conectados» debajo de la franja roja. Medio y no alto: la leyenda (:62) lo aclara, el grupo es «solo avanzado» y la franja roja está en la misma pantalla. El archivo citado por el auditor es correcto."
+   },
+   {
+    "titulo": "El chat no se puede usar a 1024 de ancho",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "alto",
+    "archivo": "src/components/inbox/conversation-list.tsx:136; src/components/inbox/conversation-thread.tsx:217 y :362; src/app/panel/agencia_0km/chats/layout.tsx:15",
+    "motivo": "No hay captura a 1024, pero la cuenta cierra con el código: menú 256 px + lista md:w-72 (288) + ficha lg:w-80 (320) = 864; a 1024 quedan 160 px para la conversación, exactamente lo que midió el auditor. El corte lg (1024) pone la ficha al costado justo cuando no hay lugar. La altura sale de h-[calc(100vh-17rem)] min-h-[26rem] (layout.tsx:15), que a 768 de alto deja muy poco hilo. Atenuante que el auditor no probó: el menú se puede plegar (menu-perfil.tsx:38), lo que suma ancho. El hallazgo no traía archivo: son esos tres."
+   },
+   {
+    "titulo": "Detalle de campaña marca «✓ Línea que envía» con la línea sin token",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/campanas/campaign-detail-view.tsx:164 y :345-352",
+    "motivo": "<Marca ok={!!line} />: el tilde verde (leído como «Listo:») solo exige que haya línea asignada. El estado real se evalúa aparte en src/lib/profiles.ts:173 y se muestra en campaign-controls.tsx:193. El botón queda bloqueado, por eso medio."
+   },
+   {
+    "titulo": "Estadísticas: «Error de contacto 0» y «Atención humana en curso 0» no coinciden con campañas ni con chats",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/lib/indicadores.ts:53 y :65; src/components/ui/metrics-panel.tsx:38, :60 y :73; src/app/api/inbox/route.ts:100-101",
+    "motivo": "Peor de lo que dice el auditor: ningún código de src ni ninguna migración ESCRIBE contact_state = 'error_contacto' (solo se cuenta en 0616 y se lee en 0105:87), así que «Error de contacto» es una cifra muerta que siempre da 0. «Atención humana en curso» cuenta opportunities.attention_state = humano_en_curso, y el filtro «Los atiende una persona» cuenta conversations.ai_enabled = false: dos cosas distintas. Lo de «0 retenidos para revisión» sale de m.retenidos_revision (metrics-panel.tsx:38), otra fuente que la franja de eventos retenidos (ajustes-generales.tsx:44); esa parte no la pude cotejar con datos."
+   },
+   {
+    "titulo": "Chat a 1440x900: para escribir hay que bajar la página",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/app/panel/agencia_0km/chats/layout.tsx:15 (igual en coberturas_medicas)",
+    "motivo": "El alto del chat descuenta 17rem fijos (272 px) pensando en pestañas y «Más opciones»; las dos franjas de aviso que se ven en todas las capturas ocupan de y=80 a y=242 y no están descontadas, así que el pie del chat cae fuera de los 900 px. El comentario del propio archivo dice que el objetivo era «que la pantalla no se corra». Los valores y=898/942 no los pude medir, pero el mecanismo es ese."
+   },
+   {
+    "titulo": "Chat de Autos: se puede escribir y «Enviar» sin ningún aviso, con la línea caída y la ventana de 24 h cerrada",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/inbox/conversation-thread.tsx:355; src/lib/contacto/reglas.ts:242",
+    "motivo": "La parte de interfaz está respaldada: el botón solo se apaga con disabled={sending} (:355) y en el componente no hay ninguna mención a ventana, plantilla ni estado de línea. Pero el efecto no está comprobado (el propio auditor no envió) y existe una regla de ventana de 24 h del lado del servidor (contacto/reglas.ts:242) y explicación de errores en el hilo (conversation-thread.tsx:302). Lo más probable es que el envío falle con explicación, no que salga mal. Falta de aviso previo: bajo."
+   },
+   {
+    "titulo": "Coberturas: la base «oss» muestra 998 columnas llamadas __EMPTY",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/lib/bases/parse-file.ts:33-38",
+    "motivo": "filasAObjetos() toma como ancho la fila más larga (:33) y a cada columna sin título le pone __EMPTY / __EMPTY_n (:38); no hay ningún filtro posterior (grep de __EMPTY en src solo aparece en ese archivo), así que una planilla con celdas sueltas a la derecha genera cientos de columnas. El conteo exacto (998) es dato de producción, no verificable acá."
+   },
+   {
+    "titulo": "Textos de Jurídico en Coberturas y Autos: «profesional» y «Fase 2»",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/lib/cartera.ts:42 y :45; src/lib/inicio.ts:17 y :58; src/components/agenda/pagina-citas.tsx:22",
+    "motivo": "Textos fijos, sin variante por rubro (busqué reemplazos y no hay). Se ven en las capturas de Autos: «Pasalos al profesional» en Activos y «incluidas las de Fase 2 con la IA» en Citas. Corrección de línea: «Fase 2» en cartera.ts está en la :45, no en la :56. El hallazgo se queda corto: ficha/resultado-posterior-form.tsx:81 también ofrece «El profesional» como opción."
+   },
+   {
+    "titulo": "Autos: el informe y el rol del bot dan por bueno hablar de crédito, financiación y usados",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "medio",
+    "archivo": "src/lib/agentes/modulos.ts:35 y :130; src/lib/agentes/contrato.ts:69",
+    "motivo": "El rol guardado, el informe y el mensaje del chat son datos de producción: no hay captura ni código que los muestre. Además está en parte inflado: el propio módulo de Autos dice que el bot «conoce anticipo declarado, usado y preferencias» (modulos.ts:130), o sea que preguntar por usado o forma de pago es diseño, no desvío; lo prohibido es cotizar o prometer (modulos.ts:35). Lo que sí respalda el riesgo: el filtro de salida solo frena «financiación aprobada/garantizada» o cuotas con número (contrato.ts:69), así que «varias alternativas de pago y financiación» pasa, y no encontré que el informe de mejoras reciba las reglas del rubro. Hay que mirarlo en la base antes de darlo por confirmado."
+   },
+   {
+    "titulo": "Autos: la plantilla de prueba en inglés hello_world está asignada como primer contacto",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/wasender/plantillas-servidor.ts:124",
+    "motivo": "La asignación vive en la base (template_assignments) y no hay captura del catálogo. Indicio a favor: solo el camino de Wasender excluye hello_world (plantillas-servidor.ts:124); en el selector de campañas de Meta no encontré filtro por idioma ni por nombre. La auto-asignación (auto-reglas.ts:21) no la pudo haber puesto, así que alguien la asignó a mano. Verificar en la base; si está, es una desasignación de un minuto."
+   },
+   {
+    "titulo": "«Seguimiento en vivo» de una campaña pausada dice que los envíos siguen solos",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/campanas/campaign-live-modal.tsx:66, :353, :380-383 y :397-399",
+    "motivo": "«Próximo en la fila», «Lote actual», «Ritmo» y el pie «Los envíos siguen solos en segundo plano» se dibujan sin condición de estado; lo único que cambia es el rótulo «La campaña no está en curso» (:66). La diferencia 383 vs 320 también se explica por código: arriba usa counts.enviados_total (:296) y abajo suma solo enviado+entregado+leído (:373), sin los que respondieron."
+   },
+   {
+    "titulo": "Coberturas: Citas muestra 3 seguimientos «programados» y Seguimiento dice 0",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/agenda/agenda-supervision.tsx:134; src/lib/seguimiento/panel.ts:44; src/components/seguimiento/followup-panel.tsx:88",
+    "motivo": "Dos fuentes distintas: Citas › Seguimientos lista oportunidades con followup_state en (activo, caido) (agenda-supervision.tsx:134) y la pantalla Seguimiento cuenta tareas en estado «programada» (panel.ts:44). Una oportunidad puede quedar «activo» sin tarea programada. Los números (3 y 0) son de producción, pero la causa está en el código."
+   },
+   {
+    "titulo": "Jerga técnica e inglés en Ajustes y Campañas",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/lib/plantillas/catalogo.ts:219-221; src/components/configuracion/conexiones.tsx:39-40; src/lib/whatsapp/estado-linea.ts:79",
+    "motivo": "Verifiqué los tres archivos citados: «Se habilita en la Etapa 2 (bloque 2.2)», «Tarea programada (latido)… se cargan en el alojamiento (Vercel)» y «Hay que generar uno nuevo y cargarlo en Vercel». No pude ubicar uno por uno todos los textos de la lista («pregunta 34», «Denominador») y varios viven en grupos «solo avanzado»; el de estado-linea.ts sí sale en pantalla principal."
+   },
+   {
+    "titulo": "Avisos web: sección entera sin funcionar, con «llegan con la Etapa 2»",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/configuracion/push-settings-section.tsx:15-22",
+    "motivo": "El texto es literal. Pero es una sección general de los cuatro perfiles (no propia de la zona), está plegada dentro de «Notificaciones y dispositivos» y no promete nada falso: dice que todavía no avisa. Función a medio hacer bien rotulada: bajo."
+   },
+   {
+    "titulo": "Bot IA › Más opciones: un segundo agente «Preparado» que «no responde»",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/agentes/agentes-etapa3.tsx:103; src/components/agentes/agentes-perfil-view.tsx:87-89",
+    "motivo": "El texto «Sin asignación: no responde.» existe (:103). Está envuelto en .solo-avanzado (agentes-perfil-view.tsx:87), es decir, solo se ve al abrir «Más opciones», y el rótulo dice con claridad que no responde. Confunde, no rompe: bajo."
+   },
+   {
+    "titulo": "Lento: el parte de Jarvis tarda unos 9 segundos en Hoy",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/lib/jarvis/servidor.ts:173-183 y :189",
+    "motivo": "Confirmado, con la causa corregida: 9,25 s es casi exactamente el tope de 9.000 ms de la carrera con Gemini (:182). O sea, el modelo no llega a tiempo, se devuelve el texto por reglas y se pagaron 9 s para nada. El arreglo que propone el auditor («guardar el parte unos minutos») YA existe (:174-175), pero es memoria del proceso, se guarda solo si la redacción sale bien (:189) y la clave incluye todos los datos, así que un fallo o un cambio de cifra vuelve a esperar. Arreglo real: bajar el tope, recordar también el fallo y devolver primero las cifras."
+   },
+   {
+    "titulo": "Un chat de otro rubro se abre cambiando de perfil sin avisar",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/inbox/hilo-chat.tsx:33-37; src/app/conversacion/[id]/page.tsx:27-28",
+    "motivo": "Es comportamiento escrito a propósito («Si la conversación es de otro perfil, se abre en el suyo», hilo-chat.tsx:19 y :34-36), no un descuido, pero choca con la decisión vigente del proyecto «nada de un perfil se ve ni se abre desde otro». No es fuga de acceso (la sesión es la misma para los cuatro perfiles), es coherencia con bases y campañas."
+   },
+   {
+    "titulo": "«Contactos» de una base significa tres números distintos",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/campanas/csv-uploader.tsx:40; src/components/agentes/roles-por-base.tsx:190; src/components/bases/base-quality-panel.tsx:23",
+    "motivo": "Tres campos con la misma palabra: b.filas (csv-uploader:40), created_rows (roles-por-base:190) y q.contactos (base-quality-panel:23). Matiz: la lista de bases SÍ rotula bien («2.171 filas · 1.762 contactos nuevos», bases-list-view.tsx:83 y captura agencia_0km_bases), así que el auditor exageró esa parte. Es de rótulos: bajo."
+   },
+   {
+    "titulo": "Activos y Hoy siguen con las cajas pastel que el dueño rechazó",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/cartera/vista-cartera.tsx:201-203; cerebro/02-ordenes-vigentes.md:338",
+    "motivo": "La captura agencia_0km_casos-cerrados muestra las tres cajas lila, rosa y beige en modo oscuro, y la orden está escrita (02-ordenes-vigentes.md:338: «los colores pastel de las cajas: re contra infantiles y de colegio»). Busqué una regla oscura que las pisara y la captura prueba que no actúa. Hoy no lo verifiqué con captura propia de la zona."
+   },
+   {
+    "titulo": "Autos: la franja de aviso cambia de diagnóstico entre una carga y otra",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/whatsapp/estado-linea.ts:84, :110 y :135",
+    "motivo": "Visto una sola vez, pero el código lo explica: si Meta no responde a tiempo devuelve «no_comprobado» (:135) y ese resultado no se guarda ni se reemplaza por el último confirmado (:110), así que la franja baja de «problema» a «punto para revisar». Ojo con la consecuencia que el auditor no vio (va en faltantes): profiles.ts:173."
+   },
+   {
+    "titulo": "Seguimiento: textos viejos o internos",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/seguimiento/criterio.ts:97; src/components/seguimiento/followup-controls.tsx:116; src/lib/limpieza/servidor.ts:169; src/components/seguimiento/followup-panel.tsx:78",
+    "motivo": "Los cuatro textos están literales en las líneas citadas. «El seguimiento funciona solo» depende solo de encendido y pausa general (followup-panel.tsx:76-78), no del estado de la línea (se ve en la captura de Autos con la franja roja encima)."
+   },
+   {
+    "titulo": "Seguimiento en modo oscuro: tarjeta de arriba con poco contraste",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "medio",
+    "archivo": "src/components/seguimiento/followup-panel.tsx:76; src/app/tema-premium.css:194",
+    "motivo": "Acá hice la prueba del falso positivo anterior y da al revés: la regla oscura existe para .bg-emerald-50 y .bg-emerald-100 (tema-premium.css:194), pero la tarjeta usa bg-emerald-50/60, que es otra clase y no queda cubierta. Resultado en la captura agencia_0km_seguimiento: fondo gris verdoso claro con título y párrafo en gris claro, el párrafo casi ilegible. Lo mismo le pasa a la variante amber-50 de «apagado». Subo a medio porque es la explicación principal de la pantalla."
+   },
+   {
+    "titulo": "Una misma pantalla con varios nombres",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/menu.ts:89-90, :169 y :172; src/components/menu-perfil.tsx:115-117; src/app/panel/agencia_0km/estadisticas/page.tsx:4",
+    "motivo": "La pestaña del menú se llama «Historial» (menu.ts:90) dentro de la sección «Resultados» (:169) y menu-perfil pisa el título del navegador con ese rótulo (:117), mientras la página declara y titula «Estadísticas». Citas cuelga de la sección «Contactos» en el grupo «Más» (:172). Capturas de estadísticas, agenda y configuración lo muestran («PIN configurado» junto a «código de ingreso»)."
+   },
+   {
+    "titulo": "Detalle de campaña: botones que no aplican, motivo repetido y formulario desalineado",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/campanas/campaign-detail-view.tsx:155 y :188; src/components/campanas/campaign-controls.tsx:151-154 y :185-187",
+    "motivo": "Motivo duplicado: se pinta en detail-view:155 y otra vez en controls:186. En finalizadas el botón cae en la rama «Lanzar campaña…» apagado (controls:151-154) y EntrenamientoCampana se dibuja sin mirar el estado (detail-view:188). La desalineación del formulario es visual y no la pude verificar sin captura del detalle."
+   },
+   {
+    "titulo": "El primer mensaje de campaña se ve en el chat como un rótulo interno",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/campaigns.ts:660-663; src/components/inbox/conversation-thread.tsx:267",
+    "motivo": "Se guarda como body el rótulo «[Plantilla de campaña \"…\": nombre] Primer contacto automático a …» (campaigns.ts:663) y el hilo pinta m.body tal cual (conversation-thread.tsx:267). Existe un traductor de ese rótulo en cartera.ts:127-133, pero solo se usa en las tarjetas, no en el hilo."
+   },
+   {
+    "titulo": "«Abrir el chat» dentro del chat vuelve a cargar la misma pantalla",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/ficha/ficha-section.tsx:272; src/components/ficha/ficha-actions.tsx:178-182; src/components/inbox/hilo-chat.tsx:70",
+    "motivo": "FichaSection arma siempre chat.href (ficha-section.tsx:272) y no sabe que está embebida en el hilo (hilo-chat.tsx:70 la monta con compact, sin bandera para ocultar el botón)."
+   },
+   {
+    "titulo": "Plurales y mayúsculas",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/campanas/campanas-list-view.tsx:321; src/components/configuracion/ajustes-generales.tsx:44; src/components/bases/bases-list-view.tsx:83; src/components/agenda/citas.css:5 y :13",
+    "motivo": "Textos sin singular en las líneas citadas; capturas: «1 eventos retenidos sin revisar» (configuración), «1 filas · 1 contactos nuevos» (bases), «Semana Del 23 Nov Al 29 Nov» (agenda). Las mayúsculas salen de text-transform: capitalize en citas.css:5 y :13."
+   },
+   {
+    "titulo": "Restos de prueba a la vista",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "",
+    "motivo": "Son datos, no código. La captura agencia_0km_bases muestra en Autos una base de 1 fila con nombre ajeno al rubro (el del perfil jurídico), con etiqueta «Agencia 0KM». Esto roza la regla «cada rubro separado» aunque sea solo el nombre. La excepción archivada y el porcentaje «sin clasificar» no los pude verificar (sin captura)."
+   },
+   {
+    "titulo": "Menú Más: enlaces repetidos",
+    "veredicto": "confirmado",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/lib/menu.ts:71-73, :110, :141, :150 y :156",
+    "motivo": "seccion() le da a cada grupo el href de su primera pestaña (menu.ts:72), así que «Contactos» = «Etapas», «WhatsApp oficial (Meta)» = «Líneas de Meta», «WhatsApp por QR (Wasender)» = «Líneas de Wasender» y «Redes» = «Accesos». Es por construcción."
+   },
+   {
+    "titulo": "La burbuja de Jarvis pisa botones del chat",
+    "veredicto": "dudoso",
+    "gravedad_corregida": "bajo",
+    "archivo": "src/components/jarvis/jarvis.css:72; src/components/jarvis/jarvis-vivo.css:62",
+    "motivo": "La burbuja es fija abajo a la derecha (right/bottom 1.4–1.75rem) y en todas las capturas tapa esa esquina, así que es verosímil; pero no hay captura del chat y no puedo confirmar qué botón queda debajo. El propio auditor dice que el botón sigue respondiendo."
+   }
+  ],
+  "faltantes": [
+   "Autos, regla de no hablar de cuotas, créditos ni permutas: el auditor marcó una sola plantilla. En src/lib/plantillas/propuestas.ts hay dos más del rubro que la violan: línea 62 autos_sb_usado («entrega su auto actual como parte de pago del 0 km», o sea permuta) y línea 63 autos_sb_costo_total («antes de elegir financiación: la cuota más baja…»). Hay que revisar las diez o más propuestas de agencia_0km (campaña, seguimiento y formulario) y cuáles están en Meta.",
+   "src/lib/plantillas/auto-reglas.ts:21-26: toda plantilla autos_base_fria_* se asigna sola como primer contacto al aprobarse en Meta, sin ningún control de contenido. Es la puerta por la que entró la plantilla con «financiación».",
+   "src/lib/profiles.ts:173: si la comprobación con Meta devuelve «no_comprobado» (tiempo agotado), la línea NO se suma a «Falta antes de lanzar». Con el token rechazado, un tiempo agotado puede habilitar «Reanudar envíos». Hay que probar qué pasa al reanudar en ese estado (el auditor vio la franja cambiar pero no miró el botón).",
+   "src/lib/agentes/contrato.ts:69: el filtro de salida del bot solo frena «financiación aprobada/garantizada» y cuotas con número; frases como «alternativas de pago y financiación» pasan. Y el módulo de Autos (src/lib/agentes/modulos.ts:130) hace que el bot pregunte por anticipo y usado: contradice la regla tal como se enunció en esta auditoría. Hay que decidir cuál vale y alinear código, rol e informe.",
+   "Fallas silenciosas que muestran «todo bien»: vista-cartera.tsx:134-138 y tablero-hoy.tsx:125-127 convierten un error de consulta en 0 o lista vacía, y la pantalla dice «Nadie te está esperando» / «Todo al día». Nadie probó qué se ve cuando la base falla.",
+   "Qué pasa de verdad al enviar: mensaje manual con línea caída o ventana de 24 h cerrada, reanudar campaña, guardar rol, agendar cita. Todo lo que escribe quedó sin probar (el auditor lo declara). Al menos leer src/lib/messaging.ts y src/lib/contacto/reglas.ts:242 para saber qué mensaje de error recibe la persona.",
+   "Modo teléfono (menos de 768 px) en toda la zona: no se probó. El chat cambia de diseño en md y lg (conversation-list.tsx:136, conversation-thread.tsx:217) y es donde más se usa. También el tramo 1025–1279 px, donde la columna del chat sigue angosta, y el chat con el menú plegado.",
+   "Modo claro: solo se probaron «las principales». El contraste se juzgó a ojo; falta medirlo. El mismo defecto de la tarjeta de Seguimiento (clases con opacidad tipo bg-emerald-50/60 o bg-amber-50/… que escapan a las reglas oscuras de tema-premium.css:194) puede repetirse en otras pantallas: conviene buscar todas las clases bg-*-50/NN y bg-*-100/NN.",
+   "Teclado, foco y lector de pantalla: no hay ninguna prueba (orden de tabulación, foco visible en modo oscuro, diálogos «Nueva cita» y «Seguimiento en vivo» con trampa de foco, anuncios aria-live del hilo).",
+   "Textos fijos iguales para rubros distintos que el auditor no listó: configuracion-perfil.tsx:31 dice «asesores de lunes a sábado de 8 a 21» para Coberturas, Autos y Marketing por igual; ficha/resultado-posterior-form.tsx:81 ofrece «El profesional»; metrics-panel.tsx:72 rotula «Requieren intervención humana» lo que indicadores.ts:64 llama «Esperan a una persona».",
+   "Separación de rubros por API, no solo por dirección: /api/inbox?perfil=, /api/conversations/[id]/messages y /api/oportunidades/[id] con ids de otro rubro. El auditor probó solo navegación; bases y campañas dan 404 en página, pero no se comprobó que las rutas de datos también comparen el rubro del recurso.",
+   "Coherencia de cifras dentro de Estadísticas: que contacto (sin contactar + sin respuesta + respondieron + error) sume el total de oportunidades (hay un verificador en src/lib/definiciones/cifras.ts:66 que nadie miró en pantalla), y las tasas de la captura (10,6 % respuesta, 0,2 % captación) contra las de las campañas.",
+   "Solo se abrió un chat por rubro y 2 de las 4 campañas de Coberturas; las citas se vieron vacías en Autos (0 citas): el diálogo «Nueva cita», reagendar y cancelar quedaron sin datos reales. «Por base» (cuarta pestaña de Contactos que se ve en las capturas) no figura en la cobertura del auditor.",
+   "La base de 1 fila con nombre de otro perfil cargada en Autos: comprobar en la base de qué rubro es el contacto y si aparece en selectores de campaña de Autos (posible cruce real de datos, no solo de nombre)."
+  ]
+ }
+}

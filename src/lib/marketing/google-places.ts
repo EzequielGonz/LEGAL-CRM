@@ -21,6 +21,19 @@ const MAX_RESULTS = 60;
 const POLL_INTERVAL_MS = 3000;
 const POLL_TIMEOUT_MS = 45000;
 
+/**
+ * 25/12: Outscraper tomó el pedido (y puede cobrarlo) pero no entregó el resultado dentro de la espera. No es «no hay
+ * negocios»: quien llama no puede darlo por hecho ni pedirlo de nuevo solo. `resultado` es la dirección para retomarlo.
+ */
+export class BusquedaSinTerminar extends Error {
+  constructor(public readonly pedido: string | null, public readonly resultado: string) {
+    super(
+      `Google Maps no terminó la búsqueda a tiempo y Outscraper puede cobrarla igual${pedido ? ` (pedido ${pedido})` : ""}. Revisala en tu cuenta de Outscraper antes de repetirla.`
+    );
+    this.name = "BusquedaSinTerminar";
+  }
+}
+
 export interface ScrapedPlace {
   placeId: string;
   name: string;
@@ -113,9 +126,15 @@ function toScrapedPlace(raw: any): ScrapedPlace | null {
 export async function searchGooglePlaces({
   query,
   maxResults,
+  siNoTermina = "vacio",
 }: {
   query: string;
   maxResults: number;
+  /**
+   * Qué hacer si se agota la espera: «error» lanza `BusquedaSinTerminar`; «vacio» devuelve la lista vacía y lo anota
+   * en el registro. Lo usa la cola de búsquedas, que ante un error pide de nuevo.
+   */
+  siNoTermina?: "error" | "vacio";
 }): Promise<ScrapedPlace[]> {
   const apiKey = process.env.OUTSCRAPER_API_KEY;
   if (!apiKey) {
@@ -145,20 +164,45 @@ export async function searchGooglePlaces({
   // Outscraper devuelve un job "Pending" con una URL para consultar el
   // resultado más tarde — se espera sondeando esa URL hasta que quede
   // listo (o hasta el tope de espera de acá abajo).
-  if (data.status === "Pending" && data.results_location) {
+  if (data.status === "Pending") {
+    const pedido = textOrNull(data.id);
+    const resultado = textOrNull(data.results_location) ?? "";
     const start = Date.now();
-    while (Date.now() - start < POLL_TIMEOUT_MS) {
+    while (resultado && data.status === "Pending" && Date.now() - start < POLL_TIMEOUT_MS) {
       await sleep(POLL_INTERVAL_MS);
-      const pollRes = await fetch(data.results_location, { headers: { "X-API-KEY": apiKey } });
-      if (!pollRes.ok) continue;
-      const pollData = await pollRes.json();
-      if (pollData.status === "Success") {
-        data = pollData;
-        break;
-      }
+      data = (await consultarPedido(resultado, apiKey)) ?? data;
+    }
+    if (data.status === "Pending") {
+      const sinTerminar = new BusquedaSinTerminar(pedido, resultado);
+      if (siNoTermina === "error") throw sinTerminar;
+      console.error(`[marketing] ${sinTerminar.message}`);
+      return [];
     }
   }
 
+  return lugaresDe(data, capped);
+}
+
+/** Mira un pedido ya hecho, sin pagar otro. null = todavía no hay resultado (o no se pudo leer ahora). */
+async function consultarPedido(resultado: string, apiKey: string): Promise<any | null> {
+  try {
+    const res = await fetch(resultado, { headers: { "X-API-KEY": apiKey } });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data?.status === "Success" ? data : null;
+  } catch {
+    // 25/12: un corte al mirar no es una búsqueda fallida: el pedido sigue en Outscraper.
+    return null;
+  }
+}
+
+/** Retoma una búsqueda que quedó sin terminar (`BusquedaSinTerminar.resultado`). null = sigue sin resultado. */
+export async function retomarBusqueda(resultado: string, maxResults: number): Promise<ScrapedPlace[] | null> {
+  const data = await consultarPedido(resultado, process.env.OUTSCRAPER_API_KEY ?? "");
+  return data ? lugaresDe(data, maxResults) : null;
+}
+
+function lugaresDe(data: any, capped: number): ScrapedPlace[] {
   // La forma de la respuesta es data.data = [ [ {...}, {...}, ... ] ] —
   // un array por cada búsqueda pedida (acá siempre se pide una sola).
   const groups = Array.isArray(data.data) ? data.data : [];
