@@ -43,6 +43,17 @@ export function frenoVigente(f: FrenoSpam | null | undefined, ahora: Date): f is
   return !!f && ahora.getTime() - Date.parse(f.at) < HORAS_AVISO_SPAM * 3_600_000;
 }
 
+/**
+ * 26/12: por qué nada automático sale por una línea que Meta frenó; null = puede. `sinReanudar`: quedan campañas pausadas
+ * por ese freno y el dueño no reanudó ninguna. Pasadas las 24 horas eso sigue frenando: el freno fue 08:07 y el Cerebro
+ * lanza a las 09:00. Lo que lanza o reanuda una persona no pasa por acá.
+ */
+export function motivoLineaFrenada(f: FrenoSpam | null | undefined, ahora: Date, sinReanudar: boolean): string | null {
+  if (!f || (!frenoVigente(f, ahora) && !sinReanudar)) return null;
+  const hasta = sinReanudar ? "hasta que reanudes alguna de las campañas que quedaron pausadas" : `hasta pasadas ${HORAS_AVISO_SPAM} horas`;
+  return `Meta limitó por spam (${CODIGO_FRENO_SPAM}) la línea ${f.label} el ${cuandoFue(new Date(f.at))}: nada automático sale por ella ${hasta}.`;
+}
+
 /** Aviso de la pantalla al lanzar o reanudar. null si no hubo freno en las últimas 24 horas. */
 export function avisoAlReanudarPorSpam(f: FrenoSpam | null | undefined, ahora: Date): string | null {
   if (!frenoVigente(f, ahora)) return null;

@@ -13,6 +13,7 @@ import { Component, Suspense, memo, useEffect, useLayoutEffect, useMemo, useRef,
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Html, PerformanceMonitor, useGLTF, useProgress } from "@react-three/drei";
 import * as THREE from "three";
+import { Atmosfera } from "./atmosfera-3d";
 import { vestirPersona } from "./personajes-3d";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
@@ -866,7 +867,8 @@ function Equipamiento({ piso, planta, mats, sombras, simple, paraTuOk }: { simpl
       } else if (m.tipo === "director") muebles.push({ m: "laptop", x: m.x - fx * 0.1, z: m.z - fz * 0.1, y: alto, r: m.r });
       // Monitor: pie, brazo y marco; la pantalla se enciende con el color del estado.
       if (m.tipo !== "director") {
-        const mx = m.x + fx * 0.2 + (m.tipo === "mostrador" ? 0.6 : 0);
+        // Los monitores se abren hacia los laterales para dejar las caras a la vista desde la entrada.
+        const mx = m.x + fx * 0.2 + (m.tipo === "mostrador" ? (m.x < 0 ? -0.49 : 0.49) : 0);
         const mz = m.z + fz * 0.2;
         monitores.push({ p: [mx, alto + 0.01, mz], s: [0.22, 0.02, 0.16], r: m.r });
         monitores.push({ p: [mx, alto + 0.15, mz + fz * 0.02], s: [0.05, 0.28, 0.05], r: m.r });
@@ -1525,11 +1527,11 @@ function Luces({ calidad, sombras, piso }: { calidad: CalidadEscena; sombras: bo
   return (
     <>
       <hemisphereLight args={[PALETA.pantallaRevisa, PALETA.luzSuelo, 1.28]} />
-      <ambientLight intensity={0.52} />
-      <directionalLight position={[3, 2, -9]} color={PALETA.pantallaRevisa} intensity={0.92} />
+      <ambientLight intensity={simple ? 0.52 : 0.36} />
+      <directionalLight position={[3, 2, -9]} color={PALETA.pantallaRevisa} intensity={piso === "lobby" ? 0.11 : 0.92} />
       <directionalLight
         position={[-5, 12, 8]}
-        intensity={1.48}
+        intensity={simple ? 1.48 : 1.7}
         color={PALETA.luzCalida}
         castShadow={sombras}
         shadow-mapSize={[2048, 2048]}
@@ -1591,14 +1593,24 @@ function Efectos({ calidad, ao }: { calidad: CalidadEscena; ao: boolean }) {
 
 // --- Carga y fallas -------------------------------------------------------------------------------
 
-function Listo({ alListo }: { alListo: () => void }) {
+function Listo({ alListo, interior = false }: { alListo: () => void; interior?: boolean }) {
   const n = useRef(0);
   useFrame(() => {
-    if (n.current > 3) return;
-    n.current++;
-    if (n.current > 3) alListo();
+    // En el interior el primer cuadro de la planta ya se presentó al comenzar el segundo.
+    const objetivo = interior ? 2 : 4;
+    if (n.current < objetivo && ++n.current === objetivo) alListo();
   });
   return null;
+}
+
+/** Esperar al primer dibujo del interior antes de montar la composición y sus texturas. */
+function AcabadoInterior({ calidad }: { calidad: CalidadEscena }) {
+  const [activo, activar] = useState(false);
+  const cuadros = useRef(0);
+  useFrame(() => {
+    if (!activo && ++cuadros.current === 5) activar(true);
+  });
+  return activo ? <Efectos calidad={calidad} ao /> : null;
 }
 
 function Progreso() {
@@ -1658,7 +1670,7 @@ function Escena(props: Torre3DProps & { calidad: CalidadEscena }) {
   // Niebla del interior (la costanera pone la suya mientras se ve).
   useEffect(() => {
     if (vista !== "interior") return;
-    scene.fog = new THREE.Fog(PALETA.niebla, 22, 60);
+    scene.fog = new THREE.Fog(PALETA.niebla, 18, 67);
   }, [scene, vista]);
   if (vista === "exterior")
     return (
@@ -1673,6 +1685,7 @@ function Escena(props: Torre3DProps & { calidad: CalidadEscena }) {
   return (
     <>
       <Luces calidad={calidad} sombras={sombras} piso={piso} />
+      <Atmosfera destino={destino} pausado={pausado} reducido={reducido} />
       <Recorrido
         planta={planta}
         entrada={entrada}
@@ -1696,9 +1709,9 @@ function Escena(props: Torre3DProps & { calidad: CalidadEscena }) {
           </Suspense>
         )}
         <Etiqueta personas={planta.personas} objetivo={objetivo} />
-        <Listo alListo={alListo} />
+        <Listo alListo={alListo} interior />
       </Suspense>
-      {calidad !== "baja" && <Efectos calidad={calidad} ao />}
+      {calidad !== "baja" && <AcabadoInterior calidad={calidad} />}
     </>
   );
 }

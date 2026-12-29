@@ -13,7 +13,7 @@ import { exigirSalida, frenarSalida } from "@/lib/entorno/salidas";
 import { reaplicarEstadosGuardados } from "@/lib/delivery-status";
 import { frenaPorTopeVerificado, ORIGENES_CON_TOPE } from "@/lib/contacto/tope";
 import { esFallaDeBase } from "@/lib/base/resultado";
-import { claveDeEnvio } from "@/lib/linea-de-envio";
+import { claveDeEnvio, lineaSinAgenteDelChat } from "@/lib/linea-de-envio";
 
 /**
  * Una salida automática no se hizo porque, al revalidar inmediatamente antes
@@ -93,6 +93,8 @@ export class AutomaticSendBlockedError extends Error {
         ? "La persona ya recibió 3 mensajes automáticos sin contestar: no se envió."
         : reason === "linea_no_disponible"
         ? detail ?? "No hay una línea activa por la que enviar."
+        : reason === "linea_sin_agente"
+        ? `La línea${detail ? ` «${detail}»` : ""} tiene destildado «Agente»: el bot no contesta por ahí.`
         : reason === "entorno_de_prueba"
         ? detail ?? "No salió: este entorno es de prueba."
         : reason === BLOQUEO_SIN_VERIFICAR
@@ -161,6 +163,7 @@ export async function sendOutboundMessage({
   clock = () => new Date(),
   media = null,
   alLlamarProveedor,
+  aunSinAgente = false,
 }: {
   conversationId: string;
   senderType: MessageSenderType;
@@ -179,6 +182,8 @@ export async function sendOutboundMessage({
   clock?: () => Date;
   /** Avisa justo antes de llamar al proveedor: si algo falla antes, seguro no salió nada. */
   alLlamarProveedor?: () => void;
+  /** 26/12: sale aunque la línea tenga destildado «Agente». Solo las líneas de ayuda ante una crisis. */
+  aunSinAgente?: boolean;
 }) {
   // 25/12: fuera de producción no sale. Va primero, antes de tomar el chat o gastar un permiso: la base es la misma
   // que usa producción y el bot quedaría pausado por un mensaje que nunca salió.
@@ -276,6 +281,18 @@ export async function sendOutboundMessage({
         throw new AutomaticSendBlockedError(BLOQUEO_SIN_VERIFICAR, "la línea del chat");
       }
       if (!destino.ok) throw new AutomaticSendBlockedError("linea_no_disponible", destino.motivo);
+    }
+    // 26/12 (lineas-06): ninguna respuesta automática (tampoco las de texto fijo) sale por una línea con «Agente»
+    // destildado. Lo que inicia la empresa (campañas, seguimientos, recordatorios) no cambia.
+    if (channelType === "whatsapp" && origen === "respuesta_entrante" && salida?.proveedor !== "wasender" && !aunSinAgente) {
+      let sinAgente: Awaited<ReturnType<typeof lineaSinAgenteDelChat>>;
+      try {
+        sinAgente = await lineaSinAgenteDelChat(conversation as any, supabase);
+      } catch (err) {
+        if (!esFallaDeBase(err)) throw err;
+        throw new AutomaticSendBlockedError(BLOQUEO_SIN_VERIFICAR, "la línea del chat");
+      }
+      if (sinAgente) throw new AutomaticSendBlockedError("linea_sin_agente", sinAgente.label);
     }
     // Revalidación atómica inmediatamente antes de enviar. El recordatorio de la
     // llamada (05/12) sale aunque el chat quedó en pausa al captar: esa pausa es

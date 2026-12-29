@@ -4,11 +4,11 @@
  * escribe, ni otras líneas, ni campañas por QR (otro número). Nada se reanuda solo. No envía mensajes.
  */
 import { createAdminClient } from "@/lib/supabase/admin";
-import { anotar, exigir } from "@/lib/base/resultado";
+import { anotar, contar, DETALLE_SIN_LEER, exigir } from "@/lib/base/resultado";
 import { sendToDevices } from "@/lib/push";
 import { NOMBRE_PERFIL } from "@/lib/agentes/rubro";
 import { slugDeRubro } from "@/lib/rubros";
-import { CODIGO_FRENO_SPAM, frenoVigente, HORAS_AVISO_SPAM, motivoPausaSpam, type FrenoSpam } from "@/lib/envios/freno-spam";
+import { CODIGO_FRENO_SPAM, frenoVigente, HORAS_AVISO_SPAM, motivoLineaFrenada, motivoPausaSpam, type FrenoSpam } from "@/lib/envios/freno-spam";
 
 type Db = ReturnType<typeof createAdminClient>;
 
@@ -26,6 +26,48 @@ export async function frenosSpamVigentes(ahora = new Date(), s: Db = createAdmin
   return Object.fromEntries(
     ((filas ?? []) as unknown as { key: string; value: FrenoSpam }[]).filter((f) => frenoVigente(f.value, ahora)).map((f) => [f.key.slice(PREFIJO_FRENO_SPAM.length), f.value])
   );
+}
+
+/**
+ * ¿Quedan campañas pausadas por este freno y el dueño no reanudó ninguna? Reanudada = arrancó antes del freno y volvió a
+ * salir después. Una nueva no cuenta, la lance quien la lance: el Cerebro ya lanzó una por la línea frenada.
+ * Un freno que no pausó ninguna no espera nada: las pausadas que queden son de otro, ya resuelto.
+ */
+async function sinReanudar(lineId: string, freno: FrenoSpam, s: Db): Promise<boolean> {
+  if (!freno.pausadas?.length) return false;
+  const deLaLinea = () => (s.from("campaigns") as any).select("id", { count: "exact", head: true }).eq("line_id", lineId).eq("proveedor", "meta");
+  const [pausadas, reanudadas] = await Promise.all([
+    deLaLinea().eq("status", "pausada").is("archived_at", null).like("pause_reason", `%(${CODIGO_FRENO_SPAM})%`),
+    deLaLinea().lt("started_at", freno.at).gt("reanudada_at", freno.at),
+  ]);
+  return contar(pausadas, "contar las campañas pausadas por spam") > 0 && contar(reanudadas, "contar las reanudadas después del freno") === 0;
+}
+
+/**
+ * La pregunta de todo lo que arranca un envío sin una persona (campañas del Cerebro, seguimientos, primer mensaje a los
+ * formularios): ¿por qué no puede salir por esta línea? null = puede. Si el freno no se puede leer, no sale nada.
+ * 26/12: el freno pausaba lo que estaba en curso, pero a la hora el Cerebro lanzó otra campaña por la misma línea.
+ */
+export async function motivoFrenoAutomatico(lineId: string, s: Db = createAdminClient(), ahora = new Date()): Promise<string | null> {
+  try {
+    const freno = await leerFreno(lineId, s);
+    return freno ? motivoLineaFrenada(freno, ahora, await sinReanudar(lineId, freno, s)) : null;
+  } catch (err) {
+    console.error("[spam] No se pudo leer el freno de la línea:", (err as Error)?.message ?? err);
+    return `No se pudo comprobar si Meta limitó la línea por spam: ${DETALLE_SIN_LEER}.`;
+  }
+}
+
+/** Le dice al dueño que el Cerebro no lanzó por el freno. Una vez por freno, aunque lo intente en cada latido. Nunca lanza. */
+export async function avisarNoLanzada(lineId: string, s: Db = createAdminClient()): Promise<void> {
+  try {
+    const freno = await leerFreno(lineId, s);
+    if (!freno) return;
+    const perfil = slugDeRubro(freno.rubroId);
+    await sendToDevices({ title: `Campaña sin lanzar · ${NOMBRE_PERFIL[perfil]}`, body: `La línea ${freno.label} sigue limitada por spam: el Cerebro no lanzó su campaña. Espera a que reanudes alguna de las que quedaron pausadas.`, url: `/salud?perfil=${perfil}`, tag: `spam-sin-lanzar:${lineId}`, kind: "aviso", eventKey: `spam-sin-lanzar:${lineId}:${freno.at}`, rubroId: freno.rubroId });
+  } catch (err) {
+    console.error("[spam] No se pudo avisar que no se lanzó:", (err as Error)?.message ?? err);
+  }
 }
 
 /** Campañas de la línea que están en pausa por este freno (las pausó este aviso u otro que llegó a la vez). */
@@ -68,8 +110,12 @@ export async function frenarLineaPorSpam(lineId: string, s: Db = createAdminClie
   const mismoFreno = frenoVigente(previo, ahora);
   // La lista sale de la base y no de la marca: dos avisos a la vez no se pisan.
   const enPausa = await enPausaPorSpam(lineId, s, ahora).catch(() => pausadas);
-  const freno: FrenoSpam = { at: ahora.toISOString(), label: linea.label, rubroId: linea.rubro_id, pausadas: enPausa };
-  await anotar(s.from("system_settings").upsert({ key: PREFIJO_FRENO_SPAM + lineId, value: freno as any }, { onConflict: "key" }), "marcar el freno por spam de la línea");
+  // Si esta vez no se pausó nada, siguen las del freno anterior mientras el dueño no haya reanudado ninguna.
+  const pendientes = enPausa.length || !previo ? enPausa : (await sinReanudar(lineId, previo, s).catch(() => true)) ? previo.pausadas : [];
+  const freno: FrenoSpam = { at: ahora.toISOString(), label: linea.label, rubroId: linea.rubro_id, pausadas: pendientes };
+  // De esta marca depende que nada automático salga por la línea: se insiste una vez.
+  const marcar = () => anotar(s.from("system_settings").upsert({ key: PREFIJO_FRENO_SPAM + lineId, value: freno as any }, { onConflict: "key" }), "marcar el freno por spam de la línea");
+  if (!(await marcar())) await marcar();
 
   // Se avisa una vez: los rechazos que siguen llegando de la misma tanda ya no encuentran nada en curso.
   if (!pausadas.length && (mismoFreno || enPausa.length)) return pausadas;

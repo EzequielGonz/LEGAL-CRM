@@ -97,6 +97,12 @@ const SENALES_AUTOMATICO_1511: RegExp[] = [
   /\bresponderemos (?:em breve|o mais breve)\b|\bmensagem automatica\b/,
 ];
 
+/**
+ * 26/12: menú corto. Con dos opciones numeradas sola no alcanza (una persona también enumera), pero junto con «escribí el
+ * número de la opción» es de máquina. Caso real: el bot le agradeció a un menú y lo pasó a una persona.
+ */
+const PIDE_EL_NUMERO_DE_OPCION = /\b(?:escrib|ingres|marc|respond|envi|digit|seleccion|indic|presion|tipe|elij|eleg)\w* (?:(?:solo|solamente|unicamente|con) )?(?:el|un) numero (?:de (?:la |tu |su )?opcion|de la lista|correspondiente|que correspond)/;
+
 /** ¿El mensaje parece un contestador automático y no una persona? Pura. */
 export function esRespuestaAutomatica(texto: string | null | undefined): boolean {
   const t = normalizar(texto ?? "");
@@ -106,7 +112,7 @@ export function esRespuestaAutomatica(texto: string | null | undefined): boolean
   if (SENALES_AUTOMATICO_1511.some((re) => re.test(t))) return true;
   // Menú numerado: tres o más opciones en líneas que empiezan con número o emoji de número.
   const opciones = (texto ?? "").split(/\n/).filter((l) => /^\s*(?:\d{1,2}\s*[).:\-–]|[0-9]️?⃣)/.test(l));
-  return opciones.length >= 3;
+  return opciones.length >= 3 || (opciones.length === 2 && PIDE_EL_NUMERO_DE_OPCION.test(t));
 }
 
 /**

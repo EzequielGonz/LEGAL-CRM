@@ -11,7 +11,7 @@ import {
   verifyPin,
   comprobarPinConTope,
 } from "@/lib/acceso/pin";
-import { getAutomationPause } from "@/lib/automation-pause";
+import { getAutomationPause, historialDePausas } from "@/lib/automation-pause";
 import { requireSession } from "@/lib/acceso/autorizacion";
 import { respuestaErrorInterno } from "@/lib/error-publico";
 import { anotar } from "@/lib/base/resultado";
@@ -48,6 +48,10 @@ export async function POST(request: Request) {
   const state = await ensurePinState();
 
   const before = await getAutomationPause();
+  // 26/12: sin lo guardado, reanudar pisaría los tramos en pausa y lo que entró ahí quedaría sin contestar. Pausar sí.
+  if (before.readError && (body?.ai_replies_paused === false || body?.outbound_automations_paused === false)) {
+    return NextResponse.json({ error: "No se pudo leer la pausa general, así que no se cambió nada. Probá de nuevo en unos segundos." }, { status: 503 });
+  }
   const after = {
     ai_replies_paused:
       typeof body.ai_replies_paused === "boolean" ? body.ai_replies_paused : before.aiRepliesPaused,
@@ -58,9 +62,12 @@ export async function POST(request: Request) {
   };
 
   const supabase = createAdminClient();
+  const ahora = new Date();
   const value = {
     ...after,
-    since: new Date().toISOString(),
+    // 26/12: los tramos en pausa quedan anotados para contestar al reanudar lo que entró en el medio.
+    ...historialDePausas(before, after.ai_replies_paused, ahora),
+    since: ahora.toISOString(),
     reason:
       after.ai_replies_paused || after.outbound_automations_paused
         ? "Pausa general activa por decisión desde el panel."
@@ -90,5 +97,11 @@ export async function POST(request: Request) {
   );
   await logAccessEvent("pausa_general", { origin, device, detail: after });
 
-  return NextResponse.json({ ok: true, ...after, cron_error: cronErr?.message ?? null });
+  return NextResponse.json({
+    ok: true,
+    ...after,
+    cron_error: cronErr?.message ?? null,
+    // Pausar es el freno de emergencia y no espera, pero los tramos anteriores no se pudieron conservar: hay que saberlo.
+    aviso: before.readError ? "quedó en pausa, pero no se pudo leer la pausa anterior. Lo que entró en una pausa de las últimas horas puede quedar sin contestar: revisalo en Chats." : null,
+  });
 }

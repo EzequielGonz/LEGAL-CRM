@@ -22,7 +22,7 @@ import { getAutomationPause } from "@/lib/automation-pause";
 import { detainedContactIds } from "@/lib/detention";
 import { automaticosSinRespuesta } from "@/lib/contacto/tope";
 import { attachRecipients, planRecipients } from "@/lib/campaign-recipients";
-import { CampaignNotReadyError, launchCampaign } from "@/lib/campaigns";
+import { CampaignNotReadyError, launchCampaign, pauseCampaign } from "@/lib/campaigns";
 import { insertarCampanaBorrador } from "@/lib/asistente/campanas";
 import { anotarAlTerminar } from "@/lib/cerebro/nucleo/bitacora-servidor";
 import { ARNES, evaluarAccion, filtrarDestinatarios, type AccionArnes, type MotivoPersona, type PersonaArnes } from "@/lib/oficina/empresa/arnes";
@@ -36,6 +36,7 @@ import { permisoPara, type PermisosRubro } from "@/lib/oficina/empresa/interrupt
 import { motivoDiferidoFrenado } from "@/lib/entorno/diferidos";
 import { problemaDeConfirmacion } from "./reserva";
 import { DETALLE_SIN_LEER } from "@/lib/base/resultado";
+import { avisarNoLanzada, motivoFrenoAutomatico } from "@/lib/whatsapp/freno-spam-servidor";
 
 const db = () => createAdminClient() as any;
 
@@ -185,6 +186,13 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
       return { estado: "rechazada", texto: motivo };
     }
     if (!areasDelRubro(rubro).includes(fila.area)) return { estado: "rechazada", texto: "La línea es de un área que no corresponde al rubro." };
+    // 26/12: línea limitada por spam (o freno ilegible): no se arma nada.
+    const frenada = await motivoFrenoAutomatico(o.lineaId, db(), ahora);
+    if (frenada) {
+      await anotarAccion({ accion, rubro, linea: o.lineaId, permitida: false, motivo: frenada, referencia: o.clave }, ahora);
+      await avisarNoLanzada(o.lineaId, db());
+      return { estado: "rechazada", texto: frenada };
+    }
     // 19/12: sin el conteo de lo que ya salió hoy no se sabe el cupo: no sale nada (antes una falla contaba 0).
     const envios = await enviosDeLaEmpresa(rubro, ahora).catch((err) => {
       console.error("[cerebro] no se pudieron contar los envíos de la empresa:", err?.message ?? err);
@@ -268,14 +276,16 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
     };
     const problema = problemaDeConfirmacion(o, { lineaId: linea.lineaId, destinatarios: plan.elegibles.length }, new Date(ahora.getTime() + (Date.now() - arranque)));
     if (problema) return frenar(problema);
-    const [permisoAhora, pausaAhora, repetida] = await Promise.all([
+    const [permisoAhora, pausaAhora, repetida, frenadaAhora] = await Promise.all([
       autonomiaDelRubro(rubro),
       getAutomationPause(),
       db().from("campaigns").select("id").in("area", areasDelRubro(rubro)).eq("name", nombreCampana).limit(1),
+      motivoFrenoAutomatico(linea.lineaId, db(), ahora),
     ]);
     const sigue = permisoPara(permisoAhora, accion);
     if (!sigue.ok) return frenar(sigue.motivo);
     if (pausaAhora.outboundPaused) return frenar("La pausa general está activa.");
+    if (frenadaAhora) return frenar(frenadaAhora);
     if (repetida.error) return frenar("No se pudo comprobar si la campaña de hoy ya existe: por las dudas no sale.");
     if ((repetida.data ?? []).length) return { estado: "sin_efecto", texto: "La campaña de hoy de este rubro ya existe: no se crea otra." };
     const campana = await insertarCampanaBorrador({
@@ -294,6 +304,14 @@ export async function ejecutarOrdenDeCampana(o: Orden, ahora: Date = new Date())
     let nota = "";
     try {
       await launchCampaign(campana.id);
+      // 26/12: armarla y lanzarla lleva varios segundos. Si Meta frenó la línea en el medio, esta no estaba «en curso» y
+      // no se pausó con las demás.
+      const frenadaRecien = await motivoFrenoAutomatico(linea.lineaId, db(), new Date(ahora.getTime() + (Date.now() - arranque)));
+      if (frenadaRecien) {
+        await pauseCampaign(campana.id, frenadaRecien);
+        lanzada = false;
+        nota = `Quedó en pausa. ${frenadaRecien}`;
+      }
     } catch (e) {
       lanzada = false;
       nota = e instanceof CampaignNotReadyError ? `Quedó en borrador: ${e.missing.join("; ")}` : `Quedó en borrador: ${(e as Error)?.message ?? "no se pudo lanzar"}`;

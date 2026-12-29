@@ -14,7 +14,7 @@ import { reaplicarEstadosGuardados } from "@/lib/delivery-status";
 import { sendWhatsAppTemplate } from "@/lib/whatsapp/client";
 import { classifySendFailure } from "@/lib/envios/errores";
 import { CODIGO_FRENO_SPAM } from "@/lib/envios/freno-spam";
-import { frenarAlEnviar } from "@/lib/whatsapp/freno-spam-servidor";
+import { frenarAlEnviar, motivoFrenoAutomatico } from "@/lib/whatsapp/freno-spam-servidor";
 import type { Area } from "@/lib/supabase/database.types";
 
 /**
@@ -224,6 +224,14 @@ export async function contactarFormulariosDeLanding(ahora = new Date(), limite =
         continue;
       }
       linea = destino.line;
+    }
+    // 26/12: tampoco por una línea que Meta limitó por spam. Sin reserva: vuelve a probar en los próximos latidos.
+    if (linea) {
+      const frenada = await motivoFrenoAutomatico(linea.id, s);
+      if (frenada) {
+        pendientes.push(`Formulario de ${c.area} sin primer mensaje: ${frenada}`);
+        continue;
+      }
     }
     // 4/12 · auditoría: el mensaje se guarda ANTES de llamar a Meta. Ese registro es la reserva: aunque después
     // falle algo, el próximo latido ya lo ve y no vuelve a mandar la plantilla (antes podía repetirse cada minuto).

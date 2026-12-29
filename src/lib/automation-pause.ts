@@ -24,6 +24,37 @@ export interface AutomationPause {
    * pausa y el panel muestra el problema para corregirlo.
    */
   configProblem?: string;
+  /** 26/12: desde cuándo están en pausa las respuestas de la IA (solo mientras lo están). */
+  aiPausedSince?: string | null;
+  /** 26/12: pausas de la IA ya levantadas en las últimas 23 h: lo que entró ahí todavía se puede contestar. */
+  ventanas?: VentanaDePausa[];
+}
+
+export interface VentanaDePausa {
+  desde: string;
+  hasta: string;
+}
+
+/** Pasado esto, el canal ya no deja contestar con texto libre (un margen antes de las 24 h). */
+export const HORAS_PARA_CONTESTAR_LO_PAUSADO = 23;
+
+/**
+ * 26/12 (lineas-07): lo que hay que guardar sobre las pausas de la IA al cambiar la pausa general. Anota cuándo empezó y,
+ * al reanudar, el tramo que duró; los tramos viejos se descartan. Cambiar solo los envíos no mueve nada. Pura.
+ */
+export function historialDePausas(antes: AutomationPause, iaPausada: boolean, ahora: Date): { ai_paused_since: string | null; ai_pause_windows: VentanaDePausa[] } {
+  const limite = ahora.getTime() - HORAS_PARA_CONTESTAR_LO_PAUSADO * 3600_000;
+  const ventanas = (antes.ventanas ?? []).filter((v) => Date.parse(v.hasta) > limite);
+  // Una pausa anterior a este cambio no dejó su comienzo: vale el último cambio anotado, que nunca es anterior al real.
+  const desde = antes.aiRepliesPaused ? antes.aiPausedSince ?? antes.since : null;
+  if (iaPausada) return { ai_paused_since: desde ?? ahora.toISOString(), ai_pause_windows: ventanas };
+  return { ai_paused_since: null, ai_pause_windows: desde ? [...ventanas, { desde, hasta: ahora.toISOString() }] : ventanas };
+}
+
+/** ¿El mensaje entró mientras las respuestas de la IA estaban en pausa? Pura. */
+export function escritoEnPausa(ventanas: VentanaDePausa[], creado: string): boolean {
+  const t = Date.parse(creado);
+  return ventanas.some((v) => t >= Date.parse(v.desde) && t <= Date.parse(v.hasta));
 }
 
 /**
@@ -55,7 +86,12 @@ export function parseAutomationPause(row: { value?: unknown } | null | undefined
   const missing: string[] = [];
   if (typeof value.ai_replies_paused !== "boolean") missing.push("respuestas de la IA (ai_replies_paused)");
   if (typeof value.outbound_automations_paused !== "boolean") missing.push("envíos automáticos (outbound_automations_paused)");
+  const ventanas = (Array.isArray(value.ai_pause_windows) ? value.ai_pause_windows : []).filter(
+    (v): v is VentanaDePausa => !!v && !Number.isNaN(Date.parse(v.desde)) && !Number.isNaN(Date.parse(v.hasta))
+  );
   return {
+    ...(typeof value.ai_paused_since === "string" ? { aiPausedSince: value.ai_paused_since } : {}),
+    ...(ventanas.length ? { ventanas } : {}),
     aiRepliesPaused: value.ai_replies_paused !== false,
     outboundPaused: value.outbound_automations_paused !== false,
     since: typeof value.since === "string" ? value.since : null,

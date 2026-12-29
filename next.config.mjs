@@ -1,4 +1,6 @@
+import { fileURLToPath } from "node:url";
 import { huellaDelCodigo } from "./src/lib/conocimiento/huella-codigo.mjs";
+import avisoPerdido from "./scripts/react-aviso-perdido.cjs";
 
 // 13/11 · Política de contenido del navegador. Limita de dónde puede cargar
 // cosas una página del panel: si algún texto ajeno (un mensaje de un contacto,
@@ -69,6 +71,13 @@ const nextConfig = {
   compress: true,
   experimental: {
     optimizePackageImports: ["date-fns", "@supabase/supabase-js", "@react-three/drei", "three"],
+    // Con `webpack` propio, Next deja de compilar en un proceso aparte: se pide que siga igual que antes.
+    webpackBuildWorker: true,
+  },
+  // 26/12: sin esto, tocar un filtro a veces no cambia la pantalla. El motivo está en el archivo.
+  webpack(config) {
+    config.module.rules.push({ test: avisoPerdido.ARCHIVO, use: [{ loader: fileURLToPath(new URL("./scripts/react-aviso-perdido.cjs", import.meta.url)) }] });
+    return config;
   },
   eslint: {
     ignoreDuringBuilds: false,

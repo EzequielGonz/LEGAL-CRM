@@ -6,7 +6,7 @@ import { CODIGO_DIFERIDO, motivoDiferidoFrenado } from "@/lib/entorno/diferidos"
 import { frenarSalida } from "@/lib/entorno/salidas";
 import { actualizarWebhook, conectarLinea, crearLinea as crearEnWasender, desconectarLinea, obtenerQr, verLinea, WasenderError, type ClienteDeps } from "@/lib/wasender/cliente";
 import { qrComoImagen } from "@/lib/wasender/qr";
-import { esNumeroDeMeta, pideQr, puedeHabilitar, requiereRevincular, telefonoValido, ultimosDigitos } from "@/lib/wasender/reglas";
+import { esNumeroDeMeta, motivoNoPuedeReemplazar, pideQr, puedeHabilitar, requiereRevincular, telefonoValido, ultimosDigitos } from "@/lib/wasender/reglas";
 import { direccionWebhook, recibeEnEsteEntorno } from "@/lib/wasender/webhook-url";
 import { limiteDiarioEfectivo } from "@/lib/wasender/ritmo";
 import { anotar, exigir, type ErrorBase } from "@/lib/base/resultado";
@@ -399,6 +399,10 @@ export async function editarLinea(
         "ver si otra línea ya reemplaza esa línea de Meta"
       );
       if (otra) throw new ErrorLinea(`Esa línea de Meta ya la reemplaza «${otra.nombre}».`, 409);
+      // 26/12: la que reemplaza tiene que poder enviar.
+      const habilitada = typeof update.habilitada === "boolean" ? update.habilitada : !!fila.habilitada;
+      const motivo = motivoNoPuedeReemplazar({ estado: fila.estado, habilitada, tieneClave: !!fila.api_key_cifrada });
+      if (motivo) throw new ErrorLinea(motivo, 409);
     }
     update.reemplaza_linea_meta_id = metaId;
     update.reemplaza_desde = metaId ? new Date().toISOString() : null;

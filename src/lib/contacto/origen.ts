@@ -90,7 +90,8 @@ export type DecisionEntrante =
         | "reclamo_serio"
         | "agente_inactivo"
         | "ventana_cerrada"
-        | "fuera_de_horario_sin_24h";
+        | "fuera_de_horario_sin_24h"
+        | "linea_sin_agente";
     };
 
 /**
@@ -117,6 +118,7 @@ export function decidirRespuestaEntrante(
 }
 
 export const MOTIVO_ENTRANTE_TEXT: Record<Exclude<DecisionEntrante, { responder: true }>["motivo"], string> = {
+  linea_sin_agente: "La línea tiene destildado «Agente»: queda para una persona",
   pausa_general: "Pausa general de respuestas de la IA: el mensaje queda para atención manual",
   chat_tomado: "Una persona tomó la conversación: la IA no responde",
   no_legible: "El mensaje no es legible para el agente (audio, imagen o archivo): queda para una persona",

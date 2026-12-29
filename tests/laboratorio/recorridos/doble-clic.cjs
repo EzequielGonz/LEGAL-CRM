@@ -39,7 +39,7 @@ async function deVista(casos, vista) {
     return { ok: r.n === 1 && r.despues.mensajes === r.antes.mensajes && aviso > 0 && valor !== "", observado: `pedidos=${r.n} mensajes nuevos=${r.despues.mensajes - r.antes.mensajes} aviso=${aviso > 0} borrador conservado=${valor !== ""}` };
   });
 
-  const interruptor = () => p.getByRole("checkbox", { name: "Agente IA activo en esta conversación" });
+  const interruptor = () => p.getByRole("checkbox", { name: "Atiende el asistente", exact: true });
   c = preparar("tres");
   await paso("Tomar el chat", "un solo pedido y el chat queda tomado", async () => {
     await ir(p, "/hoy?perfil=juridico");

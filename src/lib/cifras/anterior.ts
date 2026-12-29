@@ -10,7 +10,7 @@ import type { ResumenCifras } from "@/lib/cartera-servidor";
 export type CifrasEnPantalla = ResumenCifras & { deAntes?: string };
 
 /** La más vieja de las horas (ISO) que haya. */
-function masVieja(...horas: (string | undefined)[]): string | undefined {
+export function masVieja(...horas: (string | undefined)[]): string | undefined {
   return horas.filter((h): h is string => !!h).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
 }
 
@@ -92,14 +92,20 @@ export function conservarCifras(antes: Record<string, CifrasEnPantalla | null>, 
   );
 }
 
-/** «Algunos datos son de las 14:32…», con el día si no es de hoy. Hora de Argentina. */
-export function textoDeAntes(desde: string, ahora: Date = new Date()): string {
+/** «las 14:32», o «el 25/12 a las 14:32» si no es de hoy. Hora de Argentina. */
+export function momento(desde: string, ahora: Date = new Date()): string {
   const zona = "America/Argentina/Buenos_Aires";
   const fecha = new Date(desde);
   const dia = (d: Date) => d.toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", timeZone: zona });
   const hora = fecha.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zona });
-  const cuando = dia(fecha) === dia(ahora) ? `de las ${hora}` : `del ${dia(fecha)} a las ${hora}`;
-  return `Algunos datos son ${cuando}: todavía no se pudieron actualizar.`;
+  return dia(fecha) === dia(ahora) ? `las ${hora}` : `el ${dia(fecha)} a las ${hora}`;
+}
+/** «de las 14:32» o «del 25/12 a las 14:32». */
+export const desdeCuando = (desde: string, ahora?: Date) => `de ${momento(desde, ahora)}`.replace(/^de el /, "del ");
+
+/** «Algunos datos son de las 14:32…», con el día si no es de hoy. */
+export function textoDeAntes(desde: string, ahora: Date = new Date()): string {
+  return `Algunos datos son ${desdeCuando(desde, ahora)}: todavía no se pudieron actualizar.`;
 }
 
 /** La hora más vieja entre lo conservado de la tarjeta y de sus cifras. */

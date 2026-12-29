@@ -659,3 +659,37 @@ test("antibucle (16/12 y 19/12): plantilla rechazada, cuenta bloqueada y falla t
   assert.equal(despues.status, "programada");
   assert.equal(despues.status_reason, "Reintento pedido desde el panel");
 });
+
+test("26/12: por una línea frenada por spam el seguimiento no sale, lo anota una vez y sale cuando el freno vence", async () => {
+  const freno = (horas: number) => sql(`insert into system_settings (key, value) values ('freno_spam:${lineA}', '${JSON.stringify({ at: new Date(Date.now() - horas * H).toISOString(), label: "Línea de seguimiento", rubroId: MARKETING, pausadas: [] })}')
+    on conflict (key) do update set value = excluded.value`);
+  const c = await interrumpida(art("2026-10-13", 3, 0), { nombre: "Freno Prueba" });
+  await planFollowups({ now: art("2026-10-13", 4, 0) });
+  const [antes] = await tareas(c.opp);
+  const hora = new Date(new Date(antes.scheduled_at).getTime() + 5 * 60_000);
+  freno(1);
+  await runDueFollowups({ now: hora, max: 50 });
+  await runDueFollowups({ now: new Date(hora.getTime() + 50 * 60_000), max: 50 });
+  assert.equal(red.enviosA(c.phone).length, 0);
+  const [t] = await tareas(c.opp);
+  assert.equal(t.status, "pendiente");
+  assert.match(t.status_reason, /131048/);
+  const anotados: any = await ok(db().from("opportunity_events").select("id").eq("opportunity_id", c.opp).like("reason", "%131048%") as any, "eventos");
+  assert.equal(anotados.length, 1);
+  freno(25);
+  await runDueFollowups({ now: new Date(hora.getTime() + 100 * 60_000), max: 50 });
+  assert.equal(red.enviosA(c.phone).length, 1);
+  sql(`delete from system_settings where key = 'freno_spam:${lineA}'`);
+});
+
+test("26/12: el 131048 al mandar un seguimiento frena la línea y la tarea espera, no queda fallida", async () => {
+  const c = await interrumpida(art("2026-10-20", 3, 0), { nombre: "Rechazada" });
+  await planFollowups({ now: art("2026-10-20", 4, 0) });
+  red.responder(c.phone, { status: 400, body: { error: { code: 131048, message: "rechazo de prueba" } } } as any);
+  await runDueFollowups({ now: new Date(new Date((await tareas(c.opp))[0].scheduled_at).getTime() + 60_000), max: 50 });
+  assert.equal(red.enviosA(c.phone).length, 1, "se intentó el envío");
+  const [t] = await tareas(c.opp);
+  assert.equal(t.status, "pendiente");
+  assert.match(sql(`select value->>'label' from system_settings where key = 'freno_spam:${lineA}'`), /Línea de seguimiento/);
+  sql(`delete from system_settings where key = 'freno_spam:${lineA}'`);
+});

@@ -19,6 +19,9 @@ export const UMBRAL_AVISO: Record<string, number> = {
   bot: 1,
   audios: 3,
   retenidos: 1,
+  // 26/12: un mensaje sin número ya es una persona sin respuesta; una firma suelta puede ser ruido, repetida no.
+  wasender_sin_numero: 1,
+  wasender_firma: 3,
 };
 
 /** Qué fallas se avisan. Los seguimientos y los archivos pendientes los reintenta el latido (o se resuelven desde Salud). Pura. */

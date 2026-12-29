@@ -11,6 +11,7 @@ import { findLineByPhoneNumberId } from "@/lib/profiles";
 import { esFallaDeBase } from "@/lib/base/resultado";
 import { textoGuardable } from "@/lib/webhooks/texto-guardable";
 import { esRespuestaVacia } from "@/lib/webhooks/motivo-vacio";
+import { idDeBoton, tipoDeEventoMeta } from "@/lib/webhooks/meta-eventos";
 
 /**
  * Procesamiento de los eventos de Meta, una vez verificada la firma (o
@@ -239,9 +240,9 @@ export async function processMetaPayload(recibido: any, opciones: OpcionesDeProc
 
   for (const entry of payload?.entry ?? []) {
     const resolved = resolveAreaAndPlatform(entry?.id);
-    const events: any[] = (entry?.messaging ?? []).filter((e: any) => e?.message && !e.message.is_echo);
+    const events: any[] = (entry?.messaging ?? []).filter((e: any) => tipoDeEventoMeta(e) !== "acuse");
     if (!resolved) {
-      if (events.length) {
+      if (events.some((e) => tipoDeEventoMeta(e) !== "reaccion")) {
         await lote.retener({
           source: "meta",
           reason: "linea_no_asignada",
@@ -254,16 +255,49 @@ export async function processMetaPayload(recibido: any, opciones: OpcionesDeProc
     }
 
     for (const event of events) {
+      const tipo = tipoDeEventoMeta(event);
+      const retenido = {
+        source: "meta" as const,
+        reason: "error_procesamiento" as const,
+        accountId: entry?.id ?? null,
+        payload: { object: payload?.object ?? "page", entry: [{ ...entry, messaging: [event] }] },
+        rubroId: rubroDeRetenidoPorArea(resolved.area),
+      };
+      if (tipo !== "mensaje" && tipo !== "boton") {
+        // Sin mensaje no se crea contacto ni chat: queda a la vista. Al reprocesar a mano no hay nada que volver a hacer.
+        if (opciones.desdeMeta) {
+          await lote.retener({
+            ...retenido,
+            detail:
+              tipo === "origen"
+                ? "Llegó el dato de origen (anuncio o enlace) sin ningún mensaje."
+                : tipo === "reaccion"
+                ? "Reacción a un mensaje."
+                : "Llegó un aviso de Instagram o Facebook que el panel no reconoce.",
+            avisoTecnico: tipo === "reaccion",
+          });
+        }
+        continue;
+      }
       try {
-        const described = describeMetaMessage(event.message);
+        // 26/12: un botón entra como un texto, con lo que decía el botón.
+        const boton = tipo === "boton" ? event.postback : null;
+        const described = boton ? { body: boton.title as string, messageType: "button", aiReadable: true } : describeMetaMessage(event.message);
+        const origen = event.message?.referral ?? boton?.referral ?? event.referral;
         const result = await handleInboundMessage({
           area: resolved.area,
           channelType: resolved.platform,
           externalUserId: event.sender.id,
           body: described.body,
-          externalMessageId: event.message.mid,
+          externalMessageId: boton ? idDeBoton(entry?.id, event) : event.message.mid,
+          isButtonClick: !!boton,
           messageType: described.messageType,
-          metadata: { attachments: event.message.attachments ?? null, page_id: entry.id },
+          metadata: {
+            attachments: event.message?.attachments ?? null,
+            page_id: entry.id,
+            ...(boton ? { button_payload: boton.payload ?? null } : {}),
+            ...(origen ? { referral: origen } : {}),
+          },
           aiReadable: described.aiReadable,
           ...opciones.lote,
         });
@@ -280,14 +314,7 @@ export async function processMetaPayload(recibido: any, opciones: OpcionesDeProc
           continue;
         }
         console.error("Error procesando webhook de Meta:", err);
-        await lote.retener({
-          source: "meta",
-          reason: "error_procesamiento",
-          accountId: entry?.id ?? null,
-          payload: { object: payload?.object ?? "page", entry: [{ ...entry, messaging: [event] }] },
-          detail: String(err?.message ?? err).slice(0, 2000),
-          rubroId: rubroDeRetenidoPorArea(resolved.area),
-        });
+        await lote.retener({ ...retenido, detail: String(err?.message ?? err).slice(0, 2000) });
       }
     }
   }

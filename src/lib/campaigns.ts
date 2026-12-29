@@ -944,6 +944,9 @@ export async function launchCampaign(campaignId: string): Promise<TickResult> {
       batch_paused_until: null,
       pause_reason: null,
       paused_at: null,
+      // Cuándo volvió a salir. 26/12: con esto se sabe que el dueño retomó una línea frenada por spam, así que va en la
+      // misma escritura: si no se guarda, no se lanza.
+      reanudada_at: new Date().toISOString(),
       // Revisión 15/11: la semana de entrenamiento se cuenta desde el primer lanzamiento, no desde que se creó.
       ...(!(campaign as any).started_at && (campaign as any).entrenamiento_desde ? { entrenamiento_desde: new Date().toISOString() } : {}),
     } as any)
@@ -951,12 +954,6 @@ export async function launchCampaign(campaignId: string): Promise<TickResult> {
     // 25/12 (CAMP-7): un segundo clic sobre una campaña que ya corre no corta su pausa entre tandas ni arranca otra.
     .neq("status", "en_curso");
   if (errLanzar) throw new Error(`No se pudo lanzar la campaña: ${errLanzar.message}`);
-  // 10/12: momento de la última reanudación (lo usaba el freno por 131049, que se sacó el 19/12; queda como dato).
-  // Aparte y sin frenar el lanzamiento: si la columna todavía no existe (migración 0699), no pasa nada.
-  {
-    const { error: errReanudada } = await (supabase.from("campaigns") as any).update({ reanudada_at: new Date().toISOString() }).eq("id", campaignId);
-    if (errReanudada) console.warn(`[campañas] reanudada_at sin guardar (¿falta la migración 0699?): ${errReanudada.message}`);
-  }
 
   return tickCampaign(campaignId);
 }

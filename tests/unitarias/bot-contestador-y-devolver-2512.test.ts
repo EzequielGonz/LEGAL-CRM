@@ -45,3 +45,18 @@ test("«Devolver al bot»: el panel dice lo que pasó de verdad", () => {
   assert.match(fallo.texto, /no pudo contestar/);
   assert.match(r({ sin_contestar: true }).texto, /quedó sin contestar/);
 });
+
+test("26/12: el presupuesto que salió solo no contesta la pregunta; el que mandó el equipo, sí", () => {
+  const m = (direction: string, extra: Partial<MensajeDelChat> = {}): MensajeDelChat => ({ direction, body: "x", message_type: "text", created_at: "2026-12-26T12:00:00Z", ...extra });
+  const pregunta = m("entrante", { body: "¿Cuánto tarda?" });
+  // Como lo guarda la base (metadata entero) y como lo devuelve la consulta de una sola columna.
+  for (const solo of [{ metadata: { presupuesto_al_escribir: true } }, { al_escribir: "true" }]) {
+    const documento = m("saliente", { message_type: "document", ...solo });
+    assert.equal(noCambiaLaEspera(documento), true);
+    assert.equal(ultimoQueCuenta([documento, pregunta]), pregunta);
+    const respuesta = m("saliente", { body: "Dos semanas." });
+    assert.equal(ultimoQueCuenta([respuesta, documento, pregunta]), respuesta, "ya le contestaron");
+  }
+  const delEquipo = m("saliente", { message_type: "document", metadata: { budget_id: "1" } });
+  assert.equal(ultimoQueCuenta([delEquipo, pregunta]), delEquipo);
+});

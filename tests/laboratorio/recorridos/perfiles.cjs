@@ -1,6 +1,7 @@
 /** Recorrido 3 · Separación de perfiles: desde Marketing no se ve, no se abre ni se cambia nada de Jurídico. */
 const { BASE, VISTAS, sql, contexto, ir, anotador, hasta } = require("./lib.cjs");
 const { preparar, archivar } = require("./propios.cjs");
+const { DE_PERFIL, LISTA } = require("./lista-chats.cjs");
 
 function conAdjunto(p) {
   sql(`insert into message_attachments (id, message_id, conversation_id, contact_id, area, channel_type, kind, mime_type, file_name, storage_path, status, saved_at)
@@ -27,6 +28,8 @@ async function deVista(casos, vista) {
   const abrir = async (ruta) => {
     const r = await p.goto(BASE + ruta, { waitUntil: "load", timeout: 30_000 });
     await p.waitForLoadState("networkidle", { timeout: 1_500 }).catch(() => {});
+    // La lista de Chats se pide después de abrir: sin esperarla, «no aparece» no probaría nada.
+    if (await p.locator(LISTA).count()) await p.locator(`${LISTA} [data-fila], ${LISTA} .d-vacio`).first().waitFor({ state: "attached", timeout: 10_000 });
     const u = new URL(p.url());
     return { estado: r?.status() ?? 0, quedo: u.pathname + u.search, html: await p.locator("main").innerHTML() };
   };
@@ -37,7 +40,7 @@ async function deVista(casos, vista) {
     return { ok: r.estado === 200 && u === `/inbox/${yo.chat}`, observado: `${r.estado}, quedó en ${u.replace(yo.chat, "<chat>")}` };
   });
   for (const ruta of [
-    "/conversaciones?perfil=marketing", "/conversaciones?perfil=marketing&grupo=captados", "/hoy?perfil=marketing&grupo=pide_persona", "/hoy/responder?perfil=marketing",
+    "/conversaciones?perfil=marketing", "/conversaciones?perfil=marketing&grupo=captados", "/panel/marketing/chats?grupo=todas&q=Recorrido", "/hoy?perfil=marketing&grupo=pide_persona", "/hoy/responder?perfil=marketing",
     "/contactos?perfil=marketing&q=Recorrido", "/contactos/captados?perfil=marketing", "/panel/marketing/chats?q=Recorrido&atencion=todas",
   ]) {
     // Los chats de Marketing no tienen la misma pantalla en Jurídico: ahí se exige que abra con su buscador.
@@ -50,7 +53,9 @@ async function deVista(casos, vista) {
       if (enHoy) preparar("dos", { pidePersona: true });
       const control = !conControl || !!(await hasta(async () => ajenos((await abrir(ruta.replace("perfil=marketing", "perfil=juridico"))).html).length > 0, 35_000));
       const r = await abrir(ruta);
-      const enSuLugar = r.quedo.split("?")[0] === ruta.split("?")[0];
+      // Las dos direcciones viejas de Chats llevan a la lista nueva del mismo negocio.
+      const vieja = /^\/(conversaciones|hoy\/responder)\?/.test(ruta);
+      const enSuLugar = r.quedo.split("?")[0] === (vieja ? DE_PERFIL.marketing : ruta.split("?")[0]);
       const buscador = conControl || (await p.locator('input[placeholder="Buscar nombre o teléfono"]').count()) > 0;
       // El buscador repite lo tipeado: se compara contra el nombre completo y los identificadores.
       const vistos = ajenos(r.html);
