@@ -62,7 +62,7 @@
   grid-area: titulo;
   padding-inline-start: clamp(12px, 1.5vw, 24px);
   border-left: 1px solid var(--e-borde);
-  font: 620 clamp(1.125rem, 2vw, 1.36rem)/1.3 var(--font-sans), Arial, sans-serif;
+  font: 600 clamp(1.125rem, 2vw, 1.36rem)/1.3 var(--font-sans), Arial, sans-serif;
   letter-spacing: -.025em;
 }
 .of3-navegador :is(a,button:not(.icl-switch)) {
@@ -105,7 +105,7 @@
   padding: 0 10px;
   border-radius: 10px;
   border-color: var(--e-borde);
-  font-size: .8125rem;
+  font-size: .875rem;
   background: #0a1420;
   color: var(--e-texto-2);
 }
@@ -1195,14 +1195,14 @@
     margin-bottom: max(8px, env(safe-area-inset-bottom));
   }
   .tr-destinos .tr-elegir-btn { justify-content: center; padding: 8px 4px; text-align: center; }
-  .tr-destinos .tr-elegir-btn b { font-size: .9375rem; }
+  .tr-destinos .tr-elegir-btn b { font-size: 1rem; }
   .tr-destinos svg:first-child { display: none; }
 }
 @container (max-width: 590px) {
   .tr-hud { --tr-margen: 8px; }
   .tr-ubicacion { display: none; }
   .tr-acciones { margin-inline: auto; justify-content: space-evenly; width: 100%; padding: 3px; }
-  .tr-acciones .tr-btn { padding-inline: 6px; font-size: .8125rem; }
+  .tr-acciones .tr-btn { padding-inline: 6px; font-size: .875rem; }
   .tr-menu { margin: 0; }
   .tr-menu-lista { right: -4px; }
   .tr-destinos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1253,7 +1253,7 @@
   .tr-ayuda {
     flex: 1 1 152px;
     padding: 8px;
-    font-size: .8125rem;
+    font-size: .875rem;
     max-height: min(152px, 36dvh);
     overflow: auto;
   }

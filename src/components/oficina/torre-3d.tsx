@@ -1387,12 +1387,12 @@ function Personas({
 /** Los puestos de planificación son consultables, sin avatar ni actividad simulada. */
 function PuestosPrevistos({ puestos, alElegir }: { puestos: PersonaTorre[]; alElegir: (p: PersonaTorre) => void }) {
   const rotulo = useTextura(() => lienzo(512, 128, (ctx) => {
-    ctx.fillStyle = "#14212d";
+    ctx.fillStyle = PALETA.vidrio;
     ctx.fillRect(0, 0, 512, 128);
     ctx.lineWidth = 5;
-    ctx.strokeStyle = "#d5af76";
+    ctx.strokeStyle = PALETA.oro;
     ctx.strokeRect(4, 4, 504, 120);
-    ctx.fillStyle = "#fce1b2";
+    ctx.fillStyle = PALETA.textoCartel;
     ctx.font = "600 52px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText("PREVISTO", 256, 82);
@@ -1403,7 +1403,7 @@ function PuestosPrevistos({ puestos, alElegir }: { puestos: PersonaTorre[]; alEl
         <group key={p.id} position={[p.x, 0, p.z]} rotation={[0, p.r, 0]}>
           <mesh position={[0, 1.04, 0.36]}>
             <boxGeometry args={[0.026, 0.6, 0.026]} />
-            <meshStandardMaterial color="#c7a56e" roughness={0.35} metalness={0.52} />
+            <meshStandardMaterial color={PALETA.oroProfundo} roughness={0.35} metalness={0.52} />
           </mesh>
           <Cartel textura={rotulo} posicion={[0, 1.39, 0.36]} ancho={0.76} alto={0.19} alClic={() => alElegir(p)} />
         </group>
