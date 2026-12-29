@@ -1,7 +1,6 @@
-# Codex · cierre en curso
+# Codex · aviso de Meta
 
-- Asumo la integración y el control final de la tanda cerrada en codex/cierre-2712, carpeta cierre-2712 en la unidad secundaria.
-- Base publicada bcf0fa74. Candidato con Inicio, filtros y Oficina desde bb2380d9 más las correcciones cerradas de mensajería.
-- Publicación condicionada a las pruebas y al respaldo. Sin cambios en la base real ni envíos.
-- Dejar fuera la muestra de identidades, el arreglo separado de captados de Marketing y la tanda posterior. No lanzar una segunda publicación en paralelo.
-- Sin compras ni uso de proveedores adicionales. Saldo incluido no visible.
+- Rama codex/meta-firma-2912, carpeta meta-firma-2912 en la unidad secundaria. Base estable bcf0fa74.
+- Tomo la regla de avisos en src/lib/decisiones/reglas.ts y su prueba tests/unitarias/decision-firma-meta.test.ts. Si corresponde, cubro la confirmación del mismo aviso en servidor.ts y lista-decisiones.tsx.
+- El dueño autorizó a Codex a publicar solo esta corrección después de los controles y con respaldo. La revisión 124 queda aparte.
+- Sin cambios en credenciales, verificación de firmas, datos, envíos, campañas ni diseño. Sin compras. El cupo restante no es visible.
