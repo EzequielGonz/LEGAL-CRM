@@ -59,7 +59,8 @@ async function oportunidad(id: string) {
   return data as any;
 }
 async function salientes(conv: string) {
-  const { data } = await db().from("messages").select("body, origin, sender_type").eq("conversation_id", conv).eq("direction", "saliente");
+  const { data, error } = await db().from("messages").select("id, body, origin, sender_type").eq("conversation_id", conv).eq("direction", "saliente");
+  assert.ifError(error);
   return (data ?? []) as any[];
 }
 function fijar24h(valor: boolean) {
@@ -229,10 +230,11 @@ test("26/12: si al aceptar ya dijo el día, la llamada queda ese día, se le con
   const horario = new Date(ahora.getTime() + 3 * 60_000);
   const enFranja = art(horario.toISOString().slice(0, 10), 12);
   sql(`update public.cita_tareas set scheduled_at = '${new Date(enFranja.getTime() - 60_000).toISOString()}' where appointment_id = '${c.id}' and kind = 'llamada_pregunta'`);
-  const antes = (await salientes(conv)).length;
+  // La consulta no garantiza un orden. Identificar por id conserva también las confirmaciones repetidas.
+  const anteriores = new Set((await salientes(conv)).map((m) => m.id));
   await ejecutarCitaTareasVencidas({ clock: () => enFranja } as any);
   await ejecutarCitaTareasVencidas({ clock: () => enFranja } as any);
-  const nuevos = (await salientes(conv)).slice(antes).map((m) => m.body);
+  const nuevos = (await salientes(conv)).filter((m) => !anteriores.has(m.id)).map((m) => m.body);
   const tarea = (await db().from("cita_tareas").select("status, status_reason, scheduled_at").eq("appointment_id", c.id).eq("kind", "llamada_pregunta").single()).data as any;
   if (tarea.status === "programada") assert.match(tarea.status_reason, /^Confirma el día que dijo al aceptar/, "si hoy no se puede enviar, conserva la marca");
   else {

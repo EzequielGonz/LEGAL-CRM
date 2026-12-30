@@ -190,7 +190,9 @@ test("centro de trabajo: sin «todos los negocios», sin modo vista previa y sin
   // Solo lee: el único fetch es la búsqueda; nada llama a Claude, Jarvis ni la Oficina directo.
   assert.equal((src.match(/fetch\(/g) ?? []).length, 1);
   assert.match(src, /fetch\("\/api\/cerebro\/central"/);
-  const page = fuente("src/app/perfiles/page.tsx");
+  assert.match(fuente("src/app/perfiles/page.tsx"), /<SalaInicio/);
+  assert.ok(fuente("src/components/sala/sala-inicio.tsx").includes("/perfiles/detalle#central"));
+  const page = fuente("src/app/perfiles/detalle/page.tsx");
   assert.match(page, /<CentroTrabajo/);
   assert.doesNotMatch(page, /esPreviewPanel|beta=/);
 });

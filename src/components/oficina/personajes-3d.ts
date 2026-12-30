@@ -3,6 +3,45 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { PALETA_CIUDAD as C } from "@/lib/oficina/ciudad";
 
+/** Volumen continuo de saco y dos mangas para los puestos distantes.
+ * Los hombros y antebrazos comparten la misma instancia y color de camisa. */
+export function torsoDistante() {
+  const piezas = [new THREE.CapsuleGeometry(0.191, 0.34, 3, 10).scale(1.16, 1, 0.87)];
+  for (const lado of [-1, 1]) {
+    piezas.push(new THREE.CapsuleGeometry(0.076, 0.207, 2, 7)
+      .rotateX(-0.26).translate(lado * 0.215, 0.016, 0.048),
+      new THREE.CapsuleGeometry(0.069, 0.212, 2, 7)
+        .rotateX(Math.PI / 2 - 0.06).rotateY(-lado * 0.19).translate(lado * 0.19, -0.113, 0.208));
+  }
+  const torso = mergeGeometries(piezas);
+  piezas.forEach(p => p.dispose());
+  return torso;
+}
+
+/** Respiración y atención se calculan desde la pose base restaurada por el
+ * mezclador. La mirada sigue al visitante sólo si está delante del puesto. */
+export function gestosSentado(
+  huesos: Record<string, THREE.Object3D | undefined>, tiempo: number, fase: number,
+  giro: number, atencion: number, pausa: boolean,
+) {
+  const { Head, Torso, UpperArmL, UpperArmR } = huesos;
+  const respiracion = Math.sin(tiempo * (1.36 + fase * 0.064) + fase * 3);
+  const apoyo = Math.sin(tiempo * 0.47 + fase);
+  if (Torso) {
+    Torso.rotation.x += respiracion * 0.017 + (pausa ? apoyo * 0.022 : 0);
+    Torso.rotation.y += giro * 0.24 * atencion;
+  }
+  if (Head) {
+    Head.rotation.y = THREE.MathUtils.lerp(Head.rotation.y, giro * 0.74, atencion);
+    Head.rotation.x += 0.013 * respiracion - 0.068 * atencion;
+    Head.rotation.z += apoyo * 0.032;
+  }
+  if (pausa) {
+    if (UpperArmL) UpperArmL.rotation.x += 0.041 * apoyo;
+    if (UpperArmR) UpperArmR.rotation.x -= 0.033 * apoyo;
+  }
+}
+
 type Vestuario = { piel: string; pelo: string; camisa: string; pantalon: string; saco?: string; anteojos: boolean };
 const moldes = new WeakMap<THREE.Object3D, THREE.BufferGeometry>();
 
@@ -106,6 +145,13 @@ export function vestirPersona(escena: THREE.Object3D, ropa: Vestuario, sombra: b
   const marco = new THREE.Color(traje ? C.bronce : C.aluminio);
   for (const lado of [-1, 1]) {
     sumar("Torso", solapa(lado, traje), seda, 0.51);
+    if (lado === 1) {
+      // Reloj articulado con la muñeca, incluido en el único lote del cuerpo.
+      sumar("LowerArmL", new THREE.CylinderGeometry(0.091, 0.094, 0.047, 12)
+        .scale(1, 1, 1.11).translate(0.012, 0.446, 0.017), cuero, 0.45);
+      sumar("LowerArmL", new THREE.CylinderGeometry(0.042, 0.044, 0.024, 12)
+        .rotateZ(-Math.PI / 2).translate(0.1, 0.446, 0.014), oro, 0.26);
+    }
     if (!traje) {
       sumar(lado === 1 ? "LowerArmL" : "LowerArmR", new THREE.CylinderGeometry(0.101, 0.11, 0.088, 12)
         .scale(1, 1, 1.23).translate(lado * 0.012, 0.365, 0.018), seda, 0.74);

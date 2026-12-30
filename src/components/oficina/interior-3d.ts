@@ -25,6 +25,18 @@ export function planoDeLuz(paneles: Panel[], recepcion: boolean, simple: boolean
   const mapa = lienzo(ancho * escala, fondo * escala, (ctx) => {
     ctx.scale(escala, escala);
     ctx.translate(-PLANTA.x0, -PLANTA.z0);
+    // Rebote de luz al ras del vidrio. Se guarda en el canal azul del
+    // mismo plano, independiente de los reflejos que siguen a la cámara.
+    for (const lado of [-1, 1]) {
+      const z = lado < 0 ? PLANTA.z0 : PLANTA.z1;
+      const bruma = ctx.createLinearGradient(0, z, 0, z - lado * 3.5);
+      bruma.addColorStop(0, "rgba(0,0,255,0.88)");
+      bruma.addColorStop(0.4, "rgba(0,0,255,0.25)");
+      bruma.addColorStop(1, "rgba(0,0,255,0)");
+      ctx.fillStyle = bruma;
+      ctx.fillRect(PLANTA.x0, z, ancho, -lado * 3.5);
+    }
+    ctx.globalCompositeOperation = "lighter";
     ctx.fillStyle = "red";
     ctx.shadowColor = "red";
     ctx.shadowBlur = escala * 0.21;
@@ -75,12 +87,32 @@ export function reflejarLuminarias(piso: THREE.MeshStandardMaterial, plano: THRE
       #include <emissivemap_fragment>
       vec2 rayo = (puntoPiso.xz - cameraPosition.xz) / max(cameraPosition.y, 0.1);
       vec2 local = puntoPiso.xz - planta.xy;
-      float difusion = roughness * 7.5;
+      float angulo = 1.0 - inversesqrt(1.0 + dot(rayo, rayo));
+      float difusion = roughness * 6.3;
+      float rebote = texture2D(planoDeLuz, local / planta.zw).b;
       float brillo = texture2D(planoDeLuz, (local + rayo * alturas.x) / planta.zw, difusion).r;
       brillo += 2.0 * texture2D(planoDeLuz, (local + rayo * alturas.y) / planta.zw, difusion).g;
-      totalEmissiveRadiance += luzDelPiso * brillo * (1.0 - roughness) * 0.17;
+      totalEmissiveRadiance += luzDelPiso * brillo * (1.0 - roughness) * (0.19 + 0.25 * angulo);
+      totalEmissiveRadiance += vec3(0.014, 0.033, 0.068) * rebote * (0.32 + angulo);
     `);
   };
+}
+
+/** Un solo molde para las pantallas opalinas de mesa y las del mostrador.
+ * El perfil tiene base cilíndrica, panza de vidrio soplado y corona plana. */
+export function opalina() {
+  const perfil = [[0, 0], [0.045, 0], [0.055, 0.015], [0.11, 0.04],
+    [0.137, 0.08], [0.14, 0.12], [0.12, 0.16], [0.074, 0.187], [0, 0.19]];
+  const forma = new THREE.LatheGeometry(perfil.map(([x, y]) => new THREE.Vector2(x, y)), 20);
+  const puntos = forma.getAttribute("position");
+  const colores = new THREE.Float32BufferAttribute(puntos.count * 3, 3);
+  for (let i = 0; i < puntos.count; i++) {
+    const y = puntos.getY(i);
+    const intensidad = 0.43 + 0.76 * Math.sin(y * 14);
+    colores.setXYZ(i, intensidad, intensidad * 0.91, intensidad * 0.75);
+  }
+  forma.setAttribute("color", colores);
+  return forma;
 }
 
 /** Hojas lanceoladas con pecíolo, nervadura plegada y punta caída. Toda la mata
